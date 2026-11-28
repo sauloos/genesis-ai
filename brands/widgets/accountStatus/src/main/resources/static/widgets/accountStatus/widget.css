@@ -1,0 +1,42 @@
+.as-view { padding: 0; }
+.as-heading { font-size: 20px; font-weight: 700; color: var(--theme-text-strong, #111); margin: 0 0 20px; }
+
+.as-tier-row { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+.as-tier-chip {
+  display: inline-flex; align-items: center;
+  background: color-mix(in srgb, var(--theme-primary, #6366f1) 15%, transparent);
+  color: var(--theme-primary, #6366f1);
+  border: 1px solid color-mix(in srgb, var(--theme-primary, #6366f1) 30%, transparent);
+  border-radius: 20px; padding: 4px 14px; font-size: 13px; font-weight: 600;
+}
+.as-tier-none { font-size: 13px; color: var(--theme-text-muted, #888); font-style: italic; }
+.as-upgrade-link {
+  margin-left: auto; font-size: 13px; font-weight: 600;
+  color: var(--theme-primary, #6366f1); text-decoration: none;
+  border: 1px solid color-mix(in srgb, var(--theme-primary, #6366f1) 40%, transparent);
+  border-radius: 20px; padding: 5px 16px;
+}
+.as-upgrade-link:hover { background: color-mix(in srgb, var(--theme-primary, #6366f1) 10%, transparent); }
+
+.as-body { display: flex; flex-direction: column; gap: 18px; }
+.as-loading, .as-empty { font-size: 13px; color: var(--theme-text-muted, #888); margin: 0; padding: 8px 0; }
+
+.as-meter { display: flex; flex-direction: column; gap: 6px; }
+.as-meter-head { display: flex; justify-content: space-between; align-items: baseline; }
+.as-meter-label { font-size: 13px; font-weight: 600; color: var(--theme-text, #222); }
+.as-meter-counts { font-size: 13px; color: var(--theme-text-muted, #888); font-variant-numeric: tabular-nums; }
+.as-meter-counts.as-warn { color: var(--theme-warning, #b45309); font-weight: 600; }
+.as-meter-counts.as-exhausted { color: var(--theme-danger, #dc2626); font-weight: 600; }
+
+.as-track {
+  width: 100%; height: 7px; background: var(--theme-border, #e5e7eb);
+  border-radius: 4px; overflow: hidden;
+}
+.as-fill {
+  height: 100%; border-radius: 4px;
+  background: var(--theme-primary, #6366f1); transition: width 0.4s ease;
+}
+.as-fill.as-fill-warn { background: var(--theme-warning, #b45309); }
+.as-fill.as-fill-exhausted { background: var(--theme-danger, #dc2626); }
+
+.as-reset { font-size: 11px; color: var(--theme-text-faint, #aaa); }
