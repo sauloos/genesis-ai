@@ -55,18 +55,31 @@ public class BasicAuthFilter extends OncePerRequestFilter {
         this.protectedPaths = Set.copyOf(paths);
     }
 
+    // These paths must always be accessible without authentication.
+    private static final Set<String> ALWAYS_ALLOWED = Set.of(
+        "/admin-login.html",
+        "/api/admin/login",
+        "/api/admin/logout"
+    );
+
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
         throws ServletException, IOException {
 
         String path = req.getRequestURI();
 
+        // Login/logout endpoints and the login page itself are always allowed through.
+        if (ALWAYS_ALLOWED.contains(path)) {
+            chain.doFilter(req, res);
+            return;
+        }
+
         if (!protectedPaths.contains(path)) {
             chain.doFilter(req, res);
             return;
         }
 
-        // Accept a valid session cookie (set on a previous successful Basic Auth)
+        // Accept a valid session cookie (set on a previous successful Basic Auth or form login)
         if (adminSession.hasValidSession(req)) {
             chain.doFilter(req, res);
             return;
@@ -79,7 +92,13 @@ public class BasicAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        res.setHeader("WWW-Authenticate", "Basic realm=\"Genesis AI\"");
-        res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        // API calls (e.g. /api/admin/quota/report) return 401 JSON — no redirect.
+        if (path.startsWith("/api/")) {
+            res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            return;
+        }
+
+        // Browser page requests redirect to the HTML login form.
+        res.sendRedirect("/admin-login.html");
     }
 }

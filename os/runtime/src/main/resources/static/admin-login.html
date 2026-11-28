@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GenesisOS — Sign in</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --theme-bg-image: url('/bg-earth.jpg');
+    --theme-bg-transform: rotate(180deg);
+    --theme-bg-overlay: rgba(0, 0, 10, 0.52);
+    --theme-body-bg: #000010;
+    --theme-text-primary: #f2f2f2;
+    --theme-text-muted: rgba(255, 255, 255, 0.52);
+    --theme-card-bg: rgba(255, 255, 255, 0.07);
+    --theme-card-border: rgba(255, 255, 255, 0.10);
+    --theme-backdrop: blur(12px);
+    --theme-input-bg: rgba(255, 255, 255, 0.07);
+    --theme-input-border: rgba(255, 255, 255, 0.14);
+    --theme-input-border-focus: rgba(255, 255, 255, 0.40);
+    --theme-btn-bg: rgba(255, 255, 255, 0.12);
+    --theme-btn-border: rgba(255, 255, 255, 0.20);
+    --theme-btn-bg-hover: rgba(255, 255, 255, 0.20);
+    --theme-error-color: #ff7070;
+    --theme-error-bg: rgba(255, 80, 80, 0.10);
+    --theme-error-border: rgba(255, 80, 80, 0.25);
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    min-height: 100vh;
+    color: var(--theme-text-primary);
+    background: var(--theme-body-bg);
+    position: relative;
+    overflow-x: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: var(--theme-bg-image) center center / cover no-repeat;
+    transform: var(--theme-bg-transform);
+    z-index: -2;
+  }
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: var(--theme-bg-overlay);
+    z-index: -1;
+  }
+
+  .login-card {
+    width: 100%;
+    max-width: 360px;
+    background: var(--theme-card-bg);
+    border: 1px solid var(--theme-card-border);
+    border-radius: 16px;
+    backdrop-filter: var(--theme-backdrop);
+    -webkit-backdrop-filter: var(--theme-backdrop);
+    padding: 40px 32px 36px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+
+  .logo {
+    height: 44px;
+    width: auto;
+    aspect-ratio: 805 / 220;
+    display: block;
+    background-color: var(--theme-text-primary);
+    -webkit-mask-image: url(/api/themes/active/logo);
+    mask-image: url(/api/themes/active/logo);
+    -webkit-mask-size: contain;
+    mask-size: contain;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+    margin-bottom: 28px;
+  }
+
+  .login-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--theme-text-primary);
+    margin-bottom: 24px;
+    text-align: center;
+  }
+
+  .error-banner {
+    display: none;
+    width: 100%;
+    background: var(--theme-error-bg);
+    border: 1px solid var(--theme-error-border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13px;
+    color: var(--theme-error-color);
+    margin-bottom: 20px;
+    text-align: center;
+  }
+  .error-banner.visible { display: block; }
+
+  form {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--theme-text-muted);
+    letter-spacing: 0.04em;
+  }
+
+  input {
+    background: var(--theme-input-bg);
+    border: 1px solid var(--theme-input-border);
+    border-radius: 8px;
+    color: var(--theme-text-primary);
+    font-size: 14px;
+    padding: 10px 12px;
+    outline: none;
+    transition: border-color 0.15s;
+    width: 100%;
+    font-family: inherit;
+  }
+  input::placeholder { color: rgba(255, 255, 255, 0.28); }
+  input:focus { border-color: var(--theme-input-border-focus); }
+
+  .submit-btn {
+    margin-top: 6px;
+    background: var(--theme-btn-bg);
+    border: 1px solid var(--theme-btn-border);
+    border-radius: 8px;
+    color: var(--theme-text-primary);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 11px 20px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    font-family: inherit;
+    width: 100%;
+  }
+  .submit-btn:hover {
+    background: var(--theme-btn-bg-hover);
+    border-color: rgba(255, 255, 255, 0.35);
+  }
+  .submit-btn:active { opacity: 0.85; }
+</style>
+</head>
+<body>
+<div class="login-card">
+  <div class="logo" role="img" aria-label="GenesisOS"></div>
+  <div class="login-title">Admin sign in</div>
+
+  <div class="error-banner" id="errorBanner">Invalid credentials. Please try again.</div>
+
+  <form method="POST" action="/api/admin/login" autocomplete="on">
+    <div class="field">
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" placeholder="admin" autocomplete="username" required autofocus>
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" placeholder="••••••••" autocomplete="current-password" required>
+    </div>
+    <button class="submit-btn" type="submit">Sign in</button>
+  </form>
+</div>
+
+<script>
+  (function () {
+    var params = new URLSearchParams(window.location.search);
+    if (params.get('error') === '1') {
+      document.getElementById('errorBanner').classList.add('visible');
+    }
+  })();
+</script>
+</body>
+</html>

@@ -32,4 +32,9 @@ public class AdminAuthHelper {
             return false;
         }
     }
+
+    /** Validates credentials supplied directly (e.g. from an HTML login form). */
+    public boolean isAdmin(String suppliedUsername, String suppliedPassword) {
+        return username.equals(suppliedUsername) && password.equals(suppliedPassword);
+    }
 }

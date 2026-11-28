@@ -34,6 +34,15 @@ public class AdminSessionService {
         res.addCookie(c);
     }
 
+    public void invalidateSession(HttpServletRequest req, HttpServletResponse res) {
+        Cookie c = new Cookie(COOKIE_NAME, "");
+        c.setHttpOnly(true);
+        c.setSecure(true);
+        c.setPath("/");
+        c.setMaxAge(0);
+        res.addCookie(c);
+    }
+
     public boolean hasValidSession(HttpServletRequest req) {
         if (req.getCookies() == null) return false;
         String expected = sign(PAYLOAD);
