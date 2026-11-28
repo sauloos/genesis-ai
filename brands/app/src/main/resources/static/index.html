@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genesis Brands — Your brand, defined by intelligence</title>
+<meta name="description" content="Genesis AI conducts your brand discovery, creates three distinct creative directions, and builds your complete brand identity — from first principle to final deliverable.">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --theme-bg-image: url('/bg-earth.jpg');
+    --theme-bg-transform: rotate(180deg);
+    --theme-bg-overlay: rgba(0, 0, 10, 0.52);
+    --theme-body-bg: #000010;
+    --theme-text-primary: #f2f2f2;
+    --theme-text-muted: rgba(255, 255, 255, 0.52);
+    --theme-text-label: rgba(255, 255, 255, 0.38);
+    --theme-card-bg: rgba(255, 255, 255, 0.07);
+    --theme-card-border: rgba(255, 255, 255, 0.10);
+    --theme-backdrop: blur(12px);
+    --theme-btn-color: rgba(255, 255, 255, 0.4);
+    --theme-btn-border: rgba(255, 255, 255, 0.12);
+    --theme-btn-color-hover: rgba(255, 255, 255, 0.75);
+    --theme-btn-border-hover: rgba(255, 255, 255, 0.3);
+    --theme-accent: rgba(111, 224, 165, 1);
+    --theme-accent-muted: rgba(111, 224, 165, 0.15);
+    --theme-accent-border: rgba(111, 224, 165, 0.3);
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    min-height: 100vh;
+    color: var(--theme-text-primary, #f2f2f2);
+    background: var(--theme-body-bg, #000010);
+    position: relative;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0;
+    background: var(--theme-bg-image, url('/bg-earth.jpg')) center center / cover no-repeat;
+    transform: var(--theme-bg-transform, rotate(180deg));
+    z-index: -2;
+  }
+  body::after {
+    content: ''; position: fixed; inset: 0;
+    background: var(--theme-bg-overlay, rgba(0,0,10,0.52));
+    z-index: -1;
+  }
+
+  /* ── Nav ── */
+  nav {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 24px 48px;
+    position: relative; z-index: 10;
+  }
+  .nav-logo {
+    height: 36px; width: auto; aspect-ratio: 805 / 220; display: block;
+    background-color: var(--theme-text-primary, #f2f2f2);
+    -webkit-mask-image: url(/api/themes/active/logo); mask-image: url(/api/themes/active/logo);
+    -webkit-mask-size: contain; mask-size: contain;
+    -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+    -webkit-mask-position: left center; mask-position: left center;
+  }
+  .nav-login {
+    font-size: 13px; color: var(--theme-btn-color, rgba(255,255,255,0.4));
+    text-decoration: none; border: 1px solid var(--theme-btn-border, rgba(255,255,255,0.12));
+    border-radius: 8px; padding: 7px 16px; transition: color 0.15s, border-color 0.15s;
+  }
+  .nav-login:hover { color: var(--theme-btn-color-hover, rgba(255,255,255,0.75)); border-color: var(--theme-btn-border-hover, rgba(255,255,255,0.3)); }
+
+  /* ── Hero ── */
+  .hero {
+    text-align: center;
+    padding: 80px 24px 96px;
+    max-width: 760px;
+    margin: 0 auto;
+  }
+  .hero-logo {
+    height: 56px; width: auto; aspect-ratio: 805 / 220; display: block; margin: 0 auto 36px;
+    background-color: var(--theme-text-primary, #f2f2f2);
+    -webkit-mask-image: url(/api/themes/active/logo); mask-image: url(/api/themes/active/logo);
+    -webkit-mask-size: contain; mask-size: contain;
+    -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+    -webkit-mask-position: center; mask-position: center;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 5vw, 52px);
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    line-height: 1.12;
+    margin-bottom: 20px;
+  }
+  .hero h1 em {
+    font-style: normal;
+    background: linear-gradient(135deg, #6fe0a5 0%, #a8f0c8 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .hero-sub {
+    font-size: clamp(15px, 2vw, 18px);
+    color: var(--theme-text-muted, rgba(255,255,255,0.52));
+    line-height: 1.65;
+    max-width: 600px;
+    margin: 0 auto 40px;
+  }
+  .hero-ctas {
+    display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap;
+  }
+  .btn-primary {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--theme-accent, #6fe0a5); color: #000;
+    font-size: 15px; font-weight: 600;
+    padding: 13px 28px; border-radius: 10px;
+    text-decoration: none; border: none; cursor: pointer;
+    transition: opacity 0.15s, transform 0.15s;
+  }
+  .btn-primary:hover { opacity: 0.88; transform: translateY(-1px); }
+  .btn-secondary {
+    display: inline-flex; align-items: center;
+    font-size: 14px; color: var(--theme-text-muted, rgba(255,255,255,0.52));
+    text-decoration: none; padding: 13px 20px;
+    border: 1px solid var(--theme-btn-border, rgba(255,255,255,0.12));
+    border-radius: 10px; transition: color 0.15s, border-color 0.15s;
+  }
+  .btn-secondary:hover { color: var(--theme-text-primary, #f2f2f2); border-color: var(--theme-btn-border-hover, rgba(255,255,255,0.3)); }
+
+  /* ── Sections ── */
+  .section {
+    max-width: 1080px; margin: 0 auto; padding: 0 24px 96px;
+  }
+  .section-label {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
+    color: var(--theme-text-label, rgba(255,255,255,0.38));
+    text-align: center; margin-bottom: 14px;
+  }
+  .section-title {
+    font-size: clamp(22px, 3vw, 32px); font-weight: 700; letter-spacing: -0.3px;
+    text-align: center; margin-bottom: 48px;
+  }
+
+  /* ── Directions grid ── */
+  .directions-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+  }
+  .direction-card {
+    background: var(--theme-card-bg, rgba(255,255,255,0.07));
+    border: 1px solid var(--theme-card-border, rgba(255,255,255,0.10));
+    border-radius: 16px;
+    backdrop-filter: var(--theme-backdrop, blur(12px));
+    -webkit-backdrop-filter: var(--theme-backdrop, blur(12px));
+    padding: 28px 24px 32px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .direction-index {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase;
+    color: var(--theme-accent, #6fe0a5); opacity: 0.75; margin-bottom: 2px;
+  }
+  .direction-name {
+    font-size: 20px; font-weight: 700; letter-spacing: -0.2px;
+  }
+  .direction-desc {
+    font-size: 14px; color: var(--theme-text-muted, rgba(255,255,255,0.52));
+    line-height: 1.6;
+  }
+
+  /* ── How it works ── */
+  .steps-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+  }
+  .step-card {
+    background: var(--theme-card-bg, rgba(255,255,255,0.07));
+    border: 1px solid var(--theme-card-border, rgba(255,255,255,0.10));
+    border-radius: 16px;
+    backdrop-filter: var(--theme-backdrop, blur(12px));
+    -webkit-backdrop-filter: var(--theme-backdrop, blur(12px));
+    padding: 28px 24px 32px;
+  }
+  .step-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 36px; height: 36px; border-radius: 50%;
+    background: var(--theme-accent-muted, rgba(111,224,165,0.15));
+    border: 1px solid var(--theme-accent-border, rgba(111,224,165,0.3));
+    font-size: 14px; font-weight: 700;
+    color: var(--theme-accent, #6fe0a5);
+    margin-bottom: 16px;
+  }
+  .step-title {
+    font-size: 17px; font-weight: 700; margin-bottom: 10px;
+  }
+  .step-desc {
+    font-size: 14px; color: var(--theme-text-muted, rgba(255,255,255,0.52));
+    line-height: 1.6;
+  }
+
+  /* ── CTA block ── */
+  .cta-block {
+    max-width: 600px; margin: 0 auto; text-align: center;
+    background: var(--theme-card-bg, rgba(255,255,255,0.07));
+    border: 1px solid var(--theme-card-border, rgba(255,255,255,0.10));
+    border-radius: 20px;
+    backdrop-filter: var(--theme-backdrop, blur(12px));
+    -webkit-backdrop-filter: var(--theme-backdrop, blur(12px));
+    padding: 48px 32px;
+  }
+  .cta-block h2 {
+    font-size: clamp(22px, 3vw, 30px); font-weight: 700; letter-spacing: -0.3px; margin-bottom: 14px;
+  }
+  .cta-block p {
+    font-size: 15px; color: var(--theme-text-muted, rgba(255,255,255,0.52));
+    line-height: 1.6; margin-bottom: 32px;
+  }
+
+  /* ── Footer ── */
+  footer {
+    border-top: 1px solid var(--theme-card-border, rgba(255,255,255,0.10));
+    padding: 28px 48px;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 13px; color: var(--theme-text-label, rgba(255,255,255,0.38));
+    flex-wrap: wrap; gap: 12px;
+  }
+  footer a {
+    color: var(--theme-text-muted, rgba(255,255,255,0.52));
+    text-decoration: none; transition: color 0.15s;
+  }
+  footer a:hover { color: var(--theme-text-primary, #f2f2f2); }
+
+  /* ── Responsive ── */
+  @media (max-width: 768px) {
+    nav { padding: 20px 20px; }
+    .hero { padding: 56px 20px 72px; }
+    .section { padding: 0 16px 72px; }
+    .directions-grid { grid-template-columns: 1fr; }
+    .steps-grid { grid-template-columns: 1fr; }
+    .cta-block { padding: 36px 20px; }
+    footer { padding: 24px 20px; }
+  }
+  @media (max-width: 480px) {
+    .hero-ctas { flex-direction: column; align-items: stretch; }
+    .btn-primary, .btn-secondary { justify-content: center; }
+  }
+</style>
+<link rel="stylesheet" href="/api/themes/active/styles.css">
+</head>
+<body>
+
+<!-- Nav -->
+<nav>
+  <div class="nav-logo" role="img" aria-label="Genesis Brands"></div>
+  <a href="/live/login" class="nav-login">Log in</a>
+</nav>
+
+<!-- Hero -->
+<section class="hero">
+  <div class="hero-logo" role="img" aria-label="Genesis Brands"></div>
+  <h1>Your brand, defined by <em>intelligence</em></h1>
+  <p class="hero-sub">Genesis AI conducts your brand discovery, creates three distinct creative directions, and builds your complete brand identity — from first principle to final deliverable.</p>
+  <div class="hero-ctas">
+    <a href="/live/get-started" class="btn-primary">Start your brand journey →</a>
+    <a href="/live/login" class="btn-secondary">Log in</a>
+  </div>
+</section>
+
+<!-- Three Directions -->
+<div class="section">
+  <div class="section-label">The Three Directions</div>
+  <h2 class="section-title">Every brand gets three distinct paths</h2>
+  <div class="directions-grid">
+    <div class="direction-card">
+      <div class="direction-index">Direction 01</div>
+      <div class="direction-name">Anchored</div>
+      <div class="direction-desc">Your brand's true north. Rooted in what you've always stood for, sharpened for today.</div>
+    </div>
+    <div class="direction-card">
+      <div class="direction-index">Direction 02</div>
+      <div class="direction-name">Evolved</div>
+      <div class="direction-desc">Everything you are, elevated. The same DNA, expressed with more intention and edge.</div>
+    </div>
+    <div class="direction-card">
+      <div class="direction-index">Direction 03</div>
+      <div class="direction-name">Disruptive</div>
+      <div class="direction-desc">A bold reframing. Challenges assumptions about your category and what your brand can mean.</div>
+    </div>
+  </div>
+</div>
+
+<!-- How it works -->
+<div class="section">
+  <div class="section-label">How it works</div>
+  <h2 class="section-title">From discovery to deliverable</h2>
+  <div class="steps-grid">
+    <div class="step-card">
+      <div class="step-num">1</div>
+      <div class="step-title">Discovery</div>
+      <div class="step-desc">A deep brand questionnaire surfaces what makes you distinct — your purpose, your signals, your positioning.</div>
+    </div>
+    <div class="step-card">
+      <div class="step-num">2</div>
+      <div class="step-title">Intelligence</div>
+      <div class="step-desc">Genesis AI derives three creative directions from your purpose and signals, grounded in brand methodology.</div>
+    </div>
+    <div class="step-card">
+      <div class="step-num">3</div>
+      <div class="step-title">Delivery</div>
+      <div class="step-desc">Copy, logo, visual identity, and a complete brand book — ready to take to market.</div>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom CTA -->
+<div class="section">
+  <div class="cta-block">
+    <h2>Ready to define your brand?</h2>
+    <p>Start your discovery journey in minutes. Genesis AI will guide you through every step and return with a complete brand identity built around what makes you distinct.</p>
+    <a href="/live/get-started" class="btn-primary">Start your brand journey →</a>
+  </div>
+</div>
+
+<!-- Footer -->
+<footer>
+  <span>© 2024 Genesis Brands</span>
+  <a href="/live/login">Log in</a>
+</footer>
+
+</body>
+</html>
