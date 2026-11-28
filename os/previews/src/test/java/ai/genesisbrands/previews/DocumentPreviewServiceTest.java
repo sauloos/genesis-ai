@@ -91,6 +91,22 @@ class DocumentPreviewServiceTest {
     }
 
     @Test
+    void manifestCarriesEachPagesRealSizeSoAViewerKeepsItsOrientation() throws Exception {
+        var m = service.manifest("u1", "e1", "EVOLVED", "ip", "ua");
+        assertThat(m.pages().get(0).width()).isEqualTo(900);
+        assertThat(m.pages().get(0).height()).isEqualTo(1200);   // portrait stays portrait
+
+        // A landscape book stored before sizes were recorded is measured once, not assumed portrait,
+        // and wide pages are scaled down to the served maximum width.
+        for (int i = 0; i < 3; i++) store.put("previews/pages/e1/EVOLVED/v1/" + i + ".jpg", PageCompositorTest.page(1600, 900));
+        store.remove("previews/pages/e1/EVOLVED/v1/sizes.json");
+        var wide = service.manifest("u1", "e1", "EVOLVED", "ip", "ua");
+        assertThat(wide.pages().get(0).width()).isEqualTo(1200);
+        assertThat(wide.pages().get(0).height()).isEqualTo(675);
+        assertThat(store).containsKey("previews/pages/e1/EVOLVED/v1/sizes.json");
+    }
+
+    @Test
     void manifestRendersOncePerVersionAndLinksOnlyViewablePages() {
         var m1 = service.manifest("u1", "e1", "EVOLVED", "1.2.3.4", "ua");
         service.manifest("u1", "e1", "EVOLVED", "1.2.3.4", "ua");

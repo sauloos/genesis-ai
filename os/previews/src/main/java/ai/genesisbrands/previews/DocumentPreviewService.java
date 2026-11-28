@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import javax.imageio.ImageIO;
 import java.io.IOException;
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -50,7 +51,8 @@ public class DocumentPreviewService {
         }
     }
 
-    public record ManifestPage(int index, String chapter, String access, String label, String description, String url) {}
+    public record ManifestPage(int index, String chapter, String access, String label, String description, String url,
+                               int width, int height) {}
 
     public record Manifest(String title, String variantKey, String variantLabel, String viewCode,
                            int expiresInSeconds, List<ManifestPage> pages) {}
@@ -92,6 +94,7 @@ public class DocumentPreviewService {
         if (!limiter.allow("m:" + clientUserId, settings.manifestsPerMinute(), Duration.ofMinutes(1))) throw tooMany();
         Document doc = requirePreviewable(workItemId, variantKey, clientUserId);
         List<String> chapters = ensureBasePages(doc, clientUserId);
+        List<int[]> sizes = pageSizes(doc, chapters.size());
         List<PageSpec> specs = provider.curate(doc, chapters);
         String viewCode = newViewCode();
         Instant expires = clock.instant().plus(settings.tokenTtl());
@@ -99,11 +102,14 @@ public class DocumentPreviewService {
         List<ManifestPage> pages = new ArrayList<>();
         for (PageSpec s : specs) {
             String url = null;
+            int[] size = s.index() >= 0 && s.index() < sizes.size()
+                ? PageCompositor.outputSize(sizes.get(s.index())[0], sizes.get(s.index())[1], settings.maxWidth())
+                : new int[] {0, 0};
             if (s.access() != Access.WITHHOLD && s.index() >= 0 && s.index() < chapters.size()) {
                 url = "/api/client/previews/p/" + tokens.sign(String.join("|", clientUserId, doc.workItemId(),
                     doc.variantKey(), doc.contentVersion(), String.valueOf(s.index()), s.access().name(), viewCode), expires);
             }
-            pages.add(new ManifestPage(s.index(), s.chapter(), s.access().name(), s.label(), s.description(), url));
+            pages.add(new ManifestPage(s.index(), s.chapter(), s.access().name(), s.label(), s.description(), url, size[0], size[1]));
         }
         recordView(viewCode, clientUserId, doc, PreviewViewLog.MANIFEST, null, ip, userAgent);
         return new Manifest(doc.title(), doc.variantKey(), doc.variantLabel(), viewCode,
@@ -181,6 +187,51 @@ public class DocumentPreviewService {
         }
     }
 
+    /**
+     * Pixel size of each stored base page, so a viewer lays a landscape book out as landscape. Written
+     * beside the page index when the set is rendered; sets stored before that are measured once from
+     * their image headers and the result is stored.
+     */
+    private List<int[]> pageSizes(Document d, int count) {
+        String path = prefix(d) + "/sizes.json";
+        try {
+            List<int[]> stored = mapper.readValue(blobs.download(path), new TypeReference<List<int[]>>() {});
+            if (stored.size() == count) return stored;
+        } catch (Exception missing) {
+            // measure below
+        }
+        List<int[]> sizes = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            try {
+                sizes.add(imageSize(blobs.download(pagePath(d, i))));
+            } catch (IOException e) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Preview unavailable");
+            }
+        }
+        try {
+            blobs.upload(path, mapper.writeValueAsBytes(sizes));
+        } catch (Exception e) {
+            log.warn("Could not store page sizes for {}: {}", path, e.toString());
+        }
+        return sizes;
+    }
+
+    private static int[] imageSize(byte[] image) {
+        try (var in = ImageIO.createImageInputStream(new java.io.ByteArrayInputStream(image))) {
+            var readers = ImageIO.getImageReaders(in);
+            if (!readers.hasNext()) return new int[] {1, 1};
+            var reader = readers.next();
+            try {
+                reader.setInput(in);
+                return new int[] {reader.getWidth(0), reader.getHeight(0)};
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException e) {
+            return new int[] {1, 1};
+        }
+    }
+
     /** Renders the document's pages once per content version; concurrent callers share one render. */
     private List<String> ensureBasePages(Document doc, String clientUserId) {
         List<String> chapters = readIndex(doc);
@@ -194,10 +245,13 @@ public class DocumentPreviewService {
                 try {
                     List<RenderedPage> pages = provider.renderPages(doc, clientUserId);
                     List<String> out = new ArrayList<>();
+                    List<int[]> sizes = new ArrayList<>();
                     for (int i = 0; i < pages.size(); i++) {
                         blobs.upload(pagePath(doc, i), pages.get(i).image());
+                        sizes.add(imageSize(pages.get(i).image()));
                         out.add(pages.get(i).chapter() == null ? "" : pages.get(i).chapter());
                     }
+                    blobs.upload(prefix(doc) + "/sizes.json", mapper.writeValueAsBytes(sizes));
                     blobs.upload(prefix(doc) + "/index.json", mapper.writeValueAsBytes(out));  // last: marks the set complete
                     return out;
                 } catch (IOException e) {

@@ -31,13 +31,20 @@ final class PageCompositor {
 
     private PageCompositor() {}
 
+    /** Width and height of a served page for a base page of the given size (never upscaled). */
+    static int[] outputSize(int srcWidth, int srcHeight, int maxWidth) {
+        int w = Math.min(maxWidth, srcWidth);
+        return new int[] {w, Math.round(srcHeight * (w / (float) srcWidth))};
+    }
+
     static byte[] compose(byte[] baseImage, Access access, String identity, String viewCode,
                           String stamp, int maxWidth) throws IOException {
         if (access == Access.WITHHOLD) throw new IllegalArgumentException("A withheld page is never rendered");
         BufferedImage src = ImageIO.read(new ByteArrayInputStream(baseImage));
         if (src == null) throw new IOException("Unreadable page image");
-        int w = Math.min(maxWidth, src.getWidth());
-        int h = Math.round(src.getHeight() * (w / (float) src.getWidth()));
+        int[] size = outputSize(src.getWidth(), src.getHeight(), maxWidth);
+        int w = size[0];
+        int h = size[1];
 
         BufferedImage img = scale(src, w, h);
         if (access == Access.BLUR) img = blur(img);

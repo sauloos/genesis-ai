@@ -97,7 +97,7 @@ export async function openDocumentPreview(o) {
   const dataSource = slides.map(s => {
     if (s.kind === 'skip') return { type: 'html', html: skipElement(s).outerHTML };
     if (!s.page.url) return { type: 'html', html: placeholderElement(s.page).outerHTML };
-    return { src: s.page.url, width: 1200, height: 1697, alt: `${s.page.chapter || 'Page'} (page ${s.page.index + 1})` };
+    return { src: s.page.url, width: s.page.width || 1200, height: s.page.height || 1697, alt: `${s.page.chapter || 'Page'} (page ${s.page.index + 1})` };
   });
 
   const pswp = new PhotoSwipe({
