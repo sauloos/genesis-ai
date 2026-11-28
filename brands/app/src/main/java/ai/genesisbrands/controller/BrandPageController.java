@@ -28,6 +28,9 @@ public class BrandPageController {
     @GetMapping("/templates")
     public String templatesRedirect() { return "redirect:/dashboard/templates"; }
 
+    @GetMapping("/dashboard/quota")
+    public String quotaPage() { return "forward:/quota.html"; }
+
     /**
      * Where a finished brand journey lands. The results live on the {@code /live/dashboard}
      * flow; this link claims the engagement for the signed-in client (if nobody owns it yet)
