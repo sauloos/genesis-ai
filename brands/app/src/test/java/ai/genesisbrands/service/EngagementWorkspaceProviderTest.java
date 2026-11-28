@@ -34,7 +34,8 @@ class EngagementWorkspaceProviderTest {
 
     @BeforeEach
     void setUp() {
-        provider = new EngagementWorkspaceProvider(repo, versions, mapper);
+        provider = new EngagementWorkspaceProvider(repo, versions, mapper,
+            new DirectionEntitlements(org.mockito.Mockito.mock(ai.genesisbrands.repository.ClientGrantRepository.class), false));
         ReflectionTestUtils.setField(provider, "anchoredDescriptor", "Builds on who you are today");
         ReflectionTestUtils.setField(provider, "evolvedDescriptor", "A confident step forward");
         ReflectionTestUtils.setField(provider, "disruptiveDescriptor", "The boldest move in your category");

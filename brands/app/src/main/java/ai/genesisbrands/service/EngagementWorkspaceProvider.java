@@ -37,6 +37,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
     private final EngagementRepository engagementRepo;
     private final EngagementDirectionVersionRepository versionRepo;
     private final ObjectMapper objectMapper;
+    private final DirectionEntitlements entitlements;
 
     // Plain-words lines under each direction's name; tenant wording, so they are config.
     @Value("${genesis.brands.directions.descriptor.anchored:Builds on who you are today}")
@@ -67,6 +68,9 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
         if (e == null || !clientUserId.equals(e.getClientUserId())) {
             return Optional.empty();
         }
+        if (!entitlements.owns(e, variantKey)) {
+            return Optional.empty();
+        }
         return versionRepo.findByEngagementIdAndDirectionAndVersionNumber(
                 workItemId, variantKey.toUpperCase(), versionNumber)
             .flatMap(this::parseArchivedVariant);
@@ -87,6 +91,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
         if (chosen == null) {
             throw new NoSuchElementException("Unknown direction: " + variantKey);
         }
+        entitlements.requireMayChoose(e, chosen.direction());
         e.setChosenDirection(chosen.direction().toUpperCase());
         e.setUpdatedAt(Instant.now());
         return toWorkItem(engagementRepo.save(e));
@@ -101,21 +106,25 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
 
         List<ClientWorkItem.Variant> variants = dirs.stream()
             .filter(dir -> dir.pdfBlobPath() != null || dir.logo() != null)
-            .map(dir -> toVariant(e.getId(), e.getChosenDirection(), dir, true, true))
+            .map(dir -> toVariant(e.getId(), e.getChosenDirection(), dir, true, true,
+                entitlements.owns(e, dir.direction())))
             .toList();
 
         return new ClientWorkItem(e.getId(), title, unlocked, variants, false, null);
     }
 
     private ClientWorkItem.Variant toVariant(String engagementId, String chosenDirection,
-                                              DirectionOutput dir, boolean isCurrent, boolean withDecision) {
+                                              DirectionOutput dir, boolean isCurrent, boolean withDecision,
+                                              boolean owned) {
         boolean chosen = dir.direction().equalsIgnoreCase(chosenDirection);
         List<ClientWorkItem.Asset> assets = new java.util.ArrayList<>();
 
-        ClientWorkItem.Asset pdf = buildPdfAsset(engagementId, dir, isCurrent);
-        if (pdf != null) assets.add(pdf);
-        ClientWorkItem.Asset logo = buildLogoAsset(engagementId, dir, isCurrent);
-        if (logo != null) assets.add(logo);
+        if (owned) {
+            ClientWorkItem.Asset pdf = buildPdfAsset(engagementId, dir, isCurrent);
+            if (pdf != null) assets.add(pdf);
+            ClientWorkItem.Asset logo = buildLogoAsset(engagementId, dir, isCurrent);
+            if (logo != null) assets.add(logo);
+        }
 
         List<ClientWorkItem.VersionRef> versions = isCurrent
             ? versionRepo.findByEngagementIdAndDirectionOrderByVersionNumberDesc(engagementId, dir.direction())
@@ -193,7 +202,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
     private Optional<ClientWorkItem.Variant> parseArchivedVariant(EngagementDirectionVersion version) {
         try {
             DirectionOutput dir = objectMapper.readValue(version.getDirectionOutputJson(), DirectionOutput.class);
-            return Optional.of(toVariant(version.getEngagementId(), null, dir, false, false));
+            return Optional.of(toVariant(version.getEngagementId(), null, dir, false, false, true));
         } catch (Exception ex) {
             return Optional.empty();
         }

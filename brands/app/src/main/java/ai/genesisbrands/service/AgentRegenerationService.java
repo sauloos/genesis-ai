@@ -65,6 +65,7 @@ public class AgentRegenerationService {
         Set.of("copy", "visual-identity", "logo", "playbook", "brand-book");
 
     private final AgentRegenerationJobRepository jobRepo;
+    private final DirectionEntitlements entitlements;
     private final AgentCatalogService catalogService;
     private final EngagementDirectionVersionRepository versionRepo;
     private final EngagementRepository engagementRepo;
@@ -119,6 +120,7 @@ public class AgentRegenerationService {
         if (findDirectionOutput(engagement, normalizedDirection) == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown direction: " + direction);
         }
+        entitlements.requireOwns(engagement, normalizedDirection);
 
         Object slotLock = regenerationSlotLocks.computeIfAbsent(engagementId + ":" + normalizedDirection, k -> new Object());
         AgentRegenerationJob job;

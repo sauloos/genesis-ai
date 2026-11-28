@@ -58,7 +58,10 @@ class EngagementControllerTest {
 
     @BeforeEach
     void setUp() {
-        controller = new EngagementController(engagementRepo, orchestrator, pdfRenderer, blobStorageService,
+        controller = new EngagementController(engagementRepo,
+            new ai.genesisbrands.service.DirectionEntitlements(
+                org.mockito.Mockito.mock(ai.genesisbrands.repository.ClientGrantRepository.class), false),
+            orchestrator, pdfRenderer, blobStorageService,
             photoSourcingService, new ObjectMapper(), adminAuth, clientAuthHelper, regenerationJobRepo, regenerationService, versionRepo,
             new BrandBookPreviewCache(), adminSession);
     }

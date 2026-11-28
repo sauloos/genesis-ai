@@ -46,6 +46,7 @@ public class EngagementController {
     private static final Logger log = LoggerFactory.getLogger(EngagementController.class);
 
     private final EngagementRepository engagementRepo;
+    private final ai.genesisbrands.service.DirectionEntitlements entitlements;
     private final EngagementOrchestratorService orchestrator;
     private final BrandBookTemplateRenderer pdfRenderer;
     private final BlobStorageService blobStorageService;
@@ -145,6 +146,11 @@ public class EngagementController {
         boolean downloadAllowed = adminAccess || e.getPaymentStatus() == Engagement.PaymentStatus.PAID;
 
         if (results != null && !downloadAllowed) results = results.withoutDeliverablePaths();
+        else if (results != null && !adminAccess && results.directions() != null) {
+            final Engagement owned = e;
+            results = new EngagementResults(results.directions().stream()
+                .map(d -> entitlements.owns(owned, d.direction()) ? d : d.withoutDeliverablePaths()).toList());
+        }
 
         return new EngagementDetail(EngagementSummary.of(e), results, adminAccess, downloadAllowed, ownsEngagement);
     }
@@ -188,6 +194,7 @@ public class EngagementController {
         if (chosen == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown direction: " + req.direction());
         }
+        entitlements.requireMayChoose(e, chosen.direction());
         e.setChosenDirection(chosen.direction().toUpperCase());
         e.setUpdatedAt(Instant.now());
         return EngagementSummary.of(engagementRepo.save(e));
@@ -380,7 +387,8 @@ public class EngagementController {
             .orElseThrow(() -> new NoSuchElementException("Version not found: " + versionNumber));
         try {
             DirectionOutput out = objectMapper.readValue(version.getDirectionOutputJson(), DirectionOutput.class);
-            return downloadAllowed ? out : out.withoutDeliverablePaths();
+            boolean ownsIt = isAdmin(req) || entitlements.owns(e, direction);
+            return downloadAllowed && ownsIt ? out : out.withoutDeliverablePaths();
         } catch (Exception ex) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Could not parse stored version");
         }
@@ -426,6 +434,7 @@ public class EngagementController {
         if (!adminAccess && e.getPaymentStatus() != Engagement.PaymentStatus.PAID) {
             return ResponseEntity.status(HttpStatus.PAYMENT_REQUIRED).build();
         }
+        if (!adminAccess) entitlements.requireOwns(e, direction);
 
         EngagementResults results;
         try {
@@ -507,6 +516,7 @@ public class EngagementController {
         if (!adminAccess && e.getPaymentStatus() != Engagement.PaymentStatus.PAID) {
             return ResponseEntity.status(HttpStatus.PAYMENT_REQUIRED).build();
         }
+        if (!adminAccess) entitlements.requireOwns(e, direction);
 
         EngagementResults results;
         try {
