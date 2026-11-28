@@ -65,14 +65,16 @@ public class AbilityEntitlements {
         List<ClientGrant> clientGrants =
                 grants.findAllByClientUserIdOrderByGrantedAtDesc(clientUserId);
 
-        // 1. Active subscription grant
+        Instant now = Instant.now();
+
+        // 1. Active (non-expired) subscription grant
         for (ClientGrant g : clientGrants) {
-            if (g.getGrantKey() != null && g.getGrantKey().startsWith("plan.")) {
-                String tierKey = props.getGrantTiers().get(g.getGrantKey());
-                if (tierKey != null) {
-                    Optional<SubscriptionTier> tier = tiers.findById(tierKey);
-                    if (tier.isPresent()) return tier;
-                }
+            if (g.getGrantKey() == null || !g.getGrantKey().startsWith("plan.")) continue;
+            if (g.getExpiresAt() != null && !g.getExpiresAt().isAfter(now)) continue; // lapsed
+            String tierKey = props.getGrantTiers().get(g.getGrantKey());
+            if (tierKey != null) {
+                Optional<SubscriptionTier> tier = tiers.findById(tierKey);
+                if (tier.isPresent()) return tier;
             }
         }
 

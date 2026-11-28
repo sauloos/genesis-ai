@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,15 +35,23 @@ public class ClientGrantService {
             .map(String::trim)
             .distinct()
             .filter(k -> !repo.existsByPaymentIdAndGrantKey(paymentId, k))
-            .map(k -> {
+            .map(item -> {
+                Instant now = Instant.now();
                 ClientGrant g = new ClientGrant();
                 g.setId(UUID.randomUUID().toString());
                 g.setClientUserId(clientUserId);
                 g.setPaymentId(paymentId);
-                g.setGrantKey(k);
+                g.setGrantKey(item);
                 g.setEngagementId(engagementId);
-                g.setGrantedAt(Instant.now());
-                log.info("Client {} granted {} by payment {}", clientUserId, k, paymentId);
+                g.setGrantedAt(now);
+                // Recurring billing options carry an expiry so the grant lapses if not renewed.
+                Integer expiryDays = cart.stream()
+                    .filter(c -> item.equals(c.grantKey()) && c.grantExpiryDays() != null)
+                    .map(CartService.CartItem::grantExpiryDays)
+                    .findFirst().orElse(null);
+                if (expiryDays != null) g.setExpiresAt(now.plus(expiryDays, ChronoUnit.DAYS));
+                log.info("Client {} granted {} by payment {}{}", clientUserId, item, paymentId,
+                    expiryDays != null ? " (expires in " + expiryDays + " days)" : "");
                 return repo.save(g);
             })
             .toList();

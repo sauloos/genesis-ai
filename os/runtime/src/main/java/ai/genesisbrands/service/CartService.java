@@ -33,7 +33,7 @@ public class CartService {
 
     public record CartItem(String widgetId, String productId, String optionId, String productName,
                             String optionName, long priceCents, String currency, String billingInterval,
-                            String grantKey) {}
+                            String grantKey, Integer grantExpiryDays) {}
 
     public List<CartItem> getCart(String token) {
         FlowSession session = flowSessionService.get(token);
@@ -53,7 +53,8 @@ public class CartService {
         List<CartItem> cart = new ArrayList<>(readCart(session));
         cart.removeIf(item -> item.widgetId().equals(widgetId));
         cart.add(new CartItem(widgetId, product.getId(), option.getId(), product.getName(),
-            option.getName(), option.getPriceCents(), option.getCurrency(), option.getBillingInterval(), option.getGrantKey()));
+            option.getName(), option.getPriceCents(), option.getCurrency(), option.getBillingInterval(),
+            option.getGrantKey(), grantExpiryDays(option.getBillingInterval())));
 
         writeCart(token, cart);
         return cart;
@@ -71,6 +72,15 @@ public class CartService {
         } catch (Exception e) {
             return List.of();
         }
+    }
+
+    private static Integer grantExpiryDays(String billingInterval) {
+        if (billingInterval == null || billingInterval.isBlank()) return null;
+        return switch (billingInterval.toLowerCase()) {
+            case "month" -> 31;
+            case "year"  -> 366;
+            default      -> 31;
+        };
     }
 
     private void writeCart(String token, List<CartItem> cart) {

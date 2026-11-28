@@ -38,4 +38,9 @@ public class ClientGrant {
 
     @Column(name = "granted_at", nullable = false)
     private Instant grantedAt = Instant.now();
+
+    /** Null = this grant never expires (one-time package purchases). Set for recurring
+     *  subscription grants so the client must renew when the period ends. */
+    @Column(name = "expires_at")
+    private Instant expiresAt;
 }
