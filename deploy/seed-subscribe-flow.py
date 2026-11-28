@@ -77,13 +77,15 @@ if product is None:
     product = call('POST', '/api/products', {
         'name': PRODUCT_NAME,
         'description': 'Monthly subscription giving Consultant rounds, improvement runs and social assets.',
-        'type': 'SUBSCRIPTION', 'active': True})
+        'type': 'RECURRING', 'active': True})
     print(f'Created product "{PRODUCT_NAME}" (id: {product["id"]})')
 else:
     print(f'Reusing product "{PRODUCT_NAME}" (id: {product["id"]})')
 
+product_detail = call('GET', f'/api/products/{product["id"]}')
+existing_opts = product_detail.get('options', []) if product_detail else []
+
 for plan in PLANS:
-    existing_opts = call('GET', f'/api/products/{product["id"]}/options') or []
     if any(o['name'] == plan['name'] for o in existing_opts):
         print(f'  option "{plan["name"]}" already exists — skipping')
         continue
