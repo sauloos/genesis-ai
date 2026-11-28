@@ -79,7 +79,8 @@ public class ProductController {
         if (!authorized(req)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         try {
             return ResponseEntity.ok(productService.addOption(id, body.name(), body.description(), body.priceCents(),
-                body.currency(), body.billingInterval(), body.featuresJson(), body.active(), body.grantKey()));
+                body.currency(), body.billingInterval(), body.featuresJson(), body.active(), body.grantKey(),
+                body.honeymoonTierKey(), body.honeymoonDays()));
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
         }
@@ -91,7 +92,8 @@ public class ProductController {
         if (!authorized(req)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         try {
             return ResponseEntity.ok(productService.updateOption(id, optionId, body.name(), body.description(),
-                body.priceCents(), body.currency(), body.billingInterval(), body.featuresJson(), body.active(), body.grantKey()));
+                body.priceCents(), body.currency(), body.billingInterval(), body.featuresJson(), body.active(),
+                body.grantKey(), body.honeymoonTierKey(), body.honeymoonDays()));
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
         }
@@ -123,7 +125,7 @@ public class ProductController {
     public record ProductRequest(String name, String description, Product.Type type, boolean active) {}
     public record OptionRequest(String name, String description, long priceCents, String currency,
                                  String billingInterval, String featuresJson, boolean active,
-                                 String grantKey) {}
+                                 String grantKey, String honeymoonTierKey, int honeymoonDays) {}
     public record ReorderRequest(List<String> orderedOptionIds) {}
     public record ErrorResponse(String message) {}
 }

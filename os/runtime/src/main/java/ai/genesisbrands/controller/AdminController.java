@@ -148,6 +148,10 @@ public class AdminController {
                 "Manage product catalogs and pricing tiers, selectable via Product Options widgets in page flows.",
                 "/dashboard/products", "products", true, true));
 
+        cards.add(new DashboardCard("subscription-tiers", "Subscription Tiers",
+                "Edit the quota values (Consultant rounds, improvement runs, social assets) for each ability tier.",
+                "/dashboard/subscription-tiers", "subscription-tiers", true, true));
+
         navExtensions.stream()
                 .sorted(Comparator.comparingInt(AdminNavExtension::order))
                 .forEach(ext -> cards.add(new DashboardCard(

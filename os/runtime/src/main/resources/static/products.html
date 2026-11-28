@@ -575,6 +575,14 @@ function renderFormFields(o) {
       <input type="text" id="f-grant" placeholder="package.basic" value="${esc(o.grantKey || '')}">
     </div>
     <div class="form-field">
+      <label>Honeymoon tier (optional — ability tier applied for the first N days after purchase, e.g. growth)</label>
+      <input type="text" id="f-honeymoon-tier" placeholder="growth" value="${esc(o.honeymoonTierKey || '')}">
+    </div>
+    <div class="form-field">
+      <label>Honeymoon days (default 30)</label>
+      <input type="number" id="f-honeymoon-days" min="0" value="${o.honeymoonDays || 30}">
+    </div>
+    <div class="form-field">
       <label>Active</label>
       <button type="button" class="seg-btn ${o.active !== false ? 'active' : ''}" id="f-active-yes" onclick="toggleSeg('f-active',true)">Yes</button>
       <button type="button" class="seg-btn ${o.active === false ? 'active' : ''}" id="f-active-no" onclick="toggleSeg('f-active',false)">No</button>
@@ -600,7 +608,9 @@ async function saveOption() {
   const body = {
     name, description, priceCents, currency: 'usd', billingInterval,
     featuresJson: JSON.stringify(features), active,
-    grantKey: document.getElementById('f-grant').value.trim() || null
+    grantKey: document.getElementById('f-grant').value.trim() || null,
+    honeymoonTierKey: document.getElementById('f-honeymoon-tier').value.trim() || null,
+    honeymoonDays: parseInt(document.getElementById('f-honeymoon-days').value || '30', 10)
   };
 
   if (editingOptionId) {

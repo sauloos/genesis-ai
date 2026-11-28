@@ -7,5 +7,6 @@ import java.util.List;
 
 public interface ProductOptionRepository extends JpaRepository<ProductOption, String> {
     List<ProductOption> findByProductIdOrderBySortOrderAsc(String productId);
+    List<ProductOption> findByGrantKey(String grantKey);
     void deleteByProductId(String productId);
 }

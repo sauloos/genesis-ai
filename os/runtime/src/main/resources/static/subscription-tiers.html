@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genesis AI — Subscription Tiers</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --theme-bg-image: url('/bg-earth.jpg');
+    --theme-bg-transform: rotate(180deg);
+    --theme-bg-overlay: rgba(0, 0, 10, 0.75);
+    --theme-body-bg: #0a0b12;
+    --theme-text-primary: #f2f2f2;
+    --theme-text-muted: rgba(255,255,255,0.5);
+    --theme-text-label: rgba(255,255,255,0.4);
+    --theme-card-bg: rgba(255,255,255,0.05);
+    --theme-card-bg-hover: rgba(255,255,255,0.12);
+    --theme-card-border: rgba(255,255,255,0.1);
+    --theme-card-shadow: rgba(0,0,0,0.3);
+    --theme-divider: rgba(255,255,255,0.07);
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+         background: var(--theme-body-bg); display: flex; height: 100vh; overflow: hidden; color: var(--theme-text-primary); }
+  body::before { content:''; position:fixed; inset:0; z-index:-2;
+    background: var(--theme-bg-image) center/cover no-repeat; transform: var(--theme-bg-transform,none); }
+  body::after  { content:''; position:fixed; inset:0; z-index:-1; background: var(--theme-bg-overlay); }
+
+  /* Sidebar */
+  #sidebar { width:260px; min-width:260px; background:#111; display:flex; flex-direction:column; border-right:1px solid #222; }
+  #sidebar-header { padding:20px 16px 12px; border-bottom:1px solid #222; position:relative; }
+  .sidebar-logo { height:22px; width:auto; aspect-ratio:805/220; display:block; margin-bottom:4px;
+    background-color:#f2f2f2; -webkit-mask-image:url(/api/themes/active/logo); mask-image:url(/api/themes/active/logo);
+    -webkit-mask-size:contain; mask-size:contain; -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat;
+    -webkit-mask-position:center; mask-position:center; }
+  #sidebar-header p { color:#666; font-size:11px; margin-top:2px; }
+  .mode-badge { display:inline-block; margin-top:8px; padding:3px 9px; font-size:10px; font-weight:700;
+    text-transform:uppercase; letter-spacing:0.6px; color:#6fe0a5; background:rgba(111,224,165,0.12);
+    border:1px solid rgba(111,224,165,0.3); border-radius:20px; }
+  #nav-toggle { position:absolute; top:16px; right:12px; background:none; border:none; color:#888; cursor:pointer; padding:4px; border-radius:4px; }
+  #nav-toggle:hover { background:#1e1e1e; color:#ccc; }
+  #nav-menu { display:none; position:absolute; top:52px; left:0; right:0; background:#111;
+    border-bottom:1px solid #222; z-index:50; padding:4px 0; }
+  #nav-menu.open { display:block; }
+  #nav-menu .nav-item { display:block; padding:8px 16px; color:#aaa; text-decoration:none; font-size:13px; }
+  #nav-menu .nav-item:hover { background:#242424; color:#fff; }
+  #nav-menu .nav-item.active { color:#fff; font-weight:600; background:#1a1a1a; }
+  #sidebar-content { flex:1; overflow-y:auto; padding:16px; }
+
+  /* Main */
+  #main { flex:1; overflow-y:auto; padding:32px; }
+  h1 { font-size:22px; font-weight:600; margin-bottom:4px; }
+  .sub { color:var(--theme-text-muted); font-size:14px; margin-bottom:28px; }
+
+  /* Tier cards */
+  .tier-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px,1fr)); gap:16px; }
+  .tier-card { background:var(--theme-card-bg); border:1px solid var(--theme-card-border);
+    border-radius:10px; padding:20px; }
+  .tier-card h2 { font-size:15px; font-weight:600; text-transform:capitalize; margin-bottom:16px;
+    padding-bottom:12px; border-bottom:1px solid var(--theme-divider); }
+  .field { margin-bottom:12px; }
+  .field label { display:block; font-size:11px; color:var(--theme-text-label); text-transform:uppercase;
+    letter-spacing:0.5px; margin-bottom:4px; }
+  .field input { width:100%; background:rgba(255,255,255,0.07); border:1px solid var(--theme-card-border);
+    border-radius:6px; padding:7px 10px; color:var(--theme-text-primary); font-size:14px; }
+  .field input:focus { outline:none; border-color:rgba(111,224,165,0.5); }
+  .save-btn { margin-top:16px; width:100%; padding:8px; background:rgba(111,224,165,0.15);
+    border:1px solid rgba(111,224,165,0.3); border-radius:6px; color:#6fe0a5;
+    font-size:13px; font-weight:600; cursor:pointer; }
+  .save-btn:hover { background:rgba(111,224,165,0.25); }
+  .save-btn:disabled { opacity:0.5; cursor:default; }
+  .msg { font-size:12px; margin-top:8px; min-height:16px; }
+  .msg.ok  { color:#6fe0a5; }
+  .msg.err { color:#f87171; }
+</style>
+<link rel="stylesheet" href="/api/themes/active/styles.css">
+</head>
+<body>
+
+<div id="sidebar">
+  <div id="sidebar-header">
+    <a href="/dashboard"><div class="sidebar-logo" role="img" aria-label="Genesis"></div></a>
+    <div class="mode-badge">Subscription Tiers</div>
+    <button id="nav-toggle" onclick="document.getElementById('nav-menu').classList.toggle('open')" aria-label="Menu">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+        <line x1="2" y1="4" x2="14" y2="4"/><line x1="2" y1="8" x2="14" y2="8"/><line x1="2" y1="12" x2="14" y2="12"/>
+      </svg>
+    </button>
+    <div id="nav-menu">
+      <a href="/dashboard" class="nav-item">Dashboard</a>
+      <a href="/dashboard/console" class="nav-item">Consultant</a>
+      <a href="/dashboard/training" class="nav-item">Training</a>
+      <a href="/dashboard/playground" class="nav-item">Playground</a>
+      <a href="/dashboard/questionnaires" class="nav-item">Questionnaires</a>
+      <a href="/dashboard/products" class="nav-item">Products</a>
+      <a href="/dashboard/subscription-tiers" class="nav-item active">Subscription Tiers</a>
+      <a href="/dashboard/knowledge" class="nav-item">Knowledge</a>
+    </div>
+  </div>
+  <script>
+  (async () => {
+    try {
+      const r = await fetch('/api/admin/nav-extensions', { credentials: 'include' });
+      if (!r.ok) return;
+      const items = await r.json();
+      const nav = document.getElementById('nav-menu');
+      items.forEach(item => {
+        const a = document.createElement('a');
+        a.href = item.path; a.className = 'nav-item'; a.textContent = item.label;
+        nav.appendChild(a);
+      });
+    } catch {}
+  })();
+  </script>
+  <div id="sidebar-content"></div>
+</div>
+
+<div id="main">
+  <h1>Subscription Tiers</h1>
+  <p class="sub">Quota values applied per tier. Changes take effect immediately — no redeploy needed.</p>
+  <div class="tier-grid" id="tier-grid">Loading…</div>
+</div>
+
+<script>
+const grid = document.getElementById('tier-grid');
+
+async function load() {
+  const r = await fetch('/api/admin/subscription-tiers', { credentials: 'include' });
+  const tiers = await r.json();
+  grid.innerHTML = '';
+  tiers.sort((a, b) => ['starter','growth','pro'].indexOf(a.tierKey) - ['starter','growth','pro'].indexOf(b.tierKey))
+       .forEach(renderTier);
+}
+
+function renderTier(tier) {
+  const card = document.createElement('div');
+  card.className = 'tier-card';
+  card.dataset.key = tier.tierKey;
+  card.innerHTML = `
+    <h2>${tier.tierKey}</h2>
+    <div class="field">
+      <label>Consultant rounds / week</label>
+      <input type="number" name="consultantRoundsPerWeek" min="0" value="${tier.consultantRoundsPerWeek}">
+    </div>
+    <div class="field">
+      <label>Improvement runs / month</label>
+      <input type="number" name="improvementRunsPerMonth" min="0" value="${tier.improvementRunsPerMonth}">
+    </div>
+    <div class="field">
+      <label>Social assets / month</label>
+      <input type="number" name="socialAssetsPerMonth" min="0" value="${tier.socialAssetsPerMonth}">
+    </div>
+    <div class="field">
+      <label>Rollover cap (weeks)</label>
+      <input type="number" name="rolloverMaxWeeks" min="0" value="${tier.rolloverMaxWeeks}">
+    </div>
+    <button class="save-btn" onclick="save(this)">Save</button>
+    <div class="msg"></div>`;
+  grid.appendChild(card);
+}
+
+async function save(btn) {
+  const card = btn.closest('.tier-card');
+  const key  = card.dataset.key;
+  const msg  = card.querySelector('.msg');
+  const body = {};
+  card.querySelectorAll('input[name]').forEach(i => body[i.name] = parseInt(i.value, 10));
+  btn.disabled = true; msg.textContent = '';
+  try {
+    const r = await fetch(`/api/admin/subscription-tiers/${key}`, {
+      method: 'PUT', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (!r.ok) throw new Error(r.status);
+    msg.className = 'msg ok'; msg.textContent = 'Saved';
+    setTimeout(() => msg.textContent = '', 2500);
+  } catch (e) {
+    msg.className = 'msg err'; msg.textContent = 'Save failed — ' + e.message;
+  } finally { btn.disabled = false; }
+}
+
+load();
+</script>
+</body>
+</html>

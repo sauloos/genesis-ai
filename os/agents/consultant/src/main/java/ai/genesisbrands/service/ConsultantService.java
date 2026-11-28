@@ -50,6 +50,7 @@ public class ConsultantService {
     private final ConsultantToolProvider toolProvider;
     private final AgentCatalogService catalogService;
     private final AgentProperties agentProperties;
+    private final ConsultantQuotaGuard quotaGuard;
 
     public ConsultantService(
         ChatModel chatModel,
@@ -60,7 +61,8 @@ public class ConsultantService {
         TenantConsultantConfig tenantConfig,
         @Nullable ConsultantToolProvider toolProvider,
         AgentCatalogService catalogService,
-        AgentProperties agentProperties
+        AgentProperties agentProperties,
+        @Nullable ConsultantQuotaGuard quotaGuard
     ) {
         this.chatModel = chatModel;
         this.retrieval = retrieval;
@@ -71,6 +73,7 @@ public class ConsultantService {
         this.toolProvider = toolProvider;
         this.catalogService = catalogService;
         this.agentProperties = agentProperties;
+        this.quotaGuard = quotaGuard != null ? quotaGuard : ConsultantQuotaGuard.NOOP;
     }
 
     public Flux<String> chat(String subjectId, String userMessage) {

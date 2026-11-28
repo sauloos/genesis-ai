@@ -108,6 +108,7 @@ export async function mountConsultantChat(container, options = {}) {
   }
 
   container.innerHTML = `
+    <div class="cc-quota-bar" hidden></div>
     <div class="cc-tabs"></div>
     <div class="cc-panel cc-panel-conversation">
       <div class="cc-messages"></div>
@@ -124,6 +125,7 @@ export async function mountConsultantChat(container, options = {}) {
     </div>
   `;
 
+  const quotaBar = container.querySelector('.cc-quota-bar');
   const tabsEl = container.querySelector('.cc-tabs');
   const panelConversation = container.querySelector('.cc-panel-conversation');
   const panelHistory = container.querySelector('.cc-panel-history');
@@ -133,6 +135,40 @@ export async function mountConsultantChat(container, options = {}) {
   const sendBtn = container.querySelector('.cc-send');
   const historyList = container.querySelector('.cc-history-list');
   const newChatBtn = container.querySelector('.cc-new-chat');
+
+  // Quota soft-warning banner — only active when the host passes quotaStatusUrl.
+  let quotaDismissed = false;
+  function updateQuotaBanner(status) {
+    if (!status || quotaDismissed) return;
+    if (!status.consultantWarning) {
+      quotaBar.hidden = true;
+      return;
+    }
+    const rem = status.consultantRoundsRemaining ?? 0;
+    const total = status.consultantRoundsPerWeek ?? 0;
+    // Reset day is next Monday.
+    const now = new Date();
+    const daysUntilMonday = (8 - now.getDay()) % 7 || 7;
+    const resetDay = new Date(now);
+    resetDay.setDate(now.getDate() + daysUntilMonday);
+    const resetLabel = resetDay.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+    quotaBar.innerHTML = `
+      <span class="cc-quota-bar-msg">You have <strong>${rem}</strong> of ${total} weekly rounds remaining. Resets ${resetLabel}.</span>
+      <button class="cc-quota-bar-dismiss" type="button" title="Dismiss">×</button>
+    `;
+    quotaBar.querySelector('.cc-quota-bar-dismiss').onclick = () => {
+      quotaDismissed = true;
+      quotaBar.hidden = true;
+    };
+    quotaBar.hidden = false;
+  }
+  async function refreshQuota() {
+    if (!options.quotaStatusUrl) return;
+    try {
+      const status = await fetchJson(options.quotaStatusUrl);
+      updateQuotaBanner(status);
+    } catch (_) { /* quota display is best-effort */ }
+  }
 
   let currentConversationId;   // backing id for the always-present "Current" tab
   let panelConversationId;     // id the shared conversation panel (+ composer) is bound to right now
@@ -279,6 +315,7 @@ export async function mountConsultantChat(container, options = {}) {
   panelConversationId = currentConversationId;
   renderTabs();
   renderEmptyState();
+  refreshQuota();
 
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -312,10 +349,16 @@ export async function mountConsultantChat(container, options = {}) {
         if (updated) openTab.title = updated.title;
         renderTabs();
       }
+      refreshQuota();
     } catch (err) {
       textEl.textContent = '';
       assistantBubble.classList.add('cc-msg-error');
-      textEl.textContent = err.message || 'Something went wrong — please try again.';
+      if (err.status === 429) {
+        textEl.textContent = "You've used all your weekly consultant rounds. Your quota resets on Monday — upgrade your plan for more.";
+        refreshQuota();
+      } else {
+        textEl.textContent = err.message || 'Something went wrong — please try again.';
+      }
     } finally {
       sending = false;
       input.disabled = false;

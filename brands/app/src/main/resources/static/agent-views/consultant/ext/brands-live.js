@@ -7,5 +7,5 @@ const BRAND_TEXT = {
 };
 
 export function mount(container, agent, ctx, base) {
-  return base(container, agent, { ...ctx, text: { ...ctx.text, ...BRAND_TEXT } });
+  return base(container, agent, { ...ctx, text: { ...ctx.text, ...BRAND_TEXT }, quotaStatusUrl: '/api/client/quota' });
 }

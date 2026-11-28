@@ -12,6 +12,7 @@ import ai.genesisbrands.service.AgentCatalogService;
 import ai.genesisbrands.service.ConsultantConnectorChatProvider;
 import ai.genesisbrands.service.ConsultantService;
 import ai.genesisbrands.service.ConsultantSubjectProvider;
+import ai.genesisbrands.service.ConsultantQuotaGuard;
 import ai.genesisbrands.service.ConsultantToolProvider;
 import ai.genesisbrands.service.ContextEnrichmentService;
 import ai.genesisbrands.service.Layer1Service;
@@ -52,10 +53,11 @@ public class ConsultantServiceConfiguration {
         TenantConsultantConfig tenantConfig,
         ObjectProvider<ConsultantToolProvider> toolProvider,
         AgentCatalogService catalogService,
-        AgentProperties agentProperties
+        AgentProperties agentProperties,
+        ObjectProvider<ConsultantQuotaGuard> quotaGuard
     ) {
         return new ConsultantService(chatModel, retrieval, layer1, subjectProvider, messageRepo, tenantConfig,
-            toolProvider.getIfAvailable(), catalogService, agentProperties);
+            toolProvider.getIfAvailable(), catalogService, agentProperties, quotaGuard.getIfAvailable());
     }
 
     @Bean
@@ -74,9 +76,10 @@ public class ConsultantServiceConfiguration {
         ConsultantService consultantService,
         ClientAuthHelper clientAuthHelper,
         ClientOwnSubjectResolver subjectResolver,
-        AgentCatalogService catalogService
+        AgentCatalogService catalogService,
+        ObjectProvider<ConsultantQuotaGuard> quotaGuard
     ) {
-        return new ClientConsultantController(consultantService, clientAuthHelper, subjectResolver, catalogService);
+        return new ClientConsultantController(consultantService, clientAuthHelper, subjectResolver, catalogService, quotaGuard.getIfAvailable());
     }
 
     @Bean

@@ -15,6 +15,7 @@ import ai.genesisbrands.agent.playbook.PlaybookInput;
 import ai.genesisbrands.agent.playbook.PlaybookOutput;
 import ai.genesisbrands.agent.visualidentity.VisualIdentityAgent;
 import ai.genesisbrands.agent.visualidentity.VisualIdentityOutput;
+import ai.genesisbrands.quota.QuotaUsageService;
 import ai.genesisbrands.usage.UsageContext;
 import ai.genesisbrands.usage.UsageScope;
 import ai.genesisbrands.model.AgentRegenerationJob;
@@ -66,6 +67,8 @@ public class AgentRegenerationService {
 
     private final AgentRegenerationJobRepository jobRepo;
     private final DirectionEntitlements entitlements;
+    private final AbilityEntitlements abilityEntitlements;
+    private final QuotaUsageService quotaUsage;
     private final AgentCatalogService catalogService;
     private final EngagementDirectionVersionRepository versionRepo;
     private final EngagementRepository engagementRepo;
@@ -121,6 +124,12 @@ public class AgentRegenerationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown direction: " + direction);
         }
         entitlements.requireOwns(engagement, normalizedDirection);
+
+        // Quota enforcement: client must have an improvement run available.
+        String clientUserId = engagement.getClientUserId();
+        if (clientUserId != null) {
+            abilityEntitlements.requireImprovementRun(clientUserId);
+        }
 
         Object slotLock = regenerationSlotLocks.computeIfAbsent(engagementId + ":" + normalizedDirection, k -> new Object());
         AgentRegenerationJob job;
@@ -182,6 +191,11 @@ public class AgentRegenerationService {
             job.setStatus(AgentRegenerationJob.Status.AWAITING_APPROVAL);
             job.setCompletedAt(Instant.now());
             jobRepo.save(job);
+
+            // Count one improvement run against the client's monthly quota.
+            String cuid = engagementRepo.findById(job.getEngagementId())
+                    .map(Engagement::getClientUserId).orElse(null);
+            if (cuid != null) quotaUsage.increment(cuid, QuotaUsageService.IMPROVEMENT_RUN, QuotaUsageService.WindowType.MONTHLY);
 
             log.info("Regeneration job {} ({} / {} / {}) draft ready, awaiting approval",
                 jobId, job.getEngagementId(), job.getDirection(), job.getAgentId());

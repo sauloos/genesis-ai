@@ -128,6 +128,9 @@ public class PageController {
     @GetMapping("/dashboard/usage")
     public String usagePage() { return "forward:/usage.html"; }
 
+    @GetMapping("/dashboard/subscription-tiers")
+    public String subscriptionTiersPage() { return "forward:/subscription-tiers.html"; }
+
     @GetMapping("/dashboard/playground")
     public String playgroundPage() { return "forward:/playground.html"; }
     @GetMapping("/playground")

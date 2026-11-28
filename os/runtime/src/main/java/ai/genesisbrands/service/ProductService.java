@@ -65,7 +65,7 @@ public class ProductService {
 
     public ProductOption addOption(String productId, String name, String description, long priceCents,
                                     String currency, String billingInterval, String featuresJson, boolean active,
-                                    String grantKey) {
+                                    String grantKey, String honeymoonTierKey, int honeymoonDays) {
         getProduct(productId); // validate exists
         int nextIndex = optionRepo.findByProductIdOrderBySortOrderAsc(productId).size();
 
@@ -80,6 +80,8 @@ public class ProductService {
         option.setBillingInterval(billingInterval);
         option.setFeaturesJson(featuresJson);
         option.setGrantKey(blankToNull(grantKey));
+        option.setHoneymoonTierKey(blankToNull(honeymoonTierKey));
+        option.setHoneymoonDays(honeymoonDays > 0 ? honeymoonDays : 30);
         option.setActive(active);
         touchProduct(productId);
         return optionRepo.save(option);
@@ -87,7 +89,8 @@ public class ProductService {
 
     public ProductOption updateOption(String productId, String optionId, String name, String description,
                                        long priceCents, String currency, String billingInterval,
-                                       String featuresJson, boolean active, String grantKey) {
+                                       String featuresJson, boolean active, String grantKey,
+                                       String honeymoonTierKey, int honeymoonDays) {
         ProductOption option = getOption(productId, optionId);
         option.setName(name);
         option.setDescription(description);
@@ -96,6 +99,8 @@ public class ProductService {
         option.setBillingInterval(billingInterval);
         option.setFeaturesJson(featuresJson);
         option.setGrantKey(blankToNull(grantKey));
+        option.setHoneymoonTierKey(blankToNull(honeymoonTierKey));
+        option.setHoneymoonDays(honeymoonDays > 0 ? honeymoonDays : 30);
         option.setActive(active);
         option.setUpdatedAt(Instant.now());
         touchProduct(productId);

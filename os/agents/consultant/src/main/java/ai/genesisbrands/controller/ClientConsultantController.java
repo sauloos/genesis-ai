@@ -6,8 +6,10 @@ import ai.genesisbrands.model.ConversationMessage;
 import ai.genesisbrands.security.ClientAuthHelper;
 import ai.genesisbrands.service.AgentCatalogService;
 import ai.genesisbrands.service.ClientOwnSubjectResolver;
+import ai.genesisbrands.service.ConsultantQuotaGuard;
 import ai.genesisbrands.service.ConsultantService;
 import ai.genesisbrands.service.ConversationSummary;
+import org.springframework.lang.Nullable;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -42,6 +44,7 @@ public class ClientConsultantController {
     private final ClientAuthHelper clientAuthHelper;
     private final ClientOwnSubjectResolver subjectResolver;
     private final AgentCatalogService catalogService;
+    @Nullable private final ConsultantQuotaGuard quotaGuard;
 
     @PostMapping(
         value = "/chat",
@@ -50,7 +53,10 @@ public class ClientConsultantController {
     )
     @Operation(summary = "Send a message to your own consultant — returns a streaming SSE response, grounded in your brand.")
     public Flux<String> chat(@RequestBody ChatRequest req, HttpServletRequest servletReq) {
-        String subjectId = resolveSubjectId(servletReq);
+        ClientUser client = clientAuthHelper.resolve(servletReq)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
+        if (quotaGuard != null) quotaGuard.requireRound(client.getId());
+        String subjectId = resolveSubjectId(client);
         return consultant.chat(subjectId, req.conversationId(), req.message(), null, List.of(), ConversationMessage.Source.CUSTOMER);
     }
 
@@ -78,7 +84,11 @@ public class ClientConsultantController {
         catalogService.requireAvailableForLiveView(CONSULTANT_AGENT_ID);
         ClientUser client = clientAuthHelper.resolve(req)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
+        return resolveSubjectId(client);
+    }
 
+    private String resolveSubjectId(ClientUser client) {
+        catalogService.requireAvailableForLiveView(CONSULTANT_AGENT_ID);
         return subjectResolver.resolveOwnSubjectId(client)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "No consultant subject is available for this account yet"));
     }
