@@ -134,7 +134,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
             : List.of();
 
         ClientWorkItem.Decision decision = withDecision ? decisionOf(engagementId, dir) : null;
-        return new ClientWorkItem.Variant(dir.direction(), chosen, assets, versions, decision);
+        return new ClientWorkItem.Variant(dir.direction(), chosen, assets, versions, decision, !owned);
     }
 
     /** What the chooser shows for one direction: the brief's own words, palette and type. */

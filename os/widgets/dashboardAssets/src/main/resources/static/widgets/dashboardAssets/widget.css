@@ -55,3 +55,14 @@
   border: 1px solid color-mix(in srgb, var(--theme-warning) 35%, transparent);
   border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
 .dass-version-banner[hidden] { display: none; }
+
+.dass-locked { border: 1px dashed var(--theme-card-border); border-radius: 10px; padding: 14px 16px; margin-top: 8px; }
+.dass-locked-note { margin: 0 0 12px; font-size: 13px; line-height: 1.5; color: var(--theme-text-muted); max-width: 60ch; }
+.dass-locked-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.dass-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 16px; border-radius: 10px;
+  font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer; text-decoration: none;
+  border: 1px solid var(--theme-btn-border); background: none; color: var(--theme-text-primary); }
+.dass-btn:hover { border-color: var(--theme-text-primary); }
+.dass-btn-primary { border: none; background: var(--theme-text-primary); color: var(--theme-body-bg); }
+.dass-btn:disabled { opacity: 0.5; cursor: default; }
+.dass-btn:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }

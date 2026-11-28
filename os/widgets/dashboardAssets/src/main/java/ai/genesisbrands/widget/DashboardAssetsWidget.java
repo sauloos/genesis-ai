@@ -1,7 +1,11 @@
 package ai.genesisbrands.widget;
 
+import ai.genesisbrands.platform.WidgetConfigOption;
+import ai.genesisbrands.platform.WidgetConfigOption.OptionType;
 import ai.genesisbrands.platform.WidgetDescriptor;
 import org.springframework.stereotype.Component;
+
+import java.util.List;
 
 /**
  * Lists the signed-in visitor's completed engagements and their downloadable assets
@@ -24,5 +28,11 @@ public class DashboardAssetsWidget implements WidgetDescriptor {
     @Override
     public String description() {
         return "The signed-in visitor's completed engagements with PDF/logo downloads, locked until payment.";
+    }
+
+    @Override
+    public List<WidgetConfigOption> configOptions() {
+        return List.of(new WidgetConfigOption("upgradeUrl", "Unlock link (page for buying a locked variant)",
+            OptionType.STRING, List.of(), "/live/upgrade"));
     }
 }

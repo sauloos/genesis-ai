@@ -24,16 +24,22 @@ public record ClientWorkItem(
     /**
      * @param decision what a client needs to compare variants and pick one, or null when the
      *                 tenant offers no choice for this item
+     * @param locked   the client's package does not include this variant: it can be previewed
+     *                 but has no assets, and the dashboard offers an upgrade instead
      */
     public record Variant(
         String key,
         boolean chosen,
         List<Asset> assets,
         List<VersionRef> versions,
-        Decision decision
+        Decision decision,
+        boolean locked
     ) {
         public Variant(String key, boolean chosen, List<Asset> assets, List<VersionRef> versions) {
-            this(key, chosen, assets, versions, null);
+            this(key, chosen, assets, versions, null, false);
+        }
+        public Variant(String key, boolean chosen, List<Asset> assets, List<VersionRef> versions, Decision decision) {
+            this(key, chosen, assets, versions, decision, false);
         }
     }
 

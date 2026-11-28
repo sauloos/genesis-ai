@@ -220,6 +220,51 @@ async function fetchVersion(workItemId, variantKey, versionNumber) {
   return res.json();
 }
 
+// Where "Unlock" goes; set from the widget's config when it mounts.
+let upgradeUrl = '/live/upgrade';
+
+// A direction the client's package does not include: no downloads, but it can be looked into
+// (a watermarked preview) and unlocked.
+function buildLockedBody(workItemId, variant, label) {
+  const box = document.createElement('div');
+  box.className = 'dass-locked';
+
+  const note = document.createElement('p');
+  note.className = 'dass-locked-note';
+  note.textContent = `${label} is not part of your package. Look inside to see what you would get, or unlock it.`;
+  box.appendChild(note);
+
+  const actions = document.createElement('div');
+  actions.className = 'dass-locked-actions';
+
+  const look = document.createElement('button');
+  look.type = 'button';
+  look.className = 'dass-btn';
+  look.textContent = 'Look inside';
+  look.onclick = async () => {
+    look.disabled = true;
+    try {
+      const viewer = await import('/widgets/documentPreview/viewer.js');
+      await viewer.openDocumentPreview({ workItemId, variantKey: variant.key });
+    } catch (_) {
+      note.textContent = 'The preview is not available right now.';
+    } finally {
+      look.disabled = false;
+    }
+  };
+  actions.appendChild(look);
+
+  if (upgradeUrl) {
+    const unlock = document.createElement('a');
+    unlock.className = 'dass-btn dass-btn-primary';
+    unlock.href = `${upgradeUrl}${upgradeUrl.includes('?') ? '&' : '?'}item=${encodeURIComponent(workItemId)}&direction=${encodeURIComponent(variant.key)}`;
+    unlock.textContent = `Unlock ${label}`;
+    actions.appendChild(unlock);
+  }
+  box.appendChild(actions);
+  return box;
+}
+
 function buildDirectionBlock(workItemId, variant, unlocked) {
   const label = variant.key.charAt(0) + variant.key.slice(1).toLowerCase();
   const versions = variant.versions || [];
@@ -254,6 +299,11 @@ function buildDirectionBlock(workItemId, variant, unlocked) {
   }
 
   block.appendChild(header);
+
+  if (variant.locked) {
+    block.appendChild(buildLockedBody(workItemId, variant, label));
+    return block;
+  }
 
   const banner = document.createElement('div');
   banner.className = 'dass-version-banner';
@@ -347,7 +397,9 @@ async function render(container, fromPoll = false) {
   }
 }
 
-export async function mount(container) {
+export async function mount(container, widget) {
+  const configured = widget && widget.config && widget.config.upgradeUrl;
+  if (typeof configured === 'string') upgradeUrl = configured.trim();
   container.classList.add('dass-panel');
   container.innerHTML = `
     <div class="dass-panel-label">Your Assets</div>
