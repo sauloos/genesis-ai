@@ -13,4 +13,13 @@ public interface PaymentCompletionTrigger {
      *  flowSessionToken is the session whose cart was just paid for; clientUserId
      *  (nullable) is the ClientUser it was linked to, if any. */
     void onPaymentSucceeded(String flowSessionToken, String clientUserId);
+
+    /** Same event, with the cart that was paid for (each item's {@code grantKey} says what it
+     *  grants). Defaults to the cart-less call, so existing implementations keep working. A
+     *  tenant that grants things overrides this one. {@code paymentId} identifies the payment
+     *  so grants can be recorded exactly once. */
+    default void onPaymentSucceeded(String paymentId, String flowSessionToken, String clientUserId,
+                                    java.util.List<ai.genesisbrands.service.CartService.CartItem> cart) {
+        onPaymentSucceeded(flowSessionToken, clientUserId);
+    }
 }

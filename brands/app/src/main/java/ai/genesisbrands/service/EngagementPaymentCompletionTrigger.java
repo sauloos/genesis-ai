@@ -33,6 +33,7 @@ public class EngagementPaymentCompletionTrigger implements PaymentCompletionTrig
     private final FlowSessionService flowSessionService;
     private final EngagementRepository engagementRepo;
     private final ObjectMapper objectMapper;
+    private final ClientGrantService grants;
 
     @Override
     public void onPaymentSucceeded(String flowSessionToken, String clientUserId) {
@@ -48,6 +49,21 @@ public class EngagementPaymentCompletionTrigger implements PaymentCompletionTrig
                 markPaid(String.valueOf(value));
             }
         });
+    }
+
+    @Override
+    public void onPaymentSucceeded(String paymentId, String flowSessionToken, String clientUserId,
+                                   java.util.List<ai.genesisbrands.service.CartService.CartItem> cart) {
+        onPaymentSucceeded(flowSessionToken, clientUserId);
+        String engagementId = null;
+        try {
+            engagementId = parseContext(flowSessionService.get(flowSessionToken).getContextJson()).entrySet().stream()
+                .filter(e -> e.getKey().startsWith(ENGAGEMENT_CONTEXT_PREFIX))
+                .map(e -> String.valueOf(e.getValue())).findFirst().orElse(null);
+        } catch (NoSuchElementException ignored) {
+            // session expired; grants are still recorded against the client
+        }
+        grants.record(paymentId, clientUserId, engagementId, cart);
     }
 
     private void markPaid(String engagementId) {

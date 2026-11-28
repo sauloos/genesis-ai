@@ -37,6 +37,12 @@ public class ProductOption {
     @Column(name = "features_json", columnDefinition = "TEXT")
     private String featuresJson;
 
+    /** Optional tag a tenant maps to what the purchase grants (e.g. "package.basic", "plan.pro").
+     *  Core only carries it from the catalogue through the cart and payment to the tenant's
+     *  {@code PaymentCompletionTrigger}; it never interprets it. */
+    @Column(name = "grant_key", length = 100)
+    private String grantKey;
+
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 

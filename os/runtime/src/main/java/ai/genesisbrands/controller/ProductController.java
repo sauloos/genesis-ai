@@ -79,7 +79,7 @@ public class ProductController {
         if (!authorized(req)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         try {
             return ResponseEntity.ok(productService.addOption(id, body.name(), body.description(), body.priceCents(),
-                body.currency(), body.billingInterval(), body.featuresJson(), body.active()));
+                body.currency(), body.billingInterval(), body.featuresJson(), body.active(), body.grantKey()));
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
         }
@@ -91,7 +91,7 @@ public class ProductController {
         if (!authorized(req)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         try {
             return ResponseEntity.ok(productService.updateOption(id, optionId, body.name(), body.description(),
-                body.priceCents(), body.currency(), body.billingInterval(), body.featuresJson(), body.active()));
+                body.priceCents(), body.currency(), body.billingInterval(), body.featuresJson(), body.active(), body.grantKey()));
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
         }
@@ -122,7 +122,8 @@ public class ProductController {
     public record ProductDetail(Product product, List<ProductOption> options) {}
     public record ProductRequest(String name, String description, Product.Type type, boolean active) {}
     public record OptionRequest(String name, String description, long priceCents, String currency,
-                                 String billingInterval, String featuresJson, boolean active) {}
+                                 String billingInterval, String featuresJson, boolean active,
+                                 String grantKey) {}
     public record ReorderRequest(List<String> orderedOptionIds) {}
     public record ErrorResponse(String message) {}
 }

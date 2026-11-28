@@ -32,7 +32,8 @@ public class CartService {
     private final ObjectMapper objectMapper;
 
     public record CartItem(String widgetId, String productId, String optionId, String productName,
-                            String optionName, long priceCents, String currency, String billingInterval) {}
+                            String optionName, long priceCents, String currency, String billingInterval,
+                            String grantKey) {}
 
     public List<CartItem> getCart(String token) {
         FlowSession session = flowSessionService.get(token);
@@ -52,7 +53,7 @@ public class CartService {
         List<CartItem> cart = new ArrayList<>(readCart(session));
         cart.removeIf(item -> item.widgetId().equals(widgetId));
         cart.add(new CartItem(widgetId, product.getId(), option.getId(), product.getName(),
-            option.getName(), option.getPriceCents(), option.getCurrency(), option.getBillingInterval()));
+            option.getName(), option.getPriceCents(), option.getCurrency(), option.getBillingInterval(), option.getGrantKey()));
 
         writeCart(token, cart);
         return cart;

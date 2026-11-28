@@ -64,7 +64,8 @@ public class ProductService {
     }
 
     public ProductOption addOption(String productId, String name, String description, long priceCents,
-                                    String currency, String billingInterval, String featuresJson, boolean active) {
+                                    String currency, String billingInterval, String featuresJson, boolean active,
+                                    String grantKey) {
         getProduct(productId); // validate exists
         int nextIndex = optionRepo.findByProductIdOrderBySortOrderAsc(productId).size();
 
@@ -78,6 +79,7 @@ public class ProductService {
         option.setCurrency(currency != null && !currency.isBlank() ? currency : "usd");
         option.setBillingInterval(billingInterval);
         option.setFeaturesJson(featuresJson);
+        option.setGrantKey(blankToNull(grantKey));
         option.setActive(active);
         touchProduct(productId);
         return optionRepo.save(option);
@@ -85,7 +87,7 @@ public class ProductService {
 
     public ProductOption updateOption(String productId, String optionId, String name, String description,
                                        long priceCents, String currency, String billingInterval,
-                                       String featuresJson, boolean active) {
+                                       String featuresJson, boolean active, String grantKey) {
         ProductOption option = getOption(productId, optionId);
         option.setName(name);
         option.setDescription(description);
@@ -93,6 +95,7 @@ public class ProductService {
         option.setCurrency(currency != null && !currency.isBlank() ? currency : "usd");
         option.setBillingInterval(billingInterval);
         option.setFeaturesJson(featuresJson);
+        option.setGrantKey(blankToNull(grantKey));
         option.setActive(active);
         option.setUpdatedAt(Instant.now());
         touchProduct(productId);
@@ -136,5 +139,9 @@ public class ProductService {
             p.setUpdatedAt(Instant.now());
             productRepo.save(p);
         });
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
     }
 }

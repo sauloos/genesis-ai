@@ -211,8 +211,18 @@ public class PaymentService {
     }
 
     private void notifyPaymentSucceeded(Payment payment) {
+        List<CartItem> cart = List.of();
+        try {
+            if (payment.getCartJson() != null && !payment.getCartJson().isBlank()) {
+                cart = objectMapper.readValue(payment.getCartJson(),
+                    new com.fasterxml.jackson.core.type.TypeReference<List<CartItem>>() {});
+            }
+        } catch (Exception e) {
+            log.warn("Payment {} cart snapshot unreadable; completing without grants", payment.getId());
+        }
+        List<CartItem> paid = cart;
         paymentCompletionTrigger.ifPresent(t ->
-            t.onPaymentSucceeded(payment.getFlowSessionToken(), payment.getClientUserId()));
+            t.onPaymentSucceeded(payment.getId(), payment.getFlowSessionToken(), payment.getClientUserId(), paid));
     }
 
     private String secretKeyFor(Payment.Mode mode) {
