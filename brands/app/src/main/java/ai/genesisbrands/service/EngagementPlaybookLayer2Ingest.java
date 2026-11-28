@@ -9,6 +9,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -90,15 +93,37 @@ public class EngagementPlaybookLayer2Ingest {
 
     private Map<String, String> metadata(Engagement engagement, String pillar) {
         Map<String, String> metadata = new LinkedHashMap<>();
-        metadata.put("engagement_id", engagement.getId());
+        // Stored as deterministic hashes, never raw ids, so Layer 2 is safe to expose via
+        // the Brain connector to external users (GDPR prerequisite). The hash is stable per
+        // engagement/client so a later anonymisation query can still locate each client's own
+        // records (e.g. right-to-erasure), and re-ingest of the same engagement produces the
+        // same hashes and therefore replaces rather than duplicates the existing points.
+        metadata.put("engagement_id", anonId(engagement.getId()));
         metadata.put("pillar", pillar);
-        // Carried so that the anonymisation pass Layer 2 still needs can find a client's own
-        // records, and so a client's material can be removed on request. It is never a retrieval
-        // filter: a client's own context is resolved from the database, not searched for here.
         if (engagement.getClientUserId() != null) {
-            metadata.put("client_user_id", engagement.getClientUserId());
+            metadata.put("client_user_id", anonId(engagement.getClientUserId()));
         }
         return metadata;
+    }
+
+    /**
+     * Returns the first 16 hex characters of the SHA-256 hash of {@code raw}.
+     *
+     * <p>Deterministic: the same input always produces the same output, so hashed ids can be used
+     * as stable metadata keys and filter values without storing a mapping table. SHA-256 is always
+     * available on the JVM, so the checked exception is wrapped as a runtime.
+     */
+    private static String anonId(String raw) {
+        if (raw == null) return null;
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256")
+                .digest(raw.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(16);
+            for (int i = 0; i < 8; i++) sb.append(String.format("%02x", hash[i]));
+            return sb.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new RuntimeException(e); // SHA-256 always available
+        }
     }
 
     /** Stable per engagement, so re-running one replaces its record instead of duplicating it. */
