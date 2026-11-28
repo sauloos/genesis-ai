@@ -12,5 +12,7 @@ public interface PaymentRepository extends JpaRepository<Payment, String> {
 
     Optional<Payment> findByStripeCheckoutSessionId(String stripeCheckoutSessionId);
 
+    Optional<Payment> findFirstByStripeSubscriptionIdOrderByCreatedAtDesc(String stripeSubscriptionId);
+
     List<Payment> findByClientUserIdAndStatus(String clientUserId, Payment.Status status);
 }

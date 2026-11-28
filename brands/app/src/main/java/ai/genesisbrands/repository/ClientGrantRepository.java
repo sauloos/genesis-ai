@@ -8,4 +8,5 @@ import java.util.List;
 public interface ClientGrantRepository extends JpaRepository<ClientGrant, String> {
     List<ClientGrant> findAllByClientUserIdOrderByGrantedAtDesc(String clientUserId);
     boolean existsByPaymentIdAndGrantKey(String paymentId, String grantKey);
+    List<ClientGrant> findAllByClientUserIdAndGrantKeyStartingWith(String clientUserId, String prefix);
 }

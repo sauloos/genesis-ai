@@ -48,6 +48,11 @@ public class Payment {
     @Column(name = "stripe_payment_intent_id")
     private String stripePaymentIntentId;
 
+    /** Set when this checkout session started a Stripe subscription. Used to link
+     *  invoice.payment_succeeded renewals back to this payment's cart and client. */
+    @Column(name = "stripe_subscription_id")
+    private String stripeSubscriptionId;
+
     @Column(name = "client_user_id")
     private String clientUserId;
 

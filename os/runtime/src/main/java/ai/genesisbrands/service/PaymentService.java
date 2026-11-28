@@ -2,6 +2,7 @@ package ai.genesisbrands.service;
 
 import ai.genesisbrands.model.Payment;
 import ai.genesisbrands.platform.PaymentCompletionTrigger;
+import ai.genesisbrands.platform.SubscriptionRenewalTrigger;
 import ai.genesisbrands.repository.PaymentRepository;
 import ai.genesisbrands.service.CartService.CartItem;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -10,6 +11,7 @@ import com.stripe.exception.SignatureVerificationException;
 import com.stripe.exception.StripeException;
 import com.stripe.model.Event;
 import com.stripe.model.EventDataObjectDeserializer;
+import com.stripe.model.Invoice;
 import com.stripe.model.checkout.Session;
 import com.stripe.net.Webhook;
 import com.stripe.param.checkout.SessionCreateParams;
@@ -19,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -44,6 +47,7 @@ public class PaymentService {
     private final PaymentRepository paymentRepo;
     private final ObjectMapper objectMapper;
     private final Optional<PaymentCompletionTrigger> paymentCompletionTrigger;
+    private final Optional<SubscriptionRenewalTrigger> renewalTrigger;
 
     @Value("${genesis.payments.mode:MOCK}")
     private String modeProperty;
@@ -170,19 +174,37 @@ public class PaymentService {
         } catch (SignatureVerificationException e) {
             throw new IllegalArgumentException("Invalid Stripe webhook signature", e);
         }
-        if (!"checkout.session.completed".equals(event.getType()) && !"checkout.session.expired".equals(event.getType())) {
-            return;
-        }
         EventDataObjectDeserializer deserializer = event.getDataObjectDeserializer();
-        deserializer.getObject().filter(o -> o instanceof Session).map(o -> (Session) o).ifPresent(session ->
-            paymentRepo.findByStripeCheckoutSessionId(session.getId()).ifPresent(payment -> {
-                if ("checkout.session.expired".equals(event.getType())) {
-                    payment.setStatus(Payment.Status.CANCELED);
-                    paymentRepo.save(payment);
-                } else {
-                    applySessionStatus(payment, session);
-                }
-            }));
+        switch (event.getType()) {
+            case "checkout.session.completed", "checkout.session.expired" ->
+                deserializer.getObject().filter(o -> o instanceof Session).map(o -> (Session) o).ifPresent(session ->
+                    paymentRepo.findByStripeCheckoutSessionId(session.getId()).ifPresent(payment -> {
+                        if ("checkout.session.expired".equals(event.getType())) {
+                            payment.setStatus(Payment.Status.CANCELED);
+                            paymentRepo.save(payment);
+                        } else {
+                            applySessionStatus(payment, session);
+                        }
+                    }));
+            case "invoice.payment_succeeded" ->
+                deserializer.getObject().filter(o -> o instanceof Invoice).map(o -> (Invoice) o).ifPresent(invoice -> {
+                    String subId = invoice.getParent() != null
+                        && invoice.getParent().getSubscriptionDetails() != null
+                        ? invoice.getParent().getSubscriptionDetails().getSubscription()
+                        : null;
+                    Long periodEnd = invoice.getLines() != null
+                        && invoice.getLines().getData() != null
+                        && !invoice.getLines().getData().isEmpty()
+                        ? invoice.getLines().getData().get(0).getPeriod() != null
+                          ? invoice.getLines().getData().get(0).getPeriod().getEnd()
+                          : null
+                        : null;
+                    if (subId == null) return;
+                    Instant expires = periodEnd != null ? Instant.ofEpochSecond(periodEnd) : Instant.now().plusSeconds(31L * 86400);
+                    renewalTrigger.ifPresent(t -> t.onRenewal(subId, expires));
+                });
+            default -> { /* other events are ignored */ }
+        }
     }
 
     private void refreshFromStripe(Payment payment) {
@@ -202,6 +224,9 @@ public class PaymentService {
         if ("paid".equals(session.getPaymentStatus()) || "complete".equals(session.getStatus())) {
             payment.setStatus(Payment.Status.SUCCEEDED);
             payment.setStripePaymentIntentId(session.getPaymentIntent());
+            if (session.getSubscription() != null) {
+                payment.setStripeSubscriptionId(session.getSubscription());
+            }
             paymentRepo.save(payment);
             notifyPaymentSucceeded(payment);
         } else if ("expired".equals(session.getStatus())) {

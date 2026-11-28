@@ -25,7 +25,7 @@ class ClientGrantServiceTest {
     }
 
     private static CartItem item(String grantKey) {
-        return new CartItem("w", "p", "o", "Package", "Basic", 9900, "usd", null, grantKey);
+        return new CartItem("w", "p", "o", "Package", "Basic", 9900, "usd", null, grantKey, null);
     }
 
     @Test
