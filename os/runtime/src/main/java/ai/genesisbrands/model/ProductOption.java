@@ -52,7 +52,7 @@ public class ProductOption {
     private String honeymoonTierKey;
 
     /** How many days the honeymoon tier applies after purchase. Default 30. Only meaningful when {@link #honeymoonTierKey} is set. */
-    @Column(name = "honeymoon_days", nullable = false)
+    @Column(name = "honeymoon_days", nullable = false, columnDefinition = "INTEGER NOT NULL DEFAULT 30")
     private int honeymoonDays = 30;
 
     @Column(name = "sort_order", nullable = false)
