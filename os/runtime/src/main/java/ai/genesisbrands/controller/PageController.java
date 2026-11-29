@@ -131,6 +131,11 @@ public class PageController {
     @GetMapping("/dashboard/subscription-tiers")
     public String subscriptionTiersPage() { return "forward:/subscription-tiers.html"; }
 
+    @GetMapping("/dashboard/rss-feeds")
+    public String rssFeedsPage() { return "forward:/rss-feeds.html"; }
+    @GetMapping("/rss-feeds")
+    public String rssFeedsRedirect() { return "redirect:/dashboard/rss-feeds"; }
+
     @GetMapping("/dashboard/playground")
     public String playgroundPage() { return "forward:/playground.html"; }
     @GetMapping("/playground")

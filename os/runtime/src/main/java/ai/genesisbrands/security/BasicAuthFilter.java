@@ -30,7 +30,8 @@ public class BasicAuthFilter extends OncePerRequestFilter {
         "/dashboard/page-flows", "/page-flows", "/page-flows.html",
         "/dashboard/widget-preview", "/widget-preview.html",
         "/dashboard/usage", "/usage.html",
-        "/dashboard/subscription-tiers", "/subscription-tiers.html"
+        "/dashboard/subscription-tiers", "/subscription-tiers.html",
+        "/dashboard/rss-feeds", "/rss-feeds.html"
     );
 
     private final AdminAuthHelper adminAuth;

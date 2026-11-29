@@ -86,6 +86,20 @@ public final class WebsiteReader {
         this.transport = transport;
     }
 
+    /**
+     * Fetches the raw body of a public URL as a UTF-8 string, applying the same SSRF guard
+     * as {@link #read(String)}. Use this for non-HTML responses such as RSS/Atom XML.
+     *
+     * @param address the URL to fetch (http or https, standard port, public host only)
+     * @return the response body decoded as UTF-8
+     * @throws Unreadable if the address is private, invalid, or the server does not answer
+     */
+    public String fetchText(String address) throws Unreadable {
+        URI uri = publicUri(address);
+        Fetched fetched = fetch(uri);
+        return new String(fetched.body(), StandardCharsets.UTF_8);
+    }
+
     public Page read(String address) throws Unreadable {
         URI uri = publicUri(address);
         Fetched page = fetch(uri);

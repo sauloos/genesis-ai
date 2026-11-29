@@ -152,6 +152,10 @@ public class AdminController {
                 "Edit the quota values (Consultant rounds, improvement runs, social assets) for each ability tier.",
                 "/dashboard/subscription-tiers", "subscription-tiers", true, true));
 
+        cards.add(new DashboardCard("rss-feeds", "RSS Feeds",
+                "Register RSS feed URLs for automatic Layer 1 source ingestion. Feeds are polled on a configurable schedule.",
+                "/dashboard/rss-feeds", "knowledge", true, true));
+
         navExtensions.stream()
                 .sorted(Comparator.comparingInt(AdminNavExtension::order))
                 .forEach(ext -> cards.add(new DashboardCard(
