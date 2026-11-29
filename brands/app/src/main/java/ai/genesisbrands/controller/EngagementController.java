@@ -311,6 +311,61 @@ public class EngagementController {
             .body(jpeg);
     }
 
+    // ── Public share-card HTML (no auth — engagement UUID is the access token) ──
+
+    /**
+     * Returns a styled 1200×630 HTML share card for a direction, suitable for
+     * Open Graph screenshots and browser preview. No authentication required —
+     * the engagement UUID is the access token, same model as the thumbnail.
+     * <ul>
+     *   <li>Engagement not found or not in DONE state → 404.</li>
+     *   <li>Direction unknown → 404.</li>
+     * </ul>
+     */
+    @GetMapping(value = "/{id}/directions/{direction}/share-card", produces = "text/html;charset=UTF-8")
+    public ResponseEntity<String> directionShareCard(@PathVariable String id,
+                                                      @PathVariable String direction) {
+        Engagement e = engagementRepo.findById(id).orElse(null);
+        if (e == null || e.getStatus() != Engagement.Status.DONE) {
+            return ResponseEntity.notFound().build();
+        }
+        DirectionOutput dir = findDirection(e, direction);
+        if (dir == null) return ResponseEntity.notFound().build();
+
+        // Extract display data — fall back gracefully when agents haven't populated a field.
+        String brandName = dir.brief() != null && dir.brief().brand() != null
+            ? dir.brief().brand().name() : "Genesis Brand";
+        String tagline = dir.copy() != null && dir.copy().tagline() != null
+            ? dir.copy().tagline() : "";
+        String directionLabel = capitalize(dir.direction());
+
+        // Pick the two dominant palette colours for the card gradient.
+        String bgColor = "#0f0f0f";
+        String accentColor = "#c8a97e";
+        if (dir.visualIdentity() != null && dir.visualIdentity().colorPalette() != null
+                && !dir.visualIdentity().colorPalette().isEmpty()) {
+            var palette = dir.visualIdentity().colorPalette();
+            bgColor = palette.get(0).hex();
+            accentColor = palette.size() > 1 ? palette.get(1).hex() : palette.get(0).hex();
+        }
+
+        String headlineFont = dir.visualIdentity() != null
+            && dir.visualIdentity().typography() != null
+            && dir.visualIdentity().typography().headlineFont() != null
+            ? dir.visualIdentity().typography().headlineFont() : "Georgia";
+
+        String html = ShareCardHtml.render(brandName, tagline, directionLabel, bgColor, accentColor, headlineFont);
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
+            .header(HttpHeaders.CONTENT_TYPE, "text/html;charset=UTF-8")
+            .body(html);
+    }
+
+    private static String capitalize(String s) {
+        if (s == null || s.isEmpty()) return s;
+        return s.substring(0, 1).toUpperCase() + s.substring(1).toLowerCase();
+    }
+
     private String contentHash(DirectionOutput dir) throws Exception {
         byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
             .digest(objectMapper.writeValueAsBytes(dir));

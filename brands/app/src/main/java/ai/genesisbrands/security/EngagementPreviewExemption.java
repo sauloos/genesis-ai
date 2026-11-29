@@ -26,6 +26,6 @@ public class EngagementPreviewExemption implements ApiKeyExemption {
     public boolean exempts(String path) {
         return path.startsWith("/api/engagements/")
             && (path.contains("/preview/") || path.contains("/pdf/") || path.contains("/logos/")
-                || path.endsWith("/thumbnail"));
+                || path.endsWith("/thumbnail") || path.endsWith("/share-card"));
     }
 }
