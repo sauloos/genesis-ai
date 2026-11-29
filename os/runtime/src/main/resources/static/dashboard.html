@@ -35,6 +35,7 @@
     --theme-link-color-hover: rgba(255, 255, 255, 0.85);
     --theme-link-border-hover: rgba(255, 255, 255, 0.4);
     --theme-go-color: rgba(255, 255, 255, 0.28);
+    --sidebar-width: 220px;
   }
 
   body {
@@ -62,36 +63,33 @@
     z-index: -1;
   }
 
-  header {
+  /* ===== SIDEBAR ===== */
+  .sidebar {
+    position: fixed;
+    left: 0; top: 0;
+    width: var(--sidebar-width);
+    height: 100vh;
+    background: rgba(10, 11, 18, 0.72);
+    border-right: 1px solid var(--theme-card-border);
     display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    padding: 24px 40px 0;
+    flex-direction: column;
+    z-index: 200;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    transition: transform 0.25s ease;
   }
 
-  .logout-btn {
-    font-size: 12px;
-    color: var(--theme-btn-color);
-    background: none;
-    border: 1px solid var(--theme-btn-border);
-    border-radius: 6px;
-    padding: 5px 12px;
-    cursor: pointer;
-    text-decoration: none;
-    transition: color 0.15s, border-color 0.15s;
+  .sidebar-header {
+    padding: 22px 18px 18px;
+    border-bottom: 1px solid var(--theme-divider);
+    flex-shrink: 0;
   }
-  .logout-btn:hover { color: var(--theme-btn-color-hover); border-color: var(--theme-btn-border-hover); }
 
-  .hero {
-    text-align: center;
-    padding: 36px 24px 40px;
-  }
-  .hero-logo {
-    height: 52px;
-    width: auto;
-    aspect-ratio: 805 / 220;
+  .sidebar-logo {
+    height: 26px;
+    width: 100%;
     display: block;
-    margin: 0 auto 20px;
+    margin-bottom: 8px;
     background-color: var(--theme-text-primary, currentColor);
     -webkit-mask-image: url(/api/themes/active/logo);
     mask-image: url(/api/themes/active/logo);
@@ -99,27 +97,209 @@
     mask-size: contain;
     -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
-    -webkit-mask-position: center;
-    mask-position: center;
+    -webkit-mask-position: left center;
+    mask-position: left center;
   }
-  .hero-label {
-    font-size: 11px;
+
+  .sidebar-admin-label {
+    font-size: 10px;
     letter-spacing: 0.22em;
     text-transform: uppercase;
     color: var(--theme-text-label);
-    margin-bottom: 10px;
   }
-  .hero h1 {
-    font-size: clamp(22px, 3.5vw, 32px);
+
+  .sidebar-nav {
+    flex: 1;
+    padding: 10px 8px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .sidebar-nav::-webkit-scrollbar { display: none; }
+
+  .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    font-size: 13px;
+    color: var(--theme-link-color);
+    text-decoration: none;
+    transition: background 0.15s, color 0.15s;
+    white-space: nowrap;
+  }
+  .nav-link:hover {
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--theme-link-color-hover);
+  }
+  .nav-link.active {
+    background: rgba(124, 158, 248, 0.12);
+    color: #7c9ef8;
+  }
+  .nav-link svg {
+    width: 15px; height: 15px;
+    stroke: currentColor;
+    flex-shrink: 0;
+    opacity: 0.75;
+  }
+  .nav-link.active svg { opacity: 1; }
+
+  .nav-divider {
+    height: 1px;
+    background: var(--theme-divider);
+    margin: 6px 10px;
+  }
+
+  .sidebar-footer {
+    padding: 14px 18px;
+    border-top: 1px solid var(--theme-divider);
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  #env-badge {
+    display: none;
+    align-items: center;
+    gap: 7px;
+    background: var(--theme-env-badge-bg);
+    border: 1px solid var(--theme-env-badge-border);
+    border-radius: 20px;
+    padding: 4px 10px;
+    align-self: flex-start;
+  }
+
+  .signout-link {
+    font-size: 12px;
+    color: var(--theme-btn-color);
+    text-decoration: none;
+    padding: 5px 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: color 0.15s;
+  }
+  .signout-link:hover { color: var(--theme-btn-color-hover); }
+  .signout-link svg { width: 14px; height: 14px; stroke: currentColor; flex-shrink: 0; }
+
+  .return-link-sidebar {
+    font-size: 11px;
+    color: var(--theme-text-label);
+    text-decoration: none;
+    padding: 4px 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: color 0.15s;
+    letter-spacing: 0.03em;
+  }
+  .return-link-sidebar:hover { color: var(--theme-text-muted); }
+  .return-link-sidebar svg { width: 13px; height: 13px; stroke: currentColor; flex-shrink: 0; opacity: 0.6; }
+
+  /* ===== SIDEBAR OVERLAY (mobile) ===== */
+  .sidebar-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 199;
+  }
+
+  /* ===== MAIN CONTENT ===== */
+  .main-content {
+    margin-left: var(--sidebar-width);
+    min-height: 100vh;
+    padding: 32px 36px 60px;
+  }
+
+  .mobile-topbar {
+    display: none;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+
+  .hamburger {
+    background: none;
+    border: 1px solid var(--theme-btn-border);
+    border-radius: 7px;
+    padding: 7px 8px;
+    cursor: pointer;
+    color: var(--theme-btn-color);
+    transition: color 0.15s, border-color 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .hamburger:hover { color: var(--theme-btn-color-hover); border-color: var(--theme-btn-border-hover); }
+  .hamburger svg { width: 16px; height: 16px; stroke: currentColor; }
+
+  .mobile-title {
+    font-size: 15px;
     font-weight: 600;
-    letter-spacing: -0.3px;
     color: var(--theme-text-primary);
   }
 
+  .page-heading {
+    font-size: clamp(18px, 2.5vw, 24px);
+    font-weight: 600;
+    letter-spacing: -0.3px;
+    color: var(--theme-text-primary);
+    margin-bottom: 28px;
+  }
+
+  /* ===== STATS ROW ===== */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 14px;
+    margin-bottom: 36px;
+  }
+
+  .stat-tile {
+    background: var(--theme-card-bg);
+    border: 1px solid var(--theme-card-border);
+    border-radius: 12px;
+    padding: 18px 18px 16px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .stat-tile-body { flex: 1; min-width: 0; }
+
+  .stat-number {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    line-height: 1;
+    color: var(--theme-text-primary);
+    margin-bottom: 6px;
+  }
+
+  .stat-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--theme-text-label);
+  }
+
+  .stat-icon {
+    width: 34px; height: 34px;
+    border-radius: 9px;
+    background: var(--theme-card-icon-bg);
+    border: 1px solid var(--theme-card-icon-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .stat-icon svg { width: 16px; height: 16px; stroke: var(--theme-text-muted); fill: none; }
+
+  /* ===== CARD GRID ===== */
   .grid-wrap {
-    max-width: 960px;
-    margin: 0 auto;
-    padding: 0 24px 60px;
     display: flex;
     flex-direction: column;
     gap: 36px;
@@ -133,6 +313,14 @@
     --accent-to:     #5a7de8;
     --badge-bg:      rgba(124,158,248,0.12);
     --badge-border:  rgba(124,158,248,0.22);
+  }
+
+  .section-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--theme-section-label);
+    margin-bottom: 14px;
   }
 
   .feature-grid {
@@ -176,8 +364,7 @@
   .feature-card:hover::after { opacity: 1; }
 
   .card-icon {
-    width: 42px;
-    height: 42px;
+    width: 42px; height: 42px;
     border-radius: 10px;
     background: var(--theme-card-icon-bg);
     border: 1px solid var(--theme-card-icon-border);
@@ -206,11 +393,7 @@
     justify-content: space-between;
     margin-top: 4px;
   }
-  .card-badges {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
+  .card-badges { display: flex; align-items: center; gap: 6px; }
   .card-badge {
     font-size: 10px;
     font-weight: 600;
@@ -244,140 +427,310 @@
   }
   .feature-card:hover .card-go { color: var(--accent); transform: translateX(3px); }
 
-  .return-link {
-    position: fixed;
-    bottom: 24px;
-    left: 50%;
-    transform: translateX(-50%);
-    font-size: 11px;
-    color: var(--theme-link-color);
-    text-decoration: none;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    border: 1px solid var(--theme-link-border);
-    border-radius: 5px;
-    padding: 4px 12px;
-    white-space: nowrap;
-    transition: color 0.15s, border-color 0.15s;
-  }
-  .return-link:hover { color: var(--theme-link-color-hover); border-color: var(--theme-link-border-hover); }
-
-  #env-badge {
-    position: fixed;
-    bottom: 20px;
-    left: 24px;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    background: var(--theme-env-badge-bg);
-    border: 1px solid var(--theme-env-badge-border);
-    border-radius: 20px;
-    padding: 5px 12px;
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+  /* ===== RESPONSIVE ===== */
+  @media (max-width: 768px) {
+    .sidebar {
+      transform: translateX(-100%);
+    }
+    .sidebar.open {
+      transform: translateX(0);
+    }
+    .main-content {
+      margin-left: 0;
+      padding: 20px 16px 48px;
+    }
+    .mobile-topbar {
+      display: flex;
+    }
+    .page-heading {
+      display: none;
+    }
   }
 
   @media (max-width: 480px) {
-    header { padding: 20px 16px 0; }
-    .hero { padding: 32px 16px 28px; }
-    .grid-wrap { padding: 0 12px 48px; }
+    .stats-row {
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .stat-number { font-size: 22px; }
+    .feature-grid { grid-template-columns: 1fr; }
   }
 </style>
 <link rel="stylesheet" href="/api/themes/active/styles.css">
 </head>
 <body>
 
-<header>
-  <a href="/api/admin/logout" class="logout-btn">Sign out</a>
-</header>
+<!-- Mobile sidebar overlay -->
+<div class="sidebar-overlay" id="sidebar-overlay"></div>
 
-<div class="hero">
-  <div class="hero-logo" role="img" aria-label="GenesisOS"></div>
-  <div class="hero-label">Admin</div>
-  <h1>Brain Engine Platform</h1>
-</div>
-
-<div class="grid-wrap">
-  <div class="feature-grid" id="card-grid">
-    <div style="padding:12px 4px;color:var(--theme-text-muted);font-size:12px;">Loading…</div>
+<!-- Sidebar -->
+<nav class="sidebar" id="sidebar" aria-label="Admin navigation">
+  <div class="sidebar-header">
+    <div class="sidebar-logo" role="img" aria-label="GenesisOS"></div>
+    <div class="sidebar-admin-label">Admin</div>
   </div>
-</div>
 
-<a href="/" class="return-link">Return to landing page</a>
+  <div class="sidebar-nav">
+    <a href="/dashboard" class="nav-link" data-path="/dashboard">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="12" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="12" width="7" height="7" rx="1.5"/><rect x="12" y="12" width="7" height="7" rx="1.5"/></svg>
+      Overview
+    </a>
+    <a href="/dashboard/onboarding" class="nav-link" data-path="/dashboard/onboarding">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M11 2a9 9 0 1 0 9 9"/><path d="M11 2v9l6.4-6.4"/><circle cx="11" cy="11" r="2"/></svg>
+      Onboarding
+    </a>
+    <a href="/dashboard/agents" class="nav-link" data-path="/dashboard/agents">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M3 3h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H13l-4 3v-3H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M7 8h8M7 11h5"/></svg>
+      Agents
+    </a>
+    <a href="/dashboard/knowledge" class="nav-link" data-path="/dashboard/knowledge">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><ellipse cx="11" cy="6" rx="7" ry="3"/><path d="M4 6v4c0 1.66 3.13 3 7 3s7-1.34 7-3V6"/><path d="M4 10v4c0 1.66 3.13 3 7 3s7-1.34 7-3v-4"/></svg>
+      Knowledge
+    </a>
+    <a href="/dashboard/training" class="nav-link" data-path="/dashboard/training">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M11 2L2 7l9 5 9-5-9-5Z"/><path d="M2 7v6l9 5 9-5V7"/></svg>
+      Training
+    </a>
+    <a href="/dashboard/questionnaires" class="nav-link" data-path="/dashboard/questionnaires">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><rect x="4" y="2" width="14" height="18" rx="2"/><path d="M8 7h6M8 11h6M8 15h4"/></svg>
+      Questionnaires
+    </a>
+    <a href="/dashboard/page-flows" class="nav-link" data-path="/dashboard/page-flows">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><rect x="2" y="9" width="6" height="6" rx="1.5"/><rect x="14" y="2" width="6" height="6" rx="1.5"/><rect x="14" y="16" width="6" height="6" rx="1.5"/><path d="M8 12h4v-6h2M12 12h2v6"/></svg>
+      Page Flows
+    </a>
+    <a href="/dashboard/products" class="nav-link" data-path="/dashboard/products">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M20 12l-8 8-9-9V3h8l9 9Z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>
+      Products
+    </a>
+    <a href="/dashboard/standing" class="nav-link" data-path="/dashboard/standing">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><circle cx="11" cy="11" r="8"/><path d="M11 7v4l3 3"/></svg>
+      Standing
+    </a>
+    <a href="/dashboard/themes" class="nav-link" data-path="/dashboard/themes">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><circle cx="11" cy="11" r="8"/><path d="M11 3v16M3 11h16"/><path d="M5.1 5.1l11.8 11.8M16.9 5.1L5.1 16.9"/></svg>
+      Themes
+    </a>
+    <a href="/dashboard/connectors" class="nav-link" data-path="/dashboard/connectors">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M6 6l3 3M13 13l3 3M14 7a3 3 0 0 1 0 4.24l-1.06 1.06"/><path d="M8 15a3 3 0 0 1-4.24-4.24l1.06-1.06M9 9l4 4"/></svg>
+      Connectors
+    </a>
+    <a href="/dashboard/rss-feeds" class="nav-link" data-path="/dashboard/rss-feeds">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1" fill="currentColor" stroke="none"/></svg>
+      RSS Feeds
+    </a>
+    <a href="/dashboard/gardener" class="nav-link" data-path="/dashboard/gardener">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M12 2a7 7 0 0 1 7 7c0 5-7 11-7 11S5 14 5 9a7 7 0 0 1 7-7Z"/><circle cx="12" cy="9" r="2.5"/></svg>
+      Gardener
+    </a>
+  </div>
+
+  <div class="sidebar-footer">
+    <div id="env-badge"></div>
+    <a href="/api/admin/logout" class="signout-link">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M9 21H5a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      Sign out
+    </a>
+    <a href="/" class="return-link-sidebar">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+      Return to site
+    </a>
+  </div>
+</nav>
+
+<!-- Main content -->
+<div class="main-content">
+
+  <!-- Mobile top bar -->
+  <div class="mobile-topbar">
+    <button class="hamburger" id="hamburger" aria-label="Open navigation">
+      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.8"><path d="M3 6h16M3 11h16M3 16h16"/></svg>
+    </button>
+    <span class="mobile-title">Dashboard</span>
+  </div>
+
+  <h1 class="page-heading">Brain Engine Platform</h1>
+
+  <!-- Stats row -->
+  <div class="stats-row" id="stats-row"></div>
+
+  <!-- Card grid -->
+  <div class="grid-wrap">
+    <div>
+      <div class="section-label">Capabilities</div>
+      <div class="feature-grid" id="card-grid">
+        <div style="padding:12px 4px;color:var(--theme-text-muted);font-size:12px;">Loading…</div>
+      </div>
+    </div>
+  </div>
+
+</div>
 
 <script>
-(async () => {
+// Active nav link
+(function () {
+  const path = window.location.pathname.replace(/\/$/, '') || '/dashboard';
+  document.querySelectorAll('.nav-link[data-path]').forEach(function (a) {
+    const p = a.dataset.path;
+    if (p === path || (p !== '/dashboard' && path.startsWith(p))) {
+      a.classList.add('active');
+    }
+  });
+})();
+
+// Mobile sidebar toggle
+(function () {
+  const btn = document.getElementById('hamburger');
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('sidebar-overlay');
+  function openSidebar() {
+    sidebar.classList.add('open');
+    overlay.style.display = 'block';
+    btn.setAttribute('aria-label', 'Close navigation');
+  }
+  function closeSidebar() {
+    sidebar.classList.remove('open');
+    overlay.style.display = 'none';
+    btn.setAttribute('aria-label', 'Open navigation');
+  }
+  btn.addEventListener('click', openSidebar);
+  overlay.addEventListener('click', closeSidebar);
+})();
+
+// Env badge
+(async function () {
   try {
     const r = await fetch("/api/admin/env", { credentials: "include" });
     if (!r.ok) return;
     const { env } = await r.json();
     const col = { PRODUCTION: "#ef4444", QA: "#f59e0b", DEV: "#6b7280" }[env] || "#888";
-    const el = document.getElementById("env-badge") || document.createElement("div");
-    el.id = "env-badge";
-    el.innerHTML = `<span style="width:7px;height:7px;border-radius:50%;background:${col};flex-shrink:0;display:inline-block"></span>`
-      + `<span style="font-size:10px;font-weight:700;letter-spacing:0.5px;color:${col};text-transform:uppercase">${env}</span>`;
-    if (!el.parentNode) document.body.appendChild(el);
-  } catch {}
+    const el = document.getElementById("env-badge");
+    if (!el) return;
+    el.style.display = "flex";
+    el.innerHTML =
+      '<span style="width:7px;height:7px;border-radius:50%;background:' + col + ';flex-shrink:0;display:inline-block"></span>' +
+      '<span style="font-size:10px;font-weight:700;letter-spacing:0.5px;color:' + col + ';text-transform:uppercase">' + env + '</span>';
+  } catch (e) {}
 })();
-</script>
-<script>
-  // Every dashboard card — core platform pages and tenant AdminNavExtensions alike —
-  // comes from one endpoint now, each carrying its own Live + Core/Customised
-  // provenance flag, so the page no longer needs a separate "Platform" vs
-  // "Extensions" grouping: it's a single flat grid.
-  const CARD_ICONS = {
-    onboarding: '<path d="M11 2a9 9 0 1 0 9 9"/><path d="M11 2v9l6.4-6.4"/><circle cx="11" cy="11" r="2"/>',
-    consultant: '<path d="M3 3h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H13l-4 3v-3H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M7 8h8M7 11h5"/>',
-    knowledge: '<ellipse cx="11" cy="6" rx="7" ry="3"/><path d="M4 6v4c0 1.66 3.13 3 7 3s7-1.34 7-3V6"/><path d="M4 10v4c0 1.66 3.13 3 7 3s7-1.34 7-3v-4"/>',
-    training: '<path d="M11 2L2 7l9 5 9-5-9-5Z"/><path d="M2 7v6l9 5 9-5V7"/>',
-    questionnaires: '<rect x="4" y="2" width="14" height="18" rx="2"/><path d="M8 7h6M8 11h6M8 15h4"/>',
-    themes: '<circle cx="11" cy="11" r="8"/><path d="M11 3v16M3 11h16"/><path d="M5.1 5.1l11.8 11.8M16.9 5.1L5.1 16.9"/>',
-    agents: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="12" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="12" width="7" height="7" rx="1.5"/><rect x="12" y="12" width="7" height="7" rx="1.5"/>',
-    'page-flows': '<rect x="2" y="9" width="6" height="6" rx="1.5"/><rect x="14" y="2" width="6" height="6" rx="1.5"/><rect x="14" y="16" width="6" height="6" rx="1.5"/><path d="M8 12h4v-6h2M12 12h2v6"/>',
-    products: '<path d="M20 12l-8 8-9-9V3h8l9 9Z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
-    generic: '<rect x="4" y="4" width="14" height="14" rx="2"/><path d="M8 11h6"/>',
-  };
 
-  function cardEl(card) {
-    const a = document.createElement("a");
-    a.href = card.path;
-    a.className = "feature-card";
-    const provClass = card.core ? "prov-core" : "prov-customised";
-    const provLabel = card.core ? "Core" : "Customised";
-    a.innerHTML = `
-      <div class="card-icon">
-        <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6">${CARD_ICONS[card.icon] || CARD_ICONS.generic}</svg>
-      </div>
-      <div>
-        <div class="card-title"></div>
-        <div class="card-desc"></div>
-      </div>
-      <div class="card-footer">
-        <div class="card-badges">
-          <span class="card-badge">${card.live ? "Live" : "Off"}</span>
-          <span class="prov-badge ${provClass}"><span class="dot"></span>${provLabel}</span>
-        </div>
-        <svg class="card-go" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 8h10M9 4l4 4-4 4"/>
-        </svg>
-      </div>`;
-    a.querySelector(".card-title").textContent = card.label;
-    a.querySelector(".card-desc").textContent = card.description;
-    return a;
+// Stats row
+(async function () {
+  var STATS = [
+    {
+      label: 'Clients',
+      endpoint: '/api/admin/clients',
+      icon: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    },
+    {
+      label: 'Engagements',
+      endpoint: '/api/admin/engagements',
+      icon: '<path d="M20 12l-8 8-9-9V3h8l9 9Z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+    },
+    {
+      label: 'Layer 1 Sources',
+      endpoint: '/api/admin/knowledge/sources',
+      icon: '<ellipse cx="11" cy="6" rx="7" ry="3"/><path d="M4 6v4c0 1.66 3.13 3 7 3s7-1.34 7-3V6"/><path d="M4 10v4c0 1.66 3.13 3 7 3s7-1.34 7-3v-4"/>',
+    },
+    {
+      label: 'Subscriptions',
+      endpoint: '/api/admin/standing/subscriptions',
+      icon: '<circle cx="11" cy="11" r="8"/><path d="M11 7v4l3 3"/>',
+    },
+  ];
+
+  async function fetchCount(endpoint) {
+    try {
+      var r = await fetch(endpoint, { credentials: 'include' });
+      if (!r.ok) return null;
+      var data = await r.json();
+      if (Array.isArray(data)) return data.length;
+      if (data !== null && typeof data === 'object') {
+        if (typeof data.count === 'number') return data.count;
+        if (typeof data.total === 'number') return data.total;
+        if (typeof data.totalElements === 'number') return data.totalElements;
+        if (Array.isArray(data.content)) return data.totalElements != null ? data.totalElements : data.content.length;
+      }
+      if (typeof data === 'number') return data;
+      return null;
+    } catch (e) {
+      return null;
+    }
   }
 
-  (async () => {
-    const grid = document.getElementById("card-grid");
-    try {
-      const r = await fetch("/api/admin/dashboard-cards", { credentials: "include" });
-      if (!r.ok) throw new Error("dashboard-cards fetch failed");
-      const cards = await r.json();
-      grid.innerHTML = "";
-      cards.forEach(card => grid.appendChild(cardEl(card)));
-    } catch {
-      grid.innerHTML = '<div style="padding:12px 4px;color:var(--theme-text-muted);font-size:12px;">Couldn\'t load capabilities.</div>';
-    }
-  })();
+  var row = document.getElementById('stats-row');
+  var results = await Promise.all(STATS.map(function (s) { return fetchCount(s.endpoint); }));
+
+  STATS.forEach(function (stat, i) {
+    var count = results[i];
+    if (count === null) return;
+    var tile = document.createElement('div');
+    tile.className = 'stat-tile';
+    tile.innerHTML =
+      '<div class="stat-tile-body">' +
+        '<div class="stat-number">' + count.toLocaleString() + '</div>' +
+        '<div class="stat-label">' + stat.label + '</div>' +
+      '</div>' +
+      '<div class="stat-icon">' +
+        '<svg viewBox="0 0 22 22" stroke-width="1.6">' + stat.icon + '</svg>' +
+      '</div>';
+    row.appendChild(tile);
+  });
+})();
+
+// Card grid
+var CARD_ICONS = {
+  onboarding: '<path d="M11 2a9 9 0 1 0 9 9"/><path d="M11 2v9l6.4-6.4"/><circle cx="11" cy="11" r="2"/>',
+  consultant: '<path d="M3 3h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H13l-4 3v-3H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M7 8h8M7 11h5"/>',
+  knowledge: '<ellipse cx="11" cy="6" rx="7" ry="3"/><path d="M4 6v4c0 1.66 3.13 3 7 3s7-1.34 7-3V6"/><path d="M4 10v4c0 1.66 3.13 3 7 3s7-1.34 7-3v-4"/>',
+  training: '<path d="M11 2L2 7l9 5 9-5-9-5Z"/><path d="M2 7v6l9 5 9-5V7"/>',
+  questionnaires: '<rect x="4" y="2" width="14" height="18" rx="2"/><path d="M8 7h6M8 11h6M8 15h4"/>',
+  themes: '<circle cx="11" cy="11" r="8"/><path d="M11 3v16M3 11h16"/><path d="M5.1 5.1l11.8 11.8M16.9 5.1L5.1 16.9"/>',
+  agents: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="12" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="12" width="7" height="7" rx="1.5"/><rect x="12" y="12" width="7" height="7" rx="1.5"/>',
+  'page-flows': '<rect x="2" y="9" width="6" height="6" rx="1.5"/><rect x="14" y="2" width="6" height="6" rx="1.5"/><rect x="14" y="16" width="6" height="6" rx="1.5"/><path d="M8 12h4v-6h2M12 12h2v6"/>',
+  products: '<path d="M20 12l-8 8-9-9V3h8l9 9Z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  generic: '<rect x="4" y="4" width="14" height="14" rx="2"/><path d="M8 11h6"/>',
+};
+
+function cardEl(card) {
+  var a = document.createElement("a");
+  a.href = card.path;
+  a.className = "feature-card";
+  var provClass = card.core ? "prov-core" : "prov-customised";
+  var provLabel = card.core ? "Core" : "Customised";
+  a.innerHTML =
+    '<div class="card-icon">' +
+      '<svg viewBox="0 0 22 22" fill="none" stroke-width="1.6">' + (CARD_ICONS[card.icon] || CARD_ICONS.generic) + '</svg>' +
+    '</div>' +
+    '<div>' +
+      '<div class="card-title"></div>' +
+      '<div class="card-desc"></div>' +
+    '</div>' +
+    '<div class="card-footer">' +
+      '<div class="card-badges">' +
+        '<span class="card-badge">' + (card.live ? "Live" : "Off") + '</span>' +
+        '<span class="prov-badge ' + provClass + '"><span class="dot"></span>' + provLabel + '</span>' +
+      '</div>' +
+      '<svg class="card-go" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M3 8h10M9 4l4 4-4 4"/>' +
+      '</svg>' +
+    '</div>';
+  a.querySelector(".card-title").textContent = card.label;
+  a.querySelector(".card-desc").textContent = card.description;
+  return a;
+}
+
+(async function () {
+  var grid = document.getElementById("card-grid");
+  try {
+    var r = await fetch("/api/admin/dashboard-cards", { credentials: "include" });
+    if (!r.ok) throw new Error("dashboard-cards fetch failed");
+    var cards = await r.json();
+    grid.innerHTML = "";
+    cards.forEach(function (card) { grid.appendChild(cardEl(card)); });
+  } catch (e) {
+    grid.innerHTML = '<div style="padding:12px 4px;color:var(--theme-text-muted);font-size:12px;">Couldn\'t load capabilities.</div>';
+  }
+})();
 </script>
 </body>
 </html>
