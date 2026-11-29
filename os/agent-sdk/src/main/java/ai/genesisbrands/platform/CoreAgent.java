@@ -110,4 +110,21 @@ public interface CoreAgent {
     default List<String> producesAssetKinds() {
         return List.of();
     }
+
+    /**
+     * The agent's {@code availableForLiveView} when no admin has saved a catalog row for it. True
+     * by default (today's behaviour). An agent that customers should reach only through the
+     * Consultant (the asset agents) returns false. An admin's saved row always wins.
+     */
+    default boolean defaultAvailableForLiveView() {
+        return true;
+    }
+
+    /**
+     * The agent's {@code availableForConsultant} when no admin has saved a catalog row for it.
+     * False by default; the asset agents return true. An admin's saved row always wins.
+     */
+    default boolean defaultAvailableForConsultant() {
+        return false;
+    }
 }

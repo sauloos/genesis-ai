@@ -16,11 +16,19 @@ dependencies {
     compileOnly 'org.springframework.boot:spring-boot-starter-data-jpa'
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
+    // Layout engine (ai.genesisbrands.fulfilment.render). Both are provided by the adopting app,
+    // never added by this module: PDFBox comes with os/runtime; Playwright comes with the
+    // brand-book agent in genesis-brands. Without Playwright on the classpath the renderer
+    // still produces HTML, and PDF/PNG report themselves unavailable.
+    compileOnly 'com.microsoft.playwright:playwright:1.47.0'
+    compileOnly 'org.apache.pdfbox:pdfbox:2.0.24'
 
     testImplementation project(':os:runtime')
     testImplementation 'org.springframework.boot:spring-boot-starter-web'
     testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'com.microsoft.playwright:playwright:1.47.0'
+    testImplementation 'org.apache.pdfbox:pdfbox:2.0.24'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
