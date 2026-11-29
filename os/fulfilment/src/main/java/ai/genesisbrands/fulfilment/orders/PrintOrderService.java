@@ -184,7 +184,9 @@ public class PrintOrderService {
     }
 
     private static void requireApproved(ClientResource r) {
-        if (!ClientResource.APPROVED.equals(r.getStatus()) || r.getProofApprovedAt() == null) {
+        // An ordered resource keeps its approved proof (options are locked once ordered), so Reorder works.
+        boolean approved = ClientResource.APPROVED.equals(r.getStatus()) || ClientResource.ORDERED.equals(r.getStatus());
+        if (!approved || r.getProofApprovedAt() == null) {
             throw OrderException.conflict("Every item needs an approved proof before it can be ordered.");
         }
     }

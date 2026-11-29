@@ -11,8 +11,8 @@ import java.util.List;
 
 /**
  * Charges through the existing {@link PaymentService}. In MOCK mode that records a succeeded
- * payment without Stripe. In TEST/LIVE it needs a {@link SavedCardCharger} (deferred): the
- * Checkout-session path cannot charge a client who is not on the Stripe page.
+ * payment without Stripe. In TEST/LIVE it charges the client's saved card through
+ * {@link PaymentService#chargeSavedCard} (or an app's {@link SavedCardCharger}); a client with no saved card gets a 402.
  */
 @Slf4j
 @Service
@@ -35,11 +35,12 @@ public class PaymentServiceGateway implements PaymentGateway {
             return new Charge(outcome.payment().getId());
         }
         SavedCardCharger charger = saved.getIfAvailable();
-        if (charger == null) {
-            throw new OrderException(503, "Paying for print orders by card is not available yet.");
-        }
         try {
-            return new Charge(charger.charge(clientRef, amountCents, currency, idempotencyKey, description));
+            // An app-supplied charger wins; otherwise PaymentService charges the client's saved Stripe card.
+            String ref = charger != null
+                ? charger.charge(clientRef, amountCents, currency, idempotencyKey, description)
+                : payments.chargeSavedCard(clientRef, amountCents, currency, idempotencyKey, description);
+            return new Charge(ref);
         } catch (RuntimeException e) {
             log.warn("Saved-card charge failed for client {}: {}", clientRef, e.getMessage());
             throw new OrderException(402, "Your card could not be charged. Please check your payment details.");
@@ -49,11 +50,13 @@ public class PaymentServiceGateway implements PaymentGateway {
     @Override
     public void refund(String paymentRef, String reason) {
         SavedCardCharger charger = saved.getIfAvailable();
-        if (charger != null && paymentRef != null) {
+        if (paymentRef == null) return;
+        if (charger != null) {
             charger.refund(paymentRef, reason);
+        } else if (paymentRef.startsWith("pi_")) {
+            payments.refundPaymentIntent(paymentRef);
         } else {
-            // MOCK payments have nothing to return; a real refund needs the deferred SavedCardCharger.
-            log.info("No refund issued for payment {} ({}): no saved-card charger", paymentRef, reason);
+            log.info("No refund issued for payment {} ({}): mock payment", paymentRef, reason);
         }
     }
 }

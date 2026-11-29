@@ -298,6 +298,89 @@ public class PaymentService {
         }
     }
 
+    /**
+     * Charges the client's saved Stripe card off-session (print orders; the client is not on a
+     * Stripe page). The customer is found through the client's own earlier subscription or
+     * payment intent, never from a request. Idempotent on {@code idempotencyKey} (Stripe key).
+     * Inert in MOCK mode (callers use {@link #startCheckout} there). VERIFY against a Stripe
+     * test account before enabling in LIVE.
+     *
+     * @return the PaymentIntent id, stored as the order's payment reference
+     * @throws IllegalStateException when Stripe is not configured, the client has no saved card or the charge fails
+     */
+    public String chargeSavedCard(String clientUserId, long amountCents, String currency,
+                                  String idempotencyKey, String description) {
+        Payment.Mode mode = currentMode();
+        String secretKey = secretKeyFor(mode);
+        if (mode == Payment.Mode.MOCK || secretKey == null || secretKey.isBlank()) {
+            throw new IllegalStateException("Stripe is not configured");
+        }
+        Stripe.apiKey = secretKey;
+        try {
+            String customerId = savedCustomerId(clientUserId);
+            if (customerId == null) throw new IllegalStateException("No saved card for this client");
+            com.stripe.model.Customer customer = com.stripe.model.Customer.retrieve(customerId);
+            String method = customer.getInvoiceSettings() == null ? null : customer.getInvoiceSettings().getDefaultPaymentMethod();
+            if (method == null) {
+                var methods = customer.listPaymentMethods(com.stripe.param.CustomerListPaymentMethodsParams.builder()
+                    .setType(com.stripe.param.CustomerListPaymentMethodsParams.Type.CARD).setLimit(1L).build());
+                if (methods.getData().isEmpty()) throw new IllegalStateException("No saved card for this client");
+                method = methods.getData().get(0).getId();
+            }
+            com.stripe.param.PaymentIntentCreateParams params = com.stripe.param.PaymentIntentCreateParams.builder()
+                .setAmount(amountCents).setCurrency(currency.toLowerCase())
+                .setCustomer(customerId).setPaymentMethod(method)
+                .setOffSession(true).setConfirm(true)
+                .setDescription(description)
+                .putMetadata("clientUserId", clientUserId)
+                .build();
+            com.stripe.model.PaymentIntent pi = com.stripe.model.PaymentIntent.create(params,
+                com.stripe.net.RequestOptions.builder().setIdempotencyKey("print-" + idempotencyKey).build());
+            if (!"succeeded".equals(pi.getStatus())) {
+                throw new IllegalStateException("Charge not completed: " + pi.getStatus());
+            }
+            Payment payment = new Payment();
+            payment.setId(UUID.randomUUID().toString());
+            payment.setFlowSessionToken("print-" + idempotencyKey);
+            payment.setWidgetId("print-order");
+            payment.setCartJson("[]");
+            payment.setAmountCents(amountCents);
+            payment.setCurrency(currency);
+            payment.setClientUserId(clientUserId);
+            payment.setMode(mode);
+            payment.setStatus(Payment.Status.SUCCEEDED);
+            payment.setStripePaymentIntentId(pi.getId());
+            paymentRepo.save(payment);
+            return pi.getId();
+        } catch (StripeException e) {
+            throw new IllegalStateException("Stripe charge failed: " + e.getMessage(), e);
+        }
+    }
+
+    /** Refunds a PaymentIntent made by {@link #chargeSavedCard}. */
+    public void refundPaymentIntent(String paymentIntentId) {
+        String secretKey = secretKeyFor(currentMode());
+        if (currentMode() == Payment.Mode.MOCK || secretKey == null || secretKey.isBlank()) return;
+        Stripe.apiKey = secretKey;
+        try {
+            com.stripe.model.Refund.create(com.stripe.param.RefundCreateParams.builder().setPaymentIntent(paymentIntentId).build());
+        } catch (StripeException e) {
+            throw new IllegalStateException("Stripe refund failed: " + e.getMessage(), e);
+        }
+    }
+
+    private String savedCustomerId(String clientUserId) throws StripeException {
+        List<Payment> succeeded = paymentRepo.findByClientUserIdAndStatus(clientUserId, Payment.Status.SUCCEEDED);
+        Optional<Payment> sub = succeeded.stream()
+            .filter(p -> p.getStripeSubscriptionId() != null && !p.getStripeSubscriptionId().isBlank())
+            .max(Comparator.comparing(Payment::getCreatedAt));
+        if (sub.isPresent()) return Subscription.retrieve(sub.get().getStripeSubscriptionId()).getCustomer();
+        Optional<Payment> pi = succeeded.stream()
+            .filter(p -> p.getStripePaymentIntentId() != null && !p.getStripePaymentIntentId().isBlank())
+            .max(Comparator.comparing(Payment::getCreatedAt));
+        return pi.isPresent() ? com.stripe.model.PaymentIntent.retrieve(pi.get().getStripePaymentIntentId()).getCustomer() : null;
+    }
+
     private String secretKeyFor(Payment.Mode mode) {
         return mode == Payment.Mode.LIVE ? liveSecretKey : testSecretKey;
     }

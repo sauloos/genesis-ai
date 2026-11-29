@@ -296,6 +296,43 @@ rules, values are starting data only.
 - `settings.gradle` auto-includes every `os/print-partners/<id>` with a build.gradle (none yet).
   Both apps adopt `os:print-sdk` and `os:fulfilment`.
 
+### Studio as built (stream S, 2026-11-29): resources, studio widgets, saved-card charge
+
+- **`ResourceService` + `/api/client/resources`** (`os/fulfilment`, package `resources`). Every call
+  is scoped to the signed-in client; another client's id is a 404. Status DRAFT, PROOF_READY,
+  APPROVED, ORDERED.
+  - `GET /`, `POST /` `{assetId, templateId}` (asset must be the client's, template active and not
+    digital-only), `GET /{id}`, `PATCH /{id}` (options validated against the template's
+    optionsSchema: size/stock/colour keys, quantity 1..100000, rush boolean, unknown keys 400;
+    a change withdraws approval and drops stored proofs; 409 once ORDERED).
+  - `GET /{id}/proof?format=png|pdf` renders once through the optional `LayoutRenderer` with brand
+    tokens resolved server-side (`ResourceBrandTokens` over `ClientBrandProvider`, same keys as
+    stream E's `BrandTokens`; swap to E's `BrandTokenResolver` when E merges). No renderer: 503
+    "Rendering is not available right now."; render failure: 502.
+  - `POST /{id}/quote` `{quantity?, country?}` (one total, no partner or cost),
+    `POST /{id}/approve-proof`, `POST /{id}/order` `{quoteId, shippingAddressId, idempotencyKey}`
+    (quote must contain this resource, status APPROVED or ORDERED).
+- **Reorder fix in stream R's `PrintOrderService.requireApproved`**: it now accepts ORDERED
+  resources whose `proofApprovedAt` is set, otherwise Reorder always returned 409.
+- **Widgets** (modules under `os/widgets/`, adopted by both apps):
+  - `resourceStudio`: keys `assetId`, `templateId`, `resourceId`, `title`, `listenForPick`,
+    `ordersUrl`. Opens from config, from bus `template.picked`, or via `ctx.mountWidget` from
+    dashboardCatalog/dashboardAssets. Emits bus `resource.updated` and `order.placed`.
+  - `orders`: keys `title`, `emptyText`, `showReorder`. Tracking, cancel in the hold, Reorder.
+    Refreshes on `order.placed`.
+  - `shippingAddresses`: keys `title`, `selectable`, `defaultCountry`. With `selectable` it emits
+    bus `address.picked {id, country}`, which the studio uses for its address step.
+  - All three have a simulate mode that makes no API calls.
+- **Payment**: `PaymentService.chargeSavedCard` (os/runtime) creates an off-session confirmed Stripe
+  PaymentIntent (idempotency key `print-<key>`) for the client's saved card and records a `Payment`;
+  `PaymentServiceGateway` calls it, and an app `SavedCardCharger` bean still wins. MOCK mode records
+  a payment without Stripe. Failures are a 402. **Unverified against a Stripe test account.**
+- **Deferred**: only clients with an existing Stripe customer and saved card (earlier subscription or
+  payment) can be charged; a SetupIntent card-capture UI is not built.
+- **Seed**: `deploy/seed-print-flows.py` (dry run by default, `--live` writes, idempotent) creates
+  `/live/orders` and adds `shippingAddresses` to `/live/account`; tested against a fake server by
+  `deploy/test_seed_print_flows.py`.
+
 ## Asset agents (CREATE, OS modules `os/agents/<id>`, adopted by both apps)
 
 All of them are thin modules over the shared layout engine. Each one has:

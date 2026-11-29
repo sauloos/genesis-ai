@@ -1,0 +1,407 @@
+// Resource studio: put one of the client's designs on a print template and order it.
+//   options -> proof image -> one price -> approve the proof -> shipping address -> Order
+// Opened by config (assetId + templateId, or resourceId), by bus `template.picked` (from
+// dashboardCatalog), or into the asset drawer through ctx.mountWidget. Backed by
+// /api/client/resources; the shipping step mounts the shippingAddresses widget (selectable) and
+// listens for bus `address.picked`. Emits bus `resource.updated` and `order.placed`.
+// The price shown is one figure (shipping and tax included); no partner is ever named.
+// Simulate mode (admin preview) makes a fake resource, quote and order and sends nothing.
+const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
+const OPTION_LISTS = [['size', 'sizes', 'Size'], ['stock', 'stocks', 'Paper / material'], ['colour', 'colours', 'Colour']];
+
+const money = (n, cur) => {
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur || 'USD' }).format(Number(n)); }
+  catch (_) { return `${n} ${cur || ''}`.trim(); }
+};
+const uuid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'k' + Date.now() + Math.random().toString(16).slice(2));
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+function fakeResource(assetId, templateId) {
+  return {
+    id: 'sim-resource', assetId, templateId, templateName: 'Sample template', category: 'stationery',
+    options: {}, status: 'DRAFT', renderingAvailable: true,
+    optionChoices: {
+      sizes: [{ key: 'std', label: 'Standard' }, { key: 'large', label: 'Large' }],
+      stocks: [{ key: 'matte', label: 'Matte 400gsm' }, { key: 'gloss', label: 'Gloss 350gsm' }],
+      quantityTiers: [25, 50, 100, 250],
+    },
+  };
+}
+
+export async function mount(container, widget, ctx) {
+  ctx = ctx || {};
+  const cfg = (widget && widget.config) || {};
+  const simulate = !!ctx.simulate;
+  const title = typeof cfg.title === 'string' ? cfg.title : 'Print this design';
+  const ordersUrl = typeof cfg.ordersUrl === 'string' && cfg.ordersUrl ? cfg.ordersUrl : '/live/orders';
+  const listen = cfg.listenForPick === true || cfg.listenForPick === 'true';
+
+  container.classList.add('rs-panel');
+  container.innerHTML = '';
+  if (title) container.appendChild(el('div', 'rs-label', title));
+  const body = el('div', 'rs-body');
+  container.appendChild(body);
+
+  const st = { res: null, quote: null, addressId: null, country: null, proofUrl: null, orderKey: null, busy: false };
+  let gen = 0; // bumps on every restart so stale async work is ignored
+
+  async function api(path, init) {
+    const res = await fetch('/api/client/resources' + path, { headers: HEADERS, ...init });
+    if (!res.ok) {
+      const b = await res.json().catch(() => ({}));
+      const err = new Error(b.message || 'Something went wrong. Please try again.');
+      err.status = res.status;
+      throw err;
+    }
+    return res;
+  }
+  const json = async (path, init) => (await api(path, init)).json();
+  const emitUpdated = () => { if (ctx.bus && st.res) ctx.bus.emit('resource.updated', { resourceId: st.res.id, status: st.res.status, simulated: simulate }); };
+
+  // ── start ──────────────────────────────────────────────────────────────────
+  async function start(assetId, templateId, resourceId) {
+    const my = ++gen;
+    if (st.proofUrl) { URL.revokeObjectURL(st.proofUrl); }
+    Object.assign(st, { res: null, quote: null, addressId: null, country: null, proofUrl: null, orderKey: null, busy: false });
+    body.innerHTML = '';
+    body.appendChild(el('p', 'rs-note', 'Setting things up…'));
+    try {
+      if (simulate) st.res = fakeResource(assetId, templateId);
+      else if (resourceId) st.res = await json('/' + encodeURIComponent(resourceId));
+      else st.res = await json('', { method: 'POST', body: JSON.stringify({ assetId, templateId }) });
+    } catch (e) {
+      if (my === gen) showError(e.message);
+      return;
+    }
+    if (my !== gen) return;
+    emitUpdated();
+    build();
+    await refreshProof();
+  }
+
+  function showError(msg) {
+    body.innerHTML = '';
+    const p = el('p', 'rs-error', msg);
+    p.setAttribute('role', 'alert');
+    body.appendChild(p);
+  }
+
+  // ── layout ─────────────────────────────────────────────────────────────────
+  let optsHost, proofHost, priceHost, approveHost, shipHost, orderHost;
+  function build() {
+    body.innerHTML = '';
+    body.appendChild(el('h3', 'rs-name', st.res.templateName));
+    const sections = [
+      ['1. Choose your options', optsHost = el('div', 'rs-step')],
+      ['2. Check the proof', proofHost = el('div', 'rs-step')],
+      ['3. Price', priceHost = el('div', 'rs-step')],
+      ['4. Approve', approveHost = el('div', 'rs-step')],
+      ['5. Where should it go?', shipHost = el('div', 'rs-step')],
+      ['6. Order', orderHost = el('div', 'rs-step')],
+    ];
+    sections.forEach(([h, host]) => {
+      const sec = el('section', 'rs-section');
+      sec.appendChild(el('h4', 'rs-heading', h));
+      sec.appendChild(host);
+      body.appendChild(sec);
+    });
+    renderOptions();
+    renderProof(null);
+    renderPrice();
+    renderApprove();
+    renderShipping();
+    renderOrder();
+  }
+
+  // ── 1. options ─────────────────────────────────────────────────────────────
+  function renderOptions() {
+    optsHost.innerHTML = '';
+    const choices = st.res.optionChoices || {};
+    const form = el('div', 'rs-fields');
+    const inputs = {};
+    OPTION_LISTS.forEach(([key, list, label]) => {
+      const items = choices[list];
+      if (!items || !items.length) return;
+      const wrap = el('label', 'rs-field');
+      wrap.appendChild(el('span', 'rs-field-label', label));
+      const sel = el('select', 'rs-select');
+      items.forEach(i => sel.appendChild(new Option(i.label || i.key, i.key)));
+      sel.value = st.res.options[key] || items[0].key;
+      wrap.appendChild(sel);
+      form.appendChild(wrap);
+      inputs[key] = sel;
+    });
+    const tiers = choices.quantityTiers;
+    const qWrap = el('label', 'rs-field');
+    qWrap.appendChild(el('span', 'rs-field-label', 'Quantity'));
+    let qty;
+    if (tiers && tiers.length) {
+      qty = el('select', 'rs-select');
+      tiers.forEach(t => qty.appendChild(new Option(String(t), String(t))));
+      qty.value = String(st.res.options.quantity || tiers[0]);
+    } else {
+      qty = el('input', 'rs-input');
+      qty.type = 'number';
+      qty.min = '1';
+      qty.step = '1';
+      qty.value = String(st.res.options.quantity || 1);
+    }
+    qWrap.appendChild(qty);
+    form.appendChild(qWrap);
+    optsHost.appendChild(form);
+    const err = el('p', 'rs-error');
+    err.setAttribute('role', 'alert');
+    const go = el('button', 'outcome-btn-inline rs-btn rs-btn-primary', 'Update proof');
+    go.type = 'button';
+    go.addEventListener('click', async () => {
+      const options = {};
+      Object.keys(inputs).forEach(k => { options[k] = inputs[k].value; });
+      options.quantity = Number(qty.value);
+      if (!Number.isInteger(options.quantity) || options.quantity < 1) { err.textContent = 'Quantity must be a whole number, 1 or more.'; return; }
+      err.textContent = '';
+      go.disabled = true;
+      try {
+        if (simulate) st.res = { ...st.res, options, status: 'DRAFT' };
+        else st.res = await json('/' + encodeURIComponent(st.res.id), { method: 'PATCH', body: JSON.stringify(options) });
+        st.quote = null;
+        st.orderKey = null;
+        emitUpdated();
+        renderPrice(); renderApprove(); renderOrder();
+        await refreshProof();
+      } catch (e) { err.textContent = e.message; }
+      go.disabled = false;
+    });
+    optsHost.append(err, go);
+    if (st.res.status === 'ORDERED') {
+      optsHost.querySelectorAll('select,input,button').forEach(n => { n.disabled = true; });
+      optsHost.appendChild(el('p', 'rs-note', 'This item was ordered, so its options are locked. You can order it again below.'));
+    }
+  }
+
+  // ── 2. proof ───────────────────────────────────────────────────────────────
+  function renderProof(state, message) {
+    proofHost.innerHTML = '';
+    if (state === 'loading') { proofHost.appendChild(el('p', 'rs-note', 'Making your proof…')); return; }
+    if (state === 'error') {
+      const p = el('p', 'rs-error', message);
+      p.setAttribute('role', 'alert');
+      proofHost.appendChild(p);
+      const retry = el('button', 'rs-btn', 'Try again');
+      retry.type = 'button';
+      retry.addEventListener('click', refreshProof);
+      proofHost.appendChild(retry);
+      return;
+    }
+    if (state === 'ready') {
+      const frame = el('div', 'rs-proof');
+      if (simulate) {
+        frame.appendChild(el('div', 'rs-proof-sample', 'Sample proof'));
+      } else {
+        const img = document.createElement('img');
+        img.alt = 'Proof of your ' + st.res.templateName;
+        img.src = st.proofUrl;
+        frame.appendChild(img);
+      }
+      proofHost.appendChild(frame);
+      if (!simulate) {
+        const pdf = el('button', 'rs-btn', 'Open PDF proof');
+        pdf.type = 'button';
+        pdf.addEventListener('click', async () => {
+          try {
+            const blob = await (await api('/' + encodeURIComponent(st.res.id) + '/proof?format=pdf')).blob();
+            window.open(URL.createObjectURL(blob), '_blank', 'noopener');
+          } catch (e) { pdf.textContent = e.message; }
+        });
+        proofHost.appendChild(pdf);
+      }
+      proofHost.appendChild(el('p', 'rs-note', 'The proof shows your brand on this product. Check the spelling, colours and layout.'));
+      return;
+    }
+    proofHost.appendChild(el('p', 'rs-note', 'Your proof appears here.'));
+  }
+
+  async function refreshProof() {
+    const my = gen;
+    renderProof('loading');
+    if (simulate) {
+      st.res = { ...st.res, status: 'PROOF_READY' };
+      renderProof('ready');
+      renderApprove();
+      await fetchQuote();
+      return;
+    }
+    try {
+      const blob = await (await api('/' + encodeURIComponent(st.res.id) + '/proof?format=png')).blob();
+      if (my !== gen) return;
+      if (st.proofUrl) URL.revokeObjectURL(st.proofUrl);
+      st.proofUrl = URL.createObjectURL(blob);
+      st.res = await json('/' + encodeURIComponent(st.res.id));
+      renderProof('ready');
+      renderApprove();
+      emitUpdated();
+      await fetchQuote();
+    } catch (e) {
+      if (my !== gen) return;
+      renderProof('error', e.status === 503 ? 'Proofs are not available right now. Please try again later.' : e.message);
+    }
+  }
+
+  // ── 3. price ───────────────────────────────────────────────────────────────
+  async function fetchQuote() {
+    const my = gen;
+    priceHost.innerHTML = '';
+    priceHost.appendChild(el('p', 'rs-note', 'Working out your price…'));
+    try {
+      if (simulate) {
+        const q = Number(st.res.options.quantity || 25);
+        st.quote = { id: 'sim-quote', total: 8 + q * 0.5, currency: 'USD', expiresAt: new Date(Date.now() + 30 * 60000).toISOString(), quantity: q };
+      } else {
+        st.quote = await json('/' + encodeURIComponent(st.res.id) + '/quote', { method: 'POST', body: JSON.stringify({ country: st.country || undefined }) });
+      }
+      st.orderKey = uuid();
+    } catch (e) {
+      if (my !== gen) return;
+      st.quote = null;
+      renderPrice(e.message);
+      renderOrder();
+      return;
+    }
+    if (my !== gen) return;
+    renderPrice();
+    renderOrder();
+  }
+
+  function renderPrice(error) {
+    priceHost.innerHTML = '';
+    if (error) {
+      const p = el('p', 'rs-error', error);
+      p.setAttribute('role', 'alert');
+      priceHost.appendChild(p);
+      return;
+    }
+    if (!st.quote) { priceHost.appendChild(el('p', 'rs-note', 'Your price appears once the proof is ready.')); return; }
+    priceHost.appendChild(el('div', 'rs-price', money(st.quote.total, st.quote.currency)));
+    priceHost.appendChild(el('p', 'rs-note', `${st.quote.quantity} ${st.quote.quantity === 1 ? 'item' : 'items'}, shipping and tax included. This price is held for 30 minutes.`));
+  }
+
+  // ── 4. approve ─────────────────────────────────────────────────────────────
+  function renderApprove() {
+    approveHost.innerHTML = '';
+    const approved = st.res.status === 'APPROVED' || st.res.status === 'ORDERED';
+    const ready = st.res.status === 'PROOF_READY' || approved;
+    const wrap = el('label', 'rs-check');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = approved;
+    box.disabled = !ready || st.res.status === 'ORDERED';
+    wrap.append(box, el('span', null, 'I have checked the proof and approve it for printing.'));
+    approveHost.appendChild(wrap);
+    const err = el('p', 'rs-error');
+    err.setAttribute('role', 'alert');
+    approveHost.appendChild(err);
+    box.addEventListener('change', async () => {
+      if (!box.checked) { box.checked = approved; return; } // approval is withdrawn by changing options
+      box.disabled = true;
+      try {
+        if (simulate) st.res = { ...st.res, status: 'APPROVED' };
+        else st.res = await json('/' + encodeURIComponent(st.res.id) + '/approve-proof', { method: 'POST' });
+        emitUpdated();
+        renderApprove();
+        renderOrder();
+      } catch (e) { err.textContent = e.message; box.checked = false; box.disabled = false; }
+    });
+  }
+
+  // ── 5. shipping ────────────────────────────────────────────────────────────
+  let offPick = null;
+  async function renderShipping() {
+    shipHost.innerHTML = '';
+    if (offPick) { offPick(); offPick = null; }
+    const stage = el('div', 'rs-ship');
+    shipHost.appendChild(stage);
+    try {
+      if (!ctx.mountWidget || !ctx.bus) throw new Error('no host support');
+      offPick = ctx.bus.on('address.picked', p => {
+        st.addressId = p && p.id;
+        const country = p && p.country;
+        renderOrder();
+        if (country && country !== st.country) { st.country = country; if (st.res.status !== 'DRAFT') fetchQuote(); }
+      });
+      await ctx.mountWidget('shippingAddresses', stage, { selectable: true, title: '' });
+    } catch (e) {
+      stage.innerHTML = '';
+      stage.appendChild(el('p', 'rs-error', 'Your addresses are not available right now.'));
+    }
+  }
+
+  // ── 6. order ───────────────────────────────────────────────────────────────
+  function renderOrder(done) {
+    orderHost.innerHTML = '';
+    if (done) {
+      const p = el('p', 'rs-success', done);
+      p.setAttribute('role', 'status');
+      orderHost.appendChild(p);
+      const a = el('a', 'rs-btn', 'See my orders');
+      a.href = ordersUrl;
+      orderHost.appendChild(a);
+      return;
+    }
+    const approved = st.res.status === 'APPROVED' || st.res.status === 'ORDERED';
+    const missing = [];
+    if (!st.quote) missing.push('a price');
+    if (!approved) missing.push('proof approval');
+    if (!st.addressId && !simulate) missing.push('a shipping address');
+    const err = el('p', 'rs-error');
+    err.setAttribute('role', 'alert');
+    const btn = el('button', 'rs-btn rs-btn-primary', st.quote ? `Order for ${money(st.quote.total, st.quote.currency)}` : 'Order');
+    btn.type = 'button';
+    btn.disabled = missing.length > 0;
+    if (missing.length) orderHost.appendChild(el('p', 'rs-note', 'Still needed: ' + missing.join(', ') + '.'));
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      err.textContent = '';
+      try {
+        if (!simulate && st.quote.expiresAt && new Date(st.quote.expiresAt).getTime() < Date.now()) {
+          await fetchQuote();
+          err.textContent = 'Your price had expired, so we refreshed it. Please check it and order again.';
+          return;
+        }
+        if (!simulate) {
+          await json('/' + encodeURIComponent(st.res.id) + '/order', { method: 'POST',
+            body: JSON.stringify({ quoteId: st.quote.id, shippingAddressId: st.addressId, idempotencyKey: st.orderKey }) });
+          st.res = await json('/' + encodeURIComponent(st.res.id));
+        } else {
+          st.res = { ...st.res, status: 'ORDERED' };
+        }
+        emitUpdated();
+        if (ctx.bus) ctx.bus.emit('order.placed', { resourceId: st.res.id, simulated: simulate });
+        renderApprove();
+        renderOrder(simulate ? 'Sample order placed (nothing was sent).'
+          : 'Thank you, your order is in. We hold it for one hour in case you change your mind, and you can cancel it from your orders until then.');
+      } catch (e) {
+        err.textContent = e.message;
+        btn.disabled = false;
+      }
+    });
+    orderHost.append(err, btn);
+  }
+
+  // ── open ───────────────────────────────────────────────────────────────────
+  const assetId = typeof cfg.assetId === 'string' ? cfg.assetId : '';
+  const templateId = typeof cfg.templateId === 'string' ? cfg.templateId : '';
+  const resourceId = typeof cfg.resourceId === 'string' ? cfg.resourceId : '';
+  if (ctx.bus && (listen || !(resourceId || (assetId && templateId)))) {
+    ctx.bus.on('template.picked', p => { if (p && p.assetId && p.templateId) start(p.assetId, p.templateId, ''); });
+  }
+  if (resourceId || (assetId && templateId)) {
+    await start(assetId, templateId, resourceId);
+  } else {
+    body.appendChild(el('p', 'rs-note', 'Pick a template to start.'));
+  }
+}
