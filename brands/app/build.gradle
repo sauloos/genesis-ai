@@ -36,10 +36,12 @@ dependencies {
     implementation project(':os:widgets:question')
     implementation project(':os:widgets:redirect')
     implementation project(':os:widgets:logout')
+    implementation project(':os:widgets:accountMenu')
     implementation project(':os:widgets:payment')
     implementation project(':os:widgets:productOptions')
     implementation project(':os:widgets:questionnaire')
     implementation project(':brands:widgets:accountStatus')
+    implementation project(':brands:widgets:accountSettings')
     implementation project(':brands:widgets:brandResults')
     implementation project(':brands:widgets:logoAssessment')
     implementation project(':os:widgets:login')
@@ -65,6 +67,7 @@ dependencies {
     // Spring Boot starters used directly in brands:app code
     // (os:runtime's implementation deps are not transitively visible)
     implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.security:spring-security-crypto'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     // Outbound mail for lifecycle emails; inert until the app sets spring.mail.host.
     implementation 'org.springframework.boot:spring-boot-starter-mail'

@@ -1,0 +1,307 @@
+/**
+ * Account settings widget — four tabs: Profile, Security, Subscription, Support.
+ * Calls /api/client/account/* (brands/app AccountController).
+ */
+const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
+
+// ── Simulate data ──────────────────────────────────────────────────────────
+
+const SAMPLE_PROFILE = { id: 'sample', name: 'Jane Doe', email: 'jane@example.com', createdAt: new Date().toISOString() };
+const SAMPLE_SUBSCRIPTION = { packageKey: 'package.medium', packageLabel: 'Growth', createdAt: new Date().toISOString(), expiresAt: null };
+
+const FAQ = [
+  {
+    q: 'How do I regenerate my brand assets?',
+    a: 'Open the Brand Dashboard, find the asset you want to update, and click the regenerate button. You can optionally leave feedback to guide the new version.',
+  },
+  {
+    q: 'How do I share my brand book?',
+    a: 'On the Brand Dashboard, click "Download" next to your brand book to get a PDF you can share with your team, printers, or partners.',
+  },
+  {
+    q: 'How do I upgrade my plan?',
+    a: 'Click "Upgrade" on the Subscription tab above, or visit your subscription page. Plan upgrades take effect immediately.',
+  },
+  {
+    q: 'How do I connect my brand to external tools?',
+    a: 'Go to Connections in your account menu. From there you can generate API keys to connect Genesis AI to your own tools and workflows.',
+  },
+];
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+function apiFetch(ctx, path, init) {
+  if (ctx.session) {
+    return ctx.session.fetch(path, init);
+  }
+  return fetch(path, { ...init, headers: { ...HEADERS, ...(init && init.headers) } });
+}
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+  } catch (_) {
+    return iso;
+  }
+}
+
+function flash(el, msg, ok) {
+  el.textContent = msg;
+  el.className = 'acs-flash ' + (ok ? 'acs-flash-ok' : 'acs-flash-err');
+  el.style.display = '';
+  setTimeout(() => { el.style.display = 'none'; }, 4000);
+}
+
+// ── Tab renderers ──────────────────────────────────────────────────────────
+
+function renderProfile(panel, ctx) {
+  panel.innerHTML = '<p class="acs-loading">Loading…</p>';
+
+  async function load() {
+    try {
+      const res = await apiFetch(ctx, '/api/client/account/profile');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function init() {
+    const profile = ctx.simulate ? SAMPLE_PROFILE : await load();
+    if (!profile) {
+      panel.innerHTML = '<p class="acs-error">Could not load profile.</p>';
+      return;
+    }
+
+    panel.innerHTML = `
+      <form class="acs-form" id="acs-profile-form" novalidate>
+        <div class="acs-field">
+          <label class="acs-label" for="acs-name">Name</label>
+          <input class="acs-input" id="acs-name" type="text" value="${escHtml(profile.name || '')}" autocomplete="name" />
+        </div>
+        <div class="acs-field">
+          <label class="acs-label" for="acs-email">Email</label>
+          <input class="acs-input" id="acs-email" type="email" value="${escHtml(profile.email || '')}" autocomplete="email" />
+        </div>
+        <div class="acs-actions">
+          <button class="acs-btn-primary" type="submit">Save changes</button>
+        </div>
+        <p class="acs-flash" style="display:none"></p>
+      </form>
+    `;
+
+    if (ctx.simulate) return;
+
+    panel.querySelector('#acs-profile-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = panel.querySelector('[type="submit"]');
+      const flashEl = panel.querySelector('.acs-flash');
+      btn.disabled = true;
+      btn.textContent = 'Saving…';
+      try {
+        const res = await apiFetch(ctx, '/api/client/account/profile', {
+          method: 'PATCH',
+          headers: HEADERS,
+          body: JSON.stringify({
+            name: panel.querySelector('#acs-name').value.trim(),
+            email: panel.querySelector('#acs-email').value.trim(),
+          }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          flash(flashEl, err.message || `Error ${res.status}`, false);
+        } else {
+          flash(flashEl, 'Profile updated.', true);
+        }
+      } catch (_) {
+        flash(flashEl, 'Could not save. Try again.', false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save changes';
+      }
+    });
+  }
+
+  init();
+}
+
+function renderSecurity(panel, ctx) {
+  panel.innerHTML = `
+    <form class="acs-form" id="acs-pw-form" novalidate>
+      <div class="acs-field">
+        <label class="acs-label" for="acs-cur-pw">Current password</label>
+        <input class="acs-input" id="acs-cur-pw" type="password" autocomplete="current-password" />
+      </div>
+      <div class="acs-field">
+        <label class="acs-label" for="acs-new-pw">New password</label>
+        <input class="acs-input" id="acs-new-pw" type="password" autocomplete="new-password" placeholder="At least 8 characters" />
+      </div>
+      <div class="acs-field">
+        <label class="acs-label" for="acs-confirm-pw">Confirm new password</label>
+        <input class="acs-input" id="acs-confirm-pw" type="password" autocomplete="new-password" />
+      </div>
+      <div class="acs-actions">
+        <button class="acs-btn-primary" type="submit">Change password</button>
+      </div>
+      <p class="acs-flash" style="display:none"></p>
+    </form>
+  `;
+
+  if (ctx.simulate) return;
+
+  panel.querySelector('#acs-pw-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = panel.querySelector('[type="submit"]');
+    const flashEl = panel.querySelector('.acs-flash');
+    const currentPw = panel.querySelector('#acs-cur-pw').value;
+    const newPw = panel.querySelector('#acs-new-pw').value;
+    const confirmPw = panel.querySelector('#acs-confirm-pw').value;
+
+    if (newPw.length < 8) {
+      flash(flashEl, 'New password must be at least 8 characters.', false);
+      return;
+    }
+    if (newPw !== confirmPw) {
+      flash(flashEl, 'Passwords do not match.', false);
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+    try {
+      const res = await apiFetch(ctx, '/api/client/account/change-password', {
+        method: 'POST',
+        headers: HEADERS,
+        body: JSON.stringify({ currentPassword: currentPw, newPassword: newPw }),
+      });
+      if (res.status === 204 || res.ok) {
+        panel.querySelector('#acs-cur-pw').value = '';
+        panel.querySelector('#acs-new-pw').value = '';
+        panel.querySelector('#acs-confirm-pw').value = '';
+        flash(flashEl, 'Password changed successfully.', true);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        flash(flashEl, err.message || `Error ${res.status}`, false);
+      }
+    } catch (_) {
+      flash(flashEl, 'Could not change password. Try again.', false);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Change password';
+    }
+  });
+}
+
+function renderSubscription(panel, ctx) {
+  panel.innerHTML = '<p class="acs-loading">Loading…</p>';
+
+  async function init() {
+    let sub = SAMPLE_SUBSCRIPTION;
+    if (!ctx.simulate) {
+      try {
+        const res = await apiFetch(ctx, '/api/client/account/subscription');
+        if (res.ok) sub = await res.json();
+      } catch (_) {
+        panel.innerHTML = '<p class="acs-error">Could not load subscription.</p>';
+        return;
+      }
+    }
+
+    panel.innerHTML = `
+      <div class="acs-sub-card">
+        <div class="acs-sub-plan">
+          <span class="acs-plan-chip">${escHtml(sub.packageLabel || 'Free')}</span>
+          <a class="acs-btn-primary acs-upgrade-btn" href="/live/subscribe">Upgrade</a>
+        </div>
+        ${sub.createdAt ? `<p class="acs-sub-meta">Active since ${formatDate(sub.createdAt)}</p>` : ''}
+        ${sub.expiresAt ? `<p class="acs-sub-meta">Renews ${formatDate(sub.expiresAt)}</p>` : ''}
+      </div>
+      <div class="acs-sub-info">
+        ${sub.packageKey
+          ? `<p>Your <strong>${escHtml(sub.packageLabel)}</strong> plan gives you access to AI brand generation, the Brand Consultant, improvement runs and social asset creation. For higher limits, upgrade your plan.</p>`
+          : `<p>You are on the <strong>Free</strong> tier. Purchase a plan to unlock brand generation, the Consultant and social asset creation.</p>`}
+      </div>
+    `;
+  }
+
+  init();
+}
+
+function renderSupport(panel) {
+  const faqHtml = FAQ.map(({ q, a }) => `
+    <details class="acs-faq-item">
+      <summary class="acs-faq-q">${escHtml(q)}</summary>
+      <p class="acs-faq-a">${escHtml(a)}</p>
+    </details>
+  `).join('');
+
+  panel.innerHTML = `
+    <div class="acs-support-contact">
+      <p>Need help? Email us at
+        <a class="acs-support-link" href="mailto:support@genesisbrands.ai">support@genesisbrands.ai</a>.
+        We typically respond within one business day.
+      </p>
+    </div>
+    <h3 class="acs-faq-heading">Frequently asked questions</h3>
+    <div class="acs-faq">${faqHtml}</div>
+  `;
+}
+
+// ── Escape helper ──────────────────────────────────────────────────────────
+
+function escHtml(str) {
+  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// ── Mount ─────────────────────────────────────────────────────────────────
+
+export function mount(container, widget, ctx = {}) {
+  const TABS = [
+    { key: 'profile', label: 'Profile' },
+    { key: 'security', label: 'Security' },
+    { key: 'subscription', label: 'Subscription' },
+    { key: 'support', label: 'Support' },
+  ];
+
+  container.innerHTML = `
+    <div class="acs-root">
+      <div class="acs-tabs" role="tablist"></div>
+      <div class="acs-panel"></div>
+    </div>
+  `;
+
+  const tablist = container.querySelector('.acs-tabs');
+  const panel = container.querySelector('.acs-panel');
+
+  let activeTab = 'profile';
+
+  function activateTab(key) {
+    activeTab = key;
+    tablist.querySelectorAll('.acs-tab').forEach(t => {
+      const active = t.dataset.tab === key;
+      t.classList.toggle('acs-tab-active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    panel.innerHTML = '';
+    if (key === 'profile') renderProfile(panel, ctx);
+    else if (key === 'security') renderSecurity(panel, ctx);
+    else if (key === 'subscription') renderSubscription(panel, ctx);
+    else if (key === 'support') renderSupport(panel);
+  }
+
+  TABS.forEach(({ key, label }) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.role = 'tab';
+    btn.className = 'acs-tab';
+    btn.dataset.tab = key;
+    btn.textContent = label;
+    btn.setAttribute('aria-selected', 'false');
+    btn.addEventListener('click', () => activateTab(key));
+    tablist.appendChild(btn);
+  });
+
+  activateTab('profile');
+}

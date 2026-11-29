@@ -1,0 +1,5 @@
+// Widget module — WidgetDescriptor bean plus client module at static/widgets/accountMenu/.
+dependencies {
+    implementation project(':os:widget-sdk')
+    compileOnly 'org.springframework:spring-context'   // provided by the adopting app
+}
