@@ -34,6 +34,7 @@ public class DocumentPreviewWidget implements WidgetDescriptor {
     @Override
     public List<WidgetConfigOption> configOptions() {
         return List.of(
+            new WidgetConfigOption("documentType", "Document type", OptionType.STRING, List.of(), "brand-book"),
             new WidgetConfigOption("heading", "Heading", OptionType.STRING, List.of(), "Look inside your documents"),
             new WidgetConfigOption("intro", "Introduction", OptionType.STRING, List.of(),
                 "A guided look at each document. Pages that are not part of the preview are described, not shown.")
