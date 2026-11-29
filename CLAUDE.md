@@ -270,8 +270,8 @@ and provides the panel/dialog shell — it never owns agent-specific form fields
 rendering, or submit logic. Whatever a Live Dashboard view generates lands back in the Assets
 widget.
 
-**The `/live/dashboard` chrome widgets (`dashboardAgents`, `dashboardAssets`, and the
-not-yet-built `catalog` widget) are core (Genesis OS), not tenant.** Same reasoning as the
+**The `/live/dashboard` chrome widgets (`dashboardAgents`, `dashboardAssets` (the Brand kit
+library) and `dashboardCatalog` (the template gallery, moved to `os/widgets` 2026-11-29)) are core (Genesis OS), not tenant.** Same reasoning as the
 agents themselves: every tenant wants a card grid of available agents and a list of a client's
 generated assets — the mechanism is platform-level. What's tenant-specific is the data behind
 it (Genesis Brands' `Engagement`/`resultsJson`). A widget here must not hardcode tenant REST
@@ -454,7 +454,7 @@ widgetType under `os/widgets/<type>` (core) or `brands/widgets/<type>` (tenant),
 settings.gradle, each carrying its descriptor bean, its own controllers and
 `static/widgets/<type>/`. A widget module depends only on the widget SDK (plus the runtime as
 `compileOnly` when it needs runtime services). Adoption = Gradle dependency: genesis-os does not
-adopt the Genesis Brands widgets (brandResults, dashboardCatalog).
+adopt the Genesis Brands widgets (brandResults).
 
 Brand kit, print and orders (see `docs/fulfilment-plan.md`): `os/fulfilment` (package
 `ai.genesisbrands.fulfilment`) holds the asset library, templates, resources, pricing, starter

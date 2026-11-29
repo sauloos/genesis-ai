@@ -8,9 +8,9 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * Lists the signed-in visitor's completed engagements and their downloadable assets
- * (brand book PDFs, logo zips), locked until payment. Fetches {@code /api/engagements/mine}
- * client-side; no config needed since it's always scoped to the current session's user.
+ * The client's Brand kit: every deliverable (brand book PDFs, logo zips, locked until payment),
+ * stored asset and print resource in one library, with stage chips, filters and an asset drawer.
+ * Fetches {@code /api/client/library} client-side, always scoped to the session's user.
  */
 @Component
 public class DashboardAssetsWidget implements WidgetDescriptor {
@@ -22,17 +22,23 @@ public class DashboardAssetsWidget implements WidgetDescriptor {
 
     @Override
     public String displayName() {
-        return "Dashboard: Assets";
+        return "Dashboard: Brand kit";
     }
 
     @Override
     public String description() {
-        return "The signed-in visitor's completed engagements with PDF/logo downloads, locked until payment.";
+        return "The signed-in visitor's brand kit: deliverables, designs and print items by stage, with downloads and Use it on.";
     }
 
     @Override
     public List<WidgetConfigOption> configOptions() {
-        return List.of(new WidgetConfigOption("upgradeUrl", "Unlock link (page for buying a locked variant)",
-            OptionType.STRING, List.of(), "/live/upgrade"));
+        return List.of(
+            new WidgetConfigOption("upgradeUrl", "Unlock link (page for buying a locked variant)",
+                OptionType.STRING, List.of(), "/live/upgrade"),
+            new WidgetConfigOption("title", "Heading", OptionType.STRING, List.of(), "Your brand kit"),
+            new WidgetConfigOption("defaultFilter", "Filter to start on", OptionType.SELECT,
+                List.of("all", "designs", "print"), "all"),
+            new WidgetConfigOption("showPrices", "Show \"from\" prices on print items", OptionType.BOOLEAN,
+                List.of(), "true"));
     }
 }

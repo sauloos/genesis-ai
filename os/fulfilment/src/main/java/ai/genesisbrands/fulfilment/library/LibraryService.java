@@ -1,0 +1,279 @@
+package ai.genesisbrands.fulfilment.library;
+
+import ai.genesisbrands.fulfilment.ClientAsset;
+import ai.genesisbrands.fulfilment.ClientAssetRepository;
+import ai.genesisbrands.fulfilment.ClientAssetStore;
+import ai.genesisbrands.fulfilment.ClientResource;
+import ai.genesisbrands.fulfilment.ClientResourceRepository;
+import ai.genesisbrands.fulfilment.PricingService;
+import ai.genesisbrands.fulfilment.PrintOrder;
+import ai.genesisbrands.fulfilment.PrintOrderLine;
+import ai.genesisbrands.fulfilment.PrintOrderLineRepository;
+import ai.genesisbrands.fulfilment.PrintOrderRepository;
+import ai.genesisbrands.fulfilment.PrintTemplate;
+import ai.genesisbrands.fulfilment.PrintTemplateRepository;
+import ai.genesisbrands.service.ClientWorkItem;
+import ai.genesisbrands.service.ClientWorkspaceProvider;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static ai.genesisbrands.fulfilment.library.LibraryEntry.*;
+
+/**
+ * Builds the client's brand kit: the tenant's own deliverables ({@link ClientWorkspaceProvider},
+ * optional), stored {@link ClientAsset}s and {@link ClientResource}s merged into one list of
+ * {@link LibraryEntry}. Everything is read by the caller's {@code clientRef}; prices come from an
+ * optional {@link PricingService} and are simply absent without one.
+ */
+@Service
+public class LibraryService {
+
+    private static final Logger log = LoggerFactory.getLogger(LibraryService.class);
+    static final String BASE = "/api/client/library";
+
+    /** The library and what the default view hid. */
+    public record Library(List<LibraryEntry> entries, int hiddenCount, boolean showAll, boolean inProgress,
+                          String statusNote) {}
+
+    private final ClientAssetRepository assets;
+    private final ClientResourceRepository resources;
+    private final PrintTemplateRepository templates;
+    private final PrintOrderRepository orders;
+    private final PrintOrderLineRepository orderLines;
+    private final ObjectProvider<ClientWorkspaceProvider> workspace;
+    private final ObjectProvider<PricingService> pricing;
+    private final ObjectMapper json;
+    private final String priceCountry;
+
+    public LibraryService(ClientAssetRepository assets, ClientResourceRepository resources,
+                          PrintTemplateRepository templates, PrintOrderRepository orders,
+                          PrintOrderLineRepository orderLines, ObjectProvider<ClientWorkspaceProvider> workspace,
+                          ObjectProvider<PricingService> pricing, ObjectMapper json,
+                          @Value("${genesis.fulfilment.library.price-country:US}") String priceCountry) {
+        this.assets = assets;
+        this.resources = resources;
+        this.templates = templates;
+        this.orders = orders;
+        this.orderLines = orderLines;
+        this.workspace = workspace;
+        this.pricing = pricing;
+        this.json = json;
+        this.priceCountry = priceCountry;
+    }
+
+    public Library library(String clientRef, boolean showAll) {
+        List<LibraryEntry> out = new ArrayList<>();
+        int hidden = 0;
+        boolean inProgress = false;
+        String note = null;
+
+        ClientWorkspaceProvider provider = workspace.getIfAvailable();
+        if (provider != null) {
+            List<ClientWorkItem> items = provider.listMine(clientRef);
+            for (ClientWorkItem w : items) {
+                if (w.inProgress()) inProgress = true;
+                if (w.statusNote() != null && w.variants().isEmpty() && note == null) note = w.statusNote();
+            }
+            Visible v = visibleVariants(items, showAll);
+            hidden += v.hidden;
+            for (VariantRef ref : v.variants) out.addAll(deliverableEntries(ref));
+        }
+
+        Map<String, PrintTemplate> tpl = new HashMap<>();
+        templates.findAll().forEach(t -> tpl.put(t.getId(), t));
+        Map<String, Price> prices = new HashMap<>();
+
+        Map<String, ClientAsset> allAssets = new LinkedHashMap<>();
+        for (ClientAsset a : assets.findByClientRefOrderByCreatedAtDesc(clientRef)) {
+            allAssets.put(a.getId(), a);
+            if (ClientAsset.STAGE_ARCHIVED.equals(a.getStage()) && !showAll) { hidden++; continue; }
+            PrintTemplate t = a.getTemplateId() == null ? null : tpl.get(a.getTemplateId());
+            boolean print = t != null && !t.isDigitalOnly();
+            boolean draft = ClientAsset.STAGE_DRAFT.equals(a.getStage());
+            out.add(new LibraryEntry(a.getId(), "asset", a.getLabel() == null ? a.getKind() : a.getLabel(), a.getKind(),
+                draft ? STAGE_DRAFT : STAGE_DESIGN, print ? GROUP_PRINT : GROUP_DESIGN,
+                a.getPreviewKey() == null ? null : BASE + "/assets/" + a.getId() + "/preview", null,
+                assetFormats(a), a.getDerivedFrom(), List.of(),
+                print && !draft ? price(a.getTemplateId(), prices, clientRef) : null,
+                a.getTemplateId(), !draft, false, null, null, List.of(), false));
+        }
+
+        Map<String, String> orderStage = orderStages(clientRef);
+        for (ClientResource r : resources.findByClientRefOrderByCreatedAtDesc(clientRef)) {
+            PrintTemplate t = tpl.get(r.getTemplateId());
+            ClientAsset base = r.getAssetId() == null ? null : allAssets.get(r.getAssetId());
+            String stage = resourceStage(r, orderStage.get(r.getId()));
+            String label = (base != null && base.getLabel() != null ? base.getLabel() : "Design")
+                + (t == null ? "" : " · " + t.getName());
+            boolean open = STAGE_DRAFT.equals(stage) || STAGE_READY.equals(stage);
+            out.add(new LibraryEntry(r.getId(), "resource", label,
+                t == null ? "resource" : orDefault(t.getAssetKind(), t.getCategory()),
+                stage, GROUP_PRINT,
+                base == null || base.getPreviewKey() == null ? null : BASE + "/assets/" + base.getId() + "/preview", null,
+                List.of(), r.getAssetId(), List.of(),
+                open ? price(r.getTemplateId(), prices, clientRef) : null,
+                r.getTemplateId(), STAGE_READY.equals(stage), false, null, null, List.of(), false));
+        }
+
+        return new Library(link(out), hidden, showAll, inProgress, note);
+    }
+
+    // ── Merge rules, kept free of storage so they are unit-testable ──
+
+    record VariantRef(ClientWorkItem item, ClientWorkItem.Variant variant, boolean oneShown) {}
+
+    record Visible(List<VariantRef> variants, int hidden) {}
+
+    /**
+     * The founder rule: past engagements and non-chosen directions are hidden by default. The
+     * current item is the newest one that has variants; when the client chose a direction only
+     * that one shows, otherwise every direction does. {@code showAll} reveals everything.
+     */
+    static Visible visibleVariants(List<ClientWorkItem> items, boolean showAll) {
+        List<VariantRef> shown = new ArrayList<>();
+        int hidden = 0;
+        boolean currentSeen = false;
+        for (ClientWorkItem w : items) {
+            if (w.variants().isEmpty()) continue;
+            boolean current = !currentSeen;
+            currentSeen = true;
+            boolean anyChosen = w.variants().stream().anyMatch(ClientWorkItem.Variant::chosen);
+            for (ClientWorkItem.Variant v : w.variants()) {
+                boolean show = showAll || (current && (!anyChosen || v.chosen()));
+                if (show) shown.add(new VariantRef(w, v, !showAll && anyChosen));
+                else hidden += Math.max(1, v.assets().size());
+            }
+        }
+        return new Visible(shown, hidden);
+    }
+
+    static List<LibraryEntry> deliverableEntries(VariantRef ref) {
+        ClientWorkItem w = ref.item;
+        ClientWorkItem.Variant v = ref.variant;
+        String dir = v.key().isEmpty() ? v.key() : v.key().charAt(0) + v.key().substring(1).toLowerCase();
+        List<Integer> versions = v.versions() == null ? List.of()
+            : v.versions().stream().map(ClientWorkItem.VersionRef::versionNumber).sorted((a, b) -> b - a).toList();
+        List<LibraryEntry> out = new ArrayList<>();
+        if (v.locked()) {
+            out.add(new LibraryEntry(w.id() + ":" + v.key(), "deliverable", dir + " direction", "locked", STAGE_DESIGN,
+                GROUP_DESIGN, v.decision() == null ? null : v.decision().previewUrl(), null, List.of(), null, List.of(),
+                null, null, false, true, w.id(), v.key(), versions, v.chosen()));
+            return out;
+        }
+        int i = 0;
+        for (ClientWorkItem.Asset a : v.assets()) {
+            String id = a.id() != null ? a.id() : w.id() + ":" + v.key() + ":" + i;
+            List<Format> formats = new ArrayList<>();
+            a.formats().forEach(f -> formats.add(new Format(f.key(), f.mime(), f.url())));
+            if (formats.isEmpty() && a.downloadUrl() != null) {
+                formats.add(new Format("image".equals(a.kind()) ? "zip" : "pdf",
+                    "image".equals(a.kind()) ? "application/zip" : "application/pdf", a.downloadUrl()));
+            }
+            String label = ref.oneShown ? a.label() : dir + " · " + a.label();
+            boolean ready = w.unlocked() && a.ready() && !formats.isEmpty();
+            out.add(new LibraryEntry(id, "deliverable", label, a.kind(), STAGE_DESIGN, GROUP_DESIGN, a.previewUrl(),
+                a.inlineSvg(), w.unlocked() ? formats : List.of(), a.derivedFrom(), List.of(), null, null, ready,
+                !w.unlocked(), w.id(), v.key(), versions, v.chosen()));
+            i++;
+        }
+        return out;
+    }
+
+    static String resourceStage(ClientResource r, String orderLineStatus) {
+        return switch (r.getStatus() == null ? "" : r.getStatus()) {
+            case ClientResource.APPROVED -> STAGE_READY;
+            case ClientResource.ORDERED -> switch (orderLineStatus == null ? "" : orderLineStatus) {
+                case PrintOrder.IN_PRODUCTION -> STAGE_PRODUCTION;
+                case PrintOrder.SHIPPED -> STAGE_SHIPPED;
+                case PrintOrder.DELIVERED -> STAGE_DELIVERED;
+                default -> STAGE_ORDERED;
+            };
+            default -> STAGE_DRAFT;
+        };
+    }
+
+    /** Fills each entry's "made from this" children from the others' {@code derivedFrom}. */
+    static List<LibraryEntry> link(List<LibraryEntry> entries) {
+        Map<String, List<String>> kids = new HashMap<>();
+        for (LibraryEntry e : entries) {
+            if (e.derivedFrom() != null) kids.computeIfAbsent(e.derivedFrom(), k -> new ArrayList<>()).add(e.id());
+        }
+        return entries.stream().map(e -> kids.containsKey(e.id()) ? e.withChildren(kids.get(e.id())) : e).toList();
+    }
+
+    // ── Storage-backed helpers ──
+
+    /** The latest non-cancelled line status per resource id, across the client's orders. */
+    private Map<String, String> orderStages(String clientRef) {
+        Map<String, String> out = new HashMap<>();
+        try {
+            // Newest order first: the first status seen for a resource is its latest.
+            for (PrintOrder o : orders.findByClientRefOrderByCreatedAtDesc(clientRef)) {
+                for (PrintOrderLine l : orderLines.findByOrderId(o.getId())) {
+                    if (PrintOrder.CANCELLED.equals(l.getStatus())) continue;
+                    out.putIfAbsent(l.getResourceId(), l.getStatus());
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not read order status for the library: {}", e.toString());
+        }
+        return out;
+    }
+
+    private List<Format> assetFormats(ClientAsset a) {
+        List<Format> out = new ArrayList<>();
+        if (a.getFormatsJson() == null || a.getFormatsJson().isBlank()) return out;
+        try {
+            List<ClientAssetStore.StoredFormat> list = json.readValue(a.getFormatsJson(),
+                new TypeReference<List<ClientAssetStore.StoredFormat>>() {});
+            for (ClientAssetStore.StoredFormat f : list) {
+                out.add(new Format(f.key(), f.mime(), BASE + "/assets/" + a.getId() + "/files/" + f.key()));
+            }
+        } catch (Exception e) {
+            log.warn("Unreadable formats on asset {}: {}", a.getId(), e.toString());
+        }
+        return out;
+    }
+
+    /** Lowest known unit price for a template at quantity 1, or null when there is no pricing. */
+    Price price(String templateId, Map<String, Price> cache, String clientRef) {
+        if (templateId == null) return null;
+        PricingService svc = pricing.getIfAvailable();
+        if (svc == null) return null;
+        if (cache.containsKey(templateId)) return cache.get(templateId);
+        Price p = null;
+        try {
+            ClientResource probe = new ClientResource();
+            probe.setClientRef(clientRef);
+            probe.setTemplateId(templateId);
+            PricingService.Quote q = svc.quote(probe, 1, priceCountry);
+            if (q != null && q.lines() != null && !q.lines().isEmpty() && q.lines().get(0).unitPrice() != null) {
+                p = new Price(q.lines().get(0).unitPrice(), q.currency());
+            }
+        } catch (RuntimeException e) {
+            // Digital-only, unmapped or unpriced templates just show no price.
+        }
+        cache.put(templateId, p);
+        return p;
+    }
+
+    public Optional<ClientAsset> ownedAsset(String clientRef, String assetId) {
+        return assets.findByIdAndClientRef(assetId, clientRef);
+    }
+
+    private static String orDefault(String v, String d) {
+        return v == null || v.isBlank() ? d : v;
+    }
+}
