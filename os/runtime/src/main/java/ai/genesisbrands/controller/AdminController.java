@@ -160,6 +160,10 @@ public class AdminController {
                 "View enforcement status, tier definitions (Starter/Growth/Pro limits), and per-client usage this billing period.",
                 "/dashboard/quotas", "quotas", true, true));
 
+        cards.add(new DashboardCard("activity", "Activity",
+                "Recent client events — engagement lifecycle and standing-agent runs in a live timeline.",
+                "/dashboard/activity", "generic", true, true));
+
         navExtensions.stream()
                 .sorted(Comparator.comparingInt(AdminNavExtension::order))
                 .forEach(ext -> cards.add(new DashboardCard(
