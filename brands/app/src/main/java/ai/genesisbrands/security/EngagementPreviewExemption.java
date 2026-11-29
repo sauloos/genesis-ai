@@ -14,6 +14,10 @@ import org.springframework.stereotype.Component;
  * Each route enforces its own check: the signed-in client must own the engagement (and, for
  * downloads, have paid), or the caller must be an admin. The shared key ships in public JS,
  * so exempting it removes no protection.
+ * <p>
+ * The {@code /directions/{dir}/thumbnail} endpoint is fully public: the engagement UUID is
+ * the access token; it only serves JPEG thumbnails, never PDFs or ZIPs.
+ * </p>
  */
 @Component
 public class EngagementPreviewExemption implements ApiKeyExemption {
@@ -21,6 +25,7 @@ public class EngagementPreviewExemption implements ApiKeyExemption {
     @Override
     public boolean exempts(String path) {
         return path.startsWith("/api/engagements/")
-            && (path.contains("/preview/") || path.contains("/pdf/") || path.contains("/logos/"));
+            && (path.contains("/preview/") || path.contains("/pdf/") || path.contains("/logos/")
+                || path.endsWith("/thumbnail"));
     }
 }
