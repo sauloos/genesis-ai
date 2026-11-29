@@ -107,6 +107,22 @@ public class PrintOrderService {
      */
     public PrintOrder place(String clientRef, String quoteId, boolean proofApproved, String idempotencyKey,
                             String shippingAddressId) {
+        return place(clientRef, quoteId, proofApproved, idempotencyKey, shippingAddressId, null, null);
+    }
+
+    /** The order already placed under {@code idempotencyKey} by this client, so a replay can return it unchanged. */
+    public Optional<PrintOrder> replayOf(String clientRef, String idempotencyKey) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) return Optional.empty();
+        return orders.findByIdempotencyKey(idempotencyKey).map(o -> sameClient(o, clientRef));
+    }
+
+    /**
+     * As {@link #place(String, String, boolean, String, String)} for an order a connector key placed:
+     * the key id is stored on the order (it counts toward the key's spending cap) and the
+     * confirmation email says which key placed it.
+     */
+    public PrintOrder place(String clientRef, String quoteId, boolean proofApproved, String idempotencyKey,
+                            String shippingAddressId, String connectorKeyId, String connectorKeyLabel) {
         if (idempotencyKey == null || idempotencyKey.isBlank()) throw OrderException.invalid("An idempotency key is required.");
         Optional<PrintOrder> existing = orders.findByIdempotencyKey(idempotencyKey);
         if (existing.isPresent()) return sameClient(existing.get(), clientRef);
@@ -132,6 +148,7 @@ public class PrintOrderService {
         PrintOrder order = new PrintOrder();
         order.setClientRef(clientRef);
         order.setIdempotencyKey(idempotencyKey);
+        order.setConnectorKeyId(connectorKeyId);
         order.setQuoteId(quote.id());
         order.setCurrency(quote.currency());
         order.setShipping(quote.shipping());
@@ -179,7 +196,8 @@ public class PrintOrderService {
             r.setStatus(ClientResource.ORDERED);
             resources.save(r);
         }
-        notifier.confirmed(order, address.getEmail());
+        if (connectorKeyId == null) notifier.confirmed(order, address.getEmail());
+        else notifier.confirmed(order, address.getEmail(), connectorKeyLabel == null ? connectorKeyId : connectorKeyLabel);
         return order;
     }
 

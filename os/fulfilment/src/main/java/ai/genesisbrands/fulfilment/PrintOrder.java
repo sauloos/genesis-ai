@@ -92,6 +92,10 @@ public class PrintOrder {
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
 
+    /** The connector key that placed this order, or null for a dashboard or Consultant order. Counts toward that key's spending cap. */
+    @Column(name = "connector_key_id", length = 36)
+    private String connectorKeyId;
+
     @Column(columnDefinition = "TEXT")
     private String error;
 

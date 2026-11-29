@@ -33,6 +33,27 @@ public class ConnectorKeyService {
 
     @Transactional
     public IssuedKey issue(String scope, String clientUserId, String label) {
+        return issue(scope, clientUserId, label, null, null, null);
+    }
+
+    /**
+     * Issues a key. {@code ordersWrite} (CLIENT keys only, off by default) lets the key place print
+     * orders and then requires a positive monthly cap and its currency.
+     */
+    @Transactional
+    public IssuedKey issue(String scope, String clientUserId, String label,
+                           Boolean ordersWrite, java.math.BigDecimal monthlySpendCap, String spendCapCurrency) {
+        boolean orders = Boolean.TRUE.equals(ordersWrite);
+        if (orders) {
+            if (!ConnectorKey.SCOPE_CLIENT.equals(scope)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only a client key can have the orders:write scope");
+            }
+            if (monthlySpendCap == null || monthlySpendCap.signum() <= 0
+                || spendCapCurrency == null || spendCapCurrency.strip().length() != 3) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A key with orders:write needs a monthly spending cap above zero and a three-letter currency");
+            }
+        }
         if (ConnectorKey.SCOPE_CLIENT.equals(scope)) {
             if (clientUserId == null || !clientUsers.existsById(clientUserId)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A client key needs an existing client user");
@@ -55,6 +76,11 @@ public class ConnectorKeyService {
         key.setScope(scope);
         key.setClientUserId(clientUserId);
         key.setLabel(label == null || label.isBlank() ? null : label.strip());
+        if (orders) {
+            key.setOrdersWrite(true);
+            key.setMonthlySpendCap(monthlySpendCap);
+            key.setSpendCapCurrency(spendCapCurrency.strip().toUpperCase());
+        }
         key.setCreatedAt(Instant.now());
         return new IssuedKey(plaintext, repository.save(key));
     }

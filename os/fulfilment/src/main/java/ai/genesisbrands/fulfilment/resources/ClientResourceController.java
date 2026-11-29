@@ -129,7 +129,7 @@ public class ClientResourceController {
     }
 
     /** The choices a client may pick, from the template schema: sizes/stocks/colours as {key,label}, quantityTiers. */
-    private static Map<String, Object> choices(String schema) {
+    public static Map<String, Object> choices(String schema) {
         Map<String, Object> out = new LinkedHashMap<>();
         if (schema == null || schema.isBlank()) return out;
         try {

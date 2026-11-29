@@ -15,10 +15,17 @@ dependencies {
     compileOnly 'org.springframework.boot:spring-boot-starter-web'
     compileOnly 'org.springframework.boot:spring-boot-starter-data-jpa'
     compileOnly 'org.springframework.boot:spring-boot-starter-mail'   // order confirmation email (inert unless configured)
+    // Optional, adopted by the app: Consultant tools and connector (MCP + REST) exposure.
+    compileOnly project(':os:connectors')
+    compileOnly project(':os:agents:consultant')
+    compileOnly 'org.springframework.ai:spring-ai-model'
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
 
     testImplementation project(':os:runtime')
+    testImplementation project(':os:connectors')
+    testImplementation project(':os:agents:consultant')
+    testImplementation 'org.springframework.ai:spring-ai-model'
     testImplementation 'org.springframework.boot:spring-boot-starter-web'
     testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     testImplementation 'org.springframework.boot:spring-boot-starter-mail'

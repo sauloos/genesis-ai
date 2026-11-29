@@ -57,7 +57,7 @@ public class ClientConsultantController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
         if (quotaGuard != null) quotaGuard.requireRound(client.getId());
         String subjectId = resolveSubjectId(client);
-        return consultant.chat(subjectId, req.conversationId(), req.message(), null, List.of(), ConversationMessage.Source.CUSTOMER);
+        return consultant.chat(subjectId, req.conversationId(), req.message(), null, List.of(), ConversationMessage.Source.CUSTOMER, client.getId());
     }
 
     // conversationId is client-supplied (frontend generates it via crypto.randomUUID() for a

@@ -43,8 +43,16 @@ public class OrderNotifier {
     }
 
     public void confirmed(PrintOrder order, String fallbackEmail) {
+        confirmed(order, fallbackEmail, null);
+    }
+
+    /** As {@link #confirmed(PrintOrder, String)}; {@code viaConnector} names the connector key that placed the order, so the client can spot one they did not expect. */
+    public void confirmed(PrintOrder order, String fallbackEmail, String viaConnector) {
         send(order, fallbackEmail, "Your order is confirmed",
-            "Thank you, your order is confirmed.\n\nYou can cancel it until "
+            "Thank you, your order is confirmed.\n\n"
+                + (viaConnector == null ? "" : "It was placed through your connector key '" + viaConnector
+                    + "'. If you did not expect this, cancel it below and revoke the key in your account.\n\n")
+                + "You can cancel it until "
                 + (order.getHoldUntil() == null ? "shortly" : WHEN.format(order.getHoldUntil()))
                 + ". After that it goes to production and cannot be changed.\n");
     }

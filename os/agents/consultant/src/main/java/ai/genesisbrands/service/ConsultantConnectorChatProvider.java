@@ -40,7 +40,7 @@ public class ConsultantConnectorChatProvider implements ConnectorChatProvider {
             .flatMap(subjectResolver::resolveOwnSubjectId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "No consultant subject is available for this account yet"));
         String reply = consultant
-            .chat(subjectId, CONNECTOR_CONVERSATION_ID, message, null, List.of(), ConversationMessage.Source.CUSTOMER)
+            .chat(subjectId, CONNECTOR_CONVERSATION_ID, message, null, List.of(), ConversationMessage.Source.CUSTOMER, clientUserId)
             .collectList()
             .map(chunks -> String.join("", chunks))
             .block(REPLY_TIMEOUT);

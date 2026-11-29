@@ -19,4 +19,16 @@ import java.util.List;
 public interface ConsultantToolProvider {
 
     List<ToolCallback> toolsFor(String subjectId);
+
+    /**
+     * Tools for a chat that belongs to {@code clientUserId}, the client the session (or connector
+     * key) authenticated server-side. A provider whose tools act for a client (print orders)
+     * overrides this and takes its identity only from here, never from tool arguments. The default
+     * ignores the client, so providers scoped by subject alone are unchanged. {@code clientUserId}
+     * is null when the caller has no client identity, and such a provider then offers no tools.
+     * Several providers may be registered; ConsultantService attaches the union of their tools.
+     */
+    default List<ToolCallback> toolsFor(String subjectId, String clientUserId) {
+        return toolsFor(subjectId);
+    }
 }

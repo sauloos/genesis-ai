@@ -57,7 +57,7 @@ public class ConsultantServiceConfiguration {
         ObjectProvider<ConsultantQuotaGuard> quotaGuard
     ) {
         return new ConsultantService(chatModel, retrieval, layer1, subjectProvider, messageRepo, tenantConfig,
-            toolProvider.getIfAvailable(), catalogService, agentProperties, quotaGuard.getIfAvailable());
+            toolProvider.orderedStream().toList(), catalogService, agentProperties, quotaGuard.getIfAvailable());
     }
 
     @Bean

@@ -23,6 +23,11 @@ public interface PrintOrderRepository extends JpaRepository<PrintOrder, String> 
     List<PrintOrder> findByStatusOrderByCreatedAtDesc(String status);
     List<PrintOrder> findTop200ByOrderByCreatedAtDesc();
 
+    /** What a connector key's live (not cancelled) orders add up to since {@code from}, for its monthly cap. */
+    @Query("select coalesce(sum(o.total), 0) from PrintOrder o where o.connectorKeyId = :keyId "
+        + "and o.status <> 'CANCELLED' and o.createdAt >= :from")
+    java.math.BigDecimal spentByKeySince(@Param("keyId") String keyId, @Param("from") Instant from);
+
     /**
      * Claims an order for submission: only one replica wins, because the update matches only while
      * {@code submittedAt} is still null. Returns 1 when claimed.
