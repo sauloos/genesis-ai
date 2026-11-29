@@ -259,6 +259,58 @@ public class EngagementController {
             .body(jpeg);
     }
 
+    // ── Public direction thumbnail (no auth — engagement UUID is the access token) ───
+
+    /**
+     * Serves the cover-page thumbnail JPEG for a direction without requiring authentication.
+     * <p>
+     * Access model: the engagement UUID is treated as an unforgeable token. Only thumbnails
+     * (JPEG, pre-payment preview) are served here — PDFs and logo ZIPs remain behind the
+     * owner + paid-status gate on {@code /pdf/} and {@code /logos/}.
+     * </p>
+     * <ul>
+     *   <li>Engagement not found or not in DONE state → 404.</li>
+     *   <li>Direction unknown → 404.</li>
+     *   <li>Thumbnail not yet stored in blob storage → 404 (never generates on demand).</li>
+     * </ul>
+     */
+    @GetMapping("/{id}/directions/{direction}/thumbnail")
+    public ResponseEntity<byte[]> directionThumbnail(@PathVariable String id,
+                                                      @PathVariable String direction) {
+        Engagement e = engagementRepo.findById(id).orElse(null);
+        if (e == null || e.getStatus() != Engagement.Status.DONE) {
+            return ResponseEntity.notFound().build();
+        }
+
+        DirectionOutput dir = findDirection(e, direction);
+        if (dir == null) return ResponseEntity.notFound().build();
+
+        String hash;
+        try {
+            hash = contentHash(dir);
+        } catch (Exception ex) {
+            log.warn("Could not compute thumbnail hash for engagement {} direction {}: {}", id, direction, ex.getMessage());
+            return ResponseEntity.notFound().build();
+        }
+
+        String blobPath = "previews/%s/%s-%s.jpg".formatted(id, dir.direction().toLowerCase(), hash);
+        byte[] jpeg;
+        try {
+            jpeg = blobStorageService.download(blobPath);
+        } catch (Exception ex) {
+            // Thumbnail not stored yet — the owner preview endpoint generates it on first load
+            return ResponseEntity.notFound().build();
+        }
+        if (jpeg == null || jpeg.length == 0) return ResponseEntity.notFound().build();
+
+        String etag = "\"" + hash + "\"";
+        return ResponseEntity.ok()
+            .contentType(MediaType.IMAGE_JPEG)
+            .header(HttpHeaders.ETAG, etag)
+            .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400, immutable")
+            .body(jpeg);
+    }
+
     private String contentHash(DirectionOutput dir) throws Exception {
         byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
             .digest(objectMapper.writeValueAsBytes(dir));
