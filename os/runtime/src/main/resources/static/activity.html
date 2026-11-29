@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genesis — Client Activity</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --theme-bg-image: url('/bg-earth.jpg');
+    --theme-bg-transform: rotate(180deg);
+    --theme-bg-overlay: rgba(0, 0, 10, 0.52);
+    --theme-body-bg: #000010;
+    --theme-text-primary: #f2f2f2;
+    --theme-text-muted: rgba(255, 255, 255, 0.52);
+    --theme-text-label: rgba(255, 255, 255, 0.38);
+    --theme-card-bg: rgba(255, 255, 255, 0.07);
+    --theme-card-border: rgba(255, 255, 255, 0.10);
+    --theme-backdrop: blur(12px);
+    --theme-btn-color: rgba(255, 255, 255, 0.4);
+    --theme-btn-border: rgba(255, 255, 255, 0.12);
+    --theme-btn-color-hover: rgba(255, 255, 255, 0.75);
+    --theme-btn-border-hover: rgba(255, 255, 255, 0.3);
+    --theme-env-badge-bg: rgba(0, 0, 0, 0.4);
+    --theme-env-badge-border: rgba(255, 255, 255, 0.08);
+
+    --badge-engagement: rgba(59, 130, 246, 0.85);
+    --badge-engagement-bg: rgba(59, 130, 246, 0.12);
+    --badge-engagement-border: rgba(59, 130, 246, 0.3);
+    --badge-agent: rgba(167, 139, 250, 0.85);
+    --badge-agent-bg: rgba(167, 139, 250, 0.12);
+    --badge-agent-border: rgba(167, 139, 250, 0.3);
+    --badge-login: rgba(107, 114, 128, 0.85);
+    --badge-login-bg: rgba(107, 114, 128, 0.12);
+    --badge-login-border: rgba(107, 114, 128, 0.25);
+    --badge-other: rgba(245, 158, 11, 0.85);
+    --badge-other-bg: rgba(245, 158, 11, 0.12);
+    --badge-other-border: rgba(245, 158, 11, 0.3);
+
+    --dot-engagement: #3b82f6;
+    --dot-agent: #a78bfa;
+    --dot-login: #6b7280;
+    --dot-other: #f59e0b;
+    --dot-failed: #ef4444;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    min-height: 100vh; color: var(--theme-text-primary);
+    background: var(--theme-body-bg); position: relative; overflow-x: hidden;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0;
+    background: var(--theme-bg-image) center center / cover no-repeat;
+    transform: var(--theme-bg-transform, none); z-index: -2;
+  }
+  body::after { content: ''; position: fixed; inset: 0; background: var(--theme-bg-overlay); z-index: -1; }
+
+  header { display: flex; align-items: center; justify-content: space-between; padding: 24px 40px 0; }
+  .back-btn {
+    font-size: 12px; color: var(--theme-btn-color); background: none;
+    border: 1px solid var(--theme-btn-border); border-radius: 6px; padding: 5px 12px;
+    cursor: pointer; text-decoration: none; transition: color 0.15s, border-color 0.15s;
+  }
+  .back-btn:hover { color: var(--theme-btn-color-hover); border-color: var(--theme-btn-border-hover); }
+
+  .hero { text-align: center; padding: 36px 24px 28px; }
+  .hero-logo {
+    height: 52px; width: auto; aspect-ratio: 805 / 220; display: block; margin: 0 auto 20px;
+    background-color: var(--theme-text-primary, currentColor);
+    -webkit-mask-image: url(/api/themes/active/logo); mask-image: url(/api/themes/active/logo);
+    -webkit-mask-size: contain; mask-size: contain;
+    -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+    -webkit-mask-position: center; mask-position: center;
+  }
+  .hero-label { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--theme-text-label); margin-bottom: 10px; }
+  .hero h1 { font-size: clamp(20px, 3vw, 28px); font-weight: 600; letter-spacing: -0.3px; }
+  .hero-sub { font-size: 14px; color: var(--theme-text-muted); margin-top: 8px; }
+
+  .main { max-width: 900px; margin: 0 auto; padding: 0 24px 80px; display: flex; flex-direction: column; gap: 16px; }
+
+  .filter-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .filter-input {
+    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border);
+    border-radius: 8px; padding: 7px 12px; color: var(--theme-text-primary); font-size: 13px;
+    backdrop-filter: var(--theme-backdrop);
+  }
+  .filter-input::placeholder { color: var(--theme-text-label); }
+  .filter-input:focus { outline: none; border-color: rgba(255,255,255,0.25); }
+  #client-id { flex: 1; max-width: 260px; }
+  #date-from, #date-to { width: 148px; color-scheme: dark; }
+  .refresh-btn {
+    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border);
+    border-radius: 8px; padding: 7px 14px; color: var(--theme-text-muted); font-size: 13px;
+    cursor: pointer; transition: color 0.15s, border-color 0.15s; white-space: nowrap;
+  }
+  .refresh-btn:hover { color: var(--theme-text-primary); border-color: rgba(255,255,255,0.25); }
+  .count { font-size: 12px; color: var(--theme-text-muted); margin-left: auto; white-space: nowrap; }
+
+  .panel {
+    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 16px;
+    backdrop-filter: var(--theme-backdrop); -webkit-backdrop-filter: var(--theme-backdrop);
+  }
+
+  .feed { list-style: none; padding: 0; }
+
+  .feed-item {
+    display: grid;
+    grid-template-columns: 20px 1fr;
+    gap: 0 14px;
+    align-items: start;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--theme-card-border);
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+  .feed-item:last-child { border-bottom: none; }
+  .feed-item:hover { background: rgba(255,255,255,0.03); }
+  .feed-item.expanded { background: rgba(255,255,255,0.04); }
+
+  .dot-col { display: flex; justify-content: center; padding-top: 4px; }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+    background: var(--dot-other);
+  }
+  .dot.engagement { background: var(--dot-engagement); }
+  .dot.agent      { background: var(--dot-agent); }
+  .dot.login      { background: var(--dot-login); }
+  .dot.failed     { background: var(--dot-failed); }
+
+  .item-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+
+  .item-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .badge {
+    display: inline-block; padding: 2px 7px; border-radius: 20px; font-size: 10px; font-weight: 700;
+    letter-spacing: 0.4px; text-transform: uppercase; white-space: nowrap;
+    color: var(--badge-other); background: var(--badge-other-bg); border: 1px solid var(--badge-other-border);
+  }
+  .badge.engagement { color: var(--badge-engagement); background: var(--badge-engagement-bg); border-color: var(--badge-engagement-border); }
+  .badge.agent      { color: var(--badge-agent);      background: var(--badge-agent-bg);      border-color: var(--badge-agent-border); }
+  .badge.login      { color: var(--badge-login);      background: var(--badge-login-bg);      border-color: var(--badge-login-border); }
+
+  .item-email { font-size: 13px; font-weight: 500; color: var(--theme-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
+  .item-desc  { font-size: 12px; color: var(--theme-text-muted); }
+  .item-ts    { font-size: 11px; color: var(--theme-text-label); margin-left: auto; white-space: nowrap; flex-shrink: 0; }
+
+  .meta-block {
+    display: none; margin-top: 8px; background: rgba(0,0,0,0.25); border-radius: 8px;
+    padding: 10px 12px; font-size: 11px; font-family: 'SF Mono', 'Fira Code', monospace;
+    color: rgba(255,255,255,0.55); line-height: 1.6; white-space: pre-wrap; word-break: break-all;
+  }
+  .meta-block.open { display: block; }
+
+  .empty { text-align: center; padding: 40px 24px; color: var(--theme-text-muted); font-size: 13px; }
+  .error-msg { color: #ef4444; }
+
+  #env-badge {
+    position: fixed; bottom: 20px; left: 24px; display: flex; align-items: center; gap: 7px;
+    background: var(--theme-env-badge-bg); border: 1px solid var(--theme-env-badge-border);
+    border-radius: 20px; padding: 5px 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+
+  @media (max-width: 540px) {
+    header { padding: 20px 16px 0; }
+    .hero { padding: 28px 16px 20px; }
+    .main { padding: 0 16px 60px; }
+    #client-id { max-width: 100%; }
+    #date-from, #date-to { width: 130px; }
+    .item-ts { display: none; }
+  }
+</style>
+<link rel="stylesheet" href="/api/themes/active/styles.css">
+</head>
+<body>
+
+<header>
+  <a href="/dashboard" class="back-btn">← Dashboard</a>
+</header>
+
+<div class="hero">
+  <div class="hero-logo" role="img" aria-label="Genesis"></div>
+  <div class="hero-label">Brain Engine</div>
+  <h1>Client Activity</h1>
+  <p class="hero-sub">Recent client actions — engagements and standing-agent runs.</p>
+</div>
+
+<div class="main">
+  <div class="filter-bar">
+    <input type="text" id="client-id" class="filter-input" placeholder="Filter by client ID or email…" autocomplete="off">
+    <input type="date" id="date-from" class="filter-input" title="From date">
+    <input type="date" id="date-to"   class="filter-input" title="To date">
+    <button class="refresh-btn" id="refresh-btn">Refresh</button>
+    <span class="count" id="count"></span>
+  </div>
+
+  <section class="panel" id="panel">
+    <ul class="feed" id="feed">
+      <li class="empty">Loading…</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let allEvents = [];
+let refreshTimer = null;
+
+function badgeClass(type) {
+  if (!type) return '';
+  if (type.startsWith('ENGAGEMENT')) return 'engagement';
+  if (type === 'AGENT_RUN') return 'agent';
+  if (type === 'LOGIN') return 'login';
+  return '';
+}
+
+function dotClass(type) {
+  if (!type) return '';
+  if (type === 'ENGAGEMENT_FAILED') return 'failed';
+  if (type.startsWith('ENGAGEMENT')) return 'engagement';
+  if (type === 'AGENT_RUN') return 'agent';
+  if (type === 'LOGIN') return 'login';
+  return '';
+}
+
+function relTime(iso) {
+  const diff = Date.now() - new Date(iso).getTime();
+  const s = Math.floor(diff / 1000);
+  if (s < 60) return 'just now';
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + ' min' + (m > 1 ? 's' : '') + ' ago';
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + ' hr' + (h > 1 ? 's' : '') + ' ago';
+  const d = Math.floor(h / 24);
+  if (d < 30) return d + ' day' + (d > 1 ? 's' : '') + ' ago';
+  return new Date(iso).toLocaleDateString();
+}
+
+function absTime(iso) {
+  return new Date(iso).toLocaleString();
+}
+
+function renderFeed(events) {
+  const feed = document.getElementById('feed');
+  document.getElementById('count').textContent = events.length + ' event' + (events.length !== 1 ? 's' : '');
+
+  if (!events.length) {
+    feed.innerHTML = '<li class="empty">No events match the current filters.</li>';
+    return;
+  }
+
+  feed.innerHTML = events.map((ev, i) => {
+    const bc = badgeClass(ev.eventType);
+    const dc = dotClass(ev.eventType);
+    const metaStr = ev.metadata && Object.keys(ev.metadata).length
+      ? JSON.stringify(ev.metadata, null, 2)
+      : null;
+    const emailTrunc = (ev.clientEmail || '').length > 32
+      ? ev.clientEmail.substring(0, 30) + '…'
+      : ev.clientEmail;
+    return `<li class="feed-item" data-index="${i}" title="${esc(absTime(ev.timestamp))}">
+      <div class="dot-col"><div class="dot ${dc}"></div></div>
+      <div class="item-body">
+        <div class="item-top">
+          <span class="badge ${bc}">${esc(ev.eventType)}</span>
+          <span class="item-email" title="${esc(ev.clientEmail)}">${esc(emailTrunc)}</span>
+          <span class="item-ts">${esc(relTime(ev.timestamp))}</span>
+        </div>
+        <div class="item-desc">${esc(ev.description)}</div>
+        ${metaStr ? `<div class="meta-block" id="meta-${i}">${esc(metaStr)}</div>` : ''}
+      </div>
+    </li>`;
+  }).join('');
+
+  feed.querySelectorAll('.feed-item').forEach(el => {
+    el.addEventListener('click', () => {
+      const idx = el.dataset.index;
+      const metaEl = document.getElementById('meta-' + idx);
+      if (!metaEl) return;
+      const open = metaEl.classList.toggle('open');
+      el.classList.toggle('expanded', open);
+    });
+  });
+}
+
+function applyFilters() {
+  const clientFilter = document.getElementById('client-id').value.trim().toLowerCase();
+  const fromVal = document.getElementById('date-from').value;
+  const toVal   = document.getElementById('date-to').value;
+  const fromTs  = fromVal ? new Date(fromVal).getTime() : null;
+  const toTs    = toVal   ? new Date(toVal + 'T23:59:59').getTime() : null;
+
+  let filtered = allEvents;
+  if (clientFilter) {
+    filtered = filtered.filter(ev =>
+      (ev.clientEmail || '').toLowerCase().includes(clientFilter) ||
+      (ev.clientUserId || '').toLowerCase().includes(clientFilter)
+    );
+  }
+  if (fromTs) filtered = filtered.filter(ev => new Date(ev.timestamp).getTime() >= fromTs);
+  if (toTs)   filtered = filtered.filter(ev => new Date(ev.timestamp).getTime() <= toTs);
+
+  renderFeed(filtered);
+}
+
+async function load() {
+  document.getElementById('count').textContent = 'Loading…';
+  try {
+    const url = '/api/admin/client-activity?limit=200';
+    const events = await fetch(url, { credentials: 'include' })
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    allEvents = events;
+    applyFilters();
+  } catch (e) {
+    document.getElementById('feed').innerHTML =
+      `<li class="empty error-msg">Could not load activity: ${esc(e.message)}</li>`;
+    document.getElementById('count').textContent = '';
+  }
+}
+
+document.getElementById('refresh-btn').addEventListener('click', load);
+document.getElementById('client-id').addEventListener('input', applyFilters);
+document.getElementById('date-from').addEventListener('change', applyFilters);
+document.getElementById('date-to').addEventListener('change', applyFilters);
+
+load();
+
+// Auto-refresh every 30 seconds
+refreshTimer = setInterval(load, 30_000);
+
+// Env badge
+(async () => {
+  try {
+    const r = await fetch('/api/admin/env', { credentials: 'include' });
+    if (!r.ok) return;
+    const { env } = await r.json();
+    const col = { PRODUCTION: '#ef4444', QA: '#f59e0b', DEV: '#6b7280' }[env] || '#888';
+    const el = document.createElement('div');
+    el.id = 'env-badge';
+    el.innerHTML = `<span style="width:7px;height:7px;border-radius:50%;background:${col};flex-shrink:0;display:inline-block"></span>`
+      + `<span style="font-size:10px;font-weight:700;letter-spacing:0.5px;color:${col};text-transform:uppercase">${env}</span>`;
+    document.body.appendChild(el);
+  } catch {}
+})();
+</script>
+</body>
+</html>
