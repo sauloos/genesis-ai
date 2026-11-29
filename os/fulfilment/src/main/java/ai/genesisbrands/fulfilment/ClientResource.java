@@ -1,0 +1,74 @@
+package ai.genesisbrands.fulfilment;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * A client's asset set up as an orderable product: the derived asset, the template it sits on
+ * and the client's option choices ({@code optionsJson}: size, stock, colour, quantity).
+ * Status moves {@code DRAFT → PROOF_READY → APPROVED → ORDERED}; an order needs an approved
+ * proof ({@code proofApprovedAt}).
+ */
+@Entity
+@Table(name = "client_resources", indexes = {
+    @Index(name = "idx_client_resources_client", columnList = "client_ref, created_at")})
+@Data
+@NoArgsConstructor
+public class ClientResource {
+
+    public static final String DRAFT = "DRAFT";
+    public static final String PROOF_READY = "PROOF_READY";
+    public static final String APPROVED = "APPROVED";
+    public static final String ORDERED = "ORDERED";
+
+    @Id
+    @Column(length = 36)
+    private String id;
+
+    @Column(name = "client_ref", nullable = false, length = 120)
+    private String clientRef;
+
+    /** The derived {@link ClientAsset#getId()} that gets printed. */
+    @Column(name = "asset_id", length = 36)
+    private String assetId;
+
+    @Column(name = "template_id", nullable = false, length = 36)
+    private String templateId;
+
+    @Column(name = "options_json", columnDefinition = "TEXT")
+    private String optionsJson;
+
+    @Column(nullable = false, length = 20)
+    private String status = DRAFT;
+
+    @Column(name = "proof_approved_at")
+    private Instant proofApprovedAt;
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at")
+    private Instant updatedAt;
+
+    @PrePersist
+    void onCreate() {
+        if (id == null) id = UUID.randomUUID().toString();
+        if (createdAt == null) createdAt = Instant.now();
+        updatedAt = createdAt;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        updatedAt = Instant.now();
+    }
+}

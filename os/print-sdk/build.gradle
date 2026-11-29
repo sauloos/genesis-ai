@@ -1,0 +1,4 @@
+// The print-partner contract every os/print-partners/<id> module compiles against — plain Java,
+// no Spring. Mirrors os/channel-sdk: a partner module ships one PrintPartner bean and nothing
+// else; os/fulfilment owns routing, orders, holds, payment and storage.
+apply plugin: 'java-library'

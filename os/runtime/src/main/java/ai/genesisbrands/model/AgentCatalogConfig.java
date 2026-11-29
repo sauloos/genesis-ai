@@ -38,6 +38,12 @@ public class AgentCatalogConfig {
     @Column(name = "available_for_connectors", nullable = false)
     private boolean availableForConnectors = false;
 
+    /** Opt-in reachability by customers through the Consultant's tools only (default off). An
+     *  agent with this on and live view off is invisible on customer surfaces but callable by
+     *  the customer-aware Consultant — see AgentCatalogService.requireAvailableForCustomerTools. */
+    @Column(name = "available_for_consultant", nullable = false)
+    private boolean availableForConsultant = false;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 

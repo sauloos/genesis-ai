@@ -1,0 +1,29 @@
+// GenesisOS fulfilment runtime — the client's asset library (ClientAsset), print templates,
+// resources (a derived asset set up for print), pricing, starter kits and print orders, routed
+// to whichever PrintPartner beans the app adopts (os/print-partners/*). Platform-neutral: it
+// never knows which partner, agent or tenant model it serves. See docs/fulfilment-plan.md.
+// Inert until configured: ordering and partners stay off until explicitly enabled.
+apply plugin: 'java-library'
+
+configurations {
+    compileOnly { extendsFrom annotationProcessor }
+}
+
+dependencies {
+    api project(':os:print-sdk')
+    compileOnly project(':os:runtime')
+    compileOnly 'org.springframework.boot:spring-boot-starter-web'
+    compileOnly 'org.springframework.boot:spring-boot-starter-data-jpa'
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+
+    testImplementation project(':os:runtime')
+    testImplementation 'org.springframework.boot:spring-boot-starter-web'
+    testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}

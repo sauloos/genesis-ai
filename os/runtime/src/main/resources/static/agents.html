@@ -370,6 +370,10 @@ function renderAgents(agents) {
           <input type="checkbox" data-field="availableForConnectors" ${a.availableForConnectors ? 'checked' : ''}>
           Available to connectors (MCP + REST)
         </label>
+        <label class="toggle-item" title="Let the customer-aware Consultant invoke this agent as a tool, even when its card is hidden from the live dashboard.">
+          <input type="checkbox" data-field="availableForConsultant" ${a.availableForConsultant ? 'checked' : ''}>
+          Available to Consultant tools
+        </label>
         ${a.supportsToolUse ? `
           <label class="toggle-item">
             <input type="checkbox" data-field="toolsEnabled" ${a.toolsEnabled ? 'checked' : ''}>

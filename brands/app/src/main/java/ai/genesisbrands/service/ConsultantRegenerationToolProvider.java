@@ -63,10 +63,11 @@ public class ConsultantRegenerationToolProvider implements ConsultantToolProvide
         }
         String engagementId = subjectId.substring(ENGAGEMENT_PREFIX.length());
 
-        // Only offer tools for agents the admin has made available for live view — a customer
-        // chat must not reach an agent the customer surfaces don't expose.
+        // Only offer tools for agents a customer may reach through Consultant tools (live view
+        // OR availableForConsultant) — a customer chat must not reach an agent the admin hasn't
+        // opened to customers.
         return TOOL_SPECS.stream()
-            .filter(spec -> catalogService.isAvailableForLiveView(spec.agentId()))
+            .filter(spec -> catalogService.isAvailableForCustomerTools(spec.agentId()))
             .<ToolCallback>map(spec -> FunctionToolCallback
                 .builder(spec.toolName(), (RegenerateInput input) -> regenerate(engagementId, spec.agentId(), input))
                 .description(spec.description())
@@ -81,7 +82,8 @@ public class ConsultantRegenerationToolProvider implements ConsultantToolProvide
         String feedback = input != null ? input.feedback() : null;
 
         AgentRegenerationJob job = regenerationService.requestRegeneration(
-            engagementId, engagement.getChosenDirection(), agentId, feedback, engagement.getClientUserId());
+            engagementId, engagement.getChosenDirection(), agentId, feedback, engagement.getClientUserId(),
+            AgentRegenerationService.Origin.CONSULTANT);
 
         return "Started regenerating. Job id: " + job.getId() + ", status: " + job.getStatus()
             + ". This only produces a draft — nothing changes until the client reviews and approves it from their dashboard.";

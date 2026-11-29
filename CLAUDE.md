@@ -142,6 +142,13 @@ any subset:
 | `outcomes`, `page` | the page's outcomes `[{key, label}]`; `{ ended, widgetCount }` |
 | `session` | `{ token, fetch(path, init) }`, calls the flow-session API with the right headers |
 | `saveContext(patch)` | merge a patch into the flow session context |
+| `panel` | `{ open({title, mount(body) → cleanup?, onClose?}) → {close, body}, close(), isOpen() }`: the host drawer (side sheet, full screen under 640px; focus trap, Esc, back gesture) |
+| `mountWidget(type, container, config)` | mount another widget (e.g. into the panel) without importing it; the child's `onOutcome`/`advance` emit `widget.outcome` `{type, key}` on the bus |
+| `bus` | `{ emit(topic, payload), on(topic, fn) → unsubscribe }`, page-scoped events between widgets; topics are plain strings |
+
+Every host supplies `panel` and `bus` from `loader.js`'s `createPageServices()` (one set per
+page, disposed on page change), and `mountWidget` always adds `ctx.mountWidget`. Drawer styles
+live in `/widgets/host.css` (os/runtime, tokens only).
 
 A widget adds its classes with `classList.add` and never overwrites the container's
 `className`, because the host sets `widget-<kebab-type>` on it. It finds its own elements
@@ -250,6 +257,11 @@ connectors) must call `AgentCatalogService.requireAvailableForLiveView(agentId)`
 All non-customer agent surfaces (`/api/agent-generation`, `/api/agent-chat`, `/api/consultant`,
 `/api/playground`, `/api/agents/**` except `live-view`) require admin credentials via
 `AdminAgentApiFilter` — the shared `X-Api-Key` ships in public JS and never counts as admin.
+**Consultant-only agents:** `AgentCatalogConfig.availableForConsultant` (default off) makes an
+agent reachable by customers only through Consultant tools while its live-view card stays
+hidden. Consultant tool paths (the tool roster, tool calls, thread dispatch) call
+`AgentCatalogService.requireAvailableForCustomerTools(agentId)` instead, which passes on live
+view OR consultant; every other customer path keeps `requireAvailableForLiveView`.
 
 **The host surface is always pure chrome.** On Playground's right-hand panel, or in a dialog
 popped up on `/live/dashboard`, selecting an agent loads and renders **that agent's own view
@@ -277,8 +289,10 @@ approve/reject) stay in genesis-brands' `EngagementController` — those are gen
 tenant-specific, not a platform mechanism; the SPI only supplies which URLs/labels/flags to
 show, same division of labor as `ConsultantSubjectProvider`.
 
-**Two output modes** — declared per agent, because they're stored differently, not because
-either is less "pluggable":
+**Two output modes** — declared per agent through `CoreAgent.outputMode()` (`OutputMode.SLOT`
+by default, `CREATE` to append), because they're stored differently, not because either is less
+"pluggable". An agent that makes brand-kit assets lists their kinds in
+`CoreAgent.producesAssetKinds()` (e.g. `business-card`); no other list of "who makes what" exists:
 - **SLOT** — one canonical output per `(engagementId, direction, agentId)`, overwritten in
   place. The 5 current specialists (Copy, Visual Identity, Logo, Playbook, Brand Book) are
   SLOT agents, and are cascade-coupled (regenerating Copy/Visual Identity/Logo requires
@@ -441,6 +455,13 @@ settings.gradle, each carrying its descriptor bean, its own controllers and
 `static/widgets/<type>/`. A widget module depends only on the widget SDK (plus the runtime as
 `compileOnly` when it needs runtime services). Adoption = Gradle dependency: genesis-os does not
 adopt the Genesis Brands widgets (brandResults, dashboardCatalog).
+
+Brand kit, print and orders (see `docs/fulfilment-plan.md`): `os/fulfilment` (package
+`ai.genesisbrands.fulfilment`) holds the asset library, templates, resources, pricing, starter
+kits and print orders; bytes go through `ClientAssetStore`. Print partners mirror channels:
+`os/print-sdk` (`PrintPartner` SPI, package `ai.genesisbrands.platform.print`) and one module per
+partner under `os/print-partners/<id>`, auto-included by settings.gradle and adopted by Gradle
+dependency.
 
 ---
 

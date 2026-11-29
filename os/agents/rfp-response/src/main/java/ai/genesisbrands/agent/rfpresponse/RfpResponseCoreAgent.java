@@ -1,6 +1,7 @@
 package ai.genesisbrands.agent.rfpresponse;
 
 import ai.genesisbrands.platform.CoreAgent;
+import ai.genesisbrands.platform.OutputMode;
 import org.springframework.stereotype.Component;
 
 /**
@@ -45,5 +46,11 @@ public class RfpResponseCoreAgent implements CoreAgent {
     @Override
     public boolean requiresEngagementContext() {
         return false;
+    }
+
+    /** Each run appends a new generated document (GeneratedDocumentController), never a slot. */
+    @Override
+    public OutputMode outputMode() {
+        return OutputMode.CREATE;
     }
 }

@@ -108,10 +108,27 @@ public class AgentRegenerationService {
      */
     public AgentRegenerationJob requestRegeneration(String engagementId, String direction, String agentId,
                                                       String feedback, String callerClientUserId) {
+        return requestRegeneration(engagementId, direction, agentId, feedback, callerClientUserId, Origin.LIVE);
+    }
+
+    /** Which customer surface asked: the Live Dashboard / connectors, or the Consultant's tools. */
+    public enum Origin { LIVE, CONSULTANT }
+
+    /**
+     * As {@link #requestRegeneration(String, String, String, String, String)}, gated per origin:
+     * LIVE requires {@code availableForLiveView}; CONSULTANT requires
+     * {@code requireAvailableForCustomerTools} (live view OR availableForConsultant).
+     */
+    public AgentRegenerationJob requestRegeneration(String engagementId, String direction, String agentId,
+                                                      String feedback, String callerClientUserId, Origin origin) {
         if (!REGENERATABLE_AGENT_IDS.contains(agentId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Agent does not support regeneration: " + agentId);
         }
-        catalogService.requireAvailableForLiveView(agentId);
+        if (origin == Origin.CONSULTANT) {
+            catalogService.requireAvailableForCustomerTools(agentId);
+        } else {
+            catalogService.requireAvailableForLiveView(agentId);
+        }
         Engagement engagement = engagementRepo.findById(engagementId)
             .orElseThrow(() -> new NoSuchElementException("Engagement not found: " + engagementId));
         requireOwner(engagement, callerClientUserId);

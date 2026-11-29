@@ -3,6 +3,7 @@ package ai.genesisbrands.service;
 import ai.genesisbrands.model.AgentCatalogConfig;
 import ai.genesisbrands.platform.AgentCustomOption;
 import ai.genesisbrands.platform.CoreAgent;
+import ai.genesisbrands.platform.OutputMode;
 import ai.genesisbrands.repository.AgentCatalogConfigRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -83,6 +84,30 @@ public class AgentCatalogService {
         }
     }
 
+    /**
+     * True for a registered agent a customer may reach through Consultant tools: either it is
+     * available for live view (so the customer could reach it anyway), or an admin has set
+     * {@code availableForConsultant}. Unknown agent ids are never reachable.
+     */
+    public boolean isAvailableForCustomerTools(String agentId) {
+        if (isAvailableForLiveView(agentId)) return true;
+        if (agentId == null || agents.stream().noneMatch(a -> a.agentId().equals(agentId))) return false;
+        return configRepository.findById(agentId)
+            .map(AgentCatalogConfig::isAvailableForConsultant)
+            .orElse(false);
+    }
+
+    /**
+     * Enforcement point for the customer-aware Consultant's tool paths (tool roster and tool
+     * execution): passes on live view OR consultant, 404 otherwise, like
+     * {@link #requireAvailableForLiveView}.
+     */
+    public void requireAvailableForCustomerTools(String agentId) {
+        if (!isAvailableForCustomerTools(agentId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Agent not available: " + agentId);
+        }
+    }
+
     /** Cheap standalone check for a single agent's toolsEnabled flag — used by ConsultantService
      *  on every chat turn, so it skips building the full catalog via toEntry(). */
     public boolean isToolsEnabled(String agentId) {
@@ -115,6 +140,7 @@ public class AgentCatalogService {
         if (req.abCompareEnabled() != null) config.setAbCompareEnabled(req.abCompareEnabled());
         if (req.toolsEnabled() != null) config.setToolsEnabled(req.toolsEnabled());
         if (req.availableForConnectors() != null) config.setAvailableForConnectors(req.availableForConnectors());
+        if (req.availableForConsultant() != null) config.setAvailableForConsultant(req.availableForConsultant());
         config.setUpdatedAt(Instant.now());
 
         configRepository.save(config);
@@ -155,7 +181,10 @@ public class AgentCatalogService {
             config.map(AgentCatalogConfig::isToolsEnabled).orElse(false),
             agent.requiresEngagementContext(),
             agent.hasPlaygroundView(),
-            config.map(AgentCatalogConfig::isAvailableForConnectors).orElse(false)
+            config.map(AgentCatalogConfig::isAvailableForConnectors).orElse(false),
+            config.map(AgentCatalogConfig::isAvailableForConsultant).orElse(false),
+            agent.outputMode(),
+            agent.producesAssetKinds()
         );
     }
 
@@ -167,12 +196,13 @@ public class AgentCatalogService {
         boolean chatBased, boolean hasLiveView,
         boolean supportsToolUse, boolean toolsEnabled,
         boolean requiresEngagementContext, boolean hasPlaygroundView,
-        boolean availableForConnectors
+        boolean availableForConnectors,
+        boolean availableForConsultant, OutputMode outputMode, List<String> producesAssetKinds
     ) {}
 
     public record UpdateAgentConfigRequest(
         Boolean availableForLiveView, Boolean availableForPlayground, Boolean abCompareEnabled, Boolean toolsEnabled,
-        Boolean availableForConnectors
+        Boolean availableForConnectors, Boolean availableForConsultant
     ) {}
 
     public record PublicAgentEntry(

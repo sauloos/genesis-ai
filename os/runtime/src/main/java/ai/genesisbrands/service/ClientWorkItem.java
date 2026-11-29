@@ -75,6 +75,12 @@ public record ClientWorkItem(
      *     GET that the client's session cookie authorises (no X-Api-Key or other custom
      *     header; exempt it with an {@code ApiKeyExemption}) and that answers with
      *     {@code Content-Disposition: attachment}.
+     * @param id          optional stable asset id (a stored {@code ClientAsset} id in
+     *                    os/fulfilment, or a tenant's own id); null for legacy provider items
+     * @param formats     optional extra downloadable formats of the same asset (PDF, PNG, SVG,
+     *                    ...); empty when the asset has only {@code downloadUrl}
+     * @param derivedFrom optional id of the asset this one was made from (a business card made
+     *                    from the logo), or null
      */
     public record Asset(
         String kind,
@@ -82,8 +88,29 @@ public record ClientWorkItem(
         boolean ready,
         String previewUrl,
         String downloadUrl,
-        String inlineSvg
-    ) {}
+        String inlineSvg,
+        String id,
+        List<AssetFormat> formats,
+        String derivedFrom
+    ) {
+        public Asset {
+            formats = formats == null ? List.of() : List.copyOf(formats);
+        }
+
+        /** The original six-field shape; id, formats and derivedFrom stay empty. */
+        public Asset(String kind, String label, boolean ready, String previewUrl, String downloadUrl, String inlineSvg) {
+            this(kind, label, ready, previewUrl, downloadUrl, inlineSvg, null, List.of(), null);
+        }
+    }
+
+    /**
+     * One downloadable format of an asset.
+     *
+     * @param key  stable format key, e.g. {@code pdf}, {@code png}, {@code svg}, {@code print-pdf}
+     * @param mime its media type
+     * @param url  a plain GET the client's session authorises, like {@link Asset#downloadUrl()}
+     */
+    public record AssetFormat(String key, String mime, String url) {}
 
     public record VersionRef(int versionNumber, Instant createdAt) {}
 }

@@ -26,6 +26,8 @@ dependencies {
     implementation project(':os:connectors')
     implementation project(':os:standing')
     implementation project(':os:previews')
+    implementation project(':os:print-sdk')
+    implementation project(':os:fulfilment')
     implementation project(':os:publishing')
     implementation project(':os:channels:meta')
     implementation project(':os:channels:linkedin')
