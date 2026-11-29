@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genesis — Clients</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --theme-bg-image: url('/bg-earth.jpg');
+    --theme-bg-transform: rotate(180deg);
+    --theme-bg-overlay: rgba(0, 0, 10, 0.52);
+    --theme-body-bg: #000010;
+    --theme-text-primary: #f2f2f2;
+    --theme-text-muted: rgba(255, 255, 255, 0.52);
+    --theme-text-label: rgba(255, 255, 255, 0.38);
+    --theme-card-bg: rgba(255, 255, 255, 0.07);
+    --theme-card-border: rgba(255, 255, 255, 0.10);
+    --theme-backdrop: blur(12px);
+    --theme-btn-color: rgba(255, 255, 255, 0.4);
+    --theme-btn-border: rgba(255, 255, 255, 0.12);
+    --theme-btn-color-hover: rgba(255, 255, 255, 0.75);
+    --theme-btn-border-hover: rgba(255, 255, 255, 0.3);
+    --theme-env-badge-bg: rgba(0, 0, 0, 0.4);
+    --theme-env-badge-border: rgba(255, 255, 255, 0.08);
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    min-height: 100vh; color: var(--theme-text-primary);
+    background: var(--theme-body-bg); position: relative; overflow-x: hidden;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0;
+    background: var(--theme-bg-image) center center / cover no-repeat;
+    transform: var(--theme-bg-transform, none); z-index: -2;
+  }
+  body::after { content: ''; position: fixed; inset: 0; background: var(--theme-bg-overlay); z-index: -1; }
+
+  header { display: flex; align-items: center; justify-content: space-between; padding: 24px 40px 0; }
+  .back-btn {
+    font-size: 12px; color: var(--theme-btn-color); background: none;
+    border: 1px solid var(--theme-btn-border); border-radius: 6px; padding: 5px 12px;
+    cursor: pointer; text-decoration: none; transition: color 0.15s, border-color 0.15s;
+  }
+  .back-btn:hover { color: var(--theme-btn-color-hover); border-color: var(--theme-btn-border-hover); }
+
+  .hero { text-align: center; padding: 36px 24px 28px; }
+  .hero-logo {
+    height: 52px; width: auto; aspect-ratio: 805 / 220; display: block; margin: 0 auto 20px;
+    background-color: var(--theme-text-primary, currentColor);
+    -webkit-mask-image: url(/api/themes/active/logo); mask-image: url(/api/themes/active/logo);
+    -webkit-mask-size: contain; mask-size: contain;
+    -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+    -webkit-mask-position: center; mask-position: center;
+  }
+  .hero-label { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--theme-text-label); margin-bottom: 10px; }
+  .hero h1 { font-size: clamp(20px, 3vw, 28px); font-weight: 600; letter-spacing: -0.3px; }
+  .hero-sub { font-size: 14px; color: var(--theme-text-muted); margin-top: 8px; }
+
+  .main { max-width: 1100px; margin: 0 auto; padding: 0 24px 80px; display: flex; flex-direction: column; gap: 16px; }
+
+  /* Summary bar */
+  .summary-bar {
+    display: flex; gap: 12px; flex-wrap: wrap;
+  }
+  .stat-tile {
+    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border);
+    border-radius: 12px; padding: 14px 20px; backdrop-filter: var(--theme-backdrop);
+    -webkit-backdrop-filter: var(--theme-backdrop); flex: 1; min-width: 140px;
+  }
+  .stat-label { font-size: 11px; color: var(--theme-text-label); text-transform: uppercase; letter-spacing: 0.15em; margin-bottom: 6px; }
+  .stat-value { font-size: 24px; font-weight: 700; color: var(--theme-text-primary); }
+
+  /* Filter bar */
+  .filter-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .filter-input, .filter-select {
+    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border);
+    border-radius: 8px; padding: 7px 12px; color: var(--theme-text-primary); font-size: 13px;
+    backdrop-filter: var(--theme-backdrop); -webkit-backdrop-filter: var(--theme-backdrop);
+  }
+  .filter-input::placeholder { color: var(--theme-text-label); }
+  .filter-input:focus, .filter-select:focus { outline: none; border-color: rgba(255,255,255,0.25); }
+  .filter-select option { background: #0d0d20; }
+  #search-input { flex: 1; min-width: 200px; max-width: 320px; }
+  .count { font-size: 12px; color: var(--theme-text-muted); margin-left: auto; white-space: nowrap; }
+
+  /* Panel / table */
+  .panel {
+    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 16px;
+    backdrop-filter: var(--theme-backdrop); -webkit-backdrop-filter: var(--theme-backdrop);
+    overflow: hidden;
+  }
+
+  .client-table { width: 100%; border-collapse: collapse; }
+  .client-table th {
+    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.15em;
+    color: var(--theme-text-label); padding: 12px 16px; text-align: left;
+    border-bottom: 1px solid var(--theme-card-border); white-space: nowrap;
+  }
+  .client-table td {
+    padding: 12px 16px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,0.05);
+    vertical-align: middle;
+  }
+  .client-table tr:last-child td { border-bottom: none; }
+  .client-table tbody tr:hover { background: rgba(255,255,255,0.03); }
+
+  .cell-email { font-weight: 500; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cell-name { color: var(--theme-text-muted); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cell-date { color: var(--theme-text-label); font-size: 12px; white-space: nowrap; }
+  .cell-count { text-align: center; color: var(--theme-text-muted); }
+  .cell-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  /* Badges */
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 10px; font-weight: 700;
+    letter-spacing: 0.4px; text-transform: uppercase; white-space: nowrap;
+  }
+  .badge-done     { color: #34d399; background: rgba(52,211,153,0.12); border: 1px solid rgba(52,211,153,0.3); }
+  .badge-running  { color: #60a5fa; background: rgba(96,165,250,0.12); border: 1px solid rgba(96,165,250,0.3); }
+  .badge-pending  { color: #fbbf24; background: rgba(251,191,36,0.12); border: 1px solid rgba(251,191,36,0.3); }
+  .badge-failed   { color: #f87171; background: rgba(248,113,113,0.12); border: 1px solid rgba(248,113,113,0.3); }
+  .badge-package  { color: #a78bfa; background: rgba(167,139,250,0.12); border: 1px solid rgba(167,139,250,0.3); }
+  .badge-free     { color: var(--theme-text-label); background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); }
+  .badge-none     { color: var(--theme-text-label); font-style: italic; letter-spacing: normal; text-transform: none; font-weight: 400; padding: 0; border: none; background: none; font-size: 12px; }
+
+  /* Action links */
+  .action-link {
+    font-size: 11px; color: var(--theme-btn-color); text-decoration: none;
+    border: 1px solid var(--theme-btn-border); border-radius: 5px; padding: 3px 9px;
+    white-space: nowrap; transition: color 0.15s, border-color 0.15s;
+  }
+  .action-link:hover { color: var(--theme-btn-color-hover); border-color: var(--theme-btn-border-hover); }
+
+  /* Pagination */
+  .pagination {
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    padding: 8px 0;
+  }
+  .page-btn {
+    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border);
+    border-radius: 8px; padding: 6px 16px; color: var(--theme-text-muted); font-size: 13px;
+    cursor: pointer; transition: color 0.15s, border-color 0.15s;
+  }
+  .page-btn:disabled { opacity: 0.35; cursor: default; }
+  .page-btn:not(:disabled):hover { color: var(--theme-text-primary); border-color: rgba(255,255,255,0.25); }
+  .page-info { font-size: 12px; color: var(--theme-text-muted); }
+
+  .empty { text-align: center; padding: 48px 24px; color: var(--theme-text-muted); font-size: 13px; }
+  .error-msg { color: #ef4444; }
+
+  #env-badge {
+    position: fixed; bottom: 20px; left: 24px; display: flex; align-items: center; gap: 7px;
+    background: var(--theme-env-badge-bg); border: 1px solid var(--theme-env-badge-border);
+    border-radius: 20px; padding: 5px 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+
+  @media (max-width: 700px) {
+    header { padding: 20px 16px 0; }
+    .hero { padding: 28px 16px 20px; }
+    .main { padding: 0 16px 60px; }
+    #search-input { max-width: 100%; }
+    .client-table th:nth-child(3),
+    .client-table td:nth-child(3),
+    .client-table th:nth-child(5),
+    .client-table td:nth-child(5) { display: none; }
+  }
+</style>
+<link rel="stylesheet" href="/api/themes/active/styles.css">
+</head>
+<body>
+
+<header>
+  <a href="/dashboard" class="back-btn">← Dashboard</a>
+</header>
+
+<div class="hero">
+  <div class="hero-logo" role="img" aria-label="Genesis"></div>
+  <div class="hero-label">Brain Engine</div>
+  <h1>Clients</h1>
+  <p class="hero-sub">All registered clients, their subscription status, and engagement overview.</p>
+</div>
+
+<div class="main">
+
+  <div class="summary-bar" id="summary-bar">
+    <div class="stat-tile"><div class="stat-label">Total clients</div><div class="stat-value" id="stat-total">—</div></div>
+    <div class="stat-tile"><div class="stat-label">With engagements</div><div class="stat-value" id="stat-engagement">—</div></div>
+    <div class="stat-tile"><div class="stat-label">Paid plans</div><div class="stat-value" id="stat-paid">—</div></div>
+  </div>
+
+  <div class="filter-bar">
+    <input type="text" id="search-input" class="filter-input" placeholder="Search by email or name…" autocomplete="off">
+    <select id="status-filter" class="filter-select">
+      <option value="">All clients</option>
+      <option value="engagement">Has engagement</option>
+      <option value="paid">Paid plan</option>
+    </select>
+    <select id="sort-select" class="filter-select">
+      <option value="active">Most active</option>
+      <option value="newest">Newest</option>
+    </select>
+    <span class="count" id="count"></span>
+  </div>
+
+  <div class="panel" id="panel">
+    <table class="client-table">
+      <thead>
+        <tr>
+          <th>Email</th>
+          <th>Name</th>
+          <th>Joined</th>
+          <th>Plan</th>
+          <th>Engagements</th>
+          <th>Latest status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="table-body">
+        <tr><td colspan="7" class="empty">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pagination" id="pagination" style="display:none">
+    <button class="page-btn" id="prev-btn" disabled>← Previous</button>
+    <span class="page-info" id="page-info"></span>
+    <button class="page-btn" id="next-btn" disabled>Next →</button>
+  </div>
+
+</div>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const PAGE_SIZE = 50;
+let allRows = [];
+let filteredRows = [];
+let currentPage = 0;
+let debounceTimer = null;
+
+function relDate(iso) {
+  if (!iso) return '—';
+  const diff = Date.now() - new Date(iso).getTime();
+  const d = Math.floor(diff / 86400000);
+  if (d === 0) return 'today';
+  if (d === 1) return 'yesterday';
+  if (d < 30) return d + ' days ago';
+  if (d < 365) return Math.floor(d / 30) + ' mo ago';
+  return Math.floor(d / 365) + ' yr ago';
+}
+
+function absDate(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function statusBadge(status) {
+  if (!status) return '<span class="badge badge-none">—</span>';
+  const cls = { DONE: 'done', RUNNING: 'running', PENDING: 'pending', FAILED: 'failed' }[status] || 'pending';
+  return `<span class="badge badge-${cls}">${esc(status)}</span>`;
+}
+
+function packageBadge(key) {
+  if (!key) return '<span class="badge badge-free">Free</span>';
+  const label = key.replace('package.', '').replace(/^\w/, c => c.toUpperCase());
+  return `<span class="badge badge-package">${esc(label)}</span>`;
+}
+
+function renderTable(rows) {
+  const tbody = document.getElementById('table-body');
+  document.getElementById('count').textContent = rows.length + ' client' + (rows.length !== 1 ? 's' : '');
+
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="empty">No clients match the current filters.</td></tr>';
+    document.getElementById('pagination').style.display = 'none';
+    return;
+  }
+
+  const start = currentPage * PAGE_SIZE;
+  const end = Math.min(start + PAGE_SIZE, rows.length);
+  const page = rows.slice(start, end);
+
+  tbody.innerHTML = page.map(r => {
+    const viewEngLink = r.latestEngagementId
+      ? `<a href="/dashboard/engagements/${esc(r.latestEngagementId)}" class="action-link">View engagement</a>`
+      : '';
+    const actLink = `<a href="/dashboard/activity?clientId=${esc(r.id)}" class="action-link">Activity</a>`;
+    return `<tr>
+      <td><div class="cell-email" title="${esc(r.email)}">${esc(r.email)}</div></td>
+      <td><div class="cell-name" title="${esc(r.name || '')}">${esc(r.name || '—')}</div></td>
+      <td class="cell-date" title="${esc(absDate(r.createdAt))}">${esc(relDate(r.createdAt))}</td>
+      <td>${packageBadge(r.packageKey)}</td>
+      <td class="cell-count">${r.engagementCount > 0 ? r.engagementCount : '<span style="color:var(--theme-text-label)">0</span>'}</td>
+      <td>${statusBadge(r.latestEngagementStatus)}</td>
+      <td><div class="cell-actions">${viewEngLink}${actLink}</div></td>
+    </tr>`;
+  }).join('');
+
+  const totalPages = Math.ceil(rows.length / PAGE_SIZE);
+  document.getElementById('prev-btn').disabled = currentPage === 0;
+  document.getElementById('next-btn').disabled = currentPage >= totalPages - 1;
+  document.getElementById('page-info').textContent = `Page ${currentPage + 1} of ${totalPages}`;
+  document.getElementById('pagination').style.display = totalPages > 1 ? 'flex' : 'none';
+}
+
+function applyFilters() {
+  const statusFilter = document.getElementById('status-filter').value;
+  const sortSelect   = document.getElementById('sort-select').value;
+
+  let rows = [...allRows];
+
+  if (statusFilter === 'engagement') rows = rows.filter(r => r.engagementCount > 0);
+  if (statusFilter === 'paid')       rows = rows.filter(r => r.packageKey);
+
+  if (sortSelect === 'newest') {
+    rows.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }
+  // 'active' sort comes from the server already
+
+  filteredRows = rows;
+  currentPage = 0;
+  renderTable(filteredRows);
+}
+
+async function load(search) {
+  document.getElementById('count').textContent = 'Loading…';
+  try {
+    const params = new URLSearchParams({ limit: 500, offset: 0 });
+    if (search) params.set('search', search);
+    const data = await fetch('/api/admin/clients?' + params, { credentials: 'include' })
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+
+    document.getElementById('stat-total').textContent      = data.total;
+    document.getElementById('stat-engagement').textContent = data.withEngagement;
+    document.getElementById('stat-paid').textContent       = data.withPaidPlan;
+
+    allRows = data.clients || [];
+    applyFilters();
+  } catch (e) {
+    document.getElementById('table-body').innerHTML =
+      `<tr><td colspan="7" class="empty error-msg">Could not load clients: ${esc(e.message)}</td></tr>`;
+    document.getElementById('count').textContent = '';
+  }
+}
+
+document.getElementById('search-input').addEventListener('input', e => {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => load(e.target.value.trim()), 300);
+});
+document.getElementById('status-filter').addEventListener('change', applyFilters);
+document.getElementById('sort-select').addEventListener('change', applyFilters);
+
+document.getElementById('prev-btn').addEventListener('click', () => {
+  if (currentPage > 0) { currentPage--; renderTable(filteredRows); }
+});
+document.getElementById('next-btn').addEventListener('click', () => {
+  const totalPages = Math.ceil(filteredRows.length / PAGE_SIZE);
+  if (currentPage < totalPages - 1) { currentPage++; renderTable(filteredRows); }
+});
+
+load();
+
+// Env badge
+(async () => {
+  try {
+    const r = await fetch('/api/admin/env', { credentials: 'include' });
+    if (!r.ok) return;
+    const { env } = await r.json();
+    const col = { PRODUCTION: '#ef4444', QA: '#f59e0b', DEV: '#6b7280' }[env] || '#888';
+    const el = document.createElement('div');
+    el.id = 'env-badge';
+    el.innerHTML = `<span style="width:7px;height:7px;border-radius:50%;background:${col};flex-shrink:0;display:inline-block"></span>`
+      + `<span style="font-size:10px;font-weight:700;letter-spacing:0.5px;color:${col};text-transform:uppercase">${env}</span>`;
+    document.body.appendChild(el);
+  } catch {}
+})();
+</script>
+</body>
+</html>

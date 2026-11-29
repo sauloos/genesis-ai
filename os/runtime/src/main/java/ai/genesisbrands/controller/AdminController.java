@@ -164,6 +164,10 @@ public class AdminController {
                 "Recent client events — engagement lifecycle and standing-agent runs in a live timeline.",
                 "/dashboard/activity", "generic", true, true));
 
+        cards.add(new DashboardCard("clients", "Clients",
+                "All registered clients with subscription status and engagement overview.",
+                "/dashboard/clients", "generic", true, true));
+
         navExtensions.stream()
                 .sorted(Comparator.comparingInt(AdminNavExtension::order))
                 .forEach(ext -> cards.add(new DashboardCard(
