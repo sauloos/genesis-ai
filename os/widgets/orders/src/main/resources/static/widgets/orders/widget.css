@@ -1,0 +1,39 @@
+/* Print orders. Theme tokens only (WidgetCssTokensTest). */
+.ord-panel { box-sizing: border-box; max-width: 100%; min-width: 0; color: var(--theme-text-primary);
+  background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 14px; padding: 24px 26px; }
+.gw-panel-body .ord-panel { background: none; border: none; border-radius: 0; padding: 0; }
+.ord-label { font-size: 10px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
+  color: var(--theme-text-label, var(--theme-text-muted)); margin-bottom: 14px; }
+.ord-status { margin: 0 0 10px; font-size: 13px; color: var(--theme-text-muted); }
+.ord-status:empty, .ord-error:empty { display: none; }
+.ord-list { display: grid; gap: 12px; }
+.ord-card { border: 1px solid var(--theme-card-border); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.ord-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.ord-date { font-size: 12px; color: var(--theme-text-muted); }
+.ord-badge { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+  color: var(--theme-text-primary); background: color-mix(in srgb, var(--theme-text-primary) 8%, transparent); }
+.ord-badge-shipped, .ord-badge-delivered { color: var(--theme-success); background: color-mix(in srgb, var(--theme-success) 12%, transparent); }
+.ord-badge-cancelled { color: var(--theme-danger); background: color-mix(in srgb, var(--theme-danger) 12%, transparent); }
+.ord-badge-in-production, .ord-badge-sent-to-partner { color: var(--theme-warning); background: color-mix(in srgb, var(--theme-warning) 12%, transparent); }
+.ord-line { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 2px 0; }
+.ord-track { font-size: 12px; color: var(--theme-text-muted); margin-top: 4px; overflow-wrap: anywhere; }
+.ord-link { color: var(--theme-link-color, var(--theme-text-primary)); font-weight: 600; }
+.ord-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 10px; }
+.ord-total { font-size: 13px; font-weight: 700; }
+.ord-hold { font-size: 12px; color: var(--theme-text-muted); }
+.ord-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ord-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 16px;
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--theme-text-primary);
+  background: var(--theme-card-bg); border: 1px solid var(--theme-btn-border, var(--theme-card-border)); border-radius: 10px; }
+.ord-btn:hover { border-color: var(--theme-text-primary); }
+.ord-btn:focus-visible, .ord-select:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
+.ord-btn:disabled { opacity: 0.5; cursor: default; }
+.ord-btn-primary { border: none; background: var(--theme-text-primary); color: var(--theme-body-bg); }
+.ord-btn-danger { color: var(--theme-danger); }
+.ord-reorder { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--theme-card-border); display: grid; gap: 10px; }
+.ord-reorder-price { margin: 0; font-size: 13px; font-weight: 600; }
+.ord-field { display: grid; gap: 4px; }
+.ord-field-label { font-size: 12px; font-weight: 600; color: var(--theme-text-muted); }
+.ord-select { font: inherit; font-size: 14px; min-height: 44px; max-width: 100%; padding: 8px 10px; color: var(--theme-text-primary);
+  background: var(--theme-card-bg); border: 1px solid var(--theme-btn-border, var(--theme-card-border)); border-radius: 8px; }
+.ord-error { margin: 0; font-size: 13px; color: var(--theme-danger); }

@@ -1,0 +1,35 @@
+/* Saved shipping addresses. Theme tokens only (WidgetCssTokensTest). */
+.shad-panel { box-sizing: border-box; max-width: 100%; min-width: 0; color: var(--theme-text-primary);
+  background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 14px; padding: 24px 26px; }
+.gw-panel-body .shad-panel { background: none; border: none; border-radius: 0; padding: 0; }
+.shad-label { font-size: 10px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
+  color: var(--theme-text-label, var(--theme-text-muted)); margin-bottom: 14px; }
+.shad-status { margin: 0 0 10px; font-size: 13px; color: var(--theme-text-muted); }
+.shad-status:empty, .shad-error:empty { display: none; }
+.shad-list { display: grid; gap: 10px; margin-bottom: 12px; }
+.shad-card { border: 1px solid var(--theme-card-border); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+.shad-card-picked { border-color: var(--theme-text-primary); box-shadow: 0 0 0 1px var(--theme-text-primary); }
+.shad-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.shad-name { font-size: 14px; }
+.shad-badge { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; padding: 2px 8px;
+  border-radius: 999px; color: var(--theme-success); background: color-mix(in srgb, var(--theme-success) 12%, transparent); }
+.shad-addr { white-space: pre-line; font-size: 13px; line-height: 1.5; color: var(--theme-text-muted); overflow-wrap: anywhere; }
+.shad-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.shad-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 16px;
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--theme-text-primary);
+  background: var(--theme-card-bg); border: 1px solid var(--theme-btn-border, var(--theme-card-border)); border-radius: 10px; }
+.shad-btn:hover { border-color: var(--theme-text-primary); }
+.shad-btn:focus-visible, .shad-input:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
+.shad-btn:disabled { opacity: 0.5; cursor: default; }
+.shad-btn[hidden] { display: none; }
+.shad-btn-primary { border: none; background: var(--theme-text-primary); color: var(--theme-body-bg); }
+.shad-btn-danger { color: var(--theme-danger); }
+.shad-form { display: grid; gap: 10px; margin-top: 12px; }
+.shad-form-title { font-size: 13px; font-weight: 700; }
+.shad-field { display: grid; gap: 4px; min-width: 0; }
+.shad-field-label { font-size: 12px; font-weight: 600; color: var(--theme-text-muted); }
+.shad-input { font: inherit; font-size: 14px; min-height: 44px; box-sizing: border-box; width: 100%; padding: 8px 10px;
+  color: var(--theme-text-primary); background: var(--theme-card-bg);
+  border: 1px solid var(--theme-btn-border, var(--theme-card-border)); border-radius: 8px; }
+.shad-error { margin: 0; font-size: 13px; color: var(--theme-danger); }
+@media (min-width: 641px) { .shad-form { grid-template-columns: 1fr 1fr; } .shad-form-title, .shad-error, .shad-form .shad-actions { grid-column: 1 / -1; } }
