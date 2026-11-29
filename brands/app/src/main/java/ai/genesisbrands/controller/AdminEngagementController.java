@@ -55,6 +55,7 @@ public class AdminEngagementController {
     private final AgentRegenerationService regenerationService;
     private final AdoptedLogos adoptedLogos;
     private final ObjectMapper objectMapper;
+    private final ai.genesisbrands.service.StarterKitDelivery starterKits;
 
     private static final long MAX_LOGO_BYTES = 10L * 1024 * 1024;
 
@@ -100,6 +101,26 @@ public class AdminEngagementController {
         log.info("Admin rerun of engagement {} (questionnaire response {})", id, e.getQuestionnaireResponseId());
         orchestrator.runEngagement(id);
         return EngagementController.EngagementSummary.of(e);
+    }
+
+    /**
+     * Re-fires the starter kit for the engagement's client (after a rerun, or a kit edited by an
+     * admin). Idempotent: items already applied are not duplicated, failed digital items retry.
+     * Needs a DONE and PAID engagement and a package grant; otherwise reports {@code fired:false}.
+     */
+    @PostMapping("/{id}/starter-kit")
+    @Operation(summary = "Re-apply the client's starter kit")
+    public java.util.Map<String, Object> reapplyStarterKit(@PathVariable String id, HttpServletRequest req) {
+        if (!adminAuth.isAdminRequest(req) && !adminSession.hasValidSession(req)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Admin credentials required");
+        }
+        Engagement e = engagementRepo.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Engagement not found: " + id));
+        java.util.Optional<String> pkg = starterKits.deliverForClient(e.getClientUserId());
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("fired", pkg.isPresent());
+        pkg.ifPresent(p -> out.put("packageCode", p));
+        return out;
     }
 
     /**

@@ -93,6 +93,7 @@ public class EngagementOrchestratorService {
     private final LogoExportService logoExportService;
     private final BlobStorageService blobStorageService;
     private final ObjectMapper objectMapper;
+    private final StarterKitDelivery starterKits;
 
     @Async
     public void runEngagement(String engagementId) {
@@ -195,6 +196,9 @@ public class EngagementOrchestratorService {
 
             log.info("Engagement {} completed successfully", engagementId);
             notifyDirectionsReady(engagement);
+
+            // Starter kit, when the package is already paid. Never throws; the payment path covers the other order.
+            starterKits.deliverForClient(engagement.getClientUserId());
 
             // Layer 2 ingestion on completion, as the architecture has always specified. Last and
             // non-fatal by design: the engagement is already saved as DONE, and project memory for
