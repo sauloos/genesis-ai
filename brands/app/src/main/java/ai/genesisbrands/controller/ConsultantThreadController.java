@@ -1,9 +1,11 @@
 package ai.genesisbrands.controller;
 
+import ai.genesisbrands.model.AgentRegenerationJob;
 import ai.genesisbrands.model.ClientUser;
 import ai.genesisbrands.model.ConsultantThread;
 import ai.genesisbrands.repository.ConsultantThreadRepository;
 import ai.genesisbrands.security.ClientAuthHelper;
+import ai.genesisbrands.service.AgentRegenerationService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -22,6 +24,7 @@ public class ConsultantThreadController {
 
     private final ConsultantThreadRepository threadRepo;
     private final ClientAuthHelper clientAuthHelper;
+    private final AgentRegenerationService regenerationService;
 
     public record ThreadSummary(String id, String title, String engagementId,
                                 Instant createdAt, Instant updatedAt) {
@@ -87,11 +90,50 @@ public class ConsultantThreadController {
         threadRepo.delete(thread);
     }
 
+    /**
+     * Dispatches a single specialist agent re-run from within a consultant thread.
+     * The thread must be linked to an engagement (engagementId not null).
+     * Returns the job id so the client can poll {@code GET /api/client/jobs/{jobId}} for status.
+     */
+    @PostMapping("/threads/{id}/dispatch")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public DispatchResponse dispatch(@PathVariable String id,
+                                     @RequestBody DispatchRequest body,
+                                     HttpServletRequest req) {
+        ClientUser client = requireClient(req);
+        ConsultantThread thread = threadRepo.findByIdAndClientUserId(id, client.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (thread.getEngagementId() == null || thread.getEngagementId().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thread has no linked engagement");
+        }
+        if (body.agentId() == null || body.agentId().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "agentId must not be blank");
+        }
+        if (body.direction() == null || body.direction().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "direction must not be blank");
+        }
+
+        // requestRegeneration validates ownership (engagement.clientUserId == client.id),
+        // engagement readiness, the per-slot cap and the in-flight lock — 403/409 on failure.
+        AgentRegenerationJob job = regenerationService.requestRegeneration(
+                thread.getEngagementId(), body.direction(), body.agentId(),
+                body.note(), client.getId());
+
+        thread.setUpdatedAt(Instant.now());
+        threadRepo.save(thread);
+
+        return new DispatchResponse(job.getId());
+    }
+
     // ── request bodies ────────────────────────────────────────────────────────
 
     public record CreateRequest(String title, String engagementId) {}
 
     public record RenameRequest(String title) {}
+
+    public record DispatchRequest(String agentId, String direction, String note) {}
+
+    public record DispatchResponse(String jobId) {}
 
     // ── helpers ───────────────────────────────────────────────────────────────
 
