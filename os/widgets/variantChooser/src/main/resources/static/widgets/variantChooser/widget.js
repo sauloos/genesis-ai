@@ -65,6 +65,12 @@ export function mount(container, widget, ctx) {
   };
 
   const choose = async (item, variant, controls, errorEl, dialog) => {
+    if (ctx.simulate) {
+      if (dialog && dialog.open) dialog.close();
+      ctx.complete?.();
+      ctx.onOutcome?.('next');
+      return;
+    }
     controls.forEach(b => { b.disabled = true; });
     errorEl.textContent = '';
     try {
@@ -171,6 +177,8 @@ export function mount(container, widget, ctx) {
       const name = d.label || variant.key;
       const card = el('article', 'vc-card');
       card.dataset.key = variant.key;
+      card.classList.add('vc-card-enter');
+      card.style.setProperty('--vc-delay', `${index * 80}ms`);
 
       const cover = el('button', 'vc-row vc-cover');
       cover.type = 'button';
@@ -186,6 +194,22 @@ export function mount(container, widget, ctx) {
       cover.onclick = () => openDialog(item, variant, 'look', controls, pageError);
 
       const nameRow = el('div', 'vc-row vc-name');
+      // Logo thumbnail — the logo asset's previewUrl (image) or inlineSvg (SVG-method logos).
+      const logoAsset = (variant.assets || []).find(a => a.kind === 'image');
+      if (logoAsset && (logoAsset.previewUrl || logoAsset.inlineSvg)) {
+        const thumb = el('span', 'vc-logo-thumb');
+        if (logoAsset.previewUrl) {
+          const img = el('img');
+          img.src = logoAsset.previewUrl;
+          img.alt = '';
+          img.loading = 'lazy';
+          thumb.appendChild(img);
+        } else {
+          // Server-generated SVG markup from the Logo agent.
+          thumb.innerHTML = logoAsset.inlineSvg;
+        }
+        nameRow.appendChild(thumb);
+      }
       nameRow.appendChild(el('span', '', name));
       if (variant.chosen) nameRow.appendChild(el('span', 'vc-badge', 'Your direction'));
       const descriptor = el('div', 'vc-row vc-descriptor', d.descriptor || '');
@@ -294,8 +318,75 @@ export function mount(container, widget, ctx) {
   };
 
   if (ctx.simulate) {
-    status('Choosing needs a real, signed-in visitor with finished directions — not available in Simulate preview.');
-    ctx.complete?.();
+    render({
+      id: 'simulate',
+      title: 'Sample Brand',
+      unlocked: true,
+      inProgress: false,
+      statusNote: null,
+      variants: [
+        {
+          key: 'anchored',
+          chosen: false,
+          assets: [],
+          versions: [],
+          locked: false,
+          decision: {
+            label: 'Anchored',
+            descriptor: 'Builds on who you are today',
+            tagline: 'Trusted. Proven. Yours.',
+            headlineFont: 'Georgia',
+            summary: 'A direction rooted in everything that already works — your reputation, your relationships, your way of doing things. Refined, not reinvented.',
+            palette: ['#1a1a2e', '#16213e', '#0f3460', '#e94560', '#f5f5f5'],
+            keeps: ['Your loyal client relationships', 'Your signature attention to detail', 'Your earned reputation for reliability'],
+            letsGo: ['Outdated visual language', 'Over-explaining your process', 'Playing it too safe with messaging'],
+            bet: 'Clients who already trust you will love you even more. New clients who value stability will choose you first.',
+            risk: 'The brand may feel familiar rather than fresh to prospects who don\'t know you yet.',
+            previewUrl: null,
+          },
+        },
+        {
+          key: 'evolved',
+          chosen: false,
+          assets: [],
+          versions: [],
+          locked: false,
+          decision: {
+            label: 'Evolved',
+            descriptor: 'A confident step forward',
+            tagline: 'Familiar at heart. Sharper at every edge.',
+            headlineFont: 'Montserrat',
+            summary: 'You keep everything that made you great — but you say it louder, show it bolder, and reach people you haven\'t reached yet. Same values, elevated presence.',
+            palette: ['#2d2d2d', '#4a90d9', '#7bc9a0', '#f0c040', '#f8f8f8'],
+            keeps: ['Your core positioning and values', 'Your best existing clients', 'Your team\'s creative approach'],
+            letsGo: ['Visuals that have dated', 'Messaging that undersells', 'Hesitating before big decisions'],
+            bet: 'You attract a wider audience without alienating the people who already believe in you.',
+            risk: 'The evolution needs to feel intentional — a half-step could read as inconsistent.',
+            previewUrl: null,
+          },
+        },
+        {
+          key: 'disruptive',
+          chosen: false,
+          assets: [],
+          versions: [],
+          locked: false,
+          decision: {
+            label: 'Disruptive',
+            descriptor: 'The boldest move in your category',
+            tagline: 'The industry expected one thing. You delivered another.',
+            headlineFont: 'Playfair Display',
+            summary: 'A complete repositioning that challenges the conventions of your space. For the brand that is ready to own the conversation — not just join it.',
+            palette: ['#0a0a0a', '#ff4136', '#ff851b', '#ffdc00', '#ffffff'],
+            keeps: ['Your ambition', 'Your point of view', 'Your appetite to lead'],
+            letsGo: ['Category conventions that hold you back', 'Modest language', 'The assumption that the market knows what it wants'],
+            bet: 'You become the brand people talk about — the reference point your category is measured against.',
+            risk: 'A bolder move takes longer to earn trust. Early messaging needs to be airtight.',
+            previewUrl: null,
+          },
+        },
+      ],
+    });
     return;
   }
   load();
