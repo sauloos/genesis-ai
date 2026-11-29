@@ -1,0 +1,105 @@
+package ai.genesisbrands.fulfilment.render;
+
+import ai.genesisbrands.fulfilment.ClientAsset;
+import ai.genesisbrands.fulfilment.ClientAssetRepository;
+import ai.genesisbrands.fulfilment.ClientAssetStore;
+import ai.genesisbrands.fulfilment.ClientResource;
+import ai.genesisbrands.fulfilment.PrintTemplate;
+import ai.genesisbrands.fulfilment.orders.PrintFileLinks;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * The {@link PrintFileLinks} implementation: signed, expiring public links to a resource's print
+ * file, served by {@link PrintFileController} at {@code /api/print-files/<token>}.
+ * <p>
+ * The file is the resource's asset's {@code print-png} format when the template's spec prints
+ * from a raster ({@code printFile: png}), else its print {@code pdf}. It is keyed by the spec's
+ * first print area ({@code front}, ...) or {@code default}. The asset must belong to the
+ * resource's own client. With no signing key or no public base URL
+ * ({@code genesis.fulfilment.public-base-url}, falling back to
+ * {@code genesis.publishing.public-base-url}) no links are issued, so submission fails cleanly.
+ */
+@Component
+public class SignedPrintFileLinks implements PrintFileLinks {
+
+    private static final Logger log = LoggerFactory.getLogger(SignedPrintFileLinks.class);
+    static final String ROUTE = "/api/print-files/";
+
+    private final ClientAssetRepository assets;
+    private final PrintFileSigner signer;
+    private final ObjectMapper mapper;
+    private final String baseUrl;
+    private final Duration ttl;
+
+    public SignedPrintFileLinks(ClientAssetRepository assets, PrintFileSigner signer, ObjectMapper mapper,
+                                @Value("${genesis.fulfilment.public-base-url:${genesis.publishing.public-base-url:}}") String baseUrl,
+                                @Value("${genesis.fulfilment.print-files.ttl:P7D}") Duration ttl) {
+        this.assets = assets;
+        this.signer = signer;
+        this.mapper = mapper;
+        this.baseUrl = baseUrl == null ? "" : baseUrl.trim().replaceAll("/+$", "");
+        this.ttl = ttl;
+    }
+
+    @Override
+    public Map<String, String> linksFor(ClientResource resource, PrintTemplate template) {
+        if (!signer.ready() || baseUrl.isEmpty()) {
+            log.warn("Print-file links are off: set a signing key and genesis.fulfilment.public-base-url");
+            return Map.of();
+        }
+        if (resource == null || resource.getAssetId() == null) return Map.of();
+        Optional<ClientAsset> asset = assets.findById(resource.getAssetId())
+            .filter(a -> a.getClientRef() != null && a.getClientRef().equals(resource.getClientRef()));
+        if (asset.isEmpty()) return Map.of();
+
+        PrintSpec spec = null;
+        try {
+            if (template != null && template.getPrintSpecJson() != null) spec = PrintSpec.parse(template.getPrintSpecJson(), mapper);
+        } catch (IllegalArgumentException e) {
+            log.warn("Template {} has an unreadable print spec: {}", template.getId(), e.getMessage());
+        }
+        boolean raster = spec != null && spec.rasterPrintFile();
+        Optional<ClientAssetStore.StoredFormat> file = pick(formats(asset.get()), raster);
+        if (file.isEmpty()) return Map.of();
+
+        String area = spec != null && !spec.printAreas().isEmpty() && spec.printAreas().get(0).key() != null
+            ? spec.printAreas().get(0).key() : "default";
+        ClientAssetStore.StoredFormat f = file.get();
+        String token = signer.sign(f.mime() + "\n" + f.storageKey(), Instant.now().plus(ttl));
+        String ext = "image/png".equals(f.mime()) ? ".png" : ".pdf";
+        Map<String, String> out = new LinkedHashMap<>();
+        out.put(area, baseUrl + ROUTE + token + ext);
+        return out;
+    }
+
+    static Optional<ClientAssetStore.StoredFormat> pick(List<ClientAssetStore.StoredFormat> formats, boolean raster) {
+        List<String> order = raster ? List.of("print-png", "pdf") : List.of("pdf", "print-png");
+        for (String key : order) {
+            Optional<ClientAssetStore.StoredFormat> f = formats.stream().filter(x -> key.equals(x.key())).findFirst();
+            if (f.isPresent()) return f;
+        }
+        return formats.stream().filter(x -> "application/pdf".equals(x.mime())).findFirst();
+    }
+
+    private List<ClientAssetStore.StoredFormat> formats(ClientAsset a) {
+        if (a.getFormatsJson() == null || a.getFormatsJson().isBlank()) return List.of();
+        try {
+            return mapper.readValue(a.getFormatsJson(), new TypeReference<>() {});
+        } catch (Exception e) {
+            log.warn("Asset {} has unreadable formats: {}", a.getId(), e.getMessage());
+            return List.of();
+        }
+    }
+}

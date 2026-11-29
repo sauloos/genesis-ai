@@ -70,10 +70,11 @@ public class PlaywrightPageRasterizer implements HtmlPageRasterizer {
 
     @Override
     public byte[] png(String html, int viewportW, int viewportH, double scale, double[] clip, boolean transparent) {
-        return withPage(html, viewportW, viewportH, scale, page -> page.screenshot(new Page.ScreenshotOptions()
-            .setType(ScreenshotType.PNG)
-            .setOmitBackground(transparent)
-            .setClip(clip[0], clip[1], clip[2], clip[3])));
+        return withPage(html, viewportW, viewportH, scale, page -> {
+            Page.ScreenshotOptions o = new Page.ScreenshotOptions().setType(ScreenshotType.PNG).setOmitBackground(transparent);
+            if (clip != null) o.setClip(clip[0], clip[1], clip[2], clip[3]);
+            return page.screenshot(o);
+        });
     }
 
     private byte[] withPage(String html, int vw, int vh, double scale, Function<Page, byte[]> action) {

@@ -31,6 +31,7 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'com.microsoft.playwright:playwright:1.47.0'
     testImplementation 'org.apache.pdfbox:pdfbox:2.0.24'
+    testImplementation project(':os:agents:stationery')   // end-to-end generation test (its asset-kinds.yml)
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

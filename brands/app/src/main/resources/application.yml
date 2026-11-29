@@ -100,6 +100,37 @@ genesis:
     consultant:
       model: claude-opus-5-5
       system-prompt: agents/consultant/system-prompt.md
+    # Asset agents: Genesis Brands reviews every brand-kit asset with its creative-director prompt + Layer 1 rubric.
+    stationery-evaluator:
+      system-prompt: agents/_shared/asset-design-evaluator.md
+    marketing-print-evaluator:
+      system-prompt: agents/_shared/asset-design-evaluator.md
+    signage-evaluator:
+      system-prompt: agents/_shared/asset-design-evaluator.md
+    merch-graphics-evaluator:
+      system-prompt: agents/_shared/asset-design-evaluator.md
+    packaging-evaluator:
+      system-prompt: agents/_shared/asset-design-evaluator.md
+    brand-pattern-evaluator:
+      system-prompt: agents/_shared/asset-design-evaluator.md
+    social-kit-evaluator:
+      system-prompt: agents/_shared/asset-design-evaluator.md
+    office-templates-evaluator:
+      system-prompt: agents/_shared/asset-design-evaluator.md
+  fulfilment:
+    generation:
+      # Layer 1 rubric appended to every <agent>-evaluator review (an on_demand module).
+      rubric-module: evaluation/asset-design-rubric.yaml
+  brand-book:
+    # Printed brand book (Lulu sizes). Config only: the brand-book agent renders screen PDFs today;
+    # a print run uses these through the layout engine's PrintSpec shape.
+    print-spec:
+      partner: lulu
+      default-size: us-letter
+      sizes:
+        us-letter: '{"trim": {"w": 8.5, "h": 11, "unit": "in"}, "bleed": 0.125, "safe": 0.5, "dpi": 300}'
+        a4: '{"trim": {"w": 210, "h": 297, "unit": "mm"}, "bleed": 3.175, "safe": 12.7, "dpi": 300}'
+        square: '{"trim": {"w": 8.5, "h": 8.5, "unit": "in"}, "bleed": 0.125, "safe": 0.5, "dpi": 300}'
   consultant:
     out-of-scope-response: >-
       That's outside my territory. I'm a brand strategy creative director — if you have

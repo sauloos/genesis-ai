@@ -1,0 +1,40 @@
+# stationery asset kinds: label, layout family, default print spec and design hints.
+# A PrintTemplate for the kind wins over these defaults (AssetKindCatalog).
+agent: stationery
+kinds:
+  business-card:
+    label: "Business card"
+    layout: card
+    category: stationery
+    hints: "Name, title and contact; one side. Keep type at least 7pt."
+    spec: {"trim": {"w": 3.5, "h": 2, "unit": "in"}, "bleed": 0.125, "safe": 0.125}
+  letterhead:
+    label: "Letterhead"
+    layout: document
+    category: stationery
+    hints: "Header band with logo, footer with contact; the body area stays blank paper."
+    spec: {"trim": {"w": 210, "h": 297, "unit": "mm"}, "safe": 12}
+  envelope:
+    label: "Envelope (DL)"
+    layout: card
+    category: stationery
+    hints: "Return address and logo top-left; keep the right two thirds clear for the address."
+    spec: {"trim": {"w": 220, "h": 110, "unit": "mm"}, "safe": 8}
+  compliment-slip:
+    label: "Compliment slip"
+    layout: card
+    category: stationery
+    hints: "'With compliments' line, logo and contact strip; mostly blank paper."
+    spec: {"trim": {"w": 210, "h": 99, "unit": "mm"}, "safe": 8}
+  notebook-cover:
+    label: "Notebook cover (A5)"
+    layout: poster
+    category: stationery
+    hints: "A display piece: logo or tagline on a colour field, or a motif."
+    spec: {"trim": {"w": 148, "h": 210, "unit": "mm"}, "safe": 8}
+  folder:
+    label: "Presentation folder"
+    layout: poster
+    category: stationery
+    hints: "Front cover of an A4 folder: bold brand presence, little text."
+    spec: {"trim": {"w": 229, "h": 324, "unit": "mm"}, "safe": 10}

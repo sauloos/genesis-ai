@@ -43,6 +43,7 @@ public final class PrintPdfFinisher {
             info.setCustomMetadataValue("ColourIntent", "CMYK".equalsIgnoreCase(spec.colourMode())
                 ? "CMYK; RGB source, convert at prepress" : spec.colourMode());
             info.setCustomMetadataValue("TargetDpi", Integer.toString(spec.dpi()));
+            doc.setDocumentInformation(info);   // Chromium's PDF may have no Info dictionary to attach to
 
             ByteArrayOutputStream out = new ByteArrayOutputStream(pdf.length + 1024);
             doc.save(out);

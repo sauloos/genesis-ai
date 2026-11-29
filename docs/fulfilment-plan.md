@@ -270,6 +270,113 @@ adds its Layer 1 design rubric as the evaluator prompt.
 Printed brand book: the existing brand-book agent gains a print spec (Lulu sizes), with no new
 agent.
 
+### As built (stream E, 2026-11-29)
+
+**Modules.** The 8 agents live in `os/agents/<id>`: `StationeryCoreAgent`, `MarketingPrintCoreAgent`,
+`SignageCoreAgent`, `MerchGraphicsCoreAgent`, `PackagingCoreAgent`, `BrandPatternCoreAgent`,
+`SocialKitCoreAgent` and `OfficeTemplatesCoreAgent`. Both apps adopt them.
+- Each is CREATE, with `hasLiveView()` false and `hasPlaygroundView()` true.
+- Their catalog defaults are `defaultAvailableForLiveView()` false and
+  `defaultAvailableForConsultant()` true.
+- `agent.yml` sets `claude-opus-5-5`, RAG off and `max-iterations: 2`. The evaluator is a
+  separate config key, `<id>-evaluator`, with its own `agent.yml` and `system.md`.
+
+**Asset kinds.** Each agent ships `agents/<id>/asset-kinds.yml`. It lists every kind the agent
+claims, each with:
+- a label and its layout family (`LayoutFamily`: CARD, POSTER, DOCUMENT, BANNER, MARK, WRAP,
+  PATTERN, SOCIAL);
+- a default print spec (trim, bleed, safe, dpi, colour mode, raster or vector, print areas);
+- content field hints.
+
+`AssetKindCatalog` reads every such file on the classpath. A kind with no active
+`PrintTemplate` falls back to its default spec there. `AssetAgentKindsTest` (brands/app) checks
+three things: every claimed kind has exactly one default layout, no kind is claimed twice, and
+every kind composes with the sample brand.
+
+**Layout engine** (`ai.genesisbrands.fulfilment.render`). It does not depend on brand-book.
+- **Geometry.** `PrintSpec` → `PageGeometry` gives the trim, bleed, safe area, crop marks and
+  PDF boxes in mm and pt.
+- **Composition.** `LayoutComposer` turns `LayoutContent` into self-contained HTML. Brand
+  tokens come from `BrandTokens`, which `BrandTokenResolver` fills from `ClientBrandProvider`
+  (or `BrandTokens.sampleBrand()`). SVG logos go through `SvgSanitizer`. The HTML has no
+  scripts and makes no network calls except Google Fonts.
+- **Rendering.** `HtmlPageRasterizer` is the SPI; `PlaywrightPageRasterizer` is registered only
+  when Playwright is on the classpath (genesis-brands). `PrintPdfFinisher` then trims the PDF
+  to one page and sets the MediaBox, BleedBox, TrimBox and ArtBox. It also adds a CMYK
+  `ColourIntent` note, a `TargetDpi` note and info metadata.
+- **Outputs.** `DefaultLayoutRenderer` produces HTML, the print PDF, a preview PNG (about 1600 px
+  on the longest side) and, for raster specs, a print PNG at spec dpi. With proof on, the
+  render shows the trim, bleed and safe guides.
+- **Mockups.** `MockupService` / `MockupCompositor` make product mockups.
+- **Contract change.** `LayoutRenderer.RenderRequest` gained a `content` map, which holds the
+  agent's structured content (headline, contact, variant, motif, ...).
+
+**Generation.** `AssetGenerationService` (`ai.genesisbrands.fulfilment.generation`) runs one
+request through these steps:
+1. Resolve the kind and template.
+2. Build the brief from brand tokens, hints and feedback.
+3. Call the agent through `GenericSingleShotAgentService`. Its JSON is parsed leniently
+   (trailing commas allowed).
+4. Run the evaluator loop up to `max-iterations`. A REVISE verdict feeds its issues into the
+   next round. The rubric is the Layer 1 module named by
+   `genesis.fulfilment.generation.rubric-module`, when that is set.
+5. Render the asset.
+6. Optionally store it as a `ClientAsset` through `ClientAssetStore`.
+
+**Playground.** `static/agent-views/_shared/assetPlayground.js` + `.css` (os/fulfilment, `--av-*`
+tokens only) provide:
+- a kind picker;
+- a choice of sample or client brand, with client search;
+- hints with example chips;
+- proof mode;
+- a preview, a PDF download and the design review;
+- feedback and Regenerate.
+
+Each agent's `playground.js` only passes its hints. The backend is `AssetPlaygroundController`,
+`/api/playground/assets/**`, which is admin-only through the `/api/playground` filter. Its
+endpoints are:
+- `GET /{agentId}/kinds`
+- `GET /clients?q=`
+- `GET /sample-brand`
+- `POST /{agentId}/generate`
+
+**Print file links.** `SignedPrintFileLinks` implements stream R's `PrintFileLinks` port. It picks
+the stored `pdf` format, or `print-png` for raster specs, and keys links by the template's first
+print area (else `default`). It refuses an asset from another client.
+- **Links.** Each link is `<base>/api/print-files/<token>.pdf|.png`. `PrintFileSigner` signs it
+  with HMAC-SHA256 over the expiry and the storage key, using the same scheme as the publishing
+  media links.
+- **Serving.** `PrintFileController` serves only `fulfilment/assets/` keys with a PDF or PNG
+  mime type. Its route is exempt from `ApiKeyFilter`.
+- **Config.**
+  - `genesis.fulfilment.print-files.signing-key` (falls back to `genesis.publishing.token-key`,
+    base64 of 32 bytes)
+  - `genesis.fulfilment.public-base-url` (falls back to `genesis.publishing.public-base-url`)
+  - `genesis.fulfilment.print-files.ttl` (default `P7D`)
+- **Inert when unset.** If either key is missing, it returns no links.
+
+**Genesis Brands extension.**
+- The rubric is `knowledge/layer1/modules/evaluation/asset-design-rubric.yaml`
+  (`context: on_demand`).
+- All 8 `<id>-evaluator.system-prompt` keys point to `agents/_shared/asset-design-evaluator.md`.
+- `genesis.fulfilment.generation.rubric-module` is set to that rubric.
+- `genesis.brand-book.print-spec` is set: Lulu, with US Letter (default), A4 and square sizes.
+
+**Tests.**
+- `PageGeometryTest`, `MockupCompositorTest` and `SignedPrintFileLinksTest`.
+- `AssetGenerationEndToEndTest`: stationery business card with a stubbed model, a REVISE then
+  ACCEPT round and real Chromium. It checks for a 1-page PDF with a 252×144 pt TrimBox and
+  bleed, the CMYK note and a 1600 px preview. It is skipped when Chromium cannot launch.
+- `AssetAgentKindsTest`.
+
+**Deferred.**
+- genesis-os has no Playwright, so there it renders HTML only (PDF/PNG report unavailable).
+- No ICC output intent or PDF/X yet.
+- No real DOCX/PPTX for office templates yet (PDF/HTML only).
+- Dielines are approximate, not partner-exact.
+- Per-network profile-cover sizes come through templates, not separate kinds.
+- The brand-book renderer does not read `genesis.brand-book.print-spec` yet.
+
 ## Widgets (all modules)
 
 | Widget | Module | Purpose |

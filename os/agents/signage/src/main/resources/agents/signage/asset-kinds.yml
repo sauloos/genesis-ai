@@ -1,0 +1,52 @@
+# signage asset kinds: label, layout family, default print spec and design hints.
+# A PrintTemplate for the kind wins over these defaults (AssetKindCatalog).
+agent: signage
+kinds:
+  rollup-banner:
+    label: "Roll-up banner (850x2000)"
+    layout: poster
+    category: signage
+    hints: "Logo in the top third; keep the bottom 15% clear; 7 words max."
+    spec: {"trim": {"w": 850, "h": 2000, "unit": "mm"}, "bleed": 5, "safe": 40, "dpi": 150}
+  vinyl-banner:
+    label: "Vinyl banner (8x4 ft)"
+    layout: poster
+    category: signage
+    hints: "Landscape; one line headline; keep the edges clear for eyelets."
+    spec: {"trim": {"w": 2440, "h": 1220, "unit": "mm"}, "bleed": 10, "safe": 50, "dpi": 100}
+  a-frame:
+    label: "A-frame insert (A1)"
+    layout: poster
+    category: signage
+    hints: "Street level: headline and arrow-like direction; logo."
+    spec: {"trim": {"w": 594, "h": 841, "unit": "mm"}, "bleed": 5, "safe": 20, "dpi": 150}
+  window-vinyl:
+    label: "Window vinyl"
+    layout: mark
+    category: signage
+    hints: "Cut vinyl on glass: logo or wordmark, maybe opening hours; no background."
+    spec: {"trim": {"w": 1000, "h": 700, "unit": "mm"}, "bleed": 0, "safe": 20, "dpi": 150, "cropMarks": false, "transparent": true, "printFile": "png"}
+  foam-board:
+    label: "Foam board (A1)"
+    layout: poster
+    category: signage
+    hints: "Welcome or direction sign; very short."
+    spec: {"trim": {"w": 594, "h": 841, "unit": "mm"}, "bleed": 3, "safe": 20, "dpi": 150}
+  backdrop:
+    label: "Event backdrop (8x8 ft)"
+    layout: pattern
+    category: signage
+    hints: "Logo repeat or a motif; works behind people in photos."
+    spec: {"trim": {"w": 2440, "h": 2440, "unit": "mm"}, "bleed": 10, "safe": 50, "dpi": 100}
+  tablecloth:
+    label: "Tablecloth front panel"
+    layout: poster
+    category: signage
+    hints: "Logo centred on the front drop; optional one line."
+    spec: {"trim": {"w": 1830, "h": 760, "unit": "mm"}, "bleed": 10, "safe": 60, "dpi": 100}
+  flag:
+    label: "Feather flag"
+    layout: poster
+    category: signage
+    hints: "Tall format: logo then one or two words, read top to bottom."
+    spec: {"trim": {"w": 800, "h": 2500, "unit": "mm"}, "bleed": 10, "safe": 60, "dpi": 100}

@@ -302,6 +302,17 @@ by default, `CREATE` to append), because they're stored differently, not because
   CREATE agent reads other agents' SLOT output as brief context but is not cascade-coupled to
   them.
 
+**Catalog defaults.** An agent sets where it first appears through
+`CoreAgent.defaultAvailableForLiveView()` and `defaultAvailableForConsultant()`. These are only
+the defaults for a missing `AgentCatalogConfig` row; an admin's setting always wins.
+
+**Asset agents.** An asset agent (for example the 8 in `os/agents/{stationery,...}`) declares its
+kinds in `agents/<id>/asset-kinds.yml`: label, `LayoutFamily`, default print spec and field
+hints. Every kind in `producesAssetKinds()` must appear there exactly once. It returns
+structured content only. The shared layout engine (`os/fulfilment` `render`) owns HTML, the
+print PDF and the PNG, and the agent never writes markup. Its playground is the shared
+`_shared/assetPlayground.js` plus its own hints. See `docs/fulfilment-plan.md`.
+
 **Playground vs. Live Dashboard scope differs for SLOT agents, deliberately.** Playground has
 no owning `Engagement`, so its view still needs brief/questionnaire controls. The Live
 Dashboard surface always has an owning, already-completed `Engagement` to fall back on, so a

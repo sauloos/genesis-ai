@@ -1,0 +1,56 @@
+module: asset-design-rubric
+version: 1.0
+context: on_demand
+description: >
+  Criteria Genesis AI uses to review brand-kit assets (stationery, marketing print, signage, merch,
+  packaging, patterns, social and office templates) before a client sees them. The asset agents
+  choose a layout variant, colour roles and words for a fixed layout engine; this rubric judges
+  those choices. Read by every <agent>-evaluator through genesis.fulfilment.generation.rubric-module.
+
+evaluation_dimensions:
+
+  - name: single_purpose
+    weight: critical
+    description: Does the piece do the one job its kind and the client's direction ask for?
+    pass_criteria: A reader can say what the piece is for after one glance; the headline states it and the call to action (when the kind has one) completes it.
+    fail_criteria: Two or more competing messages; a headline that describes the company instead of the piece's job; a call to action that asks for something unrelated.
+
+  - name: hierarchy_and_restraint
+    weight: critical
+    description: Is there one focal point, and is the copy short enough for the size and viewing distance?
+    pass_criteria: First, second and third reads are obvious. Signage headlines are 7 words or fewer; cards and labels carry only what fits comfortably in the safe area; long text appears only on documents.
+    fail_criteria: Text crammed to the edges; every element the same weight; paragraph copy on a banner, sticker, avatar or cap.
+
+  - name: brand_fidelity
+    weight: critical
+    description: Does it look and sound like the same company as the logo and the brand book?
+    pass_criteria: Brand name spelled exactly; voice matches the brand's tone; colour roles and motif come from the brand palette and pattern language; the logo appears where the kind expects it.
+    fail_criteria: Generic stock phrasing; a misspelt or restyled brand name; a motif or colour mood that contradicts the identity; the logo missing from a piece that needs it.
+
+  - name: legibility_and_contrast
+    weight: high
+    description: Will every word be readable when printed or shown at its real size?
+    pass_criteria: Text sits on paper, a calm field or the darkest role; no copy over busy motifs; avatars and stickers rely on the mark, not words.
+    fail_criteria: Light text on a light field, copy over a dense pattern, or small text on a distant or tiny object.
+
+  - name: truthfulness
+    weight: critical
+    description: Is every fact from the brief or the brand?
+    pass_criteria: Names, prices, dates, addresses and claims are the client's own, or obvious placeholders (+1 555 0100, hello@yourbrand.com).
+    fail_criteria: Invented awards, statistics, testimonials, prices or real-looking contact details.
+
+  - name: production_fit
+    weight: high
+    description: Does the content respect the object it will be made on?
+    pass_criteria: Merch graphics are simple, transparent-background marks (embroidery 1 to 3 colours, no small text); roll-up banners keep the bottom 15% clear; covers and stories keep content in the centre safe area; patterns are repeatable.
+    fail_criteria: Full-colour fields on embroidery, key content where it will be cropped or hidden, a pattern that would show a visible seam.
+
+  - name: system_consistency
+    weight: medium
+    description: Would it sit comfortably next to the client's other kit pieces?
+    pass_criteria: Same logo placement logic, accent role and motif as sibling pieces of the same agent; a revision changes only what the feedback asked.
+    fail_criteria: A revision that discards accepted choices the feedback did not mention; a piece that uses a different motif from the rest of the set without reason.
+
+verdict_rules:
+  accept: Every critical dimension passes and no high dimension has a problem a client would notice.
+  revise: Any critical failure, or a high-weight problem a client would notice. List each fix as one short imperative issue.
