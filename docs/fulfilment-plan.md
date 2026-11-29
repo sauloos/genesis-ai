@@ -131,6 +131,83 @@ records the change here.
 - Admin page `/dashboard/print-partners` shows the adopted modules, credential status, routing
   rules and recent partner calls.
 
+### Foundation as built (stream F, 2026-11-29): the contracts later streams build on
+
+**U2 widget host** (`os/runtime/src/main/resources/static/widgets/`):
+- `loader.js` exports `mountWidget(type, container, widget, ctx)` (unchanged signature) and
+  `createPageServices()` → `{ bus: { emit(topic, payload), on(topic, fn) → unsubscribe },
+  panel: { open({ title, mount(body) → cleanup?, onClose? }) → { close, body }, close(), isOpen() },
+  dispose() }`.
+- A host creates one page-services set per page: `flow-runtime.html` creates it per render
+  generation and disposes it on page change; `widget-preview.html` creates one per preview.
+  `mountWidget` fills in `ctx.bus` and `ctx.panel` from a document-wide fallback when a host
+  leaves them out, and always adds `ctx.mountWidget(type, container, config)`.
+- Child widgets mounted through `ctx.mountWidget` get the id `<parentId>:<type>:<n>` and slotKey
+  `panel`. They share the parent's `simulate`, `page`, `session`, `saveContext`, `bus` and `panel`.
+  Their `requireCompletion`/`complete` are no-ops, and their `onOutcome(key)`/`advance(key)` emit
+  the bus topic **`widget.outcome`** with `{ type, key }` instead of moving the flow.
+- The drawer DOM is `.gw-panel-root > .gw-panel-backdrop + .gw-panel[role=dialog][aria-modal]
+  > .gw-panel-head (h2.gw-panel-title, button.gw-panel-close) + .gw-panel-body`. One drawer is open
+  at a time. It traps focus, closes on Esc, the backdrop, the close button and the back gesture
+  (it pushes a `{gwPanel}` history state), locks page scroll (`html.gw-panel-locked`) and returns
+  focus on close. Styles are in **`/widgets/host.css`** (tokens only, loaded by `loadTokens()`):
+  a side sheet `min(480px, 100%)` wide, full screen under 640px.
+
+**U3 agent SDK** (`os/agent-sdk`, package `ai.genesisbrands.platform`):
+- `enum OutputMode { SLOT, CREATE }`; `CoreAgent.outputMode()` defaults to SLOT;
+  `CoreAgent.producesAssetKinds()` defaults to `List.of()`. Writer, Summarizer, RFP response and
+  Research synthesis return CREATE (each run appends a generated document).
+- `AgentCatalogConfig.availableForConsultant` (column `available_for_consultant`, default false),
+  on `UpdateAgentConfigRequest`, `AgentCatalogEntry` (which also carries `outputMode` and
+  `producesAssetKinds`) and the agents admin page ("Available to Consultant tools").
+- `AgentCatalogService.isAvailableForCustomerTools(agentId)` /
+  `requireAvailableForCustomerTools(agentId)` (404): live view OR consultant.
+- Consultant paths use the new gate: `ConsultantRegenerationToolProvider`'s roster and tool calls,
+  and `ConsultantThreadController` dispatch, through the new
+  `AgentRegenerationService.Origin { LIVE, CONSULTANT }` argument. Live Dashboard regenerate and
+  connector jobs keep `Origin.LIVE`, so the live-view gate.
+
+**U4 `os/fulfilment`** (java-library, `compileOnly` on os/runtime, package
+`ai.genesisbrands.fulfilment`, `api` on os/print-sdk):
+- Entities (JSON columns TEXT, String ids, String status constants on the class), each with a
+  `<Entity>Repository`: `ClientAsset` (`client_assets`, stages DRAFT/READY/ARCHIVED),
+  `PrintTemplate` (`print_templates`, with `assetKind` matching `producesAssetKinds()`),
+  `ClientResource` (`client_resources`), `PrintOrder` (`print_orders`, unique `idempotency_key`,
+  `holdUntil`, `shipToJson` snapshot, `paymentRef`), `PrintOrderLine` (`print_order_lines`,
+  admin-only partner fields), `ShippingAddress` (`shipping_addresses`), `StarterKit`
+  (`starter_kits`) + `StarterKitItem` (`starter_kit_items`, kind DIGITAL/DRAFT, `freeQty`),
+  `PricingRule` (`pricing_rules`, scope CATEGORY/TIER + `scopeKey`), `PartnerRoute`
+  (`partner_routes`, category/country with `*` wildcards, ordered `partnerIdsJson`).
+  Clients are an opaque `clientRef` (today the client user id).
+- `ClientAssetStore` (@Service over `BlobStorageService`): keys
+  `fulfilment/assets/<clientRef>/<assetId>/<formatKey>`; `put`, `get(clientRef, key)`,
+  `delete(clientRef, key)` refuse a key outside the client's prefix. `ClientAssetStore.StoredFormat
+  (key, mime, storageKey)` is the shape of `ClientAsset.formatsJson`.
+- Interfaces, no implementations yet: `LayoutRenderer.render(RenderRequest(template, brandTokens,
+  options, Format{HTML,PDF,PNG}, proof)) → Rendered(mime, bytes)`;
+  `PricingService.quote(resource, qty, country) → Quote(id, expiresAt, lines: QuoteLine, shipping,
+  tax, total, currency)`; `PrintRouter.candidates(template, country)` / `route(...)`;
+  `StarterKitService.kitsFor(packageCode)` / `apply(clientRef, kitId)`; core port
+  `StarterKitTrigger.packageGranted(clientRef, packageCode)` (tenant injects it as Optional);
+  tenant SPI `StarterKitSelector.select(clientRef, kit, items)` with fallback
+  `StarterKitSelector.ALL`.
+- `ClientWorkItem.Asset` (os/runtime) gained optional `id`, `formats`
+  (`List<ClientWorkItem.AssetFormat(key, mime, url)>`) and `derivedFrom`; the old 6-argument
+  constructor still works.
+
+**U5 `os/print-sdk`** (java-library, package `ai.genesisbrands.platform.print`):
+- `PrintPartner`: `partnerId()`, `displayName()`, `configured()`, `sandbox()`,
+  `supports(templateSku, country)`, `quote(PartnerOrder) → PartnerQuote`,
+  `submit(PartnerOrder) → PartnerStatus` (idempotent on the key), `status(partnerRef)`,
+  `cancel(partnerRef) → boolean`, `parseWebhook(headers, body) → Optional<PartnerStatus>`.
+- Records `PartnerOrder(orderId, idempotencyKey, lines, shipTo, currency, shippingMethod)`,
+  `PartnerOrderLine(lineId, sku, quantity, options, printFiles)`, `ShipTo(...)`,
+  `PartnerQuote(..., LineCost)`, `PartnerStatus(partnerRef, State, tracking..., updatedAt)` with
+  `State { RECEIVED, IN_PRODUCTION, SHIPPED, DELIVERED, CANCELLED, FAILED }`, and
+  `PrintPartnerException(message, retryable)`.
+- `settings.gradle` auto-includes every `os/print-partners/<id>` with a build.gradle (none yet).
+  Both apps adopt `os:print-sdk` and `os:fulfilment`.
+
 ## Asset agents (CREATE, OS modules `os/agents/<id>`, adopted by both apps)
 
 All of them are thin modules over the shared layout engine. Each one has:

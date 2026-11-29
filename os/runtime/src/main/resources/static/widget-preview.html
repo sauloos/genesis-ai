@@ -73,7 +73,7 @@ if (!type) {
   fail('No widget type given.');
 } else {
   document.getElementById('preview-banner').textContent = `Preview · ${type} · simulated`;
-  container.className = 'widget-' + type.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+  container.classList.add('widget-' + type.replace(/[A-Z]/g, c => '-' + c.toLowerCase()));
   const widget = { id: 'preview', slotKey: 'main', orderInSlot: 1, widgetType: type, config };
   const ctx = {
     simulate: true,
@@ -85,8 +85,15 @@ if (!type) {
     advance(key) { document.getElementById('preview-banner').textContent = `Preview · ${type} · finished (${key})`; },
     saveContext: async () => {},
   };
+  // The preview is one page: one set of page services (ctx.bus, ctx.panel); the loader adds
+  // ctx.mountWidget. Simulate mode flows through them unchanged.
   import('/widgets/loader.js')
-    .then(({ mountWidget }) => mountWidget(type, container, widget, ctx))
+    .then(({ mountWidget, createPageServices }) => {
+      const services = createPageServices();
+      ctx.bus = services.bus;
+      ctx.panel = services.panel;
+      return mountWidget(type, container, widget, ctx);
+    })
     .catch(() => fail(`The "${type}" widget is not available in this app.`));
 }
 </script>

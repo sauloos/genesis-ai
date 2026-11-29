@@ -10,6 +10,8 @@ include 'os:standing'
 include 'os:web'
 include 'os:channel-sdk'
 include 'os:publishing'
+include 'os:print-sdk'
+include 'os:fulfilment'
 include 'os:previews'
 include 'os:app'
 
@@ -37,6 +39,15 @@ def osChannelsDir = new File(settingsDir, 'os/channels')
 if (osChannelsDir.exists()) {
     osChannelsDir.eachDir { dir ->
         if (new File(dir, 'build.gradle').exists()) include "os:channels:${dir.name}"
+    }
+}
+
+// Each directory under os/print-partners/ is a PrintPartner module (one print/merch partner);
+// an app adopts a partner by declaring a dependency on it, exactly like a channel.
+def osPrintPartnersDir = new File(settingsDir, 'os/print-partners')
+if (osPrintPartnersDir.exists()) {
+    osPrintPartnersDir.eachDir { dir ->
+        if (new File(dir, 'build.gradle').exists()) include "os:print-partners:${dir.name}"
     }
 }
 

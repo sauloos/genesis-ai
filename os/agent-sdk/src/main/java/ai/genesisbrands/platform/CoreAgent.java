@@ -91,4 +91,23 @@ public interface CoreAgent {
     default boolean hasPlaygroundView() {
         return false;
     }
+
+    /**
+     * How this agent's output is stored: {@link OutputMode#SLOT} (one canonical output per
+     * engagement/direction, overwritten) or {@link OutputMode#CREATE} (each run appends a new
+     * asset). SLOT by default, which matches every existing brand specialist.
+     */
+    default OutputMode outputMode() {
+        return OutputMode.SLOT;
+    }
+
+    /**
+     * The asset kinds this agent produces, as stable lowercase kebab-case strings (for example
+     * {@code business-card}, {@code letterhead}, {@code flyer}). The template gallery and the
+     * Consultant read this to answer "which agent makes this kind"; no other list of kinds is
+     * kept anywhere. Empty by default (the agent makes no catalogued asset kind).
+     */
+    default List<String> producesAssetKinds() {
+        return List.of();
+    }
 }

@@ -117,7 +117,7 @@ public class ConsultantThreadController {
         // engagement readiness, the per-slot cap and the in-flight lock — 403/409 on failure.
         AgentRegenerationJob job = regenerationService.requestRegeneration(
                 thread.getEngagementId(), body.direction(), body.agentId(),
-                body.note(), client.getId());
+                body.note(), client.getId(), AgentRegenerationService.Origin.CONSULTANT);
 
         thread.setUpdatedAt(Instant.now());
         threadRepo.save(thread);

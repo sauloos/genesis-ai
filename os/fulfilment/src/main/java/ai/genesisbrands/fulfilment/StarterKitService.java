@@ -1,0 +1,28 @@
+package ai.genesisbrands.fulfilment;
+
+import java.util.List;
+
+/**
+ * Applies {@link StarterKit}s to clients: DIGITAL items become READY {@link ClientAsset}s and
+ * DRAFT items become DRAFT {@link ClientResource}s with mockups. Stream K builds it and also
+ * implements {@link StarterKitTrigger} so the tenant can call it on purchase.
+ */
+public interface StarterKitService {
+
+    /**
+     * The kits that apply to a package code (active kits whose {@code packageCodesJson} lists it).
+     *
+     * @param packageCode the purchased package/product code
+     */
+    List<StarterKit> kitsFor(String packageCode);
+
+    /**
+     * Applies a kit to a client. Idempotent: applying the same kit twice to the same client
+     * creates nothing new. Items are filtered through {@link StarterKitSelector}.
+     *
+     * @param clientRef the client
+     * @param kitId     the {@link StarterKit#getId()}
+     * @return the asset and resource ids created (empty when already applied)
+     */
+    List<String> apply(String clientRef, String kitId);
+}

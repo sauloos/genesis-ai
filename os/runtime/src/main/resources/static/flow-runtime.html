@@ -183,6 +183,19 @@ let renderGeneration = 0;
 let currentPageOutcomes = [];
 let currentPageWidgets = [];
 let currentPageEnded = false;
+// Page-scoped host services (ctx.bus, ctx.panel) from loader.js createPageServices(): one set
+// per rendered page, disposed when the page changes so listeners and drawers never leak across.
+let pageServices = null;
+let pageServicesGeneration = -1;
+
+function pageServicesFor(loader) {
+  if (pageServicesGeneration !== renderGeneration) {
+    if (pageServices) pageServices.dispose();
+    pageServices = loader.createPageServices();
+    pageServicesGeneration = renderGeneration;
+  }
+  return pageServices;
+}
 
 // Simulate mode: an admin previewing a (possibly draft, never-live) PageFlow from
 // page-flows.html/playground.html, embedded here via an iframe with ?simulate=1&pageFlowId=.
@@ -429,6 +442,7 @@ function renderPage(page, isEnded) {
   document.getElementById('card').classList.toggle('wide', !!layout && layout.wide);
 
   renderGeneration++;
+  if (pageServices) { pageServices.dispose(); pageServices = null; pageServicesGeneration = -1; }
   requiredPending = new Set();
   currentPageOutcomes = page.outcomes || [];
   currentPageWidgets = page.widgets || [];
@@ -469,7 +483,13 @@ function renderWidget(w) {
   // unless the widget asked to keep blocking via ctx.requireCompletion().
   requiredPending.add(w.id);
   import('/widgets/loader.js')
-    .then(({ mountWidget }) => mountWidget(w.widgetType, div, w, ctx))
+    .then(loader => {
+      if (generation !== renderGeneration) return;
+      const services = pageServicesFor(loader);
+      ctx.bus = services.bus;
+      ctx.panel = services.panel;
+      return loader.mountWidget(w.widgetType, div, w, ctx);
+    })
     .catch(e => console.warn(`Widget "${w.widgetType}" failed to load`, e))
     .finally(() => {
       if (generation !== renderGeneration || ctx._blocking) return;
