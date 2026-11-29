@@ -156,6 +156,10 @@ export async function mount(container, widget, ctx) {
     ? () => { window.location.href = new URLSearchParams(window.location.search).get('next') || '/'; }
     : () => (ctx.onOutcome || (() => {}))('next');
   if (ctx.requireCompletion) ctx.requireCompletion();
+  // In simulate mode requireCompletion() does not block buttons, but complete() must
+  // still be called here so the host's pending-set accounting stays correct and the
+  // container's sim-blocks badge is cleared (the form is shown for visual inspection).
+  if (ctx.simulate && ctx.complete) ctx.complete();
 
   try {
     const res = await fetch('/api/auth/me', { headers: HEADERS });

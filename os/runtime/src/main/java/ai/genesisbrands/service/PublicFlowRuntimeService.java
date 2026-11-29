@@ -69,6 +69,14 @@ public class PublicFlowRuntimeService {
         return toView(session, flow, null);
     }
 
+    /** Admin Simulate jump: sets the session's current page directly (no transition
+     *  graph traversal) so the admin can skip freely between pages without blocking on
+     *  widgets or following the wired outcome sequence. */
+    public PublicSessionView jumpSimulated(String token, String targetPageId) {
+        FlowSession session = flowSessionService.jumpSimulated(token, targetPageId);
+        return toView(session);
+    }
+
     public PublicSessionView resume(String token, String clientUserId) {
         flowSessionService.linkClientUser(token, clientUserId);
         return toView(flowSessionService.get(token));
