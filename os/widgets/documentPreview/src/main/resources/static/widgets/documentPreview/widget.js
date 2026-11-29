@@ -25,6 +25,7 @@ const SAMPLE_PAGES = [
 
 export function mount(container, widget, ctx = {}) {
   const config = widget?.config || {};
+  const docType = (config.documentType || 'brand-book').toLowerCase().replace(/-/g, ' ');
   container.appendChild(el('h2', 'dp-heading', config.heading || 'Look inside your documents'));
   container.appendChild(el('p', 'dp-intro', config.intro
     || 'A guided look at each document. Pages that are not part of the preview are described, not shown.'));
@@ -32,6 +33,11 @@ export function mount(container, widget, ctx = {}) {
   const status = el('p', 'dp-status');
   status.setAttribute('role', 'status');
   container.append(status, list);
+
+  // Filter: keep only documents whose title ends with the configured document type.
+  // A type of "brand-book" matches a title of "Acme brand book"; "any" or "" shows all.
+  const matchesType = d => !docType || docType === 'any'
+    || (d.title || '').toLowerCase().endsWith(docType);
 
   const card = (doc, open) => {
     const b = el('button', 'dp-doc');
@@ -59,7 +65,7 @@ export function mount(container, widget, ctx = {}) {
     try {
       const res = await fetch('/api/client/previews', { headers: HEADERS, cache: 'no-store' });
       if (!res.ok) throw new Error('list failed');
-      const docs = await res.json();
+      const docs = (await res.json()).filter(matchesType);
       status.textContent = docs.length ? '' : 'Nothing to preview yet.';
       docs.forEach(d => card(d, () => openDocumentPreview({ workItemId: d.workItemId, variantKey: d.variantKey })));
     } catch (e) {
