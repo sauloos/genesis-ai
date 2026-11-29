@@ -156,6 +156,10 @@ public class AdminController {
                 "Register RSS feed URLs for automatic Layer 1 source ingestion. Feeds are polled on a configurable schedule.",
                 "/dashboard/rss-feeds", "knowledge", true, true));
 
+        cards.add(new DashboardCard("quotas", "Quotas",
+                "View enforcement status, tier definitions (Starter/Growth/Pro limits), and per-client usage this billing period.",
+                "/dashboard/quotas", "quotas", true, true));
+
         navExtensions.stream()
                 .sorted(Comparator.comparingInt(AdminNavExtension::order))
                 .forEach(ext -> cards.add(new DashboardCard(
