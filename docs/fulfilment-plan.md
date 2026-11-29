@@ -1,0 +1,218 @@
+# Brand kit → print & merch → orders: build plan
+
+Status: approved by the founder on 2026-11-29, build starting the same day. The UX and the
+decisions are in the UX review artifact, section "From asset to order". This file is the
+**contract** every build stream works from. When a stream needs to change a contract, it
+records the change here.
+
+## Principles (non-negotiable)
+
+1. **Upgrade the existing pattern, never build an alien one.** If the widget, agent, theme or
+   channel mechanism cannot express something, extend that mechanism in os/ (new ctx member, new
+   CoreAgent default method, new Theme column) and document it in CLAUDE.md. Never write a
+   one-off page, a hardcoded type list or a parallel registry.
+2. **Every customer UI element is a widget**, mounted through `loader.js`. Customer pages are
+   PageFlows seeded by `deploy/seed-*.py`. Admin pages follow the existing dashboard pages.
+3. **Nothing hardcoded; all management through admin.** Templates, starter kits, markups, partner
+   routing and agent settings live in the database and have admin pages. Each admin page is
+   automatically a Platform-connector capability. Seed scripts provide starting data only.
+4. **Core never imports tenant models.** The mechanism lives in os/, and tenant content comes in
+   through SPIs or ports.
+5. **Theme tokens only.** Widget CSS uses `--theme-*`, and agent views use `--av-*`.
+6. **Inert until configured.** Partner credentials, Stripe Tax and ordering are off until
+   explicitly enabled. Every feature flag defaults off in prod.
+7. **Clients never see print partners.** They see our names, our prices and white-label
+   shipping.
+
+## Architecture upgrades (extend, don't replace)
+
+### U1 — Theme variants (os/runtime `Theme`)
+- New columns:
+  - `kind`: `BASE` (default) or `CLIENT`.
+  - `baseThemeId`: the base theme a variant derives from.
+  - `ownerRef`: an opaque client reference string. It is never a tenant model.
+  - `generatedAt`.
+- A CLIENT variant is built from a base theme plus brand tokens from the new core SPI
+  **`ClientBrandProvider`**. That SPI returns `ClientBrand { palette[], headingFont, bodyFont,
+  logoSvg/logoUrl, name, tagline }` for a clientUserId. brands/app implements it from the chosen
+  direction.
+- `ThemeService.variantFor(clientRef)` creates the variant or refreshes it when stale. It checks
+  contrast (WCAG AA for text tokens) and falls back to the base token when a check fails.
+- `GET /api/client/brand-theme.css` serves the variant for the signed-in client. It is
+  registered conditionally, like `ClientWorkspaceConfiguration`.
+- The admin theme list shows BASE only by default. A "Show client variants" toggle reveals CLIENT
+  rows, read-only with their owner and base. They can be regenerated or deleted, and are never
+  activated globally.
+- The renderer and mockups (U4) take their brand tokens from the same variant, so customer pages
+  and printed goods match.
+
+### U2 — Widget host upgrades (loader.js / flow-runtime, additive ctx members)
+- `ctx.panel.open({ title, mount(container) })` / `ctx.panel.close()`: a host-provided drawer
+  (Variant C). It is a side sheet on desktop and full-screen on a phone. The host owns focus trap,
+  Esc and the back gesture. A widget mounts *another widget* into it with
+  `ctx.mountWidget(type, container, config)`, so the library opens the studio without importing
+  it.
+- `ctx.bus.emit(topic, payload)` / `ctx.bus.on(topic, fn)`: page-scoped events between widgets on
+  the same page. Example: `asset.derived`, which makes `resource.updated` and `order.placed`
+  refresh the library. Topics are strings, with no registry.
+- Every host (flow-runtime, widget-preview) supplies both members. Simulate mode works through
+  them unchanged.
+- Document both in the CLAUDE.md mount-contract table.
+
+### U3 — Agent SDK upgrades (os/agent-sdk `CoreAgent`)
+- `default OutputMode outputMode()`: `SLOT | CREATE`, defaulting to SLOT for the existing
+  agents. Today this exists only as prose. It becomes a declared method.
+- `default List<String> producesAssetKinds()`: the asset kinds the agent makes (for example
+  `business-card`, `letterhead`). The template gallery and the Consultant use it to find "which
+  agent makes this". No list is kept anywhere else.
+- `AgentCatalogConfig` gains a per-surface flag **`availableForConsultant`** (default off):
+  - The agent is reachable by customers only through Consultant tools. Its card stays hidden
+    because `availableForLiveView` is off.
+  - It joins the existing gates. The new gate `requireAvailableForCustomerTools(agentId)` passes
+    on liveView OR consultant.
+  - Asset agents ship with playground on, consultant on and live view off.
+  - Every agent stays individually configurable on the agents admin page: model, tokens, prompt,
+    RAG and evaluator.
+
+### U4 — Asset library and production (new `os/fulfilment`, java-library like os/publishing)
+- **ClientAsset** (a table, not a record): id, clientRef, kind, label, formats[] (key, mime,
+  storage key), previewKey, `derivedFrom` (asset id), `templateId`, `producedBy` (agentId), stage,
+  createdAt.
+- **ClientAssetStore** stores bytes through the existing Azure Blob/local storage service.
+- `ClientWorkspaceProvider` items keep working. The library merges the provider's items with
+  stored ClientAssets. `ClientWorkItem.Asset` gains optional `id`, `formats` and `derivedFrom`.
+- **Layout engine** (`LayoutRenderer`): turns template spec + brand tokens + content JSON into
+  HTML/SVG, then into a print PDF (with bleed, from the spec) and a PNG preview. It uses the
+  Playwright already used by brand-book. Placement on merch is a transform of the design into the
+  print area. Mockups composite the design onto the template's base image.
+- **PrintTemplate** (admin-managed):
+  - Identity and grouping: id, name, category, sectorTags[], active, digitalOnly.
+  - Print spec: printSpec JSON (trim size, bleed, dpi, print areas, colour mode).
+  - Options and art: optionsSchema JSON (sizes, stock, colours, quantity tiers), mockup images.
+  - Production: producedBy agentId; partner SKU mapping per partner id.
+- **ClientResource**: id, clientRef, assetId (the derived asset), templateId, options JSON,
+  status `DRAFT → PROOF_READY → APPROVED → ORDERED`, proofApprovedAt.
+- **Pricing engine** (admin-managed data):
+  - Per category: markup %, handling fee, minimum gross margin, rush %, volume tiers.
+  - Per subscription tier: discount %.
+  - `quote(resource, qty, country)` returns a `Quote { id, expiresAt (30 min), lines, shipping,
+    tax, total, currency }`.
+  - Partner cost is never part of the client DTO.
+- **Starter kits** (admin-managed): `StarterKit { id, name, description, active, packageCodes[],
+  items[] }`. Each item is `{ templateId, agentId?, kind: DIGITAL|DRAFT, perk: { freeQty } ,
+  sectorTags[] }`.
+  - The core port `StarterKitTrigger` signals that a client got a package. brands/app fires it
+    when an engagement is delivered.
+  - The core port `StarterKitSelector` filters items by sector. brands/app implements it from
+    the playbook. The fallback is all items.
+  - Applying a kit runs the asset agents for each DIGITAL item. For each DRAFT item it creates a
+    DRAFT resource with a mockup.
+
+### U5 — Print partners (new `os/print-sdk` + `os/print-partners/<id>`, exactly like channels)
+- SPI `PrintPartner`:
+  - Identity: `partnerId()`, `displayName()` (admin-only).
+  - Capability: `supports(templateSku, country)`.
+  - Orders: `quote(...)` (cost), `submit(order)`, `status(ref)`, `cancel(ref)`.
+  - Updates: `parseWebhook(headers, body)`.
+- **PrintRouter** (os/fulfilment) picks a partner for each line by admin routing rules (category →
+  ordered partner list, per country). It falls back by capability and cost.
+- **PrintOrder** + lines, ship-to address (**ShippingAddress** per client), status
+  `ORDERED → SENT_TO_PARTNER → IN_PRODUCTION → SHIPPED → DELIVERED | CANCELLED`, and tracking.
+- Ordering rules:
+  - A one-hour hold before submission. This is the cancel window, and a confirmation email goes
+    out.
+  - Idempotency key per order.
+  - Payment through the existing `PaymentService`, as a one-time Stripe charge, or off-session
+    with a saved card.
+- Partner modules, each inert until `genesis.print-partners.<id>.*` credentials are set:
+  - Launch: `gelato`, `cloudprinter`.
+  - Later: `printful`, `lulu`, `wttb`.
+  - Each has a sandbox mode.
+- Admin page `/dashboard/print-partners` shows the adopted modules, credential status, routing
+  rules and recent partner calls.
+
+## Asset agents (CREATE, OS modules `os/agents/<id>`, adopted by both apps)
+
+All of them are thin modules over the shared layout engine. Each one has:
+- a `<Id>CoreAgent` with `outputMode()=CREATE` and `producesAssetKinds()`
+- `agents/<id>/agent.yml` + `system.md`
+- an evaluator config key `<id>-evaluator`
+- a Playground view
+
+The 5 SLOT agents share one playground. These agents likewise share
+`static/agent-views/_shared/assetPlayground.js`, which lives in os/fulfilment. It provides a
+template picker, a brand-token source (sample brand or client), content fields from the template
+schema, Generate, and preview/proof/download. Each agent supplies only its own field hints.
+
+The agents have no live view: customers reach them only through the Consultant
+(`availableForConsultant`). Genesis Brands overrides prompts in `application.yml`, and
+adds its Layer 1 design rubric as the evaluator prompt.
+
+| Agent id | Makes (asset kinds) | Resources it feeds |
+|---|---|---|
+| `stationery` | business-card, letterhead, envelope, compliment-slip, notebook-cover, folder | Business cards, letterhead, envelopes, compliment slips, notebooks, presentation folders |
+| `marketing-print` | flyer, postcard, poster, brochure-trifold, rack-card, voucher, menu, table-tent | Flyers, postcards, posters, brochures, menus, vouchers |
+| `signage` | rollup-banner, vinyl-banner, a-frame, window-vinyl, foam-board, backdrop, tablecloth, flag | Standup and vinyl banners, A-frames, window vinyl, event kit |
+| `merch-graphics` | apparel-front, apparel-back, cap-embroidery, mug-wrap, tote-print, sticker | Tees, hoodies, polos, aprons, caps, beanies, mugs, tumblers, totes, stickers |
+| `packaging` | product-label, roll-label, mailer-box-dieline, tissue-pattern, tape, thank-you-card, hang-tag | Labels, mailer boxes, tissue, tape, thank-you cards, hang tags |
+| `brand-pattern` | pattern-tile, graphic-elements, icon-set | Feeds the other agents; tissue, tape, backgrounds |
+| `social-kit` | profile-avatar, profile-cover (per network), post-template, story-template | Digital only |
+| `office-templates` | presentation-template, invoice-template, quote-template, doc-template, email-signature, video-background | Digital only (DOCX/PPTX/PDF/HTML) |
+
+Printed brand book: the existing brand-book agent gains a print spec (Lulu sizes), with no new
+agent.
+
+## Widgets (all modules)
+
+| Widget | Module | Purpose |
+|---|---|---|
+| `dashboardAssets` (upgraded) | os/widgets/dashboardAssets | The **Brand kit** library (Variant A): stage chips, a "Print & merch" filter, cards with a "from $14" price. Clicking a card opens the asset drawer through `ctx.panel` (Variant C): "Use it on…", "Made from this", downloads. |
+| `dashboardCatalog` → moved to os | os/widgets/dashboardCatalog | Template gallery: "Use it on…", grouped by category and filtered by sector. |
+| `resourceStudio` | os/widgets/resourceStudio | Set up a resource: options, live mockup, quote, approve proof, order. |
+| `orders` | os/widgets/orders | Order list, tracking and Reorder. |
+| `shippingAddresses` | os/widgets/shippingAddresses | Saved addresses on the Settings page. |
+
+## Consultant and connectors
+- `FulfilmentConsultantTools` (os/fulfilment, a `ConsultantToolProvider`):
+  - `list_templates`, `make_resource`, `quote_resource`.
+  - `place_order`: requires a proof approved in the chat. The Consultant shows the proof and
+    asks, and the client's yes is recorded.
+- Asset agents join the roster automatically through `availableForConsultant`.
+- `FulfilmentClientTools` (a `ClientToolContributor`):
+  - REST `/api/connect/resources`, `/api/connect/orders`.
+  - MCP `resources_*`, `orders_*`.
+- Ordering safeguards:
+  - Ordering needs the key scope `orders:write`, which is opt-in and comes with a spending cap.
+  - Every order needs a quote id, `approve_proof` and an idempotency key.
+  - Orders are held for one hour before submission.
+
+## Admin pages (each automatically a Platform-connector capability)
+- `/dashboard/print-templates`: CRUD, spec, options, mockups, partner SKUs, active and sector.
+- `/dashboard/starter-kits`: kits per package, items, perks and sectors, with a preview for a
+  sample client.
+- `/dashboard/print-pricing`: category markups, fees, minimum margin, tier discounts, rush.
+- `/dashboard/print-partners`: adopted modules, status, routing rules.
+- `/dashboard/print-orders`: all orders, holds, cancel and retry, partner refs.
+- Themes page: the "Show client variants" toggle (U1).
+
+## Streams and order
+
+| Wave | Stream | Scope | Depends on |
+|---|---|---|---|
+| 0 | **F: Foundation** | U3 SDK methods + `availableForConsultant`. `os/print-sdk` SPI. `os/fulfilment` module skeleton: entities, repos, ClientAssetStore, empty services. U2 ctx members in loader/flow-runtime/widget-preview. CLAUDE.md contract updates. | — |
+| 0 | **T: Themes** | `ClientBrandProvider` SPI + brands impl, U1 theme variants, brand-theme.css, admin toggle, customer pages use the variant | — (runs beside F) |
+| 1 | **L: Library** | dashboardAssets → Brand kit (A + C drawer), dashboardCatalog → os gallery, library API | F |
+| 1 | **E: Engine + agents** | LayoutRenderer, mockups, shared assetPlayground, the 8 asset agents | F |
+| 1 | **P: Commerce** | PrintTemplate, pricing, StarterKit services + 5 admin pages + seed script; PrintRouter, orders, Gelato + Cloudprinter modules (sandbox) | F |
+| 2 | **S: Studio & orders** | resourceStudio, orders, shippingAddresses widgets; payment; flows seeded | L, P, E |
+| 2 | **C: Consultant & connectors** | tools, connectors, scopes, safeguards | P, E |
+| 2 | **K: Kits live** | StarterKitTrigger/Selector wiring, applying kits on delivery | P, E |
+
+Deploys: after wave 0 (no visible change, schema only), after wave 1 (themes, library, admin
+pages, playground agents), and after wave 2. Each deploy covers both apps and waits for one active
+revision. Prod checks go through www./platform.genesisbrands.ai.
+
+Every stream works on its own branch (`feat/fulfilment-<stream>`) in a worktree, runs
+`./gradlew build` green, and merges to main with `--no-ff`. The shared hotspots are app
+`build.gradle` dependency lists, CLAUDE.md and this file. Add lines to them and never reorder
+them.
