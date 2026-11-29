@@ -144,6 +144,15 @@ public class PricingServiceImpl implements PricingService {
             r.shippingAndHandling(), taxAmount, total, currency);
     }
 
+    /** Rebuilds a persisted quote for an order. Partner cost and identity are not part of the result. */
+    @Override
+    public Optional<Quote> findQuote(String quoteId) {
+        if (quoteId == null || quoteId.isBlank()) return Optional.empty();
+        return quotes.findById(quoteId).map(q -> new Quote(q.getId(), q.getExpiresAt(),
+            List.of(new QuoteLine(q.getResourceId(), q.getQuantity(), q.getUnitPrice(), q.getLineTotal())),
+            q.getShipping(), q.getTax(), q.getTotal(), q.getCurrency()));
+    }
+
     @Override
     public Optional<BigDecimal> fromPrice(PrintTemplate template, String currency) {
         if (template.isDigitalOnly()) return Optional.empty();

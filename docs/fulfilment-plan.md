@@ -135,6 +135,33 @@ records the change here.
 - Admin page `/dashboard/print-partners` shows the adopted modules, credential status, routing
   rules and recent partner calls.
 
+**U5 as built (stream R, 2026-11-29)** — branch `feat/fulfilment-partners`:
+- **Routing** (`os/fulfilment`, `...fulfilment.routing`): `DefaultPrintRouter` (the `PrintRouter` bean), `PartnerRouteResolver` (pure rule
+  resolution: most specific tier wins, category+country, category, country, catch-all; lower `priority` first inside a tier),
+  `PartnerSkus` (reads `partnerSkusJson`). With no rule, any configured partner whose `supports(sku, country)` passes is used, ranked by
+  quoted cost then lead time. `PrintRouter.candidates(template, country, sample)` is the ranked variant.
+- **Orders** (`...fulfilment.orders`):
+  - `PrintOrderService`: `place(clientRef, quoteId, proofApproved, idempotencyKey, shippingAddressId)`; client and admin cancel; held-order
+    submission, one partner order per line (key `<orderKey>:<lineId>`), retry with backoff (`2^n` minutes, cap 60, `max-attempts`);
+    status poll and webhook apply. `submittedAt` is the claim that stops two replicas, or a cancel and a submit, both winning
+    (`PrintOrderRepository.claimForSubmit`).
+  - `PrintOrderScheduler`, `OrderStatusRollup`, `OrderNotifier` (Spring Mail, inert without `spring.mail.host` and
+    `genesis.fulfilment.notify.from`).
+  - Ports: `PaymentGateway` (default `PaymentServiceGateway`), `SavedCardCharger` (**deferred**), `PrintFileLinks` (stream E implements).
+  - `PricingService.findQuote(quoteId)` was added as a default method (empty); stream P must override it.
+- **APIs**:
+  - Client: `/api/client/orders` (GET list, POST place), `/api/client/orders/{id}` (GET), `/{id}/cancel`, `/{id}/reorder`
+    (fresh quotes), and `/api/client/shipping-addresses` CRUD. No partner name, SKU or cost is ever returned.
+  - Webhook: `POST /api/public/print-partners/{partnerId}/webhook` (exempt from the X-Api-Key; the module's `parseWebhook` verifies).
+  - Admin: `/api/admin/fulfilment/partners`, `/settings`, `/routes` (CRUD), `/orders` (`?status=`), `/orders/{id}`,
+    `/orders/{id}/cancel`, `/orders/{id}/retry`. Pages `/dashboard/print-partners` and `/dashboard/print-orders`.
+- **Partner modules** `os/print-partners/gelato` and `cloudprinter` (`genesis.print-partners.<id>.{api-key,sandbox,base-url,webhook-secret}`),
+  over the shared `PartnerHttp` seam in `os/print-sdk`. Every field mapping is marked `VERIFY against API docs`.
+- **Config**: `genesis.fulfilment.order-hold` (default `PT1H`), `genesis.fulfilment.orders.{poll-ms,status-poll-ms,max-attempts}`,
+  `genesis.fulfilment.notify.{from,orders-url}`.
+- **Deferred**: off-session saved-card charging and refunds in TEST/LIVE (only MOCK mode orders today), translation of client option keys
+  to each partner's attribute keys, a client activity-log entry (no log service exists), `PartnerQuote`-based partner cost on lines.
+
 ### Foundation as built (stream F, 2026-11-29): the contracts later streams build on
 
 **U2 widget host** (`os/runtime/src/main/resources/static/widgets/`):
@@ -304,8 +331,8 @@ agent.
 
 | Widget | Module | Purpose |
 |---|---|---|
-| `dashboardAssets` (upgraded) | os/widgets/dashboardAssets | The **Brand kit** library (Variant A): stage chips, a "Print & merch" filter, cards with a "from $14" price. Clicking a card opens the asset drawer through `ctx.panel` (Variant C): "Use it on…", "Made from this", downloads. |
-| `dashboardCatalog` → moved to os | os/widgets/dashboardCatalog | Template gallery: "Use it on…", grouped by category and filtered by sector. |
+| `dashboardAssets` (upgraded) | os/widgets/dashboardAssets | The **Brand kit** library (Variant A): stage chips, a "Print & merch" filter, cards with a "from $14" price. Clicking a card opens the asset drawer through `ctx.panel` (Variant C): "Use it on…", "Made from this", downloads. Built on `GET /api/client/library?showAll=` (os/fulfilment `library` package; also `/library/assets/{id}/preview` and `/files/{format}`). Config: upgradeUrl, title, defaultFilter, showPrices. Refreshes on bus `asset.derived`, `resource.updated`, `order.placed`. |
+| `dashboardCatalog` → moved to os | os/widgets/dashboardCatalog | Template gallery: "Use it on…", grouped by category and filtered by sector, from `GET /api/client/templates` (active only, no partner data). Opened with an `assetId` (config or ctx) each card emits bus `template.picked`; config: title, assetId, sector, launch. |
 | `resourceStudio` | os/widgets/resourceStudio | Set up a resource: options, live mockup, quote, approve proof, order. |
 | `orders` | os/widgets/orders | Order list, tracking and Reorder. |
 | `shippingAddresses` | os/widgets/shippingAddresses | Saved addresses on the Settings page. |

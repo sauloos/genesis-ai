@@ -3,6 +3,7 @@ package ai.genesisbrands.fulfilment;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Prices client resources from partner cost and the admin's {@link PricingRule}s (markup,
@@ -54,5 +55,16 @@ public interface PricingService {
      * @param currency ISO 4217 code
      * @return the price, or empty for a digital-only template or one with no cost estimate
      */
-    java.util.Optional<BigDecimal> fromPrice(PrintTemplate template, String currency);
+    Optional<BigDecimal> fromPrice(PrintTemplate template, String currency);
+
+    /**
+     * Looks up a quote handed out earlier, so an order can reference it by id. Stream P overrides
+     * this with its quote store; the default finds nothing, which makes ordering refuse every quote.
+     *
+     * @param quoteId the {@link Quote#id()}
+     * @return the quote, or empty when unknown (expiry is checked by the caller from {@code expiresAt})
+     */
+    default Optional<Quote> findQuote(String quoteId) {
+        return Optional.empty();
+    }
 }

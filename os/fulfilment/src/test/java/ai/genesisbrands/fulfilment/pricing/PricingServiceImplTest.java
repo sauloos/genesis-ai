@@ -149,4 +149,18 @@ class PricingServiceImplTest {
         assertEquals(Optional.of(new BigDecimal("16.00")), service.fromPrice(template, "USD"));
         assertEquals(Optional.empty(), service.fromPrice(template, "EUR"));
     }
+
+    @Test
+    void findQuoteReturnsThePersistedQuote() {
+        Quote q = service.quote(resource, 1, "US");
+        ArgumentCaptor<PrintQuote> row = ArgumentCaptor.forClass(PrintQuote.class);
+        verify(quotes).save(row.capture());
+        when(quotes.findById(q.id())).thenReturn(Optional.of(row.getValue()));
+        Quote found = service.findQuote(q.id()).orElseThrow();
+        assertEquals(q.total(), found.total());
+        assertEquals(q.expiresAt(), found.expiresAt());
+        assertEquals(q.lines().get(0).resourceId(), found.lines().get(0).resourceId());
+        assertTrue(service.findQuote("nope").isEmpty());
+        assertTrue(service.findQuote(null).isEmpty());
+    }
 }

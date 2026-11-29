@@ -25,7 +25,8 @@ COPY ingestion ingestion
 
 # Install Python 3 + pip for the ingestion pipeline (Alpine syntax).
 # --break-system-packages is required on Alpine's externally-managed Python.
-RUN apk add --no-cache python3 py3-pip \
+# py3-lxml: lxml has no musllinux wheel for Alpine's Python, and building it needs libxml2-dev.
+RUN apk add --no-cache python3 py3-pip py3-lxml \
   && pip3 install --no-cache-dir --break-system-packages -r ingestion/requirements.txt
 
 EXPOSE 8080
