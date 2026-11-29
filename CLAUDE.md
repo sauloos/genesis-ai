@@ -163,6 +163,19 @@ zero-specificity defaults for the tokens a theme may leave out: `--theme-danger`
 `-success`, and `--theme-preview-bg`/`-check` for client artwork. `WidgetCssTokensTest` fails on
 any hex, `rgb()`/`hsl()` or named colour in widget CSS.
 
+**Theme variants.** A client's own brand is a `Theme` row of `kind=CLIENT` (`baseThemeId`,
+`ownerRef` = opaque client id, `generatedAt`; a null kind is BASE). The core SPI
+`ClientBrandProvider.brandFor(clientUserId)` (os/runtime) returns a `ClientBrand` (palette with
+role hints, heading/body font, logo, name, tagline, `version`); brands/app implements it from the
+chosen direction (`EngagementClientBrandProvider`). `ThemeService.variantFor(clientRef)` builds the
+variant via `ThemeVariantBuilder`: base CSS plus a `:root` override block, palette roles mapped onto
+`--theme-*` tokens, every text/background pair checked against WCAG AA (a failing pair keeps the
+base value), fonts imported from Google Fonts only when they are in `themes-google-fonts.txt`. It is
+regenerated when the brand version or base theme changes. CLIENT themes are never activatable. The
+signed-in client's CSS is `GET /api/client/brand-theme.css` (empty 200 without a brand), loaded by
+`flow-runtime.html` after the theme CSS when `genesis.themes.client-variants.enabled` is true (on in
+dev, off in prod unless set). The admin themes page hides CLIENT rows behind "Show client variants".
+
 **Extend, never copy.** A module that changes another module's widget registers a
 `WidgetExtension` bean (`widgetType`, `module`, `order`) and ships the extension module.
 `/widgets/extensions.json` lists them, and `loader.js` chains `mount(container, widget, ctx,

@@ -5,3 +5,10 @@ spring:
       - org.springframework.ai.model.azure.openai.autoconfigure.AzureOpenAiEmbeddingAutoConfiguration
       - org.springframework.ai.model.azure.openai.autoconfigure.AzureOpenAiImageAutoConfiguration
       - org.springframework.ai.model.azure.openai.autoconfigure.AzureOpenAiAudioTranscriptionAutoConfiguration
+
+genesis:
+  themes:
+    # Per-client brand theme variants (GET /api/client/brand-theme.css). On in dev only; prod stays off
+    # until set via GENESIS_THEMES_CLIENT_VARIANTS_ENABLED=true. Needs a ClientBrandProvider bean.
+    client-variants:
+      enabled: true

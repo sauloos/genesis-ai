@@ -1,0 +1,74 @@
+# Google Fonts families a client theme variant may import. Anything else falls back to the base theme font.
+Inter
+Roboto
+Roboto Slab
+Roboto Mono
+Open Sans
+Lato
+Montserrat
+Poppins
+Raleway
+Nunito
+Nunito Sans
+Source Sans 3
+Source Serif 4
+Merriweather
+Playfair Display
+Lora
+PT Sans
+PT Serif
+Work Sans
+DM Sans
+DM Serif Display
+Manrope
+Rubik
+Karla
+Mulish
+Quicksand
+Barlow
+Oswald
+Bebas Neue
+Josefin Sans
+Cabin
+Libre Baskerville
+Libre Franklin
+Crimson Text
+Cormorant Garamond
+EB Garamond
+Space Grotesk
+Space Mono
+IBM Plex Sans
+IBM Plex Serif
+IBM Plex Mono
+Fira Sans
+Inconsolata
+Archivo
+Arimo
+Bitter
+Noto Sans
+Noto Serif
+Outfit
+Plus Jakarta Sans
+Sora
+Urbanist
+Lexend
+Figtree
+Albert Sans
+Syne
+Anton
+Abril Fatface
+Pacifico
+Dancing Script
+Caveat
+Spectral
+Zilla Slab
+Heebo
+Titillium Web
+Ubuntu
+Exo 2
+Maven Pro
+Jost
+Epilogue
+Red Hat Display
+Red Hat Text
+Be Vietnam Pro

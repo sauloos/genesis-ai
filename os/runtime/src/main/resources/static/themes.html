@@ -80,6 +80,8 @@
   }
   .back-btn:hover { color: var(--theme-btn-color-hover); border-color: var(--theme-btn-border-hover); }
 
+  .show-variants { margin-left: auto; margin-right: 16px; font-size: 13px; color: var(--theme-text-muted, #888); cursor: pointer; }
+  .badge-client { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--theme-card-border, #444); color: var(--theme-text-muted, #888); }
   .import-btn {
     font-size: 12px;
     font-weight: 600;
@@ -381,6 +383,7 @@
 
 <header>
   <a href="/dashboard" class="back-btn">← Dashboard</a>
+  <label class="show-variants"><input type="checkbox" id="showVariants"> Show client variants</label>
   <button class="import-btn" id="toggleImport">Import theme</button>
 </header>
 
@@ -414,6 +417,7 @@ let API_KEY = '';
 
 async function apiFetch(path, opts = {}) {
   const r = await fetch(path, {
+    credentials: 'include',
     ...opts,
     headers: { 'X-Api-Key': API_KEY, 'Content-Type': 'application/json', ...(opts.headers || {}) }
   });
@@ -437,6 +441,10 @@ const SWATCHES = {
   'genesis-core-light':  { bg: '#ffffff', dots: ['#111120', '#6fe0a5', '#e8e8f0'] },
 };
 
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
 function renderThemes(themes) {
   const grid = document.getElementById('themeGrid');
   if (!themes.length) {
@@ -446,6 +454,23 @@ function renderThemes(themes) {
   grid.innerHTML = themes.map(t => {
     const sw = SWATCHES[t.id] || { bg: '#1a1a2e', dots: ['#888', '#666', '#444'] };
     const isActive = t.active;
+    if (t.kind === 'CLIENT') {
+      return `
+      <div class="theme-card" data-id="${esc(t.id)}">
+        <div class="theme-body">
+          <div class="theme-name-row">
+            <span class="theme-name">${esc(t.name)}</span>
+            <span class="badge-client">Client variant</span>
+          </div>
+          <div class="theme-version">Owner: ${esc(t.ownerRef)}</div>
+          <div class="theme-desc">Base: ${esc(t.baseThemeId)}${t.generatedAt ? ' · generated ' + esc(t.generatedAt) : ''}</div>
+          <div class="theme-actions">
+            <button class="btn-regenerate" data-id="${esc(t.id)}">Regenerate</button>
+            <button class="btn-delete" data-id="${esc(t.id)}">Delete</button>
+          </div>
+        </div>
+      </div>`;
+    }
     return `
       <div class="theme-card ${isActive ? 'active' : ''}" data-id="${t.id}">
         <div class="theme-preview" style="background:${sw.bg}">
@@ -481,6 +506,16 @@ function renderThemes(themes) {
     });
   });
 
+  grid.querySelectorAll('.btn-regenerate').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      try {
+        await apiFetch(`/api/themes/${btn.dataset.id}/regenerate`, { method: 'POST' });
+        toast('Variant regenerated.');
+        load();
+      } catch (e) { toast(e.message, false); }
+    });
+  });
+
   grid.querySelectorAll('.btn-delete').forEach(btn => {
     btn.addEventListener('click', async () => {
       if (!confirm('Delete this theme?')) return;
@@ -500,12 +535,14 @@ function reloadThemeLink() {
 
 async function load() {
   try {
-    const themes = await apiFetch('/api/themes');
+    const themes = await apiFetch('/api/themes?includeClient=' + document.getElementById('showVariants').checked);
     renderThemes(themes);
   } catch (e) {
     document.getElementById('themeGrid').innerHTML = `<div class="empty">Error loading themes: ${e.message}</div>`;
   }
 }
+
+document.getElementById('showVariants').addEventListener('change', load);
 
 // Import toggle
 document.getElementById('toggleImport').addEventListener('click', () => {

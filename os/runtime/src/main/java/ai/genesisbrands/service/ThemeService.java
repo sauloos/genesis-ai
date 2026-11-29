@@ -8,6 +8,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -17,6 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.AbstractMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +34,7 @@ public class ThemeService {
 
     private final ThemeRepository themeRepository;
     private final ObjectMapper objectMapper;
+    private final ObjectProvider<ClientBrandProvider> brandProvider;
 
     @PostConstruct
     public void autoImportBuiltInThemes() {
@@ -127,8 +130,15 @@ public class ThemeService {
         }
     }
 
+    /** Installed BASE themes; client variants are hidden. */
     public List<Theme> list() {
-        return themeRepository.findAll();
+        return list(false);
+    }
+
+    public List<Theme> list(boolean includeClientVariants) {
+        return themeRepository.findAll().stream()
+            .filter(t -> includeClientVariants || !t.isClientVariant())
+            .toList();
     }
 
     /**
@@ -158,6 +168,9 @@ public class ThemeService {
     public Theme activate(String id) {
         Theme theme = themeRepository.findById(id)
             .orElseThrow(() -> new IllegalArgumentException("Theme not found: " + id));
+        if (theme.isClientVariant()) {
+            throw new IllegalStateException("A client theme variant can never be activated globally");
+        }
         themeRepository.deactivateAll();
         theme.setActive(true);
         return themeRepository.save(theme);
@@ -200,6 +213,7 @@ public class ThemeService {
         if (themeId == null) throw new IllegalArgumentException("Invalid theme zip: missing theme.json");
 
         Theme theme = themeRepository.findById(themeId).orElse(new Theme());
+        if (theme.isClientVariant()) throw new IllegalArgumentException("Theme id is reserved for a client variant: " + themeId);
         theme.setId(themeId);
         theme.setName(themeName);
         theme.setVersion(themeVersion);
@@ -220,5 +234,78 @@ public class ThemeService {
         if (theme.isBuiltIn()) throw new IllegalStateException("Cannot delete a built-in theme");
         if (theme.isActive()) throw new IllegalStateException("Cannot delete the active theme");
         themeRepository.delete(theme);
+    }
+
+    // ---- client theme variants -------------------------------------------------------------
+
+    /**
+     * The client's theme variant: the active base theme plus the client's brand. Created on first
+     * use and regenerated when the brand (or the base theme) has changed. Empty when no
+     * {@link ClientBrandProvider} is registered, the client has no brand, or no base theme is active.
+     */
+    @Transactional
+    public Optional<Theme> variantFor(String clientRef) {
+        ClientBrandProvider provider = brandProvider.getIfAvailable();
+        if (provider == null || clientRef == null || clientRef.isBlank()) return Optional.empty();
+        Optional<ClientBrand> brand = provider.brandFor(clientRef);
+        if (brand.isEmpty()) return Optional.empty();
+        return themeRepository.findByActiveTrue().map(base -> buildVariant(base, clientRef, brand.get(), false));
+    }
+
+    /** Forces a rebuild of a CLIENT variant, e.g. from the admin page. */
+    @Transactional
+    public Theme regenerate(String id) {
+        Theme variant = themeRepository.findById(id)
+            .orElseThrow(() -> new IllegalArgumentException("Theme not found: " + id));
+        if (!variant.isClientVariant()) throw new IllegalStateException("Only client variants can be regenerated");
+        ClientBrandProvider provider = brandProvider.getIfAvailable();
+        ClientBrand brand = provider == null ? null : provider.brandFor(variant.getOwnerRef()).orElse(null);
+        if (brand == null) throw new IllegalStateException("No brand is available for this client");
+        Theme base = themeRepository.findByActiveTrue()
+            .orElseThrow(() -> new IllegalStateException("No active base theme"));
+        return buildVariant(base, variant.getOwnerRef(), brand, true);
+    }
+
+    private Theme buildVariant(Theme base, String clientRef, ClientBrand brand, boolean force) {
+        String fingerprint = fingerprint(base, brand);
+        Theme existing = themeRepository.findByKindAndOwnerRef(Theme.Kind.CLIENT, clientRef).orElse(null);
+        if (!force && existing != null && fingerprint.equals(existing.getVersion())) return existing;
+
+        Theme variant = existing != null ? existing : new Theme();
+        variant.setId(existing != null ? existing.getId() : variantId(clientRef));
+        variant.setKind(Theme.Kind.CLIENT);
+        variant.setOwnerRef(clientRef);
+        variant.setBaseThemeId(base.getId());
+        variant.setName((brand.name() == null || brand.name().isBlank() ? "Client" : brand.name().trim()) + " (variant)");
+        variant.setVersion(fingerprint);
+        variant.setDescription("Generated from " + base.getName());
+        variant.setActive(false);
+        variant.setBuiltIn(false);
+        variant.setCssContent(ThemeVariantBuilder.compose(base.getCssContent(), brand));
+        variant.setGeneratedAt(Instant.now());
+        return themeRepository.save(variant);
+    }
+
+    private static String variantId(String clientRef) {
+        return "cv-" + sha256(clientRef).substring(0, 24);
+    }
+
+    private static String fingerprint(Theme base, ClientBrand brand) {
+        StringBuilder sb = new StringBuilder()
+            .append(base.getId()).append('|').append(base.getVersion()).append('|')
+            .append(sha256(base.getCssContent() == null ? "" : base.getCssContent())).append('|')
+            .append(brand.version()).append('|')
+            .append(brand.headingFont()).append('|').append(brand.bodyFont()).append('|');
+        brand.palette().forEach(s -> sb.append(s.hex()).append(':').append(s.role()).append(','));
+        return sha256(sb.toString()).substring(0, 16);
+    }
+
+    private static String sha256(String in) {
+        try {
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(in.getBytes(StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(d);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }
