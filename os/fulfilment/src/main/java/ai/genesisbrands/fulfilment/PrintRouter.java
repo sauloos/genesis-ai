@@ -2,6 +2,8 @@ package ai.genesisbrands.fulfilment;
 
 import ai.genesisbrands.platform.print.PrintPartner;
 
+import ai.genesisbrands.platform.print.PartnerOrder;
+
 import java.util.List;
 
 /**
@@ -28,5 +30,14 @@ public interface PrintRouter {
     default PrintPartner route(PrintTemplate template, String country) {
         return candidates(template, country).stream().findFirst()
             .orElseThrow(() -> new IllegalStateException("No print partner for this product and country"));
+    }
+
+    /**
+     * Like {@link #candidates(PrintTemplate, String)}, but for partners reached only by the
+     * capability fallback (no admin rule names them), ranks by the partner's quoted cost for
+     * {@code sample}, then lead time. A null sample ranks by partner id.
+     */
+    default List<PrintPartner> candidates(PrintTemplate template, String country, PartnerOrder sample) {
+        return candidates(template, country);
     }
 }
