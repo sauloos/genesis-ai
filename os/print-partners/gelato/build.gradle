@@ -1,0 +1,17 @@
+// Gelato print partner — one PrintPartner bean against Gelato's order API. Inert until
+// genesis.print-partners.gelato.api-key is set. os/fulfilment does routing, holds, payment, retries.
+dependencies {
+    implementation project(':os:print-sdk')
+    compileOnly 'org.springframework:spring-context'           // provided by the adopting app
+    compileOnly 'org.springframework.boot:spring-boot'         // @ConfigurationProperties
+    compileOnly 'com.fasterxml.jackson.core:jackson-databind'  // provided by the adopting app
+
+    testImplementation 'com.fasterxml.jackson.core:jackson-databind'
+    testImplementation 'org.springframework:spring-context'
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
