@@ -45,4 +45,14 @@ public interface PricingService {
      * @throws IllegalArgumentException when the template is digital-only or no partner can make it
      */
     Quote quote(ClientResource resource, int quantity, String country);
+
+    /**
+     * The "from" unit price for a template: one unit at the smallest quantity, no shipping,
+     * from the template's admin-set base cost estimate (stream P).
+     *
+     * @param template the template
+     * @param currency ISO 4217 code
+     * @return the price, or empty for a digital-only template or one with no cost estimate
+     */
+    java.util.Optional<BigDecimal> fromPrice(PrintTemplate template, String currency);
 }

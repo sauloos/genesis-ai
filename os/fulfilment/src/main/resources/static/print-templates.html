@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genesis — Print templates</title>
+<link rel="stylesheet" href="/fulfilment-admin.css">
+<link rel="stylesheet" href="/api/themes/active/styles.css">
+</head>
+<body>
+<header><a href="/dashboard" class="back-btn">← Dashboard</a></header>
+<div class="hero">
+  <div class="hero-logo" role="img" aria-label="Genesis"></div>
+  <div class="hero-label">Print and merch</div>
+  <h1>Print templates</h1>
+  <p class="hero-sub">The catalogue of things a brand kit can become: print specs, options, mockups and cost estimates.</p>
+</div>
+
+<div class="main">
+  <div class="split">
+    <div class="panel">
+      <div class="panel-title">Templates</div>
+      <div class="field"><input type="text" id="filter" placeholder="Filter by name or category" aria-label="Filter templates"></div>
+      <div class="row"><button class="btn" id="new">New template</button></div>
+      <div class="list" id="list" style="margin-top:12px"></div>
+    </div>
+
+    <div class="panel" id="editor">
+      <div class="panel-title" id="editor-title">Select or create a template</div>
+      <div id="form" hidden>
+        <div class="fields">
+          <div class="field"><label class="cap" for="f-name">Name</label><input type="text" id="f-name"></div>
+          <div class="field"><label class="cap" for="f-category">Category</label><input type="text" id="f-category" placeholder="stationery, apparel, ..."></div>
+          <div class="field"><label class="cap" for="f-kind">Asset kind</label><input type="text" id="f-kind" placeholder="e.g. BUSINESS_CARD"></div>
+          <div class="field"><label class="cap" for="f-by">Produced by (agent id)</label><input type="text" id="f-by" placeholder="stationery"></div>
+          <div class="field"><label class="cap" for="f-tags">Sector tags (comma separated)</label><input type="text" id="f-tags"></div>
+        </div>
+        <div class="row">
+          <label class="switch"><input type="checkbox" id="f-active"> Active</label>
+          <label class="switch"><input type="checkbox" id="f-digital"> Digital only (never printed)</label>
+        </div>
+
+        <div class="fields" style="grid-template-columns:1fr">
+          <div class="field"><label class="cap" for="f-spec">Print spec (JSON)</label>
+            <textarea class="code" id="f-spec" spellcheck="false"></textarea>
+            <div class="help">trim {w,h,unit mm|in|px}, bleed, dpi 72-1200, colourMode CMYK|RGB, printAreas [{key,x,y,w,h}]</div></div>
+          <div class="field"><label class="cap" for="f-options">Options schema (JSON)</label>
+            <textarea class="code" id="f-options" spellcheck="false"></textarea>
+            <div class="help">sizes, stocks, colours (each a list of {key,label}), quantityTiers (ascending whole numbers)</div></div>
+          <div class="field"><label class="cap" for="f-cost">Base cost estimate per currency (JSON, admin only)</label>
+            <textarea class="code" id="f-cost" spellcheck="false" style="min-height:60px"></textarea>
+            <div class="help">Unit cost used when no print partner quote is available, e.g. {"USD": 4.2, "GBP": 3.4}</div></div>
+          <div class="field"><label class="cap" for="f-skus">Partner SKUs (JSON, admin only)</label>
+            <textarea class="code" id="f-skus" spellcheck="false" style="min-height:60px"></textarea>
+            <div class="help">Partner id to that partner's SKU</div></div>
+        </div>
+
+        <div class="row">
+          <button class="btn" id="validate">Validate</button>
+          <button class="btn" id="save">Save</button>
+          <button class="btn small danger" id="delete" hidden>Delete</button>
+          <span class="saved" id="status"></span>
+        </div>
+        <div class="errors" id="errors" role="alert"></div>
+
+        <div id="mockup-block" hidden>
+          <div class="panel-title" style="margin-top:22px">Mockups</div>
+          <div class="thumbs" id="thumbs"></div>
+          <div class="fields">
+            <div class="field"><label class="cap" for="m-key">Key</label><input type="text" id="m-key" placeholder="front"></div>
+            <div class="field"><label class="cap" for="m-area">Print area key</label><input type="text" id="m-area" placeholder="front"></div>
+            <div class="field"><label class="cap" for="m-file">Image (PNG, JPEG, WebP, max 6 MB)</label><input type="file" id="m-file" accept="image/png,image/jpeg,image/webp"></div>
+            <div class="field"><label class="cap" for="m-transform">Transform (JSON, optional)</label><input type="text" id="m-transform" placeholder='{"x":0.2,"y":0.3,"w":0.4,"h":0.3}'></div>
+          </div>
+          <div class="row"><button class="btn" id="upload">Upload mockup</button><span class="saved" id="m-status"></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/fulfilment-admin.js"></script>
+<script>
+const { esc, api, pretty, parseJson, showErrors } = FA;
+const $ = id => document.getElementById(id);
+const BASE = '/api/admin/fulfilment/templates';
+let all = [];
+let current = null; // template body, or {} for new
+
+async function load(selectId) {
+  try { all = await api(BASE); } catch (e) { $('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  renderList();
+  if (selectId) select(all.find(t => t.id === selectId));
+}
+
+function renderList() {
+  const q = $('filter').value.trim().toLowerCase();
+  const rows = all.filter(t => !q || (t.name + ' ' + t.category).toLowerCase().includes(q));
+  $('list').innerHTML = rows.length ? rows.map(t =>
+    `<button data-id="${esc(t.id)}" class="${t.active ? '' : 'inactive'} ${current && current.id === t.id ? 'sel' : ''}">
+       ${esc(t.name)}<span class="sub">${esc(t.category)}${t.digitalOnly ? ' · digital' : ''}${t.active ? '' : ' · inactive'}</span></button>`).join('')
+    : '<div class="empty">No templates</div>';
+}
+
+function select(t) {
+  current = t || {};
+  $('form').hidden = false;
+  $('editor-title').textContent = t ? 'Edit: ' + t.name : 'New template';
+  $('f-name').value = t?.name || '';
+  $('f-category').value = t?.category || '';
+  $('f-kind').value = t?.assetKind || '';
+  $('f-by').value = t?.producedBy || '';
+  $('f-tags').value = (t?.sectorTags || []).join(', ');
+  $('f-active').checked = t ? !!t.active : true;
+  $('f-digital').checked = !!t?.digitalOnly;
+  $('f-spec').value = pretty(t?.printSpec);
+  $('f-options').value = pretty(t?.optionsSchema);
+  $('f-cost').value = pretty(t?.baseCost);
+  $('f-skus').value = pretty(t?.partnerSkus);
+  $('errors').innerHTML = '';
+  $('status').textContent = '';
+  $('delete').hidden = !t;
+  $('mockup-block').hidden = !t;
+  renderThumbs();
+  renderList();
+}
+
+function renderThumbs() {
+  const ms = (current && current.mockups) || [];
+  $('thumbs').innerHTML = ms.length ? ms.map(m =>
+    `<div class="thumb"><img alt="${esc(m.key)}" src="${BASE}/${encodeURIComponent(current.id)}/mockups/${encodeURIComponent(m.key)}/image">
+       ${esc(m.key)}${m.printArea ? ' → ' + esc(m.printArea) : ''}<br><button class="btn small danger" data-del="${esc(m.key)}">Remove</button></div>`).join('')
+    : '<span class="saved">No mockups yet</span>';
+}
+
+function body() {
+  return {
+    name: $('f-name').value.trim(),
+    category: $('f-category').value.trim(),
+    assetKind: $('f-kind').value.trim() || null,
+    producedBy: $('f-by').value.trim() || null,
+    sectorTags: $('f-tags').value.split(',').map(s => s.trim()).filter(Boolean),
+    active: $('f-active').checked,
+    digitalOnly: $('f-digital').checked,
+    printSpec: parseJson($('f-spec').value, 'Print spec'),
+    optionsSchema: parseJson($('f-options').value, 'Options schema'),
+    baseCost: parseJson($('f-cost').value, 'Base cost'),
+    partnerSkus: parseJson($('f-skus').value, 'Partner SKUs'),
+  };
+}
+
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('button[data-id]');
+  if (b) select(all.find(t => t.id === b.dataset.id));
+});
+$('filter').addEventListener('input', renderList);
+$('new').addEventListener('click', () => select(null));
+
+$('validate').addEventListener('click', async () => {
+  $('errors').innerHTML = '';
+  try {
+    const r = await api(BASE + '/validate', { method: 'POST', body: JSON.stringify(body()) });
+    if (r.errors.length) showErrors($('errors'), { errors: r.errors });
+    else $('status').innerHTML = '<span class="ok">Valid</span>';
+  } catch (e) { showErrors($('errors'), e); }
+});
+
+$('save').addEventListener('click', async () => {
+  $('errors').innerHTML = '';
+  $('status').textContent = '';
+  try {
+    const b = body();
+    const saved = current && current.id
+      ? await api(BASE + '/' + encodeURIComponent(current.id), { method: 'PUT', body: JSON.stringify(b) })
+      : await api(BASE, { method: 'POST', body: JSON.stringify(b) });
+    $('status').textContent = 'Saved';
+    await load(saved.id);
+  } catch (e) { showErrors($('errors'), e); }
+});
+
+$('delete').addEventListener('click', async () => {
+  if (!current || !current.id || !confirm('Delete this template? Kit items using it must be removed first.')) return;
+  try {
+    await api(BASE + '/' + encodeURIComponent(current.id), { method: 'DELETE' });
+    current = null;
+    $('form').hidden = true;
+    $('editor-title').textContent = 'Select or create a template';
+    await load();
+  } catch (e) { showErrors($('errors'), e); }
+});
+
+$('upload').addEventListener('click', async () => {
+  const file = $('m-file').files[0];
+  const key = $('m-key').value.trim();
+  $('m-status').textContent = '';
+  if (!file || !key) { $('m-status').textContent = 'Choose a key and an image'; return; }
+  const fd = new FormData();
+  fd.append('key', key);
+  fd.append('file', file);
+  if ($('m-area').value.trim()) fd.append('printArea', $('m-area').value.trim());
+  if ($('m-transform').value.trim()) fd.append('transform', $('m-transform').value.trim());
+  try {
+    current = await api(BASE + '/' + encodeURIComponent(current.id) + '/mockups', { method: 'POST', body: fd });
+    $('m-status').textContent = 'Uploaded';
+    renderThumbs();
+  } catch (e) { $('m-status').textContent = e.message; }
+});
+
+$('thumbs').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-del]');
+  if (!b) return;
+  try {
+    current = await api(BASE + '/' + encodeURIComponent(current.id) + '/mockups/' + encodeURIComponent(b.dataset.del), { method: 'DELETE' });
+    renderThumbs();
+  } catch (err) { $('m-status').textContent = err.message; }
+});
+
+load();
+</script>
+</body>
+</html>

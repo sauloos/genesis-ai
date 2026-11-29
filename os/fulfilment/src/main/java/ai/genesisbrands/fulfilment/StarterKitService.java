@@ -25,4 +25,11 @@ public interface StarterKitService {
      * @return the asset and resource ids created (empty when already applied)
      */
     List<String> apply(String clientRef, String kitId);
+
+    /**
+     * Applies every active kit for a package to a client (stream P). Each kit is idempotent.
+     *
+     * @return the asset and resource ids created across all kits
+     */
+    List<String> applyForPackage(String clientRef, String packageCode);
 }

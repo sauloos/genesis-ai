@@ -34,6 +34,8 @@ public class PricingRule {
 
     public static final String SCOPE_CATEGORY = "CATEGORY";
     public static final String SCOPE_TIER = "TIER";
+    /** Stream P: global pricing settings (scopeKey {@code general}); see {@link #settingsJson}. */
+    public static final String SCOPE_SETTINGS = "SETTINGS";
 
     @Id
     @Column(length = 36)
@@ -62,6 +64,21 @@ public class PricingRule {
 
     @Column(name = "discount_percent", precision = 7, scale = 2)
     private BigDecimal discountPercent;
+
+    /** Handling fee per currency, a JSON map {@code {"USD": 3, "GBP": 3}} (stream P); wins over {@code handlingFee}. */
+    @Column(name = "handling_fees_json", columnDefinition = "TEXT")
+    private String handlingFeesJson;
+
+    /** Minimum gross margin per order per currency, a JSON map {@code {"USD": 8, "GBP": 6}} (stream P). */
+    @Column(name = "min_margin_json", columnDefinition = "TEXT")
+    private String minMarginJson;
+
+    /**
+     * Free-form settings for scope {@link #SCOPE_SETTINGS}: {@code {"defaultCurrency":"USD",
+     * "currencyByCountry":{"GB":"GBP"},"quoteTtlMinutes":30}} (stream P).
+     */
+    @Column(name = "settings_json", columnDefinition = "TEXT")
+    private String settingsJson;
 
     /** ISO 4217 currency {@code handlingFee} is in, or null for the platform default. */
     @Column(length = 3)

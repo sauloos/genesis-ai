@@ -1,0 +1,256 @@
+package ai.genesisbrands.fulfilment.kits;
+
+import ai.genesisbrands.fulfilment.PrintTemplate;
+import ai.genesisbrands.fulfilment.PrintTemplateRepository;
+import ai.genesisbrands.fulfilment.StarterKit;
+import ai.genesisbrands.fulfilment.StarterKitItem;
+import ai.genesisbrands.fulfilment.StarterKitItemRepository;
+import ai.genesisbrands.fulfilment.StarterKitRepository;
+import ai.genesisbrands.fulfilment.admin.CommerceAdminGuard;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * Admin CRUD for starter kits under {@code /api/admin/fulfilment/kits}.
+ * <ul>
+ *   <li>{@code GET /}, {@code GET /{id}}, {@code POST /}, {@code PUT /{id}}, {@code DELETE /{id}}
+ *       (deletes its items and application records), {@code POST /{id}/active} {@code {"active":true}}.
+ *       Kit body: name, description, active, packageCodes (list of codes such as
+ *       {@code package.basic}).</li>
+ *   <li>Items: {@code POST /{id}/items}, {@code PUT /{id}/items/{itemId}},
+ *       {@code DELETE /{id}/items/{itemId}}. Item body: templateId, agentId (optional override),
+ *       kind {@code DIGITAL|DRAFT}, freeQty (DRAFT only), sectorTags, sortOrder.</li>
+ *   <li>{@code GET /{id}/preview?sector=cafe}: the items a client in that sector would get.
+ *       An item with no sector tags applies to every sector. The tenant's {@code StarterKitSelector}
+ *       decides for real clients; this is the generic rule only. Without {@code sector}, all items.</li>
+ * </ul>
+ */
+@RestController
+@RequestMapping("/api/admin/fulfilment/kits")
+public class StarterKitAdminController {
+
+    private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
+
+    /** A kit with its items. */
+    public record KitBody(String id, String name, String description, Boolean active, List<String> packageCodes,
+                          List<ItemBody> items) {}
+
+    /** A kit item; {@code templateName} and {@code category} are filled on read. */
+    public record ItemBody(String id, String templateId, String templateName, String category, String agentId,
+                           String kind, Integer freeQty, List<String> sectorTags, Integer sortOrder) {}
+
+    private final StarterKitRepository kits;
+    private final StarterKitItemRepository items;
+    private final StarterKitApplicationRepository applications;
+    private final PrintTemplateRepository templates;
+    private final CommerceAdminGuard admin;
+    private final ObjectMapper json = new ObjectMapper();
+
+    public StarterKitAdminController(StarterKitRepository kits, StarterKitItemRepository items,
+                                     StarterKitApplicationRepository applications, PrintTemplateRepository templates,
+                                     CommerceAdminGuard admin) {
+        this.kits = kits;
+        this.items = items;
+        this.applications = applications;
+        this.templates = templates;
+        this.admin = admin;
+    }
+
+    @GetMapping
+    public List<KitBody> list(HttpServletRequest req) {
+        admin.require(req);
+        return kits.findAll().stream().sorted((a, b) -> a.getName().compareToIgnoreCase(b.getName())).map(this::toBody).toList();
+    }
+
+    @GetMapping("/{id}")
+    public KitBody get(@PathVariable String id, HttpServletRequest req) {
+        admin.require(req);
+        return toBody(findKit(id));
+    }
+
+    @PostMapping
+    public KitBody create(@RequestBody KitBody b, HttpServletRequest req) {
+        admin.require(req);
+        StarterKit k = new StarterKit();
+        applyKit(k, b, true);
+        return toBody(kits.save(k));
+    }
+
+    @PutMapping("/{id}")
+    public KitBody update(@PathVariable String id, @RequestBody KitBody b, HttpServletRequest req) {
+        admin.require(req);
+        StarterKit k = findKit(id);
+        applyKit(k, b, false);
+        return toBody(kits.save(k));
+    }
+
+    @DeleteMapping("/{id}")
+    @Transactional
+    public Map<String, String> delete(@PathVariable String id, HttpServletRequest req) {
+        admin.require(req);
+        StarterKit k = findKit(id);
+        items.deleteAll(items.findByKitIdOrderBySortOrderAsc(id));
+        applications.deleteByKitId(id);
+        kits.delete(k);
+        return Map.of("status", "deleted");
+    }
+
+    @PostMapping("/{id}/active")
+    public KitBody setActive(@PathVariable String id, @RequestBody Map<String, Boolean> body, HttpServletRequest req) {
+        admin.require(req);
+        StarterKit k = findKit(id);
+        k.setActive(Boolean.TRUE.equals(body.get("active")));
+        return toBody(kits.save(k));
+    }
+
+    @PostMapping("/{id}/items")
+    public KitBody addItem(@PathVariable String id, @RequestBody ItemBody b, HttpServletRequest req) {
+        admin.require(req);
+        findKit(id);
+        StarterKitItem item = new StarterKitItem();
+        item.setKitId(id);
+        item.setSortOrder(b.sortOrder() != null ? b.sortOrder() : items.findByKitIdOrderBySortOrderAsc(id).size() * 10 + 10);
+        applyItem(item, b);
+        items.save(item);
+        return toBody(findKit(id));
+    }
+
+    @PutMapping("/{id}/items/{itemId}")
+    public KitBody updateItem(@PathVariable String id, @PathVariable String itemId, @RequestBody ItemBody b,
+                              HttpServletRequest req) {
+        admin.require(req);
+        StarterKitItem item = findItem(id, itemId);
+        if (b.sortOrder() != null) item.setSortOrder(b.sortOrder());
+        applyItem(item, b);
+        items.save(item);
+        return toBody(findKit(id));
+    }
+
+    @DeleteMapping("/{id}/items/{itemId}")
+    public KitBody deleteItem(@PathVariable String id, @PathVariable String itemId, HttpServletRequest req) {
+        admin.require(req);
+        items.delete(findItem(id, itemId));
+        return toBody(findKit(id));
+    }
+
+    @GetMapping("/{id}/preview")
+    public List<ItemBody> preview(@PathVariable String id, @RequestParam(required = false) String sector,
+                                  HttpServletRequest req) {
+        admin.require(req);
+        findKit(id);
+        String s = sector == null ? "" : sector.trim().toLowerCase();
+        return items.findByKitIdOrderBySortOrderAsc(id).stream()
+            .filter(i -> {
+                if (s.isEmpty()) return true;
+                List<String> tags = strings(i.getSectorTagsJson());
+                return tags.isEmpty() || tags.stream().anyMatch(t -> t.equalsIgnoreCase(s));
+            })
+            .map(this::toItem).toList();
+    }
+
+    private void applyKit(StarterKit k, KitBody b, boolean creating) {
+        if (creating || b.name() != null) {
+            if (b.name() == null || b.name().isBlank()) throw bad("name is required");
+            k.setName(b.name().trim());
+        }
+        if (b.description() != null) k.setDescription(b.description());
+        if (b.active() != null) k.setActive(b.active());
+        if (b.packageCodes() != null) {
+            List<String> codes = b.packageCodes().stream().map(String::trim).filter(c -> !c.isEmpty()).distinct().toList();
+            if (codes.stream().anyMatch(c -> !c.matches("[A-Za-z0-9._-]{1,80}"))) throw bad("Package codes use letters, digits, . _ -");
+            k.setPackageCodesJson(write(codes));
+        }
+    }
+
+    private void applyItem(StarterKitItem item, ItemBody b) {
+        if (b.templateId() != null) item.setTemplateId(b.templateId());
+        if (item.getTemplateId() == null) throw bad("templateId is required");
+        PrintTemplate t = templates.findById(item.getTemplateId()).orElseThrow(() -> bad("Unknown template"));
+        if (b.kind() != null) {
+            if (!StarterKitItem.DIGITAL.equals(b.kind()) && !StarterKitItem.DRAFT.equals(b.kind())) throw bad("kind must be DIGITAL or DRAFT");
+            item.setKind(b.kind());
+        }
+        if (b.agentId() != null) item.setAgentId(b.agentId().isBlank() ? null : b.agentId().trim());
+        if (StarterKitItem.DRAFT.equals(item.getKind()) && t.isDigitalOnly()) throw bad("A digital-only template cannot be a DRAFT print item");
+        if (StarterKitItem.DIGITAL.equals(item.getKind()) && item.getAgentId() == null
+            && (t.getProducedBy() == null || t.getProducedBy().isBlank())) {
+            throw bad("A DIGITAL item needs an agent: set agentId or the template's producedBy");
+        }
+        if (b.freeQty() != null) {
+            if (b.freeQty() < 0) throw bad("freeQty must be 0 or more");
+            item.setFreeQty(b.freeQty());
+        }
+        if (StarterKitItem.DIGITAL.equals(item.getKind()) && item.getFreeQty() != 0) throw bad("freeQty applies to DRAFT print items only");
+        if (b.sectorTags() != null) {
+            item.setSectorTagsJson(write(b.sectorTags().stream().map(String::trim).filter(x -> !x.isEmpty()).toList()));
+        }
+    }
+
+    private KitBody toBody(StarterKit k) {
+        return new KitBody(k.getId(), k.getName(), k.getDescription(), k.isActive(), strings(k.getPackageCodesJson()),
+            items.findByKitIdOrderBySortOrderAsc(k.getId()).stream().map(this::toItem).collect(Collectors.toCollection(ArrayList::new)));
+    }
+
+    private ItemBody toItem(StarterKitItem i) {
+        PrintTemplate t = templates.findById(i.getTemplateId()).orElse(null);
+        return new ItemBody(i.getId(), i.getTemplateId(), t == null ? "(deleted template)" : t.getName(),
+            t == null ? null : t.getCategory(), i.getAgentId(), i.getKind(), i.getFreeQty(),
+            strings(i.getSectorTagsJson()), i.getSortOrder());
+    }
+
+    private StarterKit findKit(String id) {
+        return kits.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown kit"));
+    }
+
+    private StarterKitItem findItem(String kitId, String itemId) {
+        return items.findById(itemId).filter(i -> kitId.equals(i.getKitId()))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown kit item"));
+    }
+
+    private List<String> strings(String text) {
+        if (text == null || text.isBlank()) return List.of();
+        try {
+            return json.readValue(text, STRINGS);
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private String write(Object value) {
+        try {
+            return json.writeValueAsString(value);
+        } catch (Exception e) {
+            throw bad("Could not store the list");
+        }
+    }
+
+    private static ResponseStatusException bad(String message) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> refused(ResponseStatusException e) {
+        return CommerceAdminGuard.error(e);
+    }
+}

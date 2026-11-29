@@ -1,0 +1,169 @@
+package ai.genesisbrands.fulfilment.kits;
+
+import ai.genesisbrands.fulfilment.ClientResource;
+import ai.genesisbrands.fulfilment.ClientResourceRepository;
+import ai.genesisbrands.fulfilment.PrintTemplate;
+import ai.genesisbrands.fulfilment.PrintTemplateRepository;
+import ai.genesisbrands.fulfilment.StarterKit;
+import ai.genesisbrands.fulfilment.StarterKitItem;
+import ai.genesisbrands.fulfilment.StarterKitItemRepository;
+import ai.genesisbrands.fulfilment.StarterKitRepository;
+import ai.genesisbrands.fulfilment.StarterKitSelector;
+import ai.genesisbrands.fulfilment.StarterKitService;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Applies starter kits. {@link #apply} is idempotent per client and kit through
+ * {@link StarterKitApplication} rows (unique per client, kit and item):
+ * <ul>
+ *   <li>Items are filtered by the tenant's {@link StarterKitSelector} (fallback: all).</li>
+ *   <li>DRAFT item: a DRAFT {@link ClientResource} whose options carry the perk,
+ *       {@code {"kitItemId": "...", "freeQty": n}}. The mockup is rendered by the library from the
+ *       template (stream E); nothing is rendered here.</li>
+ *   <li>DIGITAL item: a PENDING application row, then {@link KitAssetGenerator} when a bean
+ *       exists. Failures mark the row FAILED and never abort the kit; the next apply retries.</li>
+ * </ul>
+ * Inactive templates are skipped. Returns the ids of the resources and assets created or completed.
+ */
+@Service
+public class StarterKitServiceImpl implements StarterKitService {
+
+    private static final Logger log = LoggerFactory.getLogger(StarterKitServiceImpl.class);
+    private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
+
+    private final StarterKitRepository kits;
+    private final StarterKitItemRepository items;
+    private final StarterKitApplicationRepository applications;
+    private final PrintTemplateRepository templates;
+    private final ClientResourceRepository resources;
+    private final ObjectProvider<StarterKitSelector> selector;
+    private final ObjectProvider<KitAssetGenerator> generator;
+    private final ObjectMapper json = new ObjectMapper();
+
+    public StarterKitServiceImpl(StarterKitRepository kits, StarterKitItemRepository items,
+                                 StarterKitApplicationRepository applications, PrintTemplateRepository templates,
+                                 ClientResourceRepository resources, ObjectProvider<StarterKitSelector> selector,
+                                 ObjectProvider<KitAssetGenerator> generator) {
+        this.kits = kits;
+        this.items = items;
+        this.applications = applications;
+        this.templates = templates;
+        this.resources = resources;
+        this.selector = selector;
+        this.generator = generator;
+    }
+
+    @Override
+    public List<StarterKit> kitsFor(String packageCode) {
+        if (packageCode == null || packageCode.isBlank()) return List.of();
+        return kits.findByActiveTrue().stream().filter(k -> strings(k.getPackageCodesJson()).contains(packageCode)).toList();
+    }
+
+    @Override
+    public List<String> applyForPackage(String clientRef, String packageCode) {
+        List<String> created = new ArrayList<>();
+        for (StarterKit kit : kitsFor(packageCode)) {
+            try {
+                created.addAll(apply(clientRef, kit.getId()));
+            } catch (RuntimeException e) {
+                log.warn("Starter kit {} failed for a client: {}", kit.getId(), e.getMessage());
+            }
+        }
+        return created;
+    }
+
+    @Override
+    public List<String> apply(String clientRef, String kitId) {
+        List<String> created = new ArrayList<>();
+        Optional<StarterKit> kit = kits.findById(kitId).filter(StarterKit::isActive);
+        if (kit.isEmpty() || clientRef == null || clientRef.isBlank()) return created;
+        List<StarterKitItem> all = items.findByKitIdOrderBySortOrderAsc(kitId);
+        List<StarterKitItem> chosen = selector.getIfAvailable(() -> StarterKitSelector.ALL).select(clientRef, kit.get(), all);
+        Map<String, StarterKitApplication> done = new java.util.HashMap<>();
+        applications.findByClientRefAndKitId(clientRef, kitId).forEach(a -> done.put(a.getItemId(), a));
+
+        for (StarterKitItem item : chosen) {
+            if (!all.contains(item)) continue; // a selector may only narrow
+            PrintTemplate template = templates.findById(item.getTemplateId()).filter(PrintTemplate::isActive).orElse(null);
+            if (template == null) continue;
+            StarterKitApplication app = done.get(item.getId());
+            if (app == null) {
+                app = new StarterKitApplication();
+                app.setClientRef(clientRef);
+                app.setKitId(kitId);
+                app.setItemId(item.getId());
+                app.setKind(item.getKind());
+                try {
+                    if (StarterKitItem.DRAFT.equals(item.getKind())) {
+                        ClientResource r = new ClientResource();
+                        r.setClientRef(clientRef);
+                        r.setTemplateId(template.getId());
+                        r.setOptionsJson(json.writeValueAsString(Map.of("kitItemId", item.getId(), "freeQty", item.getFreeQty())));
+                        r = resources.save(r);
+                        app.setResourceId(r.getId());
+                        app.setStatus(StarterKitApplication.DONE);
+                        applications.saveAndFlush(app);
+                        created.add(r.getId());
+                        continue;
+                    }
+                    applications.saveAndFlush(app);
+                } catch (DataIntegrityViolationException e) {
+                    continue; // a concurrent apply won this item
+                } catch (Exception e) {
+                    log.warn("Could not apply kit item {}: {}", item.getId(), e.getMessage());
+                    continue;
+                }
+            }
+            if (!StarterKitItem.DRAFT.equals(item.getKind()) && !StarterKitApplication.DONE.equals(app.getStatus())) {
+                generate(app, template, item).ifPresent(created::add);
+            }
+        }
+        return created;
+    }
+
+    /** Runs the generator for one DIGITAL application, when a generator bean exists. */
+    private Optional<String> generate(StarterKitApplication app, PrintTemplate template, StarterKitItem item) {
+        KitAssetGenerator g = generator.getIfAvailable();
+        if (g == null) return Optional.empty();
+        String agentId = item.getAgentId() != null && !item.getAgentId().isBlank() ? item.getAgentId() : template.getProducedBy();
+        try {
+            if (agentId == null || agentId.isBlank()) throw new IllegalStateException("No agent produces this template");
+            String assetId = g.generate(app.getClientRef(), template, agentId);
+            app.setAssetId(assetId);
+            app.setStatus(StarterKitApplication.DONE);
+            app.setError(null);
+            app.setUpdatedAt(Instant.now());
+            applications.save(app);
+            return Optional.ofNullable(assetId);
+        } catch (Exception e) {
+            app.setStatus(StarterKitApplication.FAILED);
+            String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            app.setError(msg.length() > 500 ? msg.substring(0, 500) : msg);
+            app.setUpdatedAt(Instant.now());
+            applications.save(app);
+            log.warn("Kit asset generation failed for template {}: {}", template.getId(), msg);
+            return Optional.empty();
+        }
+    }
+
+    private List<String> strings(String text) {
+        if (text == null || text.isBlank()) return List.of();
+        try {
+            return json.readValue(text, STRINGS);
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+}

@@ -75,6 +75,14 @@ public class PrintTemplate {
     @Column(name = "partner_skus_json", columnDefinition = "TEXT")
     private String partnerSkusJson;
 
+    /**
+     * Admin-set unit cost estimate per currency, a JSON map such as {@code {"USD": 4.50, "GBP": 3.60}}
+     * (added by stream P). Used for "from" prices and when no print partner is configured.
+     * Admin-only, never sent to clients.
+     */
+    @Column(name = "base_cost_json", columnDefinition = "TEXT")
+    private String baseCostJson;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
