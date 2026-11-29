@@ -98,6 +98,7 @@ function renderProfile(panel, ctx) {
       e.preventDefault();
       const btn = panel.querySelector('[type="submit"]');
       const flashEl = panel.querySelector('.acs-flash');
+      const submittedEmail = panel.querySelector('#acs-email').value.trim();
       btn.disabled = true;
       btn.textContent = 'Saving…';
       try {
@@ -106,14 +107,21 @@ function renderProfile(panel, ctx) {
           headers: HEADERS,
           body: JSON.stringify({
             name: panel.querySelector('#acs-name').value.trim(),
-            email: panel.querySelector('#acs-email').value.trim(),
+            email: submittedEmail,
           }),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
           flash(flashEl, err.message || `Error ${res.status}`, false);
         } else {
-          flash(flashEl, 'Profile updated.', true);
+          const data = await res.json().catch(() => ({}));
+          if (data.pending) {
+            flash(flashEl,
+              `Check your inbox — we've sent a verification link to ${escHtml(submittedEmail)}. Your email will update once confirmed.`,
+              true);
+          } else {
+            flash(flashEl, 'Profile updated.', true);
+          }
         }
       } catch (_) {
         flash(flashEl, 'Could not save. Try again.', false);
@@ -265,8 +273,20 @@ export function mount(container, widget, ctx = {}) {
     { key: 'support', label: 'Support' },
   ];
 
+  // Check for email verification outcome in the URL
+  let globalBanner = '';
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('emailVerified') === 'true') {
+      globalBanner = '<p class="acs-flash acs-flash-ok acs-banner">Your email address has been updated successfully.</p>';
+    } else if (params.get('emailError') === 'true') {
+      globalBanner = '<p class="acs-flash acs-flash-err acs-banner">Email verification failed. The link may have expired — please try again.</p>';
+    }
+  } catch (_) { /* ignore */ }
+
   container.innerHTML = `
     <div class="acs-root">
+      ${globalBanner}
       <div class="acs-tabs" role="tablist"></div>
       <div class="acs-panel"></div>
     </div>

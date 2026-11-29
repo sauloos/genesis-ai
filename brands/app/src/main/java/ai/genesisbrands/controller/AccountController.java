@@ -5,6 +5,7 @@ import ai.genesisbrands.model.ClientUser;
 import ai.genesisbrands.repository.ClientGrantRepository;
 import ai.genesisbrands.repository.ClientUserRepository;
 import ai.genesisbrands.security.ClientAuthHelper;
+import ai.genesisbrands.service.EmailVerificationService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -12,6 +13,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.net.URI;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -37,6 +39,7 @@ public class AccountController {
     private final ClientAuthHelper clientAuthHelper;
     private final ClientUserRepository userRepo;
     private final ClientGrantRepository grantRepo;
+    private final EmailVerificationService emailVerificationService;
 
     // ── Profile ───────────────────────────────────────────────────────────────
 
@@ -47,31 +50,69 @@ public class AccountController {
     }
 
     @PatchMapping("/profile")
-    public ProfileResponse updateProfile(@RequestBody UpdateProfileRequest body,
-                                         HttpServletRequest req) {
+    public Map<String, Object> updateProfile(@RequestBody UpdateProfileRequest body,
+                                             HttpServletRequest req) {
         ClientUser client = requireClient(req);
-        boolean changed = false;
+        boolean nameChanged = false;
 
         if (body.name() != null && !body.name().isBlank()) {
             client.setName(body.name().trim());
-            changed = true;
-        }
-        if (body.email() != null && !body.email().isBlank()) {
-            String newEmail = body.email().trim().toLowerCase();
-            if (!newEmail.equals(client.getEmail())) {
-                if (userRepo.existsByEmail(newEmail)) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "An account with this email already exists.");
-                }
-                client.setEmail(newEmail);
-                changed = true;
-            }
+            nameChanged = true;
         }
 
-        if (changed) {
+        boolean emailChangeRequested = body.email() != null && !body.email().isBlank();
+        String newEmail = emailChangeRequested ? body.email().trim().toLowerCase() : null;
+        boolean emailDiffers = emailChangeRequested && !newEmail.equals(client.getEmail());
+
+        if (nameChanged && !emailDiffers) {
+            client = userRepo.save(client);
+        } else if (nameChanged) {
+            // Save name immediately; email change is deferred to verification
             client = userRepo.save(client);
         }
-        return ProfileResponse.from(client);
+
+        if (emailDiffers) {
+            if (userRepo.existsByEmail(newEmail)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "An account with this email already exists.");
+            }
+            Map<String, Object> result = emailVerificationService.requestEmailChange(client.getId(), newEmail);
+            // Return profile fields alongside the pending verification info
+            Map<String, Object> response = new java.util.LinkedHashMap<>();
+            response.put("id", client.getId());
+            response.put("name", client.getName());
+            response.put("email", client.getEmail());
+            response.put("createdAt", client.getCreatedAt());
+            response.putAll(result);
+            return response;
+        }
+
+        return Map.of(
+            "id", client.getId(),
+            "name", client.getName() != null ? client.getName() : "",
+            "email", client.getEmail(),
+            "createdAt", client.getCreatedAt()
+        );
+    }
+
+    /**
+     * Public endpoint — no auth required (exempt from ApiKeyFilter via EmailVerifyExemption).
+     * Validates the token and redirects the client to their account page with a status flag.
+     */
+    @GetMapping("/email/verify")
+    public org.springframework.http.ResponseEntity<Void> verifyEmail(@RequestParam String token) {
+        try {
+            emailVerificationService.confirmEmailChange(token);
+            return org.springframework.http.ResponseEntity
+                .status(HttpStatus.FOUND)
+                .location(URI.create("/live/account?emailVerified=true"))
+                .build();
+        } catch (ResponseStatusException e) {
+            return org.springframework.http.ResponseEntity
+                .status(HttpStatus.FOUND)
+                .location(URI.create("/live/account?emailError=true"))
+                .build();
+        }
     }
 
     // ── Password ──────────────────────────────────────────────────────────────
