@@ -154,6 +154,9 @@ public class PageController {
     @GetMapping("/dashboard/activity")
     public String activityPage() { return "forward:/activity.html"; }
 
+    @GetMapping("/dashboard/clients")
+    public String clientsPage() { return "forward:/clients.html"; }
+
     @GetMapping("/flow/{slug}")
     public String flowRuntimeLegacyRedirect(@PathVariable String slug) { return "redirect:/live/" + slug; }
 
