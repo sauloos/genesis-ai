@@ -1,0 +1,5 @@
+# social-kit-evaluator defaults: the design review pass over social-kit's content JSON.
+model: claude-opus-5-5
+max-tokens: 1500
+rag:
+  enabled: false

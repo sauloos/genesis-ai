@@ -1,0 +1,46 @@
+# packaging asset kinds: label, layout family, default print spec and design hints.
+# A PrintTemplate for the kind wins over these defaults (AssetKindCatalog).
+agent: packaging
+kinds:
+  product-label:
+    label: "Product label (4x3 in)"
+    layout: card
+    category: packaging
+    hints: "Product name and variant lead; details as items."
+    spec: {"trim": {"w": 4, "h": 3, "unit": "in"}, "bleed": 0.0625, "safe": 0.125, "cropMarks": false}
+  roll-label:
+    label: "Roll label (2 in)"
+    layout: mark
+    category: packaging
+    hints: "Round or square seal: logo or badge, maybe one word."
+    spec: {"trim": {"w": 2, "h": 2, "unit": "in"}, "bleed": 0.0625, "safe": 0.1, "cropMarks": false}
+  mailer-box-dieline:
+    label: "Mailer box lid"
+    layout: poster
+    category: packaging
+    hints: "Lid artwork only (the full dieline comes from the partner); logo and tagline."
+    spec: {"trim": {"w": 300, "h": 220, "unit": "mm"}, "bleed": 5, "safe": 12}
+  tissue-pattern:
+    label: "Tissue paper"
+    layout: pattern
+    category: packaging
+    hints: "Low-contrast logo repeat or motif."
+    spec: {"trim": {"w": 500, "h": 700, "unit": "mm"}, "bleed": 0, "safe": 0, "cropMarks": false}
+  tape:
+    label: "Packing tape"
+    layout: pattern
+    category: packaging
+    hints: "High-contrast repeat of logo or wordmark."
+    spec: {"trim": {"w": 1000, "h": 48, "unit": "mm"}, "bleed": 0, "safe": 4, "cropMarks": false}
+  thank-you-card:
+    label: "Thank-you card (A6)"
+    layout: card
+    category: packaging
+    hints: "One warm line in the brand voice; logo."
+    spec: {"trim": {"w": 148, "h": 105, "unit": "mm"}, "safe": 6}
+  hang-tag:
+    label: "Hang tag"
+    layout: card
+    category: packaging
+    hints: "Logo, product name, one line of story."
+    spec: {"trim": {"w": 2, "h": 3.5, "unit": "in"}, "bleed": 0.125, "safe": 0.15}

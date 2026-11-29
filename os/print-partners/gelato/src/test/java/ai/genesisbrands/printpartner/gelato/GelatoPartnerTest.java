@@ -51,7 +51,7 @@ class GelatoPartnerTest {
     }
 
     private static final PartnerOrder ORDER = new PartnerOrder("order-1", "idem-1",
-        List.of(new PartnerOrderLine("line-1", "cards_pf_bx_pt_350-gsm", 250, Map.of(), Map.of("front", "https://f/1", "back", "https://f/2"))),
+        List.of(new PartnerOrderLine("line-1", "cards_pf_bx_pt_350-gsm", 250, Map.of(), new java.util.TreeMap<>(Map.of("front", "https://f/1", "back", "https://f/2")).descendingMap())),
         new ShipTo("Ada Lovelace", "Acme", "1 High St", null, "London", null, "N1 1AA", "GB", "ada@example.com", null),
         "GBP", "standard");
 
