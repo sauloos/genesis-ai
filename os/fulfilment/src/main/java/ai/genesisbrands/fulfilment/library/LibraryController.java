@@ -1,0 +1,194 @@
+package ai.genesisbrands.fulfilment.library;
+
+import ai.genesisbrands.fulfilment.ClientAsset;
+import ai.genesisbrands.fulfilment.ClientAssetStore;
+import ai.genesisbrands.fulfilment.PrintTemplate;
+import ai.genesisbrands.fulfilment.PrintTemplateRepository;
+import ai.genesisbrands.model.ClientUser;
+import ai.genesisbrands.security.ClientAuthHelper;
+import ai.genesisbrands.service.BlobStorageService;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The signed-in client's brand kit and the template gallery. The client is always the
+ * session's, never a request parameter. Template data is client-safe: no partner SKUs, costs or
+ * routing ever leave this class.
+ */
+@RestController
+@RequestMapping("/api/client")
+@RequiredArgsConstructor
+public class LibraryController {
+
+    /** A template as the gallery shows it. */
+    public record TemplateCard(String id, String name, String category, String assetKind, List<String> sectorTags,
+                               boolean digitalOnly, String size, String previewUrl, LibraryEntry.Price fromPrice) {}
+
+    private final LibraryService library;
+    private final ClientAssetStore store;
+    private final PrintTemplateRepository templates;
+    private final BlobStorageService blobs;
+    private final ClientAuthHelper clientAuth;
+    private final ObjectMapper json;
+
+    @GetMapping("/library")
+    public LibraryService.Library mine(@RequestParam(defaultValue = "false") boolean showAll, HttpServletRequest req) {
+        return library.library(clientId(req), showAll);
+    }
+
+    @GetMapping("/library/assets/{assetId}/preview")
+    public ResponseEntity<byte[]> preview(@PathVariable String assetId, HttpServletRequest req) throws IOException {
+        String clientRef = clientId(req);
+        ClientAsset a = owned(clientRef, assetId);
+        if (a.getPreviewKey() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No preview");
+        return file(store.get(clientRef, a.getPreviewKey()), "image/png", null);
+    }
+
+    @GetMapping("/library/assets/{assetId}/files/{formatKey}")
+    public ResponseEntity<byte[]> format(@PathVariable String assetId, @PathVariable String formatKey,
+                                         @RequestParam(defaultValue = "true") boolean download,
+                                         HttpServletRequest req) throws IOException {
+        String clientRef = clientId(req);
+        ClientAsset a = owned(clientRef, assetId);
+        List<ClientAssetStore.StoredFormat> formats;
+        try {
+            formats = a.getFormatsJson() == null ? List.of()
+                : json.readValue(a.getFormatsJson(), new TypeReference<List<ClientAssetStore.StoredFormat>>() {});
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such format");
+        }
+        ClientAssetStore.StoredFormat f = formats.stream().filter(x -> x.key().equals(formatKey)).findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such format"));
+        String name = slug(a.getLabel() == null ? a.getKind() : a.getLabel()) + "." + extension(f);
+        return file(store.get(clientRef, f.storageKey()), f.mime(), download ? name : null);
+    }
+
+    @GetMapping("/templates")
+    public List<TemplateCard> gallery(HttpServletRequest req) {
+        String clientRef = clientId(req);
+        Map<String, LibraryEntry.Price> prices = new HashMap<>();
+        List<TemplateCard> out = new ArrayList<>();
+        for (PrintTemplate t : templates.findByActiveTrueOrderByCategoryAscNameAsc()) {
+            out.add(card(t, t.isDigitalOnly() ? null : library.price(t.getId(), prices, clientRef)));
+        }
+        return out;
+    }
+
+    @GetMapping("/templates/{templateId}/mockup")
+    public ResponseEntity<byte[]> mockup(@PathVariable String templateId, HttpServletRequest req) throws IOException {
+        clientId(req);
+        PrintTemplate t = templates.findById(templateId).filter(PrintTemplate::isActive)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such template"));
+        String key = mockupKey(t);
+        if (key == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No mockup");
+        byte[] bytes;
+        try {
+            bytes = blobs.download(key);
+        } catch (IOException | RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No mockup");
+        }
+        String type = key.toLowerCase().endsWith(".jpg") || key.toLowerCase().endsWith(".jpeg") ? "image/jpeg"
+            : key.toLowerCase().endsWith(".webp") ? "image/webp" : "image/png";
+        return file(bytes, type, null);
+    }
+
+    // ── helpers ──
+
+    private TemplateCard card(PrintTemplate t, LibraryEntry.Price price) {
+        return new TemplateCard(t.getId(), t.getName(), t.getCategory(), t.getAssetKind(), strings(t.getSectorTagsJson()),
+            t.isDigitalOnly(), size(t.getPrintSpecJson()),
+            mockupKey(t) == null ? null : "/api/client/templates/" + t.getId() + "/mockup", price);
+    }
+
+    private List<String> strings(String raw) {
+        if (raw == null || raw.isBlank()) return List.of();
+        try {
+            return json.readValue(raw, new TypeReference<List<String>>() {});
+        } catch (IOException e) {
+            return List.of();
+        }
+    }
+
+    /** "85 × 55 mm" from {@code printSpec.trim}, or null. */
+    private String size(String printSpec) {
+        if (printSpec == null || printSpec.isBlank()) return null;
+        try {
+            JsonNode trim = json.readTree(printSpec).path("trim");
+            if (!trim.hasNonNull("w") || !trim.hasNonNull("h")) return null;
+            return trim.get("w").asText() + " × " + trim.get("h").asText() + " " + trim.path("unit").asText("mm");
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private String mockupKey(PrintTemplate t) {
+        if (t.getMockupsJson() == null || t.getMockupsJson().isBlank()) return null;
+        try {
+            for (JsonNode m : json.readTree(t.getMockupsJson())) {
+                String k = m.path("imageKey").asText("");
+                if (!k.isBlank() && !k.contains("..")) return k;
+            }
+        } catch (IOException e) {
+            // unreadable mockups: no preview
+        }
+        return null;
+    }
+
+    private ClientAsset owned(String clientRef, String assetId) {
+        return library.ownedAsset(clientRef, assetId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such asset"));
+    }
+
+    private static ResponseEntity<byte[]> file(byte[] data, String mime, String downloadName) {
+        ResponseEntity.BodyBuilder b = ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(mime == null ? "application/octet-stream" : mime))
+            .header(HttpHeaders.CACHE_CONTROL, "private, max-age=300")
+            .header("X-Content-Type-Options", "nosniff");
+        if (downloadName != null) {
+            b.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(downloadName).build().toString());
+        }
+        return b.body(data);
+    }
+
+    static String slug(String label) {
+        String s = label.toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+        return s.isEmpty() ? "asset" : s;
+    }
+
+    private static String extension(ClientAssetStore.StoredFormat f) {
+        String k = f.key().replaceAll("^print-", "");
+        return k.matches("[a-z0-9]{2,5}") ? k : "bin";
+    }
+
+    private String clientId(HttpServletRequest req) {
+        return clientAuth.resolve(req).map(ClientUser::getId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> refused(ResponseStatusException e) {
+        return ResponseEntity.status(e.getStatusCode())
+            .body(Map.of("message", e.getReason() == null ? "The request was refused." : e.getReason()));
+    }
+}

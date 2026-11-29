@@ -247,8 +247,8 @@ agent.
 
 | Widget | Module | Purpose |
 |---|---|---|
-| `dashboardAssets` (upgraded) | os/widgets/dashboardAssets | The **Brand kit** library (Variant A): stage chips, a "Print & merch" filter, cards with a "from $14" price. Clicking a card opens the asset drawer through `ctx.panel` (Variant C): "Use it on…", "Made from this", downloads. |
-| `dashboardCatalog` → moved to os | os/widgets/dashboardCatalog | Template gallery: "Use it on…", grouped by category and filtered by sector. |
+| `dashboardAssets` (upgraded) | os/widgets/dashboardAssets | The **Brand kit** library (Variant A): stage chips, a "Print & merch" filter, cards with a "from $14" price. Clicking a card opens the asset drawer through `ctx.panel` (Variant C): "Use it on…", "Made from this", downloads. Built on `GET /api/client/library?showAll=` (os/fulfilment `library` package; also `/library/assets/{id}/preview` and `/files/{format}`). Config: upgradeUrl, title, defaultFilter, showPrices. Refreshes on bus `asset.derived`, `resource.updated`, `order.placed`. |
+| `dashboardCatalog` → moved to os | os/widgets/dashboardCatalog | Template gallery: "Use it on…", grouped by category and filtered by sector, from `GET /api/client/templates` (active only, no partner data). Opened with an `assetId` (config or ctx) each card emits bus `template.picked`; config: title, assetId, sector, launch. |
 | `resourceStudio` | os/widgets/resourceStudio | Set up a resource: options, live mockup, quote, approve proof, order. |
 | `orders` | os/widgets/orders | Order list, tracking and Reorder. |
 | `shippingAddresses` | os/widgets/shippingAddresses | Saved addresses on the Settings page. |

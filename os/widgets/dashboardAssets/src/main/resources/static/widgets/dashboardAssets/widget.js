@@ -1,19 +1,44 @@
+// Brand kit: the client's whole library in one place. Deliverables, stored designs and print
+// resources arrive merged from GET /api/client/library (os/fulfilment). Cards open an asset
+// drawer through ctx.panel; "Use it on…" mounts the template gallery (dashboardCatalog) in the
+// drawer, and a picked template opens resourceStudio if that module exists.
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 
-const BOOK_ICON = '<svg class="dass-tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>';
-const LOGO_ICON = '<svg class="dass-tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M20.5 15.5 15 10l-9 9"/></svg>';
+const STAGES = ['Design', 'Draft', 'Ready to order', 'Ordered', 'In production', 'Shipped', 'Delivered'];
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'designs', label: 'Designs' },
+  { key: 'print', label: 'Print & merch' },
+];
+const REFRESH_TOPICS = ['asset.derived', 'resource.updated', 'order.placed'];
+const POLL_MS = 10000;
 
-function addLock(thumb) {
-  if (thumb.querySelector('.dass-tile-lock')) return;
-  const lock = document.createElement('div');
-  lock.className = 'dass-tile-lock';
-  lock.textContent = '🔒';
-  thumb.appendChild(lock);
+const DOC_ICON = '<svg class="dass-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>';
+const IMG_ICON = '<svg class="dass-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M20.5 15.5 15 10l-9 9"/></svg>';
+
+const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const money = p => {
+  if (!p || p.amount == null) return '';
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: p.currency || 'USD', maximumFractionDigits: 2, minimumFractionDigits: Number.isInteger(Number(p.amount)) ? 0 : 2 }).format(Number(p.amount)); }
+  catch (_) { return `$${p.amount}`; }
+};
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
 }
 
-// Preview images by URL, so a re-render (the in-progress poll re-renders every 10s) reuses
-// the covers it already has instead of asking the server to render them again. Cleared
-// whenever the assets may have changed.
+function button(label, cls, onclick) {
+  const b = el('button', cls || 'dass-btn', label);
+  b.type = 'button';
+  if (onclick) b.addEventListener('click', onclick);
+  return b;
+}
+
+// ── Preview images ──────────────────────────────────────────────────────────────────────
+// Fetched once per URL (with the shared key header) and reused across re-renders and polls.
 const previewCache = new Map();
 
 function clearPreviewCache() {
@@ -28,7 +53,6 @@ function fetchBlobUrl(url) {
       .then(blob => (blob ? URL.createObjectURL(blob) : null))
       .catch(() => null)
       .then(objectUrl => {
-        // A failed preview is retried on the next render rather than remembered.
         if (!objectUrl && previewCache.get(url) === pending) previewCache.delete(url);
         return objectUrl;
       });
@@ -37,378 +61,447 @@ function fetchBlobUrl(url) {
   return previewCache.get(url);
 }
 
-// The browser downloads the file itself, inside the click: it shows its own progress and
-// saves the file when the transfer ends. Fetching the bytes in script and saving a blob
-// afterwards fails silently once a large file takes more than a few seconds, because by
-// then the browser no longer treats the save as part of the click. So a downloadUrl must be
-// a plain GET that the client's session cookie authorises (no custom headers), answering
-// with Content-Disposition: attachment (see ClientWorkItem.Asset).
-function downloadAsset(downloadUrl, filename, tile, labelEl, originalLabel, busyLabel) {
-  const a = document.createElement('a');
-  a.href = downloadUrl;
-  a.download = filename;
-  a.style.display = 'none';
-  // Some browsers ignore a click on a detached link.
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  // Acknowledge the click until the browser's own download indicator takes over.
-  tile.disabled = true;
-  labelEl.textContent = busyLabel;
-  setTimeout(() => {
-    tile.disabled = false;
-    labelEl.textContent = originalLabel;
-  }, 4000);
-}
-
-
-// Logos arrive with generous empty margins. Crop to the visible mark (transparent pixels, or
-// pixels matching the corner colour on an opaque image) so the tile can take the logo's own shape.
-// Any failure (tainted canvas, decode error) leaves the original image in place.
-function trimmedLogo(src) {
-  return new Promise(resolve => {
-    const im = new Image();
-    im.onload = () => {
-      try {
-        const w = im.naturalWidth, h = im.naturalHeight;
-        if (!w || !h) return resolve(null);
-        const scale = Math.min(1, 512 / Math.max(w, h));
-        const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
-        const c = document.createElement('canvas');
-        c.width = cw; c.height = ch;
-        const g = c.getContext('2d', { willReadFrequently: true });
-        g.drawImage(im, 0, 0, cw, ch);
-        const px = g.getImageData(0, 0, cw, ch).data;
-        const at = (x, y) => (y * cw + x) * 4;
-        const k = at(0, 0);
-        const opaqueBg = px[k + 3] > 240;
-        const bg = [px[k], px[k + 1], px[k + 2]];
-        const isInk = i => opaqueBg
-          ? Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) > 40
-          : px[i + 3] > 16;
-        let x0 = cw, y0 = ch, x1 = -1, y1 = -1;
-        for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
-          if (isInk(at(x, y))) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-        }
-        if (x1 < 0) return resolve(null);
-        const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.04);
-        x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad);
-        x1 = Math.min(cw - 1, x1 + pad); y1 = Math.min(ch - 1, y1 + pad);
-        const tw = x1 - x0 + 1, th = y1 - y0 + 1;
-        const out = document.createElement('canvas');
-        out.width = tw; out.height = th;
-        out.getContext('2d').drawImage(c, x0, y0, tw, th, 0, 0, tw, th);
-        out.toBlob(b => resolve(b ? { url: URL.createObjectURL(b), aspect: tw / th } : null), 'image/png');
-      } catch (e) { resolve(null); }
-    };
-    im.onerror = () => resolve(null);
-    im.src = src;
-  });
-}
-
-// Shape a tile after its picture: a landscape cover or a wide wordmark gets a landscape sheet
-// spanning two grid columns; portrait and square stay one column wide.
-function shapeTile(tile, doc, aspect, wideFrom) {
-  const a = Math.min(3, Math.max(0.5, aspect));
-  doc.style.setProperty('--dass-aspect', a.toFixed(3));
-  if (a >= wideFrom) tile.classList.add('dass-tile-wide');
-}
-
-// `isCurrent` gates both the download action and the live preview-image fetch — a
-// historical variant snapshot (fetched from the versions endpoint) can only ever be
-// browsed, never downloaded or thumbnailed, and the generic ClientWorkItem.Asset DTO
-// already reflects that (downloadUrl/previewUrl are null for archived variants).
-function buildTile(asset, unlocked, isCurrent) {
-  const canDownload = unlocked && !!asset.downloadUrl;
-
-  const tile = document.createElement('button');
-  tile.type = 'button';
-  tile.className = 'dass-tile';
-  tile.disabled = !canDownload;
-
-  const thumb = document.createElement('div');
-  thumb.className = asset.kind === 'image' ? 'dass-tile-thumb dass-logo-thumb' : 'dass-tile-thumb';
-  thumb.innerHTML = asset.kind === 'image' ? LOGO_ICON : BOOK_ICON;
-  // A document reads as a sheet of paper with a turned-down corner; a logo package stays a
-  // square. The wrapper carries the shadow because clip-path would cut it off the thumb itself.
-  const doc = document.createElement('div');
-  doc.className = asset.kind === 'image' ? 'dass-doc dass-doc-square' : 'dass-doc';
-  doc.appendChild(thumb);
-  if (canDownload) {
-    const cue = document.createElement('div');
-    cue.className = 'dass-doc-cue';
-    cue.textContent = 'Download';
-    doc.appendChild(cue);
-  }
-  tile.appendChild(doc);
-
-  if (asset.kind === 'image') {
-    let src = asset.previewUrl;
-    if (asset.inlineSvg) {
-      thumb.innerHTML = asset.inlineSvg;
-      src = URL.createObjectURL(new Blob([asset.inlineSvg], { type: 'image/svg+xml' }));
-    } else if (asset.previewUrl) {
+/** Fills `thumb` with the entry's picture: inline SVG, fetched image, or a kind icon. */
+function paintPreview(thumb, entry, simulate) {
+  const isImage = entry.kind === 'image' || entry.kind === 'logo';
+  thumb.classList.toggle('dass-thumb-art', isImage);
+  thumb.innerHTML = isImage ? IMG_ICON : DOC_ICON;
+  if (entry.inlineSvg) {
+    thumb.innerHTML = entry.inlineSvg;
+  } else if (entry.previewUrl && !simulate) {
+    fetchBlobUrl(entry.previewUrl).then(url => {
+      if (!url || !thumb.isConnected) return;
       const img = document.createElement('img');
-      img.alt = `${asset.label} preview`;
-      // The stored image can be gone (e.g. written before assets moved to Blob storage):
-      // show the placeholder icon rather than the browser's broken-image glyph.
-      img.onerror = () => {
-        img.remove();
-        thumb.insertAdjacentHTML('afterbegin', LOGO_ICON);
-        thumb.title = 'Preview unavailable';
-      };
-      img.src = asset.previewUrl;
-      thumb.innerHTML = '';
-      thumb.appendChild(img);
-    }
-    if (src) {
-      trimmedLogo(src).then(trim => {
-        if (asset.inlineSvg) URL.revokeObjectURL(src);
-        if (!trim) return;
-        const img = document.createElement('img');
-        img.alt = `${asset.label} preview`;
-        img.src = trim.url;
-        thumb.innerHTML = '';
-        thumb.appendChild(img);
-        shapeTile(tile, doc, trim.aspect, 1.5);
-        if (isCurrent && !unlocked) addLock(thumb);
-      });
-    }
-    if (isCurrent && !unlocked) addLock(thumb);
-  } else if (asset.previewUrl) {
-    fetchBlobUrl(asset.previewUrl).then(url => {
-      if (!url) return;
-      const img = document.createElement('img');
-      img.alt = `${asset.label} preview`;
-      img.onload = () => shapeTile(tile, doc, img.naturalWidth / img.naturalHeight, 1.2);
+      img.alt = '';
+      img.onerror = () => { img.remove(); thumb.innerHTML = isImage ? IMG_ICON : DOC_ICON; };
       img.src = url;
       thumb.innerHTML = '';
       thumb.appendChild(img);
-      if (!unlocked) addLock(thumb);
     });
   }
-  if (!canDownload) addLock(thumb);
+  if (entry.locked) thumb.appendChild(el('div', 'dass-lock', 'Locked'));
+}
 
-  const labelEl = document.createElement('div');
-  labelEl.className = 'dass-tile-label';
-  labelEl.textContent = asset.label;
-  tile.appendChild(labelEl);
+// The browser downloads the file itself, inside the click: it shows its own progress. A
+// download URL is a plain GET the session cookie authorises (see ClientWorkItem.Asset).
+function startDownload(url, filename) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
 
-  if (canDownload) {
-    const ext = asset.kind === 'image' ? 'zip' : 'pdf';
-    const filename = `${asset.label.toLowerCase().replace(/\s+/g, '-')}.${ext}`;
-    const busyLabel = 'Downloading…';
-    tile.onclick = () => downloadAsset(asset.downloadUrl, filename, tile, labelEl, asset.label, busyLabel);
-  } else {
-    const sub = document.createElement('div');
-    sub.className = 'dass-tile-sub';
-    sub.textContent = !isCurrent ? 'Archived' : (!unlocked ? 'Locked' : 'Not ready');
-    tile.appendChild(sub);
+// ── Sample data for simulate mode ───────────────────────────────────────────────────────
+
+function sampleSvg(kind) {
+  const ink = 'style="fill:var(--theme-text-primary)"';
+  const soft = 'style="fill:var(--theme-text-muted)"';
+  const shapes = {
+    logo: `<circle cx="50" cy="35" r="18" ${ink}/><rect x="30" y="58" width="40" height="4" rx="2" ${soft}/>`,
+    card: `<rect x="14" y="16" width="72" height="42" rx="3" ${soft} opacity="0.25"/><rect x="22" y="26" width="26" height="5" ${ink}/><rect x="22" y="36" width="40" height="3" ${soft}/><circle cx="72" cy="30" r="7" ${ink}/>`,
+    sheet: `<rect x="28" y="6" width="44" height="58" rx="2" ${soft} opacity="0.25"/><rect x="34" y="14" width="18" height="4" ${ink}/><rect x="34" y="26" width="32" height="2" ${soft}/><rect x="34" y="32" width="32" height="2" ${soft}/><rect x="34" y="38" width="24" height="2" ${soft}/>`,
+    shirt: `<path d="M30 14l-16 10 6 10 8-4v32h44V30l8 4 6-10-16-10-8 6h-24z" ${soft} opacity="0.3"/><circle cx="50" cy="34" r="8" ${ink}/>`,
+    mug: `<rect x="30" y="18" width="34" height="38" rx="4" ${soft} opacity="0.3"/><path d="M64 26h8a8 8 0 010 18h-8" fill="none" stroke="var(--theme-text-muted)" stroke-width="4"/><circle cx="47" cy="37" r="8" ${ink}/>`,
+    banner: `<rect x="34" y="4" width="32" height="56" rx="2" ${soft} opacity="0.3"/><rect x="40" y="14" width="20" height="5" ${ink}/><circle cx="50" cy="38" r="7" ${ink}/><rect x="44" y="60" width="12" height="6" ${soft}/>`,
+    book: `<rect x="26" y="8" width="48" height="56" rx="2" ${soft} opacity="0.25"/><rect x="26" y="8" width="6" height="56" ${ink}/><rect x="40" y="22" width="24" height="5" ${ink}/><rect x="40" y="32" width="18" height="3" ${soft}/>`,
+  };
+  return `<svg viewBox="0 0 100 70" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${shapes[kind] || shapes.sheet}</svg>`;
+}
+
+function sampleLibrary() {
+  const base = {
+    source: 'asset', kind: 'asset', previewUrl: null, inlineSvg: null, formats: [], derivedFrom: null, children: [],
+    fromPrice: null, templateId: null, ready: true, locked: false, workItemId: null, direction: null, versions: [], chosen: false,
+  };
+  const f = (key, mime) => ({ key, mime, url: '#' });
+  const usd = amount => ({ amount, currency: 'USD' });
+  const e = (o) => Object.assign({}, base, o);
+  const entries = [
+    e({ id: 's-book', source: 'deliverable', label: 'Brand book', kind: 'pdf', stage: 'Design', group: 'design', inlineSvg: sampleSvg('book'), formats: [f('pdf', 'application/pdf')], chosen: true, versions: [2, 1], workItemId: 'w', direction: 'EVOLVED' }),
+    e({ id: 's-logo', source: 'deliverable', label: 'Logo package', kind: 'image', stage: 'Design', group: 'design', inlineSvg: sampleSvg('logo'), formats: [f('zip', 'application/zip')], children: ['s-card', 's-tee', 's-mug'], chosen: true, workItemId: 'w', direction: 'EVOLVED' }),
+    e({ id: 's-card', label: 'Business card', kind: 'business-card', stage: 'Design', group: 'print', inlineSvg: sampleSvg('card'), derivedFrom: 's-logo', formats: [f('pdf', 'application/pdf'), f('png', 'image/png')], fromPrice: usd(14), templateId: 't-card' }),
+    e({ id: 's-letter', label: 'Letterhead', kind: 'letterhead', stage: 'Draft', group: 'print', inlineSvg: sampleSvg('sheet'), derivedFrom: 's-logo', ready: false, templateId: 't-letter' }),
+    e({ id: 's-tee', source: 'resource', label: 'Logo tee', kind: 'apparel-front', stage: 'Ready to order', group: 'print', inlineSvg: sampleSvg('shirt'), derivedFrom: 's-logo', fromPrice: usd(18), templateId: 't-tee' }),
+    e({ id: 's-mug', source: 'resource', label: 'Logo mug', kind: 'mug-wrap', stage: 'In production', group: 'print', inlineSvg: sampleSvg('mug'), derivedFrom: 's-logo', templateId: 't-mug' }),
+    e({ id: 's-flyer', source: 'resource', label: 'Launch flyer', kind: 'flyer', stage: 'Ordered', group: 'print', inlineSvg: sampleSvg('sheet'), templateId: 't-flyer' }),
+    e({ id: 's-banner', source: 'resource', label: 'Roll-up banner', kind: 'rollup-banner', stage: 'Shipped', group: 'print', inlineSvg: sampleSvg('banner'), templateId: 't-banner' }),
+    e({ id: 's-card2', source: 'resource', label: 'Business card (500)', kind: 'business-card', stage: 'Delivered', group: 'print', inlineSvg: sampleSvg('card'), templateId: 't-card' }),
+  ];
+  return { entries, hiddenCount: 0, showAll: false, inProgress: false, statusNote: null };
+}
+
+// ── The asset drawer ────────────────────────────────────────────────────────────────────
+
+function openDrawer(state, entry) {
+  const { ctx, simulate } = state;
+  const trail = [];
+
+  const byId = id => state.data.entries.find(x => x.id === id);
+
+  function render(body, current) {
+    body.innerHTML = '';
+    const title = body.closest('.gw-panel') && body.closest('.gw-panel').querySelector('.gw-panel-title');
+    if (title) title.textContent = current.label;
+    const root = el('div', 'dass-drawer');
+    body.appendChild(root);
+
+    if (trail.length) {
+      root.appendChild(button('‹ Back', 'dass-link', () => render(body, trail.pop())));
+    }
+
+    const thumb = el('div', 'dass-drawer-preview');
+    paintPreview(thumb, current, simulate);
+    root.appendChild(thumb);
+
+    const meta = el('div', 'dass-drawer-meta');
+    meta.appendChild(el('span', 'dass-pill dass-stage-' + slug(current.stage), current.stage));
+    meta.appendChild(el('span', 'dass-meta-kind', current.group === 'print' ? 'Print & merch' : 'Design'));
+    if (current.fromPrice && state.showPrices) meta.appendChild(el('span', 'dass-meta-price', `from ${money(current.fromPrice)}`));
+    root.appendChild(meta);
+
+    if (current.locked) root.appendChild(lockedBlock(state, current));
+
+    const parent = current.derivedFrom && byId(current.derivedFrom);
+    if (parent) {
+      const row = el('p', 'dass-made-from');
+      row.append('Made from ');
+      row.appendChild(button(parent.label, 'dass-link', () => { trail.push(current); render(body, parent); }));
+      root.appendChild(row);
+    }
+
+    // Downloads
+    if (current.formats && current.formats.length && !current.locked) {
+      const sec = section(root, 'Downloads');
+      const row = el('div', 'dass-actions');
+      current.formats.forEach(fmt => {
+        const label = `Download ${String(fmt.key).replace(/^print-/, 'print ').toUpperCase()}`;
+        const b = button(label, 'dass-btn', () => {
+          if (simulate) { b.textContent = 'Downloads are off in preview'; return; }
+          const ext = String(fmt.key).replace(/^print-/, '');
+          startDownload(fmt.url, `${slug(current.label)}.${/^[a-z0-9]{2,5}$/.test(ext) ? ext : 'bin'}`);
+        });
+        row.appendChild(b);
+      });
+      sec.appendChild(row);
+    }
+
+    // Versions of a deliverable direction
+    if (current.versions && current.versions.length && current.workItemId) {
+      root.appendChild(versionsBlock(state, current));
+    }
+
+    // Use it on…
+    const canUse = !current.locked && current.ready && current.source !== 'resource';
+    if (canUse) root.appendChild(useItOn(state, current, body));
+
+    // Resource: open in studio
+    if (current.source === 'resource' && (current.stage === 'Draft' || current.stage === 'Ready to order')) {
+      const sec = section(root, 'Order');
+      const studio = el('div', 'dass-studio');
+      sec.appendChild(button(current.stage === 'Draft' ? 'Set up and order' : 'Order', 'dass-btn dass-btn-primary', () =>
+        launchStudio(state, studio, { resourceId: current.id, templateId: current.templateId, assetId: current.derivedFrom })));
+      sec.appendChild(studio);
+    }
+
+    // Made from this
+    const kids = (current.children || []).map(byId).filter(Boolean);
+    if (kids.length) {
+      const sec = section(root, 'Made from this');
+      const list = el('ul', 'dass-kids');
+      kids.forEach(k => {
+        const li = el('li');
+        const b = button('', 'dass-kid', () => { trail.push(current); render(body, k); });
+        const t = el('span', 'dass-kid-thumb');
+        paintPreview(t, k, simulate);
+        b.appendChild(t);
+        b.appendChild(el('span', 'dass-kid-label', k.label));
+        b.appendChild(el('span', 'dass-pill dass-stage-' + slug(k.stage), k.stage));
+        li.appendChild(b);
+        list.appendChild(li);
+      });
+      sec.appendChild(list);
+    } else if (!current.locked && current.ready && current.source !== 'resource') {
+      const sec = section(root, 'Made from this');
+      sec.appendChild(el('p', 'dass-muted', 'Nothing made from this yet.'));
+    }
   }
 
-  return tile;
+  ctx.panel.open({
+    title: entry.label,
+    mount(body) {
+      render(body, entry);
+      return () => { state.drawerCleanups.splice(0).forEach(off => { try { off(); } catch (_) { /* gone */ } }); };
+    },
+  });
 }
 
-function renderVariantTiles(gridEl, variant, unlocked, isCurrent) {
-  gridEl.innerHTML = '';
-  (variant.assets || []).forEach(asset => gridEl.appendChild(buildTile(asset, unlocked, isCurrent)));
+function section(root, heading) {
+  const s = el('section', 'dass-section');
+  s.appendChild(el('h3', 'dass-section-title', heading));
+  root.appendChild(s);
+  return s;
 }
 
-async function fetchVersion(workItemId, variantKey, versionNumber) {
-  const res = await fetch(`/api/client/workspace/${workItemId}/variants/${variantKey}/versions/${versionNumber}`, { headers: HEADERS });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
-
-// Where "Unlock" goes; set from the widget's config when it mounts.
-let upgradeUrl = '/live/upgrade';
-
-// A direction the client's package does not include: no downloads, but it can be looked into
-// (a watermarked preview) and unlocked.
-function buildLockedBody(workItemId, variant, label) {
-  const box = document.createElement('div');
-  box.className = 'dass-locked';
-
-  const note = document.createElement('p');
-  note.className = 'dass-locked-note';
-  note.textContent = `${label} is not part of your package. Look inside to see what you would get, or unlock it.`;
+function lockedBlock(state, entry) {
+  const box = el('div', 'dass-locked');
+  const note = el('p', 'dass-locked-note',
+    `${entry.label} is not part of your package. Look inside to see what you would get, or unlock it.`);
   box.appendChild(note);
-
-  const actions = document.createElement('div');
-  actions.className = 'dass-locked-actions';
-
-  const look = document.createElement('button');
-  look.type = 'button';
-  look.className = 'dass-btn';
-  look.textContent = 'Look inside';
-  look.onclick = async () => {
+  const actions = el('div', 'dass-actions');
+  const look = button('Look inside', 'dass-btn', async () => {
     look.disabled = true;
     try {
       const viewer = await import('/widgets/documentPreview/viewer.js');
-      await viewer.openDocumentPreview({ workItemId, variantKey: variant.key });
+      await viewer.openDocumentPreview({ workItemId: entry.workItemId, variantKey: entry.direction });
     } catch (_) {
       note.textContent = 'The preview is not available right now.';
-    } finally {
-      look.disabled = false;
-    }
-  };
+    } finally { look.disabled = false; }
+  });
   actions.appendChild(look);
-
-  if (upgradeUrl) {
-    const unlock = document.createElement('a');
-    unlock.className = 'dass-btn dass-btn-primary';
-    unlock.href = `${upgradeUrl}${upgradeUrl.includes('?') ? '&' : '?'}item=${encodeURIComponent(workItemId)}&direction=${encodeURIComponent(variant.key)}`;
-    unlock.textContent = `Unlock ${label}`;
+  if (state.upgradeUrl) {
+    const unlock = el('a', 'dass-btn dass-btn-primary', `Unlock ${entry.label.replace(/ direction$/, '')}`);
+    unlock.href = `${state.upgradeUrl}${state.upgradeUrl.includes('?') ? '&' : '?'}item=${encodeURIComponent(entry.workItemId)}&direction=${encodeURIComponent(entry.direction)}`;
     actions.appendChild(unlock);
   }
   box.appendChild(actions);
   return box;
 }
 
-function buildDirectionBlock(workItemId, variant, unlocked) {
-  const label = variant.key.charAt(0) + variant.key.slice(1).toLowerCase();
-  const versions = variant.versions || [];
-
-  const block = document.createElement('div');
-  block.className = 'dass-direction-block';
-
-  const header = document.createElement('div');
-  header.className = 'dass-direction-header';
-
-  const title = document.createElement('div');
-  title.className = 'dass-direction-title';
-  title.textContent = label;
-  header.appendChild(title);
-
-  let select = null;
-  if (versions.length > 0) {
-    select = document.createElement('select');
-    select.className = 'dass-version-select';
-    const currentOpt = document.createElement('option');
-    currentOpt.value = 'current';
-    currentOpt.textContent = 'Current';
-    select.appendChild(currentOpt);
-    versions.forEach(v => {
-      const opt = document.createElement('option');
-      opt.value = String(v.versionNumber);
-      const when = v.createdAt ? new Date(v.createdAt).toLocaleDateString() : '';
-      opt.textContent = `Version ${v.versionNumber}${when ? ` — ${when}` : ''}`;
-      select.appendChild(opt);
-    });
-    header.appendChild(select);
-  }
-
-  block.appendChild(header);
-
-  if (variant.locked) {
-    block.appendChild(buildLockedBody(workItemId, variant, label));
-    return block;
-  }
-
-  const banner = document.createElement('div');
-  banner.className = 'dass-version-banner';
-  banner.hidden = true;
-  block.appendChild(banner);
-
-  const grid = document.createElement('div');
-  grid.className = 'dass-tile-grid';
-  block.appendChild(grid);
-
-  renderVariantTiles(grid, variant, unlocked, true);
-
-  if (select) {
-    select.onchange = async () => {
-      if (select.value === 'current') {
-        banner.hidden = true;
-        renderVariantTiles(grid, variant, unlocked, true);
-        return;
-      }
-      select.disabled = true;
-      try {
-        const snapshot = await fetchVersion(workItemId, variant.key, Number(select.value));
-        banner.hidden = false;
-        banner.textContent = `Viewing version ${select.value} — read-only, downloads are only available for Current.`;
-        renderVariantTiles(grid, snapshot, unlocked, false);
-      } catch (_) {
-        banner.hidden = false;
-        banner.textContent = 'Could not load that version.';
-        grid.innerHTML = '';
-      } finally {
-        select.disabled = false;
-      }
-    };
-  }
-
-  return block;
+function versionsBlock(state, entry) {
+  const sec = el('section', 'dass-section');
+  sec.appendChild(el('h3', 'dass-section-title', 'Earlier versions'));
+  const select = el('select', 'dass-select');
+  select.setAttribute('aria-label', 'Version');
+  select.appendChild(new Option('Current', 'current'));
+  entry.versions.forEach(n => select.appendChild(new Option(`Version ${n}`, String(n))));
+  const out = el('div', 'dass-version-out');
+  select.addEventListener('change', async () => {
+    out.innerHTML = '';
+    if (select.value === 'current') return;
+    if (state.simulate) { out.appendChild(el('p', 'dass-muted', 'Earlier versions are read-only; downloads are for the current version.')); return; }
+    select.disabled = true;
+    try {
+      const res = await fetch(`/api/client/workspace/${encodeURIComponent(entry.workItemId)}/variants/${encodeURIComponent(entry.direction)}/versions/${select.value}`, { headers: HEADERS });
+      if (!res.ok) throw new Error(String(res.status));
+      const snap = await res.json();
+      out.appendChild(el('p', 'dass-muted', `Viewing version ${select.value}. Read-only; downloads are for the current version.`));
+      const list = el('ul', 'dass-kids');
+      (snap.assets || []).forEach(a => {
+        const li = el('li', 'dass-kid dass-kid-static');
+        li.appendChild(el('span', 'dass-kid-label', a.label));
+        list.appendChild(li);
+      });
+      out.appendChild(list);
+    } catch (_) {
+      out.appendChild(el('p', 'dass-muted', 'Could not load that version.'));
+    } finally { select.disabled = false; }
+  });
+  sec.append(select, out);
+  return sec;
 }
 
-function renderWorkItemBlock(item) {
-  const variants = item.variants || [];
-  if (!variants.length && !item.statusNote) return null;
+function useItOn(state, entry) {
+  const sec = el('section', 'dass-section');
+  sec.appendChild(el('h3', 'dass-section-title', 'Use it on…'));
+  const host = el('div', 'dass-use-host');
+  const open = button('Choose a template', 'dass-btn dass-btn-primary', async () => {
+    open.hidden = true;
+    host.innerHTML = '';
+    const gallery = el('div', 'dass-gallery');
+    const studio = el('div', 'dass-studio');
+    host.append(gallery, studio);
+    let off = null;
+    // The gallery tells us which template was picked; this widget opens the studio for it.
+    if (state.ctx.bus) {
+      off = state.ctx.bus.on('template.picked', p => {
+        if (!p || p.assetId !== entry.id) return;
+        launchStudio(state, studio, { assetId: entry.id, templateId: p.templateId });
+      });
+      state.drawerCleanups.push(off);
+    }
+    try {
+      await state.ctx.mountWidget('dashboardCatalog', gallery, { assetId: entry.id, launch: 'event', title: '' });
+    } catch (err) {
+      gallery.innerHTML = '';
+      gallery.appendChild(el('p', 'dass-muted', 'The template gallery is not available right now.'));
+    }
+  });
+  sec.append(open, host);
+  return sec;
+}
 
-  const block = document.createElement('div');
-  block.className = 'dass-engagement-block';
+/** Mounts resourceStudio in `into`, or says it is coming soon when that module is not shipped. */
+async function launchStudio(state, into, config) {
+  into.innerHTML = '';
+  into.appendChild(el('p', 'dass-muted', 'Opening the studio…'));
+  const stage = el('div', 'dass-studio-body');
+  try {
+    if (!state.ctx.mountWidget) throw new Error('no mountWidget');
+    into.innerHTML = '';
+    into.appendChild(stage);
+    await state.ctx.mountWidget('resourceStudio', stage, config);
+  } catch (err) {
+    into.innerHTML = '';
+    const msg = el('p', 'dass-soon');
+    msg.setAttribute('role', 'status');
+    msg.textContent = 'Ordering from here is coming soon. Your design is saved and will be ready to use.';
+    into.appendChild(msg);
+  }
+}
 
-  const title = document.createElement('div');
-  title.className = 'dass-engagement-title';
-  title.textContent = item.title || 'Your brand';
-  block.appendChild(title);
+// ── The library view ────────────────────────────────────────────────────────────────────
 
-  const sub = document.createElement('div');
-  sub.className = 'dass-engagement-sub';
-  sub.textContent = item.statusNote
-    || (item.unlocked ? 'Unlocked' : 'Payment required to unlock downloads');
-  block.appendChild(sub);
+function buildCard(state, entry) {
+  const card = el('button', 'dass-card');
+  card.type = 'button';
+  card.setAttribute('aria-label', `${entry.label}, ${entry.stage}${entry.locked ? ', locked' : ''}`);
+  const thumb = el('div', 'dass-thumb');
+  paintPreview(thumb, entry, state.simulate);
+  card.appendChild(thumb);
+  const body = el('div', 'dass-card-body');
+  body.appendChild(el('div', 'dass-card-label', entry.label));
+  const row = el('div', 'dass-card-row');
+  row.appendChild(el('span', 'dass-pill dass-stage-' + slug(entry.stage), entry.locked ? 'Locked' : entry.stage));
+  if (state.showPrices && entry.fromPrice) row.appendChild(el('span', 'dass-price', `from ${money(entry.fromPrice)}`));
+  body.appendChild(row);
+  card.appendChild(body);
+  card.addEventListener('click', () => openDrawer(state, entry));
+  return card;
+}
 
-  variants.forEach(variant => {
-    block.appendChild(buildDirectionBlock(item.id, variant, item.unlocked));
+function visible(state) {
+  return state.data.entries.filter(e => {
+    if (state.filter === 'designs' && e.group !== 'design') return false;
+    if (state.filter === 'print' && e.group !== 'print') return false;
+    return true;
+  });
+}
+
+function renderView(state) {
+  const { root } = state;
+  const scoped = visible(state);
+  const counts = {};
+  scoped.forEach(e => { counts[e.stage] = (counts[e.stage] || 0) + 1; });
+
+  const chips = root.querySelector('.dass-chips');
+  chips.innerHTML = '';
+  const all = button(`All ${scoped.length}`, 'dass-chip', () => { state.stage = null; renderView(state); });
+  all.setAttribute('aria-pressed', String(!state.stage));
+  chips.appendChild(all);
+  STAGES.filter(s => counts[s]).forEach(s => {
+    const c = button(`${s} ${counts[s]}`, 'dass-chip', () => { state.stage = state.stage === s ? null : s; renderView(state); });
+    c.setAttribute('aria-pressed', String(state.stage === s));
+    chips.appendChild(c);
   });
 
-  return block;
+  root.querySelectorAll('.dass-filter').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.key === state.filter)));
+
+  const grid = root.querySelector('.dass-grid');
+  grid.innerHTML = '';
+  const shown = scoped.filter(e => !state.stage || e.stage === state.stage);
+  shown.forEach(e => grid.appendChild(buildCard(state, e)));
+
+  const note = root.querySelector('.dass-note');
+  note.textContent = state.data.statusNote && !state.data.entries.length ? state.data.statusNote : '';
+  note.hidden = !note.textContent;
+
+  const empty = root.querySelector('.dass-empty');
+  empty.hidden = shown.length > 0 || !!note.textContent;
+  if (!state.data.entries.length) empty.textContent = 'No brand assets yet. Complete a brand journey to see your designs here.';
+  else if (!shown.length) empty.textContent = 'Nothing here yet.';
+
+  const earlier = root.querySelector('.dass-earlier');
+  earlier.hidden = !(state.data.hiddenCount > 0 || state.data.showAll);
+  earlier.textContent = state.data.showAll ? 'Hide earlier work' : `Show earlier work (${state.data.hiddenCount})`;
+  earlier.setAttribute('aria-pressed', String(!!state.data.showAll));
 }
 
-const IN_PROGRESS_POLL_MS = 10000;
-
-async function render(container, fromPoll = false) {
-  const listEl = container.querySelector('.dass-list');
-  clearTimeout(container._dassPoll);
+async function load(state, fromPoll) {
+  clearTimeout(state.pollTimer);
   if (!fromPoll) clearPreviewCache();
-
+  if (state.simulate) {
+    state.data = sampleLibrary();
+    renderView(state);
+    return;
+  }
   try {
-    const items = await fetch('/api/client/workspace', { headers: HEADERS }).then(r => {
-      if (!r.ok) throw new Error(String(r.status));
-      return r.json();
-    });
-    // Something finished since the last poll: its covers may be new.
-    if (fromPoll && !items.some(i => i.inProgress)) clearPreviewCache();
-    listEl.innerHTML = '';
-    const blocks = items.map(renderWorkItemBlock).filter(Boolean);
-    if (blocks.length === 0) {
-      listEl.innerHTML = '<div class="dass-empty">No brand assets yet. Complete a brand journey to see your downloads here.</div>';
-      return;
+    const res = await fetch(`/api/client/library${state.showAll ? '?showAll=true' : ''}`, { headers: HEADERS });
+    if (!res.ok) throw new Error(String(res.status));
+    const data = await res.json();
+    data.entries = data.entries || [];
+    if (fromPoll && !data.inProgress) clearPreviewCache();
+    state.data = data;
+    state.root.querySelector('.dass-error').hidden = true;
+    renderView(state);
+    if (data.inProgress) {
+      state.pollTimer = setTimeout(() => { if (state.root.isConnected) load(state, true); }, POLL_MS);
     }
-    blocks.forEach(b => listEl.appendChild(b));
-    // Something is still being produced — check again until it's ready (or the visitor leaves).
-    if (items.some(i => i.inProgress)) {
-      container._dassPoll = setTimeout(() => { if (container.isConnected) render(container, true); }, IN_PROGRESS_POLL_MS);
-    }
-  } catch (err) {
-    listEl.innerHTML = '<div class="dass-empty">Could not load your assets right now.</div>';
+  } catch (_) {
+    const err = state.root.querySelector('.dass-error');
+    err.hidden = false;
+    err.textContent = 'Could not load your brand kit right now.';
+    if (!state.data) state.data = { entries: [], hiddenCount: 0, showAll: false };
+    renderView(state);
   }
 }
 
-export async function mount(container, widget) {
-  const configured = widget && widget.config && widget.config.upgradeUrl;
-  if (typeof configured === 'string') upgradeUrl = configured.trim();
-  container.classList.add('dass-panel');
-  container.innerHTML = `
-    <div class="dass-panel-label">Your Assets</div>
-    <div class="dass-list"><div class="dass-empty">Loading…</div></div>
-  `;
-  await render(container);
+export async function mount(container, widget, ctx) {
+  ctx = ctx || {};
+  const cfg = (widget && widget.config) || {};
+  const defaultFilter = FILTERS.some(f => f.key === cfg.defaultFilter) ? cfg.defaultFilter : 'all';
+  const state = {
+    ctx, simulate: !!ctx.simulate, root: container, data: null, showAll: false,
+    filter: defaultFilter, stage: null, cleanups: [], drawerCleanups: [], pollTimer: null,
+    upgradeUrl: typeof cfg.upgradeUrl === 'string' ? cfg.upgradeUrl.trim() : '/live/upgrade',
+    showPrices: cfg.showPrices !== false && cfg.showPrices !== 'false',
+  };
 
-  // A specialist agent's Live Dashboard view (dashboardAgents widget) just approved a draft
-  // for one of this engagement's assets — re-render so PDF/Logo ZIP tiles and the version
-  // selects pick up the newly archived version plus the updated current content.
-  window.addEventListener('genesis:assets-updated', () => render(container));
+  container.classList.add('dass-panel');
+  container.innerHTML = '';
+  container.appendChild(el('div', 'dass-panel-label', (typeof cfg.title === 'string' && cfg.title) || 'Your brand kit'));
+
+  const bar = el('div', 'dass-bar');
+  const filters = el('div', 'dass-filters');
+  filters.setAttribute('role', 'group');
+  filters.setAttribute('aria-label', 'Show');
+  FILTERS.forEach(f => {
+    const b = button(f.label, 'dass-filter', () => { state.filter = f.key; state.stage = null; renderView(state); });
+    b.dataset.key = f.key;
+    filters.appendChild(b);
+  });
+  const earlier = button('', 'dass-link dass-earlier', async () => {
+    state.showAll = !state.showAll;
+    if (state.simulate) { renderView(state); return; }
+    await load(state, false);
+  });
+  earlier.hidden = true;
+  bar.append(filters, earlier);
+  container.appendChild(bar);
+
+  const chips = el('div', 'dass-chips');
+  chips.setAttribute('role', 'group');
+  chips.setAttribute('aria-label', 'Stage');
+  container.appendChild(chips);
+
+  const error = el('div', 'dass-empty dass-error');
+  error.hidden = true;
+  const note = el('div', 'dass-note');
+  note.hidden = true;
+  const empty = el('div', 'dass-empty', 'Loading…');
+  container.append(error, note, empty, el('div', 'dass-grid'));
+
+  await load(state, false);
+
+  // Refresh when another widget finishes something that changes the library.
+  if (ctx.bus) {
+    REFRESH_TOPICS.forEach(topic => {
+      const off = ctx.bus.on(topic, () => { if (container.isConnected) load(state, false); });
+      state.cleanups.push(off);
+    });
+  }
+  // A specialist agent's Live Dashboard view just approved a draft: pick up the new version.
+  window.addEventListener('genesis:assets-updated', () => { if (container.isConnected) load(state, false); });
 }
