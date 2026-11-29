@@ -384,3 +384,23 @@ Every stream works on its own branch (`feat/fulfilment-<stream>`) in a worktree,
 `./gradlew build` green, and merges to main with `--no-ff`. The shared hotspots are app
 `build.gradle` dependency lists, CLAUDE.md and this file. Add lines to them and never reorder
 them.
+
+### Kits live as built (stream K, 2026-11-29)
+
+- **Trigger.** `StarterKitDelivery` (brands/app) calls the core `StarterKitTrigger.packageGranted(clientRef, packageCode)` when the client
+  holds a package grant (`package.*`, latest unexpired `ClientGrant`) AND has an engagement that is DONE and PAID. The two facts arrive in
+  either order, so it is called from the end of `EngagementOrchestratorService.runEngagement` (after DONE) and from
+  `EngagementPaymentCompletionTrigger` (after `grants.record`). It never throws; core dedupes per client + kit + item, so repeat calls are safe.
+  Only the latest package fires, so an upgrade does not re-apply the smaller kit.
+- **Admin re-apply.** `POST /api/admin/engagements/{id}/starter-kit` (admin only) re-fires it for the engagement's client and returns
+  `{fired, packageCode}`. No button: the admin pages have no engagement action row to put it beside.
+- **Selector.** `EngagementStarterKitSelector` (brands/app). Sector keys are the tags on the kit's own items. The text is the `setup.*`
+  sections (sector, one-liner, name) of the client's latest DONE engagement's playbook, read server-side. A key matches as a whole word,
+  with an optional plural, on the key or an alias from `genesis.fulfilment.kits.sector-aliases.<key>` (application.yml). The sector with
+  most matches wins (ties: first key). Untagged items always apply; tagged items apply when the winner is among their tags. No playbook or
+  no match: ALL items.
+- **SLOT agents in DIGITAL items.** `StarterKitServiceImpl` marks a DIGITAL item whose agent (item override, else template `producedBy`) is
+  a SLOT agent in the catalog (`logo` in the "Logo pack" item) DONE without generating. The engagement already delivered that output, and
+  the dashboard shows it. No `assetId` is stored for it.
+- **Deferred.** The `KitAssetGenerator` adapter: `feat/fulfilment-engine` (stream E, `AssetGenerationService`) is not on main. Until it
+  lands, CREATE-agent DIGITAL items stay PENDING and retry on the next apply.

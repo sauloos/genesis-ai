@@ -73,6 +73,15 @@ springdoc:
 
 genesis:
   environment: ${APP_ENV:dev}
+  fulfilment:
+    kits:
+      # Starter-kit sector matching (EngagementStarterKitSelector). Keys are the sector tags used on
+      # kit items (deploy/seed-print-catalogue.py); the key itself always matches, these add words.
+      sector-aliases:
+        cafe: [coffee, coffee shop, coffeehouse, cafeteria, bakery, tea room, restaurant, bistro, bar, food and beverage]
+        retail: [shop, store, boutique, ecommerce, e-commerce, online store, fashion, retailer]
+        services: [consulting, consultancy, agency, coaching, clinic, salon, therapy, accounting, legal, law firm, cleaning, freelance]
+        tech: [software, saas, startup, app, platform, developer, it services, ai, technology]
   # View-only document previews (os/previews): inert unless enabled and a signing key (16+ chars) is set.
   previews:
     enabled: ${GENESIS_PREVIEWS_ENABLED:false}

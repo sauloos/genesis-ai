@@ -10,6 +10,8 @@ import ai.genesisbrands.fulfilment.StarterKitItemRepository;
 import ai.genesisbrands.fulfilment.StarterKitRepository;
 import ai.genesisbrands.fulfilment.StarterKitSelector;
 import ai.genesisbrands.fulfilment.StarterKitService;
+import ai.genesisbrands.platform.OutputMode;
+import ai.genesisbrands.service.AgentCatalogService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -35,7 +37,8 @@ import java.util.Optional;
  *   <li>DIGITAL item: a PENDING application row, then {@link KitAssetGenerator} when a bean
  *       exists. Failures mark the row FAILED and never abort the kit; the next apply retries.</li>
  * </ul>
- * Inactive templates are skipped. Returns the ids of the resources and assets created or completed.
+ * A DIGITAL item whose agent is a SLOT agent is marked DONE without generation (the engagement
+ * already delivered it). Inactive templates are skipped. Returns the ids of the resources and assets created or completed.
  */
 @Service
 public class StarterKitServiceImpl implements StarterKitService {
@@ -50,12 +53,14 @@ public class StarterKitServiceImpl implements StarterKitService {
     private final ClientResourceRepository resources;
     private final ObjectProvider<StarterKitSelector> selector;
     private final ObjectProvider<KitAssetGenerator> generator;
+    private final ObjectProvider<AgentCatalogService> catalog;
     private final ObjectMapper json = new ObjectMapper();
 
     public StarterKitServiceImpl(StarterKitRepository kits, StarterKitItemRepository items,
                                  StarterKitApplicationRepository applications, PrintTemplateRepository templates,
                                  ClientResourceRepository resources, ObjectProvider<StarterKitSelector> selector,
-                                 ObjectProvider<KitAssetGenerator> generator) {
+                                 ObjectProvider<KitAssetGenerator> generator,
+                                 ObjectProvider<AgentCatalogService> catalog) {
         this.kits = kits;
         this.items = items;
         this.applications = applications;
@@ -63,6 +68,7 @@ public class StarterKitServiceImpl implements StarterKitService {
         this.resources = resources;
         this.selector = selector;
         this.generator = generator;
+        this.catalog = catalog;
     }
 
     @Override
@@ -135,9 +141,18 @@ public class StarterKitServiceImpl implements StarterKitService {
 
     /** Runs the generator for one DIGITAL application, when a generator bean exists. */
     private Optional<String> generate(StarterKitApplication app, PrintTemplate template, StarterKitItem item) {
+        String agentId = item.getAgentId() != null && !item.getAgentId().isBlank() ? item.getAgentId() : template.getProducedBy();
+        if (isSlotAgent(agentId)) {
+            // A SLOT agent (logo, copy, ...) already produced its one canonical output when the
+            // engagement ran, so there is nothing to generate: the item is delivered by the engagement.
+            app.setStatus(StarterKitApplication.DONE);
+            app.setError(null);
+            app.setUpdatedAt(Instant.now());
+            applications.save(app);
+            return Optional.empty();
+        }
         KitAssetGenerator g = generator.getIfAvailable();
         if (g == null) return Optional.empty();
-        String agentId = item.getAgentId() != null && !item.getAgentId().isBlank() ? item.getAgentId() : template.getProducedBy();
         try {
             if (agentId == null || agentId.isBlank()) throw new IllegalStateException("No agent produces this template");
             String assetId = g.generate(app.getClientRef(), template, agentId);
@@ -156,6 +171,12 @@ public class StarterKitServiceImpl implements StarterKitService {
             log.warn("Kit asset generation failed for template {}: {}", template.getId(), msg);
             return Optional.empty();
         }
+    }
+
+    private boolean isSlotAgent(String agentId) {
+        AgentCatalogService c = catalog.getIfAvailable();
+        if (c == null || agentId == null) return false;
+        return c.listCatalog().stream().anyMatch(a -> agentId.equals(a.agentId()) && a.outputMode() == OutputMode.SLOT);
     }
 
     private List<String> strings(String text) {

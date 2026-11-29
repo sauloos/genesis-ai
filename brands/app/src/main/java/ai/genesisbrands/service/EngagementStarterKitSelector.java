@@ -1,0 +1,130 @@
+package ai.genesisbrands.service;
+
+import ai.genesisbrands.agent.purposeplaybook.PurposePlaybookOutput;
+import ai.genesisbrands.fulfilment.StarterKit;
+import ai.genesisbrands.fulfilment.StarterKitItem;
+import ai.genesisbrands.fulfilment.StarterKitSelector;
+import ai.genesisbrands.model.Engagement;
+import ai.genesisbrands.repository.EngagementRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.core.ResolvableType;
+import org.springframework.core.env.Environment;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * Genesis Brands' {@link StarterKitSelector}: keeps the kit items that fit the client's sector.
+ * <p>
+ * The rule:
+ * <ol>
+ *   <li>The sector keys are not listed in code. They are the tags found on the kit's own items
+ *       ({@code sectorTagsJson}, e.g. {@code cafe}, {@code retail}).</li>
+ *   <li>The client's text is read server-side from their own latest DONE engagement's Purpose
+ *       Playbook: the {@code setup.*} sections (sector, one-liner, business name). Never from a
+ *       request.</li>
+ *   <li>A sector key matches when the key itself, or any alias configured under
+ *       {@code genesis.fulfilment.kits.sector-aliases.<key>}, appears in that text as a whole
+ *       word (case-insensitive, optional plural {@code s}). The sector with the most distinct
+ *       matches wins; a tie goes to the key listed first on the kit.</li>
+ *   <li>Items with no sector tags always apply. Tagged items apply only when the winning sector
+ *       is among their tags.</li>
+ *   <li>No playbook, no text or no match: the fallback is ALL items, unchanged.</li>
+ * </ol>
+ */
+@Component
+public class EngagementStarterKitSelector implements StarterKitSelector {
+
+    private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
+    private static final Bindable<Map<String, List<String>>> ALIASES = Bindable.of(
+        ResolvableType.forClassWithGenerics(Map.class, ResolvableType.forClass(String.class),
+            ResolvableType.forClassWithGenerics(List.class, String.class)));
+
+    private final EngagementRepository engagements;
+    private final PurposePlaybookContextService playbooks;
+    private final Map<String, List<String>> aliases;
+    private final ObjectMapper json = new ObjectMapper();
+
+    public EngagementStarterKitSelector(EngagementRepository engagements, PurposePlaybookContextService playbooks,
+                                        Environment env) {
+        this.engagements = engagements;
+        this.playbooks = playbooks;
+        this.aliases = Binder.get(env).bind("genesis.fulfilment.kits.sector-aliases", ALIASES).orElse(Map.of());
+    }
+
+    @Override
+    public List<StarterKitItem> select(String clientRef, StarterKit kit, List<StarterKitItem> items) {
+        Set<String> keys = new LinkedHashSet<>();
+        items.forEach(i -> keys.addAll(tags(i)));
+        if (keys.isEmpty()) return items;
+        Optional<String> sector = clientText(clientRef).flatMap(t -> match(t, keys, aliases));
+        if (sector.isEmpty()) return items;
+        return items.stream().filter(i -> {
+            List<String> tags = tags(i);
+            return tags.isEmpty() || tags.contains(sector.get());
+        }).toList();
+    }
+
+    /** Pure matching rule, see the class comment. Visible for tests. */
+    static Optional<String> match(String text, Set<String> keys, Map<String, List<String>> aliases) {
+        String hay = text.toLowerCase(Locale.ROOT);
+        String best = null;
+        int bestHits = 0;
+        for (String key : keys) {
+            List<String> words = new ArrayList<>();
+            words.add(key);
+            words.addAll(aliases.getOrDefault(key, List.of()));
+            int hits = 0;
+            for (String w : words) {
+                if (w == null || w.isBlank()) continue;
+                Pattern p = Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(w.toLowerCase(Locale.ROOT).strip())
+                    + "s?(?![\\p{L}\\p{N}])");
+                if (p.matcher(hay).find()) hits++;
+            }
+            if (hits > bestHits) {
+                best = key;
+                bestHits = hits;
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
+    private Optional<String> clientText(String clientRef) {
+        return engagements.findAllByClientUserIdOrderByCreatedAtDesc(clientRef).stream()
+            .filter(e -> e.getStatus() == Engagement.Status.DONE)
+            .map(Engagement::getId)
+            .map(playbooks::forEngagement)
+            .flatMap(Optional::stream)
+            .findFirst()
+            .map(EngagementStarterKitSelector::setupText)
+            .filter(t -> !t.isBlank());
+    }
+
+    private static String setupText(PurposePlaybookOutput p) {
+        StringBuilder sb = new StringBuilder();
+        p.sections().forEach((k, s) -> {
+            if (k != null && k.startsWith("setup.") && s != null && s.body() != null) sb.append(s.body()).append('\n');
+        });
+        return sb.toString();
+    }
+
+    private List<String> tags(StarterKitItem item) {
+        String t = item.getSectorTagsJson();
+        if (t == null || t.isBlank()) return List.of();
+        try {
+            return json.readValue(t, STRINGS).stream().map(s -> s.toLowerCase(Locale.ROOT).strip()).toList();
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+}
