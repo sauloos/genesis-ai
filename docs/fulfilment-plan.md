@@ -548,3 +548,19 @@ them.
   the dashboard shows it. No `assetId` is stored for it.
 - **Deferred.** The `KitAssetGenerator` adapter: `feat/fulfilment-engine` (stream E, `AssetGenerationService`) is not on main. Until it
   lands, CREATE-agent DIGITAL items stay PENDING and retry on the next apply.
+
+### Consultant & connectors as built (stream C, 2026-11-29)
+
+Branch `feat/fulfilment-consultant`. Code is in `os/fulfilment` (`consultant/`, `connect/`), plus small core changes.
+
+- **Consultant tools** (`FulfilmentConsultantTools`, a `ConsultantToolProvider`): `list_templates`, `list_assets`, `list_shipping_addresses`, `make_resource`, `quote_resource`, `show_proof`, `approve_proof`, `place_order`.
+  - Client identity comes only from the server-side chat origin. `ConsultantToolProvider` gained `toolsFor(subjectId, clientUserId)` (default delegates to the one-argument form), `ConsultantService` takes a list of providers and attaches the union, and both customer entry points pass the client id. No client means no tools.
+  - `approve_proof` needs the client's own words and writes a `ChatProofApproval` (client, resource, the resource's `proofApprovedAt`). `place_order` refuses (409) unless that record matches the resource's current approval, and needs resource, quote, shipping address and idempotency key (400). R's one-hour hold and confirmation email apply unchanged.
+  - A template with `producedBy` set is listed and made only when `AgentCatalogService.isAvailableForCustomerTools` allows that agent. The roster already honoured `availableForConsultant`, so no fix was needed.
+- **Connector REST** (`FulfilmentClientTools.Rest`): `/api/connect/resources` (templates, assets, list, create, get, `PUT /{id}/options`, `/{id}/proof`, `/{id}/quote`, `/{id}/approve-proof`) and `/api/connect/orders` (list, get, place, `/{id}/cancel`).
+- **Connector MCP** (`FulfilmentClientTools.Tools`): `resources_list_templates`, `resources_list_assets`, `resources_list`, `resources_create`, `resources_set_options`, `resources_get_proof`, `resources_quote`, `resources_approve_proof`, `orders_list`, `orders_get`, `orders_place`, `orders_cancel`.
+- **Order safeguards** (`ConnectorOrdering`): reading and drafting need any client key. Approving a proof, placing and cancelling need the opt-in scope `orders:write` on the `ConnectorKey` (`ordersWrite`, default off), issued with a monthly cap (`monthlySpendCap` + `spendCapCurrency`, required with the scope, client keys only).
+  - Refusals: scope missing 403; no approved proof 409; missing quote or idempotency key 400; cap exceeded or currency mismatch 402.
+  - The `Idempotency-Key` header (REST) or `idempotency_key` (MCP) returns the same order on replay. The cap sums the key's non-cancelled orders in the current UTC calendar month (`PrintOrder.connectorKeyId`). Every connector order sends the existing `OrderNotifier` email, naming the key.
+  - The cap check runs under a per-key lock in one process; across replicas a concurrent order could overshoot it, which the hold window covers.
+- **Deferred:** tying a chat approval to a chat thread (tools get no chat id, so it is per client and resource), shipping-address CRUD over connectors, reorder over connectors, an admin UI for the scope and cap (the issue endpoints accept them).

@@ -8,6 +8,7 @@ import jakarta.persistence.Table;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
@@ -48,6 +49,18 @@ public class ConnectorKey {
     @Column(length = 120)
     private String label;
 
+    /** Opt-in scope {@code orders:write}: lets this key place print orders. Null or false means it cannot. */
+    @Column(name = "orders_write")
+    private Boolean ordersWrite;
+
+    /** Cap on what orders placed through this key may add up to in one calendar month (UTC). Set with ordersWrite. */
+    @Column(name = "monthly_spend_cap", precision = 12, scale = 2)
+    private BigDecimal monthlySpendCap;
+
+    /** ISO 4217 currency of {@link #monthlySpendCap}. */
+    @Column(name = "spend_cap_currency", length = 3)
+    private String spendCapCurrency;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -56,4 +69,8 @@ public class ConnectorKey {
 
     @Column(name = "revoked_at")
     private Instant revokedAt;
+
+    public boolean canOrder() {
+        return Boolean.TRUE.equals(ordersWrite);
+    }
 }

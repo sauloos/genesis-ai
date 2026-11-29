@@ -535,6 +535,11 @@ Naming is fixed: "Consultant connector" and "Brain connector" — never "ask the
 - **Brain layers:** set by `genesis.connectors.brain.layers`, default `layer1,layer2`.
   **Pending:** Layer 2 holds other clients' data and is not yet anonymised on ingest. It must
   be anonymised before external customers use the Brain connector.
+- **Ordering through a connector is opt-in.** A client key places print orders only with the
+  `orders:write` scope, set when the key is issued, together with a monthly spending cap (amount +
+  currency). Without it the key reads and drafts resources but cannot approve a proof, order or
+  cancel (403). An order needs a quote, an approved proof and an idempotency key; a cap breach is
+  402. See `docs/fulfilment-plan.md`, "Consultant & connectors as built".
 - **Platform operations:** auto-collected from the handler mappings and filtered by
   `PlatformOperationFilter` beans (the tenant SPI). They run via an admin loopback call, and
   every call is audited in `platform_audit_log`.

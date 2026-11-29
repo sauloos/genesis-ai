@@ -46,8 +46,7 @@ public class ConsultantService {
     private final ConsultantSubjectProvider subjectProvider;
     private final ConversationMessageRepository messageRepo;
     private final TenantConsultantConfig tenantConfig;
-    @Nullable
-    private final ConsultantToolProvider toolProvider;
+    private final List<ConsultantToolProvider> toolProviders;
     private final AgentCatalogService catalogService;
     private final AgentProperties agentProperties;
     private final ConsultantQuotaGuard quotaGuard;
@@ -59,7 +58,7 @@ public class ConsultantService {
         ConsultantSubjectProvider subjectProvider,
         ConversationMessageRepository messageRepo,
         TenantConsultantConfig tenantConfig,
-        @Nullable ConsultantToolProvider toolProvider,
+        List<ConsultantToolProvider> toolProviders,
         AgentCatalogService catalogService,
         AgentProperties agentProperties,
         @Nullable ConsultantQuotaGuard quotaGuard
@@ -70,7 +69,7 @@ public class ConsultantService {
         this.subjectProvider = subjectProvider;
         this.messageRepo = messageRepo;
         this.tenantConfig = tenantConfig;
-        this.toolProvider = toolProvider;
+        this.toolProviders = toolProviders == null ? List.of() : List.copyOf(toolProviders);
         this.catalogService = catalogService;
         this.agentProperties = agentProperties;
         this.quotaGuard = quotaGuard != null ? quotaGuard : ConsultantQuotaGuard.NOOP;
@@ -94,6 +93,18 @@ public class ConsultantService {
                              String attachmentText,
                              List<ContextEnrichmentService.UrlContent> urlContents,
                              ConversationMessage.Source source) {
+        return chat(subjectId, conversationId, userMessage, attachmentText, urlContents, source, null);
+    }
+
+    /**
+     * {@code clientUserId} is the authenticated client the CUSTOMER chat belongs to, resolved
+     * server-side by the caller (session or connector key) and never taken from a request body.
+     * Tool providers that act for a client (e.g. fulfilment) receive it; null for the admin sandbox.
+     */
+    public Flux<String> chat(String subjectId, String conversationId, String userMessage,
+                             String attachmentText,
+                             List<ContextEnrichmentService.UrlContent> urlContents,
+                             ConversationMessage.Source source, String clientUserId) {
         ConsultantSubject subject = subjectProvider.find(subjectId);
 
         save(subjectId, conversationId, "user", userMessage, source);
@@ -105,7 +116,7 @@ public class ConsultantService {
         }
 
         List<Message> messages = buildMessages(subject, conversationId, userMessage, attachmentText, urlContents, source);
-        Prompt prompt = new Prompt(messages, buildOptions(subjectId, source));
+        Prompt prompt = new Prompt(messages, buildOptions(subjectId, source, clientUserId));
 
         StringBuilder responseBuffer = new StringBuilder();
 
@@ -131,7 +142,7 @@ public class ConsultantService {
     // consultant" sandbox never gets mutation capability, regardless of the toolsEnabled
     // toggle — and only when a tenant has both supplied a ConsultantToolProvider bean and
     // turned the toggle on via the agents admin page (AgentCatalogConfig.toolsEnabled).
-    private ChatOptions buildOptions(String subjectId, ConversationMessage.Source source) {
+    private ChatOptions buildOptions(String subjectId, ConversationMessage.Source source, String clientUserId) {
         AgentProperties.AgentConfig config = agentProperties.get(AGENT_ID);
         // Cache the system message (and the tool definitions, when attached): it is identical
         // from one turn to the next, so repeat turns read it at a fraction of the input price.
@@ -139,20 +150,24 @@ public class ConsultantService {
             .model(config.getModel())
             .maxTokens(config.getMaxTokens())
             .cacheOptions(AnthropicCacheOptions.builder().strategy(AnthropicCacheStrategy.SYSTEM_AND_TOOLS).build());
-        List<ToolCallback> tools = toolsFor(subjectId, source);
+        List<ToolCallback> tools = toolsFor(subjectId, source, clientUserId);
         if (!tools.isEmpty()) options.toolCallbacks(tools);
         return options.build();
     }
 
-    private List<ToolCallback> toolsFor(String subjectId, ConversationMessage.Source source) {
-        if (toolProvider == null || source != ConversationMessage.Source.CUSTOMER) {
+    private List<ToolCallback> toolsFor(String subjectId, ConversationMessage.Source source, String clientUserId) {
+        if (toolProviders.isEmpty() || source != ConversationMessage.Source.CUSTOMER) {
             return List.of();
         }
         if (!catalogService.isToolsEnabled(AGENT_ID)) {
             return List.of();
         }
-        List<ToolCallback> tools = toolProvider.toolsFor(subjectId);
-        return tools == null ? List.of() : tools;
+        List<ToolCallback> all = new ArrayList<>();
+        for (ConsultantToolProvider provider : toolProviders) {
+            List<ToolCallback> tools = provider.toolsFor(subjectId, clientUserId);
+            if (tools != null) all.addAll(tools);
+        }
+        return all;
     }
 
     public List<ConversationMessage> history(String subjectId, ConversationMessage.Source source) {

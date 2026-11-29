@@ -43,7 +43,7 @@ public class ConnectorKeyController {
     public ConnectorKeyService.IssuedKey issue(@RequestBody AdminIssueRequest body, HttpServletRequest req) {
         requireAdmin(req);
         String scope = body.scope() == null ? ConnectorKey.SCOPE_CLIENT : body.scope().strip().toUpperCase();
-        return keyService.issue(scope, body.clientUserId(), body.label());
+        return keyService.issue(scope, body.clientUserId(), body.label(), body.ordersWrite(), body.monthlySpendCap(), body.spendCapCurrency());
     }
 
     @DeleteMapping("/api/admin/connector-keys/{keyId}")
@@ -65,7 +65,9 @@ public class ConnectorKeyController {
     @Operation(summary = "Issue a connector key for your own account — the key is returned once")
     public ConnectorKeyService.IssuedKey issueOwn(@RequestBody(required = false) ClientIssueRequest body, HttpServletRequest req) {
         ClientUser client = requireClient(req);
-        return keyService.issue(ConnectorKey.SCOPE_CLIENT, client.getId(), body == null ? null : body.label());
+        if (body == null) return keyService.issue(ConnectorKey.SCOPE_CLIENT, client.getId(), null);
+        return keyService.issue(ConnectorKey.SCOPE_CLIENT, client.getId(), body.label(),
+            body.ordersWrite(), body.monthlySpendCap(), body.spendCapCurrency());
     }
 
     @DeleteMapping("/api/client/connector-keys/{keyId}")
@@ -85,6 +87,9 @@ public class ConnectorKeyController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
     }
 
-    public record AdminIssueRequest(String scope, String clientUserId, String label) {}
-    public record ClientIssueRequest(String label) {}
+    /** {@code ordersWrite}, {@code monthlySpendCap} and {@code spendCapCurrency} are the opt-in {@code orders:write} scope; omitted means no ordering. */
+    public record AdminIssueRequest(String scope, String clientUserId, String label,
+                                    Boolean ordersWrite, java.math.BigDecimal monthlySpendCap, String spendCapCurrency) {}
+    public record ClientIssueRequest(String label, Boolean ordersWrite,
+                                     java.math.BigDecimal monthlySpendCap, String spendCapCurrency) {}
 }
