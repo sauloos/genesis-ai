@@ -1,0 +1,5 @@
+# brand-pattern-evaluator defaults: the design review pass over brand-pattern's content JSON.
+model: claude-opus-5-5
+max-tokens: 1500
+rag:
+  enabled: false

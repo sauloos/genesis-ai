@@ -1,0 +1,384 @@
+package ai.genesisbrands.fulfilment.generation;
+
+import ai.genesisbrands.agent.config.AgentProperties;
+import ai.genesisbrands.fulfilment.ClientAsset;
+import ai.genesisbrands.fulfilment.ClientAssetRepository;
+import ai.genesisbrands.fulfilment.ClientAssetStore;
+import ai.genesisbrands.fulfilment.PrintTemplate;
+import ai.genesisbrands.fulfilment.PrintTemplateRepository;
+import ai.genesisbrands.fulfilment.render.AssetKindCatalog;
+import ai.genesisbrands.fulfilment.render.BrandTokenResolver;
+import ai.genesisbrands.fulfilment.render.BrandTokens;
+import ai.genesisbrands.fulfilment.render.DefaultLayoutRenderer;
+import ai.genesisbrands.fulfilment.render.LayoutContent;
+import ai.genesisbrands.fulfilment.render.LayoutFamily;
+import ai.genesisbrands.fulfilment.render.PrintSpec;
+import ai.genesisbrands.platform.CoreAgent;
+import ai.genesisbrands.platform.OutputMode;
+import ai.genesisbrands.service.GenericSingleShotAgentService;
+import ai.genesisbrands.service.Layer1Service;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Runs an asset agent (a CREATE agent that declares {@code producesAssetKinds()}): the model writes
+ * the content JSON for a fixed layout's slots, an optional {@code <agentId>-evaluator} pass reviews
+ * it, the layout engine renders it, and, for a client, the result is stored as a
+ * {@link ClientAsset} through {@link ClientAssetStore}.
+ * <p>
+ * The model call is the generic runtime path ({@link GenericSingleShotAgentService}), so model,
+ * prompt, token limit and RAG come from {@code agents/<id>/agent.yml} and admin overrides. The
+ * evaluator runs when its config key exists and the agent's {@code max-iterations} is above 1;
+ * admins set it to 1 to switch the review off. Brand context is resolved server-side from the
+ * client reference, never taken from the caller.
+ */
+@Service
+public class AssetGenerationService {
+
+    private static final Logger log = LoggerFactory.getLogger(AssetGenerationService.class);
+
+    private final GenericSingleShotAgentService model;
+    private final AgentProperties agentProperties;
+    private final ObjectProvider<CoreAgent> agents;
+    private final AssetKindCatalog kinds;
+    private final PrintTemplateRepository templates;
+    private final DefaultLayoutRenderer renderer;
+    private final BrandTokenResolver brands;
+    private final ClientAssetStore store;
+    private final ClientAssetRepository assets;
+    private final ObjectProvider<Layer1Service> layer1;
+    private final ObjectMapper mapper;
+    private final String rubricModule;
+
+    public AssetGenerationService(GenericSingleShotAgentService model, AgentProperties agentProperties,
+                                  ObjectProvider<CoreAgent> agents, AssetKindCatalog kinds,
+                                  PrintTemplateRepository templates, DefaultLayoutRenderer renderer,
+                                  BrandTokenResolver brands, ClientAssetStore store, ClientAssetRepository assets,
+                                  ObjectProvider<Layer1Service> layer1, ObjectMapper mapper,
+                                  @Value("${genesis.fulfilment.generation.rubric-module:}") String rubricModule) {
+        this.model = model;
+        this.agentProperties = agentProperties;
+        this.agents = agents;
+        this.kinds = kinds;
+        this.templates = templates;
+        this.renderer = renderer;
+        this.brands = brands;
+        this.store = store;
+        this.assets = assets;
+        this.layer1 = layer1;
+        this.mapper = mapper;
+        this.rubricModule = rubricModule;
+    }
+
+    /**
+     * One generation.
+     *
+     * @param agentId         the asset agent
+     * @param kind            one of the agent's asset kinds
+     * @param templateId      a {@link PrintTemplate} for the kind, or null for the first active one
+     *                        (else the kind's built-in default spec)
+     * @param clientRef       the client whose brand to use and who owns the stored asset; null for
+     *                        the sample brand
+     * @param hints           free-text direction (event, offer, audience...)
+     * @param feedback        what to change, when regenerating
+     * @param previousContent the content being revised, when regenerating
+     * @param store           true to save a {@link ClientAsset} (requires a clientRef)
+     * @param proof           true to render a proof (marks, safe zone, watermark)
+     */
+    public record AssetRequest(String agentId, String kind, String templateId, String clientRef, String hints,
+                               String feedback, Map<String, Object> previousContent, boolean store, boolean proof) {}
+
+    /** One evaluator round. */
+    public record Review(int round, String verdict, String summary, List<String> issues) {}
+
+    /** The result; {@code pdf}, {@code previewPng} and {@code printPng} are null when the app cannot rasterize. */
+    public record AssetResult(String assetId, String agentId, String kind, String label, Map<String, Object> content,
+                              String html, byte[] pdf, byte[] previewPng, byte[] printPng, List<Review> reviews,
+                              List<String> warnings) {}
+
+    public AssetResult generate(AssetRequest req) {
+        CoreAgent agent = assetAgent(req.agentId());
+        if (req.kind() == null || !agent.producesAssetKinds().contains(req.kind())) {
+            throw new IllegalArgumentException("Agent " + agent.agentId() + " does not make " + req.kind());
+        }
+        List<String> warnings = new ArrayList<>();
+        PrintTemplate template = template(req.kind(), req.templateId());
+        PrintSpec spec = PrintSpec.parse(template.getPrintSpecJson(), mapper);
+        Optional<AssetKindCatalog.AssetKind> kindInfo = kinds.find(req.kind());
+        LayoutFamily family = Optional.ofNullable(LayoutFamily.parse(spec.layout()))
+            .orElse(kindInfo.map(AssetKindCatalog.AssetKind::family).orElse(LayoutFamily.POSTER));
+        String label = kindInfo.map(AssetKindCatalog.AssetKind::label).orElse(req.kind());
+
+        BrandTokens brand;
+        if (req.clientRef() == null || req.clientRef().isBlank()) {
+            brand = BrandTokens.sampleBrand();
+        } else {
+            brand = brands.forClient(req.clientRef()).orElse(null);
+            if (brand == null) {
+                warnings.add("This client has no brand yet; the sample brand was used.");
+                brand = BrandTokens.sampleBrand();
+            }
+        }
+
+        String brief = brief(req, spec, family, label, brand, kindInfo.map(AssetKindCatalog.AssetKind::hints).orElse(""));
+        String liveSubject = req.clientRef();
+        Map<String, Object> content = ask(agent.agentId(), revisionPrompt(brief, req.previousContent(), req.feedback()), liveSubject);
+
+        List<Review> reviews = new ArrayList<>();
+        String evaluatorKey = agent.agentId() + "-evaluator";
+        int attempts = Math.max(1, agentProperties.get(agent.agentId()).getMaxIterations());
+        if (agentProperties.has(evaluatorKey) && attempts > 1) {
+            for (int round = 1; round <= attempts; round++) {
+                Review r = review(evaluatorKey, brief, content, round, liveSubject);
+                reviews.add(r);
+                if (!"REVISE".equals(r.verdict()) || round == attempts) break;
+                String fb = r.summary() + (r.issues().isEmpty() ? "" : "\n- " + String.join("\n- ", r.issues()));
+                content = ask(agent.agentId(), revisionPrompt(brief, content, fb), liveSubject);
+            }
+        }
+
+        LayoutContent laid = LayoutContent.from(content);
+        Map<String, Object> clean = laid.toMap();
+        DefaultLayoutRenderer.RenderSet out = renderer.renderAll(template, brand.toMap(), clean, req.proof());
+        if (out.pdf() == null) warnings.add("This app has no headless browser, so only HTML was rendered (PDF and PNG need Playwright).");
+
+        String assetId = null;
+        if (req.store()) {
+            if (req.clientRef() == null || req.clientRef().isBlank()) {
+                warnings.add("Not saved: a client is needed to save an asset.");
+            } else {
+                assetId = save(req, agent.agentId(), template, label, laid, clean, out);
+            }
+        }
+        return new AssetResult(assetId, agent.agentId(), req.kind(), label, clean, out.html(), out.pdf(), out.previewPng(),
+            out.printPng(), reviews, warnings);
+    }
+
+    /** The agent bean, which must be a CREATE agent with asset kinds. */
+    public CoreAgent assetAgent(String agentId) {
+        return agents.orderedStream()
+            .filter(a -> a.agentId().equals(agentId))
+            .filter(a -> a.outputMode() == OutputMode.CREATE && !a.producesAssetKinds().isEmpty())
+            .findFirst()
+            .orElseThrow(() -> new IllegalArgumentException("No asset agent " + agentId));
+    }
+
+    /** The template to lay out on: the given one, the first active one for the kind, or the kind's default. */
+    public PrintTemplate template(String kind, String templateId) {
+        if (templateId != null && !templateId.isBlank()) {
+            PrintTemplate t = templates.findById(templateId)
+                .orElseThrow(() -> new IllegalArgumentException("No template " + templateId));
+            if (!kind.equals(t.getAssetKind())) throw new IllegalArgumentException("Template " + templateId + " is not a " + kind);
+            if (t.getPrintSpecJson() == null || t.getPrintSpecJson().isBlank()) {
+                throw new IllegalArgumentException("Template " + templateId + " has no print spec");
+            }
+            return t;
+        }
+        for (PrintTemplate t : templates.findByAssetKindAndActiveTrue(kind)) {
+            if (t.getPrintSpecJson() != null && !t.getPrintSpecJson().isBlank()) return t;
+        }
+        AssetKindCatalog.AssetKind k = kinds.find(kind)
+            .orElseThrow(() -> new IllegalArgumentException("No template or default layout for " + kind));
+        PrintTemplate t = new PrintTemplate();
+        t.setName(k.label());
+        t.setCategory(k.category());
+        t.setAssetKind(kind);
+        t.setDigitalOnly(k.digital());
+        t.setPrintSpecJson(k.specJson());
+        t.setProducedBy(k.agentId());
+        return t;
+    }
+
+    // ---- Prompts ---------------------------------------------------------------------------
+
+    static final String CONTRACT = """
+        # Output
+        Reply with ONE JSON object and nothing else (no prose, no code fence). Every field is optional;
+        leave out what this piece does not need. Never put markup in text fields.
+        {
+          "variant": one of the layout's variants (below),
+          "headline": the main line (a person's name on a business card),
+          "subhead": a supporting line (job title, offer, date),
+          "body": short supporting copy; use \\n between paragraphs,
+          "cta": a call to action,
+          "contact": {"name","title","phone","email","web","address"},
+          "items": [{"label","value","detail"}] for menus, price lists, invoice lines, agendas,
+          "background": the background colour role: "paper", "primary", "secondary", "accent" or "neutral",
+          "accent": the colour role for rules and buttons,
+          "motif": "none", "dots", "stripes", "grid", "waves", "chevrons", "circles" or "corner",
+          "motifScale": 0.4 to 3 (pattern size),
+          "showLogo": true or false,
+          "icons": [{"name","svg"}] only for icon sets and graphic elements: simple single-colour SVG
+                   using currentColor, viewBox 0 0 24 24, no scripts, no text, no external references,
+          "rationale": one or two sentences on the design choices
+        }
+        Use only details given in the brief or the brand. Where a real detail is missing (phone,
+        address, price), use an obvious placeholder such as "+1 555 0100" or "hello@yourbrand.com".
+        """;
+
+    String brief(AssetRequest req, PrintSpec spec, LayoutFamily family, String label, BrandTokens b, String kindHints) {
+        StringBuilder s = new StringBuilder(3000);
+        s.append("# Asset\n").append(label).append(" (kind: ").append(req.kind()).append(")\n");
+        String unit = spec.unit().name().toLowerCase(Locale.ROOT);
+        s.append("Size: ").append(num(spec.trimW())).append(" × ").append(num(spec.trimH())).append(' ').append(unit).append(" trim");
+        if (spec.digital()) {
+            s.append(", screen only (RGB).\n");
+        } else {
+            s.append(", ").append(num(spec.bleed())).append(' ').append(unit).append(" bleed, ")
+                .append(num(spec.safe())).append(' ').append(unit).append(" safe zone, ").append(spec.colourMode())
+                .append(spec.rasterPrintFile() ? ", printed from a " + spec.dpi() + " dpi image" : ", printed from PDF").append(".\n");
+        }
+        if (spec.transparent()) s.append("The design prints on the product itself with no background panel.\n");
+        s.append("Layout: ").append(family.name().toLowerCase(Locale.ROOT)).append(", variants: ")
+            .append(String.join(", ", family.variants())).append(".\n\n");
+        s.append("# Brand\nName: ").append(b.name()).append('\n');
+        if (!b.tagline().isEmpty()) s.append("Tagline: ").append(b.tagline()).append('\n');
+        s.append("Colours: primary ").append(b.primary()).append(", secondary ").append(b.secondary()).append(", accent ")
+            .append(b.accent()).append(", neutral ").append(b.neutral()).append(", paper ").append(b.paper()).append('\n');
+        s.append("Fonts: headings ").append(b.headingFont()).append(", body ").append(b.bodyFont()).append('\n');
+        s.append("Logo: ").append(b.hasLogo() ? "available, placed by the layout" : "none yet (the layout sets the name as a wordmark)").append("\n\n");
+        if (kindHints != null && !kindHints.isBlank()) s.append("# What good looks like for this piece\n").append(kindHints).append("\n\n");
+        if (req.hints() != null && !req.hints().isBlank()) s.append("# Client direction\n").append(req.hints().trim()).append("\n\n");
+        return s.toString();
+    }
+
+    private String revisionPrompt(String brief, Map<String, Object> previous, String feedback) {
+        StringBuilder s = new StringBuilder(brief);
+        if (previous != null && !previous.isEmpty()) {
+            s.append("# Previous version\n").append(json(previous)).append("\n\n");
+        }
+        if (feedback != null && !feedback.isBlank()) {
+            s.append("# Change requested\n").append(feedback.trim()).append("\nKeep what works; change what the feedback asks.\n\n");
+        }
+        return s.append(CONTRACT).toString();
+    }
+
+    private Map<String, Object> ask(String agentId, String prompt, String liveSubject) {
+        String reply = model.generate(agentId, prompt, liveSubject);
+        Map<String, Object> m = parseJson(reply);
+        if (m == null) throw new IllegalStateException("The " + agentId + " agent did not return layout JSON");
+        return m;
+    }
+
+    private Review review(String evaluatorKey, String brief, Map<String, Object> content, int round, String liveSubject) {
+        StringBuilder in = new StringBuilder(brief).append("# Candidate content\n").append(json(content)).append("\n\n");
+        String rubric = rubric();
+        if (rubric != null) in.append("# Rubric\n").append(rubric).append("\n\n");
+        in.append("""
+            # Output
+            Reply with ONE JSON object: {"verdict": "ACCEPT" or "REVISE", "summary": "...",
+            "revision": {"feedback": "...", "specificIssues": ["..."]}}. ACCEPT unless a fix would
+            clearly improve the printed piece.
+            """);
+        try {
+            Map<String, Object> m = parseJson(model.generate(evaluatorKey, in.toString(), liveSubject));
+            if (m == null) return new Review(round, "ACCEPT", "Evaluator reply was not JSON; accepted as is.", List.of());
+            String verdict = String.valueOf(m.getOrDefault("verdict", "ACCEPT")).trim().toUpperCase(Locale.ROOT);
+            List<String> issues = new ArrayList<>();
+            String summary = m.get("summary") == null ? "" : m.get("summary").toString();
+            if (m.get("revision") instanceof Map<?, ?> rev) {
+                if (rev.get("feedback") != null && summary.isBlank()) summary = rev.get("feedback").toString();
+                else if (rev.get("feedback") != null) summary = summary + " " + rev.get("feedback");
+                if (rev.get("specificIssues") instanceof List<?> l) l.forEach(o -> issues.add(String.valueOf(o)));
+            }
+            return new Review(round, "REVISE".equals(verdict) ? "REVISE" : "ACCEPT", summary.trim(), List.copyOf(issues));
+        } catch (RuntimeException e) {
+            log.warn("{} failed on round {}: {}", evaluatorKey, round, e.getMessage());
+            return new Review(round, "ACCEPT", "Evaluator unavailable; accepted as is.", List.of());
+        }
+    }
+
+    private String rubric() {
+        if (rubricModule == null || rubricModule.isBlank()) return null;
+        Layer1Service l1 = layer1.getIfAvailable();
+        if (l1 == null) return null;
+        try {
+            return l1.getModule(rubricModule);
+        } catch (RuntimeException e) {
+            log.warn("Asset rubric module {} not found: {}", rubricModule, e.getMessage());
+            return null;
+        }
+    }
+
+    // ---- Storage ---------------------------------------------------------------------------
+
+    private String save(AssetRequest req, String agentId, PrintTemplate template, String label, LayoutContent laid,
+                        Map<String, Object> content, DefaultLayoutRenderer.RenderSet out) {
+        String id = UUID.randomUUID().toString();
+        String client = req.clientRef();
+        List<ClientAssetStore.StoredFormat> formats = new ArrayList<>();
+        String previewKey = null;
+        try {
+            if (out.pdf() != null) formats.add(new ClientAssetStore.StoredFormat("pdf", "application/pdf", store.put(client, id, "pdf", out.pdf())));
+            if (out.previewPng() != null) {
+                previewKey = store.put(client, id, "png", out.previewPng());
+                formats.add(new ClientAssetStore.StoredFormat("png", "image/png", previewKey));
+            }
+            if (out.printPng() != null) formats.add(new ClientAssetStore.StoredFormat("print-png", "image/png", store.put(client, id, "print-png", out.printPng())));
+            formats.add(new ClientAssetStore.StoredFormat("html", "text/html",
+                store.put(client, id, "html", out.html().getBytes(StandardCharsets.UTF_8))));
+            formats.add(new ClientAssetStore.StoredFormat("content", "application/json",
+                store.put(client, id, "content.json", mapper.writeValueAsBytes(content))));
+        } catch (Exception e) {
+            throw new IllegalStateException("Could not store the asset: " + e.getMessage(), e);
+        }
+        ClientAsset a = new ClientAsset();
+        a.setId(id);
+        a.setClientRef(client);
+        a.setKind(req.kind());
+        a.setLabel(laid.headline() == null ? label : clip(label + ": " + laid.headline(), 200));
+        a.setFormatsJson(json(formats));
+        a.setPreviewKey(previewKey);
+        a.setTemplateId(template.getId());
+        a.setProducedBy(agentId);
+        a.setStage(ClientAsset.STAGE_READY);
+        assets.save(a);
+        return id;
+    }
+
+    // ---- JSON ------------------------------------------------------------------------------
+
+    /** Lenient: strips code fences and prose around the object, and tolerates trailing commas. */
+    Map<String, Object> parseJson(String reply) {
+        if (reply == null) return null;
+        int start = reply.indexOf('{');
+        int end = reply.lastIndexOf('}');
+        if (start < 0 || end <= start) return null;
+        String body = reply.substring(start, end + 1).replaceAll(",(\\s*[}\\]])", "$1");
+        try {
+            return mapper.readValue(body, new TypeReference<>() {});
+        } catch (Exception e) {
+            log.warn("Unparseable layout JSON: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private String json(Object o) {
+        try {
+            return mapper.writeValueAsString(o);
+        } catch (Exception e) {
+            return String.valueOf(o);
+        }
+    }
+
+    private static String num(double v) {
+        return v == Math.rint(v) ? Long.toString((long) v) : String.format(Locale.ROOT, "%.2f", v).replaceAll("0+$", "");
+    }
+
+    private static String clip(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max);
+    }
+}

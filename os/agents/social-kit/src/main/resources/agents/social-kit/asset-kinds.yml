@@ -1,0 +1,32 @@
+# social-kit asset kinds: label, layout family, default print spec and design hints.
+# A PrintTemplate for the kind wins over these defaults (AssetKindCatalog).
+agent: social-kit
+kinds:
+  profile-avatar:
+    label: "Profile avatar"
+    layout: mark
+    category: social
+    digital: true
+    hints: "Logo mark only, centred, on a brand colour; survives a circle crop."
+    spec: {"trim": {"w": 1080, "h": 1080, "unit": "px"}, "safe": 160}
+  profile-cover:
+    label: "Profile cover"
+    layout: poster
+    category: social
+    digital: true
+    hints: "1500x500 (X); LinkedIn and Facebook templates set their own size. Message centred."
+    spec: {"trim": {"w": 1500, "h": 500, "unit": "px"}, "safe": 60}
+  post-template:
+    label: "Post template (4:5)"
+    layout: poster
+    category: social
+    digital: true
+    hints: "Headline slot, motif, small logo; an example post in the brand voice."
+    spec: {"trim": {"w": 1080, "h": 1350, "unit": "px"}, "safe": 80}
+  story-template:
+    label: "Story template (9:16)"
+    layout: poster
+    category: social
+    digital: true
+    hints: "Keep the top and bottom 250px clear; one headline, one CTA."
+    spec: {"trim": {"w": 1080, "h": 1920, "unit": "px"}, "safe": 250}

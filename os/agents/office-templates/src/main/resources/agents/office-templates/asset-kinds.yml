@@ -1,0 +1,46 @@
+# office-templates asset kinds: label, layout family, default print spec and design hints.
+# A PrintTemplate for the kind wins over these defaults (AssetKindCatalog).
+agent: office-templates
+kinds:
+  presentation-template:
+    label: "Presentation title slide"
+    layout: poster
+    category: office
+    digital: true
+    hints: "16:9 title slide: headline, subhead, logo."
+    spec: {"trim": {"w": 1920, "h": 1080, "unit": "px"}, "safe": 96}
+  invoice-template:
+    label: "Invoice template"
+    layout: document
+    category: office
+    digital: true
+    hints: "Header, bill-to, items with amounts, totals, terms. Placeholder numbers."
+    spec: {"trim": {"w": 210, "h": 297, "unit": "mm"}, "bleed": 0, "safe": 15, "cropMarks": false, "colourMode": "RGB"}
+  quote-template:
+    label: "Quote template"
+    layout: document
+    category: office
+    digital: true
+    hints: "Header, scope items with prices, validity, acceptance line."
+    spec: {"trim": {"w": 210, "h": 297, "unit": "mm"}, "bleed": 0, "safe": 15, "cropMarks": false, "colourMode": "RGB"}
+  doc-template:
+    label: "Document template"
+    layout: document
+    category: office
+    digital: true
+    hints: "Header band, heading hierarchy with sample text, footer."
+    spec: {"trim": {"w": 210, "h": 297, "unit": "mm"}, "bleed": 0, "safe": 15, "cropMarks": false, "colourMode": "RGB"}
+  email-signature:
+    label: "Email signature"
+    layout: card
+    category: office
+    digital: true
+    hints: "Name, title, one or two contact lines, small logo."
+    spec: {"trim": {"w": 600, "h": 200, "unit": "px"}, "safe": 12}
+  video-background:
+    label: "Video-call background"
+    layout: poster
+    category: office
+    digital: true
+    hints: "Logo small in a top corner; the centre stays calm."
+    spec: {"trim": {"w": 1920, "h": 1080, "unit": "px"}, "safe": 96}

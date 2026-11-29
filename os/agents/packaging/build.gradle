@@ -1,0 +1,6 @@
+// GenesisOS packaging asset agent: metadata bean + agent.yml defaults + prompts + asset-kinds.yml + playground view.
+// Generation and rendering are os/fulfilment's (AssetGenerationService + LayoutRenderer), so it needs only the agent SDK.
+dependencies {
+    implementation project(':os:agent-sdk')
+    compileOnly 'org.springframework:spring-context'   // provided by the adopting app
+}

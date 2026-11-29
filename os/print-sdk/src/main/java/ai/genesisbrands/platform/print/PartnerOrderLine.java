@@ -22,6 +22,8 @@ public record PartnerOrderLine(
 ) {
     public PartnerOrderLine {
         options = options == null ? Map.of() : Map.copyOf(options);
-        printFiles = printFiles == null ? Map.of() : Map.copyOf(printFiles);
+        // Insertion order matters: partners treat the first file as the front/default side.
+        printFiles = printFiles == null ? Map.of()
+            : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(printFiles));
     }
 }

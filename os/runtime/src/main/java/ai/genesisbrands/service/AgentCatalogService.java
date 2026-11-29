@@ -46,12 +46,11 @@ public class AgentCatalogService {
      *  Unknown agent ids are never live — a missing config row means "default on" only for
      *  agents that actually exist. */
     public boolean isAvailableForLiveView(String agentId) {
-        if (agentId == null || agents.stream().noneMatch(a -> a.agentId().equals(agentId))) {
-            return false;
-        }
+        Optional<CoreAgent> agent = agent(agentId);
+        if (agent.isEmpty()) return false;
         return configRepository.findById(agentId)
             .map(AgentCatalogConfig::isAvailableForLiveView)
-            .orElse(true);
+            .orElse(agent.get().defaultAvailableForLiveView());
     }
 
     /**
@@ -91,10 +90,11 @@ public class AgentCatalogService {
      */
     public boolean isAvailableForCustomerTools(String agentId) {
         if (isAvailableForLiveView(agentId)) return true;
-        if (agentId == null || agents.stream().noneMatch(a -> a.agentId().equals(agentId))) return false;
+        Optional<CoreAgent> agent = agent(agentId);
+        if (agent.isEmpty()) return false;
         return configRepository.findById(agentId)
             .map(AgentCatalogConfig::isAvailableForConsultant)
-            .orElse(false);
+            .orElse(agent.get().defaultAvailableForConsultant());
     }
 
     /**
@@ -130,8 +130,12 @@ public class AgentCatalogService {
         }
 
         AgentCatalogConfig config = configRepository.findById(agentId).orElseGet(() -> {
+            // A first saved row starts from the agent's declared defaults, so changing one
+            // flag never silently flips another (e.g. an asset agent's live view to on).
             AgentCatalogConfig fresh = new AgentCatalogConfig();
             fresh.setAgentId(agentId);
+            fresh.setAvailableForLiveView(agent.defaultAvailableForLiveView());
+            fresh.setAvailableForConsultant(agent.defaultAvailableForConsultant());
             return fresh;
         });
 
@@ -153,6 +157,11 @@ public class AgentCatalogService {
         configRepository.deleteById(agentId);
     }
 
+    private Optional<CoreAgent> agent(String agentId) {
+        if (agentId == null) return Optional.empty();
+        return agents.stream().filter(a -> a.agentId().equals(agentId)).findFirst();
+    }
+
     private CoreAgent findAgent(String agentId) {
         return agents.stream()
             .filter(a -> a.agentId().equals(agentId))
@@ -172,7 +181,7 @@ public class AgentCatalogService {
             agent.supportsPlayground(),
             agent.supportsABCompare(),
             agent.customOptions(),
-            config.map(AgentCatalogConfig::isAvailableForLiveView).orElse(true),
+            config.map(AgentCatalogConfig::isAvailableForLiveView).orElse(agent.defaultAvailableForLiveView()),
             config.map(AgentCatalogConfig::isAvailableForPlayground).orElse(true),
             config.map(AgentCatalogConfig::isAbCompareEnabled).orElse(false),
             agent.chatBased(),
@@ -182,7 +191,7 @@ public class AgentCatalogService {
             agent.requiresEngagementContext(),
             agent.hasPlaygroundView(),
             config.map(AgentCatalogConfig::isAvailableForConnectors).orElse(false),
-            config.map(AgentCatalogConfig::isAvailableForConsultant).orElse(false),
+            config.map(AgentCatalogConfig::isAvailableForConsultant).orElse(agent.defaultAvailableForConsultant()),
             agent.outputMode(),
             agent.producesAssetKinds()
         );

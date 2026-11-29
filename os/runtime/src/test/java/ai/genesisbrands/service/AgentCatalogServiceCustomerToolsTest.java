@@ -70,6 +70,41 @@ class AgentCatalogServiceCustomerToolsTest {
         assertThat(saved[0].isAvailableForLiveView()).isFalse();
     }
 
+    @Test
+    void agentDeclaredDefaultsApplyWithNoConfigRow() {
+        AgentCatalogService svc = new AgentCatalogService(List.of(assetAgent("signage")), repo);
+        when(repo.findById("signage")).thenReturn(Optional.empty());
+        assertThat(svc.isAvailableForLiveView("signage")).isFalse();
+        assertThat(svc.isAvailableForCustomerTools("signage")).isTrue();
+        AgentCatalogService.AgentCatalogEntry entry = svc.listCatalog().get(0);
+        assertThat(entry.availableForLiveView()).isFalse();
+        assertThat(entry.availableForPlayground()).isTrue();
+        assertThat(entry.availableForConsultant()).isTrue();
+    }
+
+    @Test
+    void firstSavedRowStartsFromTheAgentsDefaults() {
+        AgentCatalogService svc = new AgentCatalogService(List.of(assetAgent("signage")), repo);
+        when(repo.findById("signage")).thenReturn(Optional.empty());
+        AgentCatalogConfig[] saved = new AgentCatalogConfig[1];
+        when(repo.save(org.mockito.ArgumentMatchers.any())).thenAnswer(inv -> saved[0] = inv.getArgument(0));
+        svc.updateConfig("signage", new AgentCatalogService.UpdateAgentConfigRequest(null, false, null, null, null, null));
+        assertThat(saved[0].isAvailableForLiveView()).isFalse();
+        assertThat(saved[0].isAvailableForConsultant()).isTrue();
+        assertThat(saved[0].isAvailableForPlayground()).isFalse();
+    }
+
+    private static CoreAgent assetAgent(String id) {
+        return new CoreAgent() {
+            public String agentId() { return id; }
+            public String displayName() { return id; }
+            public String description() { return id; }
+            public String testEndpoint() { return "/x"; }
+            public boolean defaultAvailableForLiveView() { return false; }
+            public boolean defaultAvailableForConsultant() { return true; }
+        };
+    }
+
     private static AgentCatalogConfig config(String id, boolean live, boolean consultant) {
         AgentCatalogConfig c = new AgentCatalogConfig();
         c.setAgentId(id);

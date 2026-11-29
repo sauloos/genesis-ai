@@ -1,0 +1,5 @@
+# signage-evaluator defaults: the design review pass over signage's content JSON.
+model: claude-opus-5-5
+max-tokens: 1500
+rag:
+  enabled: false

@@ -1,0 +1,25 @@
+# brand-pattern asset kinds: label, layout family, default print spec and design hints.
+# A PrintTemplate for the kind wins over these defaults (AssetKindCatalog).
+agent: brand-pattern
+kinds:
+  pattern-tile:
+    label: "Pattern tile"
+    layout: pattern
+    category: digital
+    digital: true
+    hints: "Seamless repeat; motif and scale derived from the logo."
+    spec: {"trim": {"w": 1200, "h": 1200, "unit": "px"}, "safe": 0}
+  graphic-elements:
+    label: "Graphic elements"
+    layout: sheet
+    category: digital
+    digital: true
+    hints: "6-12 single-colour SVG elements (dividers, arrows, badges, shapes)."
+    spec: {"trim": {"w": 1600, "h": 1000, "unit": "px"}}
+  icon-set:
+    label: "Icon set"
+    layout: sheet
+    category: digital
+    digital: true
+    hints: "6-12 icons, 24x24 grid, one stroke weight, currentColor."
+    spec: {"trim": {"w": 1600, "h": 1000, "unit": "px"}}
