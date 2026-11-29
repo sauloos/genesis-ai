@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genesis — Starter kits</title>
+<link rel="stylesheet" href="/fulfilment-admin.css">
+<link rel="stylesheet" href="/api/themes/active/styles.css">
+</head>
+<body>
+<header><a href="/dashboard" class="back-btn">← Dashboard</a></header>
+<div class="hero">
+  <div class="hero-logo" role="img" aria-label="Genesis"></div>
+  <div class="hero-label">Print and merch</div>
+  <h1>Starter kits</h1>
+  <p class="hero-sub">What each package includes: digital assets and print drafts, with free-quantity perks.</p>
+</div>
+
+<div class="main">
+  <div class="split">
+    <div class="panel">
+      <div class="panel-title">Kits</div>
+      <div class="row" style="margin-top:0"><button class="btn" id="new">New kit</button></div>
+      <div class="list" id="list" style="margin-top:12px"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title" id="title">Select or create a kit</div>
+      <div id="kit" hidden>
+        <div class="fields">
+          <div class="field"><label class="cap" for="k-name">Name</label><input type="text" id="k-name"></div>
+          <div class="field"><label class="cap" for="k-codes">Package codes (comma separated)</label><input type="text" id="k-codes" placeholder="package.basic"></div>
+          <div class="field"><label class="cap" for="k-desc">Description</label><input type="text" id="k-desc"></div>
+        </div>
+        <div class="row"><label class="switch"><input type="checkbox" id="k-active"> Active</label>
+          <button class="btn" id="k-save">Save kit</button>
+          <button class="btn small danger" id="k-del" hidden>Delete kit</button>
+          <span class="saved" id="k-status"></span></div>
+        <div class="errors" id="k-errors" role="alert"></div>
+
+        <div id="items-block" hidden>
+          <div class="panel-title" style="margin-top:22px">Items</div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Template</th><th>Kind</th><th>Agent</th><th class="num">Free qty</th><th>Sectors</th><th class="num">Order</th><th></th></tr></thead>
+            <tbody id="items"></tbody>
+          </table></div>
+
+          <div class="panel-title" style="margin-top:18px">Add item</div>
+          <div class="fields">
+            <div class="field"><label class="cap" for="i-template">Template</label><select id="i-template"></select></div>
+            <div class="field"><label class="cap" for="i-kind">Kind</label>
+              <select id="i-kind"><option>DIGITAL</option><option>DRAFT</option></select></div>
+            <div class="field"><label class="cap" for="i-agent">Agent id override</label><input type="text" id="i-agent" placeholder="default: template's agent"></div>
+            <div class="field"><label class="cap" for="i-qty">Free quantity (DRAFT)</label><input type="number" id="i-qty" min="0" value="0"></div>
+            <div class="field"><label class="cap" for="i-sectors">Sector tags</label><input type="text" id="i-sectors" placeholder="cafe, retail (empty = all)"></div>
+            <div class="field"><label class="cap" for="i-order">Sort order</label><input type="number" id="i-order" value="0"></div>
+          </div>
+          <div class="row"><button class="btn" id="i-add">Add item</button><span class="saved" id="i-status"></span></div>
+          <div class="errors" id="i-errors" role="alert"></div>
+
+          <div class="panel-title" style="margin-top:22px">Sector preview</div>
+          <div class="row" style="margin-top:0">
+            <input type="text" id="s-sector" placeholder="e.g. cafe" aria-label="Sector" style="width:160px;font:inherit;font-size:13px;padding:6px 9px;border-radius:8px;border:1px solid var(--theme-card-border);background:var(--theme-env-badge-bg);color:var(--theme-text-primary)">
+            <button class="btn" id="s-run">Preview</button></div>
+          <div class="table-wrap" id="s-result" style="margin-top:10px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/fulfilment-admin.js"></script>
+<script>
+const { esc, api, showErrors } = FA;
+const $ = id => document.getElementById(id);
+const BASE = '/api/admin/fulfilment/kits';
+let kits = [];
+let current = null;
+
+const csv = s => s.split(',').map(x => x.trim()).filter(Boolean);
+const kitUrl = (suffix = '') => `${BASE}/${encodeURIComponent(current.id)}${suffix}`;
+
+async function load(selectId) {
+  try { kits = await api(BASE); } catch (e) { $('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  renderList();
+  if (selectId) select(kits.find(k => k.id === selectId));
+}
+
+function renderList() {
+  $('list').innerHTML = kits.length ? kits.map(k =>
+    `<button data-id="${esc(k.id)}" class="${k.active ? '' : 'inactive'} ${current && current.id === k.id ? 'sel' : ''}">
+       ${esc(k.name)}<span class="sub">${esc((k.packageCodes || []).join(', ') || 'no packages')} · ${(k.items || []).length} items${k.active ? '' : ' · inactive'}</span></button>`).join('')
+    : '<div class="empty">No kits yet</div>';
+}
+
+function select(k) {
+  current = k || {};
+  $('kit').hidden = false;
+  $('title').textContent = k ? 'Edit: ' + k.name : 'New kit';
+  $('k-name').value = k?.name || '';
+  $('k-codes').value = (k?.packageCodes || []).join(', ');
+  $('k-desc').value = k?.description || '';
+  $('k-active').checked = k ? !!k.active : true;
+  $('k-del').hidden = !k;
+  $('items-block').hidden = !k;
+  $('k-errors').innerHTML = '';
+  $('k-status').textContent = '';
+  $('s-result').innerHTML = '';
+  renderItems();
+  renderList();
+}
+
+function renderItems() {
+  const items = (current && current.items) || [];
+  $('items').innerHTML = items.length ? items.map(i => `<tr data-id="${esc(i.id)}">
+    <td class="name">${esc(i.templateName)}<div class="help">${esc(i.category || '')}</div></td>
+    <td><span class="pill ${i.kind === 'DIGITAL' ? 'on' : 'off'}">${esc(i.kind)}</span></td>
+    <td>${esc(i.agentId || 'default')}</td>
+    <td class="num">${i.kind === 'DRAFT' ? esc(i.freeQty) : ''}</td>
+    <td>${esc((i.sectorTags || []).join(', ') || 'all')}</td>
+    <td class="num">${esc(i.sortOrder)}</td>
+    <td><button class="btn small danger" data-del="${esc(i.id)}">Remove</button></td></tr>`).join('')
+    : '<tr><td colspan="7" class="empty">No items yet</td></tr>';
+}
+
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('button[data-id]');
+  if (b) select(kits.find(k => k.id === b.dataset.id));
+});
+$('new').addEventListener('click', () => select(null));
+
+$('k-save').addEventListener('click', async () => {
+  $('k-errors').innerHTML = '';
+  const b = { name: $('k-name').value.trim(), description: $('k-desc').value, active: $('k-active').checked, packageCodes: csv($('k-codes').value) };
+  try {
+    const saved = current && current.id
+      ? await api(kitUrl(), { method: 'PUT', body: JSON.stringify(b) })
+      : await api(BASE, { method: 'POST', body: JSON.stringify(b) });
+    $('k-status').textContent = 'Saved';
+    await load(saved.id);
+  } catch (e) { showErrors($('k-errors'), e); }
+});
+
+$('k-del').addEventListener('click', async () => {
+  if (!current || !current.id || !confirm('Delete this kit, its items and its application records?')) return;
+  try {
+    await api(kitUrl(), { method: 'DELETE' });
+    current = null;
+    $('kit').hidden = true;
+    $('title').textContent = 'Select or create a kit';
+    await load();
+  } catch (e) { showErrors($('k-errors'), e); }
+});
+
+$('i-add').addEventListener('click', async () => {
+  $('i-errors').innerHTML = '';
+  const b = { templateId: $('i-template').value, kind: $('i-kind').value, agentId: $('i-agent').value.trim(),
+    freeQty: Number($('i-qty').value) || 0, sectorTags: csv($('i-sectors').value), sortOrder: Number($('i-order').value) || 0 };
+  try {
+    current = await api(kitUrl('/items'), { method: 'POST', body: JSON.stringify(b) });
+    $('i-status').textContent = 'Added';
+    const idx = kits.findIndex(k => k.id === current.id);
+    if (idx >= 0) kits[idx] = current;
+    renderItems();
+    renderList();
+  } catch (e) { showErrors($('i-errors'), e); }
+});
+
+$('items').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-del]');
+  if (!b) return;
+  try {
+    current = await api(kitUrl('/items/' + encodeURIComponent(b.dataset.del)), { method: 'DELETE' });
+    const idx = kits.findIndex(k => k.id === current.id);
+    if (idx >= 0) kits[idx] = current;
+    renderItems();
+    renderList();
+  } catch (err) { showErrors($('i-errors'), err); }
+});
+
+$('s-run').addEventListener('click', async () => {
+  try {
+    const rows = await api(kitUrl('/preview?sector=' + encodeURIComponent($('s-sector').value.trim())));
+    $('s-result').innerHTML = rows.length
+      ? '<table><tbody>' + rows.map(i => `<tr><td class="name">${esc(i.templateName)}</td><td>${esc(i.kind)}</td><td class="num">${i.kind === 'DRAFT' ? esc(i.freeQty) + ' free' : ''}</td></tr>`).join('') + '</tbody></table>'
+      : '<div class="empty">Nothing for this sector</div>';
+  } catch (err) { showErrors($('i-errors'), err); }
+});
+
+(async () => {
+  try {
+    const ts = await api('/api/admin/fulfilment/templates');
+    $('i-template').innerHTML = ts.map(t => `<option value="${esc(t.id)}">${esc(t.category)} — ${esc(t.name)}${t.active ? '' : ' (inactive)'}</option>`).join('');
+  } catch {}
+})();
+load();
+</script>
+</body>
+</html>

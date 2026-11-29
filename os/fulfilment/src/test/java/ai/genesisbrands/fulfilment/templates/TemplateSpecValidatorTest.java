@@ -1,0 +1,52 @@
+package ai.genesisbrands.fulfilment.templates;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class TemplateSpecValidatorTest {
+
+    @Test
+    void acceptsAGoodPrintSpec() {
+        assertEquals(0, TemplateSpecValidator.validatePrintSpec("""
+            {"trim":{"w":85,"h":55,"unit":"mm"},"bleed":3,"dpi":300,"colourMode":"CMYK",
+             "printAreas":[{"key":"front","x":0,"y":0,"w":85,"h":55}]}""", true).size());
+    }
+
+    @Test
+    void reportsEveryProblemWithItsPath() {
+        var errs = TemplateSpecValidator.validatePrintSpec("""
+            {"trim":{"w":0,"h":55,"unit":"cm"},"bleed":-1,"dpi":10,"colourMode":"X",
+             "printAreas":[{"key":"a","x":0,"y":0,"w":1,"h":1},{"key":"a","x":-1,"y":0,"w":0,"h":1}]}""", true);
+        assertTrue(errs.stream().anyMatch(e -> e.startsWith("printSpec.trim.w")));
+        assertTrue(errs.stream().anyMatch(e -> e.startsWith("printSpec.trim.unit")));
+        assertTrue(errs.stream().anyMatch(e -> e.startsWith("printSpec.bleed")));
+        assertTrue(errs.stream().anyMatch(e -> e.startsWith("printSpec.dpi")));
+        assertTrue(errs.stream().anyMatch(e -> e.startsWith("printSpec.colourMode")));
+        assertTrue(errs.stream().anyMatch(e -> e.contains("duplicate")));
+        assertTrue(errs.stream().anyMatch(e -> e.contains("printAreas[1].x")));
+    }
+
+    @Test
+    void requiredOnlyWhenPrinted() {
+        assertEquals(1, TemplateSpecValidator.validatePrintSpec(null, true).size());
+        assertEquals(0, TemplateSpecValidator.validatePrintSpec("", false).size());
+        assertTrue(TemplateSpecValidator.validatePrintSpec("{nope", true).get(0).contains("not valid JSON"));
+    }
+
+    @Test
+    void optionsSchema() {
+        assertEquals(0, TemplateSpecValidator.validateOptionsSchema("""
+            {"sizes":[{"key":"A4"}],"stocks":[{"key":"s"}],"quantityTiers":[50,100]}""").size());
+        var errs = TemplateSpecValidator.validateOptionsSchema("""
+            {"sizes":[{"key":"A4"},{"key":"A4"},{}],"quantityTiers":[100,50,0]}""");
+        assertEquals(4, errs.size());
+    }
+
+    @Test
+    void currencyMap() {
+        assertEquals(0, TemplateSpecValidator.validateCurrencyMap("{\"USD\":4.5,\"GBP\":3}", "baseCost").size());
+        assertEquals(2, TemplateSpecValidator.validateCurrencyMap("{\"usd\":-1}", "baseCost").size());
+    }
+}

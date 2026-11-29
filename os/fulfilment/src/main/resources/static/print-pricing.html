@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genesis — Print pricing</title>
+<link rel="stylesheet" href="/fulfilment-admin.css">
+<link rel="stylesheet" href="/api/themes/active/styles.css">
+</head>
+<body>
+<header><a href="/dashboard" class="back-btn">← Dashboard</a></header>
+<div class="hero">
+  <div class="hero-logo" role="img" aria-label="Genesis"></div>
+  <div class="hero-label">Print and merch</div>
+  <h1>Print pricing</h1>
+  <p class="hero-sub">price = cost × (1 + markup), tier discount on the product only, plus shipping and handling, never below cost plus the minimum margin.</p>
+</div>
+
+<div class="main">
+  <div class="panel">
+    <div class="panel-title">Category rules</div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Category</th><th class="num">Markup %</th><th>Handling (JSON)</th><th>Min margin (JSON)</th>
+        <th class="num">Rush %</th><th>Volume tiers (JSON)</th><th>Active</th><th></th></tr></thead>
+      <tbody id="cat-rows"></tbody>
+    </table></div>
+    <div class="help">Handling and minimum margin are per currency, e.g. {"USD": 3, "GBP": 3}. Volume tiers: [{"minQty": 50, "discountPercent": 10}]. The key * is the fallback for categories with no rule.</div>
+    <div class="row"><input type="text" id="cat-new" placeholder="New category key" aria-label="New category key" style="width:200px;font:inherit;font-size:13px;padding:6px 9px;border-radius:8px;border:1px solid var(--theme-card-border);background:var(--theme-env-badge-bg);color:var(--theme-text-primary)">
+      <button class="btn" id="cat-add">Add category</button><span class="saved" id="cat-status"></span></div>
+    <div class="errors" id="cat-errors" role="alert"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Subscription tier discounts</div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Tier key</th><th class="num">Discount %</th><th>Active</th><th></th></tr></thead>
+      <tbody id="tier-rows"></tbody>
+    </table></div>
+    <div class="row"><input type="text" id="tier-new" placeholder="New tier key (e.g. growth)" aria-label="New tier key" style="width:200px;font:inherit;font-size:13px;padding:6px 9px;border-radius:8px;border:1px solid var(--theme-card-border);background:var(--theme-env-badge-bg);color:var(--theme-text-primary)">
+      <button class="btn" id="tier-add">Add tier</button><span class="saved" id="tier-status"></span></div>
+    <div class="errors" id="tier-errors" role="alert"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">General settings</div>
+    <div class="fields" style="grid-template-columns:1fr">
+      <div class="field"><label class="cap" for="settings">Settings (JSON)</label>
+        <textarea class="code" id="settings" spellcheck="false"></textarea>
+        <div class="help">defaultCurrency, currencyByCountry {"GB": "GBP"}, quoteTtlMinutes, estimatedShipping {"USD": 6, "GBP": 5} (used when no partner quote)</div></div>
+    </div>
+    <div class="row"><button class="btn" id="settings-save">Save settings</button><span class="saved" id="settings-status"></span></div>
+    <div class="errors" id="settings-errors" role="alert"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Price preview (admin only, shows cost and margin)</div>
+    <div class="fields">
+      <div class="field"><label class="cap" for="p-template">Template</label><select id="p-template"></select></div>
+      <div class="field"><label class="cap" for="p-qty">Quantity</label><input type="number" id="p-qty" min="1" value="1"></div>
+      <div class="field"><label class="cap" for="p-country">Country (ISO)</label><input type="text" id="p-country" value="US"></div>
+      <div class="field"><label class="cap" for="p-tier">Tier key (optional)</label><input type="text" id="p-tier"></div>
+    </div>
+    <div class="row"><label class="switch"><input type="checkbox" id="p-rush"> Rush</label><button class="btn" id="p-run">Preview</button></div>
+    <div class="errors" id="p-errors" role="alert"></div>
+    <div class="table-wrap" id="p-result" style="margin-top:12px"></div>
+  </div>
+</div>
+
+<script src="/fulfilment-admin.js"></script>
+<script>
+const { esc, api, pretty, parseJson, showErrors } = FA;
+const $ = id => document.getElementById(id);
+const BASE = '/api/admin/fulfilment/pricing';
+let rules = [];
+
+const num = v => (v === '' || v == null ? null : Number(v));
+const ruleUrl = r => `${BASE}/rules/${encodeURIComponent(r.scope)}/${encodeURIComponent(r.scopeKey)}`;
+
+async function load() {
+  try { rules = await api(BASE + '/rules'); } catch (e) { $('cat-rows').innerHTML = `<tr><td colspan="8" class="empty">${esc(e.message)}</td></tr>`; return; }
+  renderCategories();
+  renderTiers();
+  const s = rules.find(r => r.scope === 'SETTINGS' && r.scopeKey === 'general');
+  $('settings').value = pretty(s ? s.settings : { defaultCurrency: 'USD', currencyByCountry: { GB: 'GBP' }, quoteTtlMinutes: 30, estimatedShipping: { USD: 6, GBP: 5 } });
+}
+
+function catRow(r) {
+  return `<tr data-key="${esc(r.scopeKey)}">
+    <td class="name">${esc(r.scopeKey)}</td>
+    <td class="num"><input type="number" step="0.1" data-f="markupPercent" value="${esc(r.markupPercent ?? '')}" style="width:70px"></td>
+    <td><input type="text" data-f="handlingFees" value="${esc(r.handlingFees ? JSON.stringify(r.handlingFees) : '')}" style="width:140px"></td>
+    <td><input type="text" data-f="minMargin" value="${esc(r.minMargin ? JSON.stringify(r.minMargin) : '')}" style="width:140px"></td>
+    <td class="num"><input type="number" step="0.1" data-f="rushPercent" value="${esc(r.rushPercent ?? '')}" style="width:60px"></td>
+    <td><input type="text" data-f="volumeTiers" value="${esc(r.volumeTiers ? JSON.stringify(r.volumeTiers) : '')}" style="width:200px"></td>
+    <td><input type="checkbox" data-f="active" ${r.active === false ? '' : 'checked'} aria-label="Active"></td>
+    <td><button class="btn small" data-act="save">Save</button> <button class="btn small danger" data-act="del">Delete</button></td></tr>`;
+}
+
+function renderCategories() {
+  const rows = rules.filter(r => r.scope === 'CATEGORY');
+  $('cat-rows').innerHTML = rows.length ? rows.map(catRow).join('') : '<tr><td colspan="8" class="empty">No category rules yet</td></tr>';
+}
+
+function renderTiers() {
+  const rows = rules.filter(r => r.scope === 'TIER');
+  $('tier-rows').innerHTML = rows.length ? rows.map(r => `<tr data-key="${esc(r.scopeKey)}">
+    <td class="name">${esc(r.scopeKey)}</td>
+    <td class="num"><input type="number" step="0.1" data-f="discountPercent" value="${esc(r.discountPercent ?? '')}" style="width:70px"></td>
+    <td><input type="checkbox" data-f="active" ${r.active === false ? '' : 'checked'} aria-label="Active"></td>
+    <td><button class="btn small" data-act="save">Save</button> <button class="btn small danger" data-act="del">Delete</button></td></tr>`).join('')
+    : '<tr><td colspan="4" class="empty">No tier discounts yet</td></tr>';
+}
+
+function readRow(tr, scope) {
+  const f = n => tr.querySelector(`[data-f="${n}"]`);
+  if (scope === 'TIER') return { scope, scopeKey: tr.dataset.key, discountPercent: num(f('discountPercent').value), active: f('active').checked };
+  return {
+    scope, scopeKey: tr.dataset.key,
+    markupPercent: num(f('markupPercent').value),
+    handlingFees: parseJson(f('handlingFees').value, 'Handling'),
+    minMargin: parseJson(f('minMargin').value, 'Minimum margin'),
+    rushPercent: num(f('rushPercent').value),
+    volumeTiers: parseJson(f('volumeTiers').value, 'Volume tiers'),
+    active: f('active').checked,
+  };
+}
+
+async function rowAction(e, scope, errEl, statusEl) {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const tr = btn.closest('tr');
+  errEl.innerHTML = '';
+  statusEl.textContent = '';
+  try {
+    if (btn.dataset.act === 'del') {
+      if (!confirm('Delete this rule?')) return;
+      await api(ruleUrl({ scope, scopeKey: tr.dataset.key }), { method: 'DELETE' });
+    } else {
+      const b = readRow(tr, scope);
+      await api(ruleUrl(b), { method: 'PUT', body: JSON.stringify(b) });
+      statusEl.textContent = 'Saved';
+    }
+    await load();
+  } catch (err) { showErrors(errEl, err); }
+}
+
+$('cat-rows').addEventListener('click', e => rowAction(e, 'CATEGORY', $('cat-errors'), $('cat-status')));
+$('tier-rows').addEventListener('click', e => rowAction(e, 'TIER', $('tier-errors'), $('tier-status')));
+
+async function addRule(scope, input, errEl, statusEl, extra) {
+  const key = input.value.trim();
+  errEl.innerHTML = '';
+  if (!key) return;
+  try {
+    await api(`${BASE}/rules/${scope}/${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify({ scope, scopeKey: key, active: true, ...extra }) });
+    input.value = '';
+    statusEl.textContent = 'Added';
+    await load();
+  } catch (err) { showErrors(errEl, err); }
+}
+$('cat-add').addEventListener('click', () => addRule('CATEGORY', $('cat-new'), $('cat-errors'), $('cat-status'), { markupPercent: 50 }));
+$('tier-add').addEventListener('click', () => addRule('TIER', $('tier-new'), $('tier-errors'), $('tier-status'), { discountPercent: 10 }));
+
+$('settings-save').addEventListener('click', async () => {
+  $('settings-errors').innerHTML = '';
+  try {
+    const s = parseJson($('settings').value, 'Settings');
+    await api(`${BASE}/rules/SETTINGS/general`, { method: 'PUT', body: JSON.stringify({ scope: 'SETTINGS', scopeKey: 'general', settings: s, active: true }) });
+    $('settings-status').textContent = 'Saved';
+  } catch (err) { showErrors($('settings-errors'), err); }
+});
+
+async function loadTemplates() {
+  try {
+    const ts = await api('/api/admin/fulfilment/templates?includeInactive=false');
+    $('p-template').innerHTML = ts.filter(t => !t.digitalOnly).map(t => `<option value="${esc(t.id)}">${esc(t.category)} — ${esc(t.name)}</option>`).join('');
+  } catch {}
+}
+
+$('p-run').addEventListener('click', async () => {
+  $('p-errors').innerHTML = '';
+  $('p-result').innerHTML = '';
+  try {
+    const r = await api(BASE + '/preview', { method: 'POST', body: JSON.stringify({
+      templateId: $('p-template').value, quantity: Number($('p-qty').value) || 1, country: $('p-country').value.trim(),
+      tierKey: $('p-tier').value.trim() || null, rush: $('p-rush').checked }) });
+    const rows = [['Currency', r.currency], ['Unit cost (estimate)', r.unitCost], ['Unit price', r.unitPrice], ['Line total', r.lineTotal],
+      ['Shipping and handling', r.shippingAndHandling], ['Gross margin', r.grossMargin],
+      ['Margin floor applied', r.floorApplied ? 'yes' : 'no'], ['Category rule found', r.ruleFound ? 'yes' : 'no (cost only)']];
+    $('p-result').innerHTML = '<table><tbody>' + rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="name">${esc(v)}</td></tr>`).join('') + '</tbody></table>';
+  } catch (err) { showErrors($('p-errors'), err); }
+});
+
+load();
+loadTemplates();
+</script>
+</body>
+</html>

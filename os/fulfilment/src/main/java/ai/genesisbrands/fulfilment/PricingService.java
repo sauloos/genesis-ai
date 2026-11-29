@@ -48,6 +48,16 @@ public interface PricingService {
     Quote quote(ClientResource resource, int quantity, String country);
 
     /**
+     * The "from" unit price for a template: one unit at the smallest quantity, no shipping,
+     * from the template's admin-set base cost estimate (stream P).
+     *
+     * @param template the template
+     * @param currency ISO 4217 code
+     * @return the price, or empty for a digital-only template or one with no cost estimate
+     */
+    Optional<BigDecimal> fromPrice(PrintTemplate template, String currency);
+
+    /**
      * Looks up a quote handed out earlier, so an order can reference it by id. Stream P overrides
      * this with its quote store; the default finds nothing, which makes ordering refuse every quote.
      *

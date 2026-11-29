@@ -226,6 +226,63 @@ records the change here.
   (`List<ClientWorkItem.AssetFormat(key, mime, url)>`) and `derivedFrom`; the old 6-argument
   constructor still works.
 
+### Commerce as built (stream P, 2026-11-29): templates, pricing, starter kits
+
+All in `os/fulfilment`, packages `.templates`, `.pricing`, `.kits`, `.admin`. Every admin
+endpoint requires admin credentials (`CommerceAdminGuard`: admin key or admin session, else 401)
+and sits under `/api/admin/fulfilment/**`, so it is collected as a Platform operation unchanged.
+
+**Additive entity columns** (schema `update`, nothing dropped): `PrintTemplate.baseCostJson`
+(`base_cost_json`, per-currency unit cost estimate, admin only); `PricingRule` gained scope
+`SETTINGS`, `handlingFeesJson`, `minMarginJson`, `settingsJson`. The older single `handlingFee`
+and `currency` fields stay as a fallback when no per-currency map is set. New tables:
+`print_quotes` (`PrintQuote`, holds partner id, unit cost and cost source, admin only) and
+`starter_kit_applications` (`StarterKitApplication`, unique client + kit + item, status
+`PENDING/DONE/FAILED`).
+
+**Admin APIs**
+- Templates `/api/admin/fulfilment/templates`: list (`category`, `includeInactive`), get, `POST`,
+  `PUT /{id}` (partial), `DELETE`, `POST /{id}/active`, `POST /validate` (body as a template;
+  returns `{errors[]}`), mockups `POST /{id}/mockups` (multipart `key`, `file`, optional
+  `printArea`, `transform`; blob at `fulfilment/templates/<id>/mockups/<key>.<ext>`),
+  `DELETE /{id}/mockups/{key}`, `GET /{id}/mockups/{key}/image`. JSON fields travel as real JSON.
+  Failures are 400 `{message, errors[]}`. The `printSpec` / `optionsSchema` schemas are in the
+  javadoc of `TemplateSpecValidator` (printSpec needs `trim {w,h,unit mm|in|px}`; `bleed`,
+  `dpi` 72-1200, `colourMode` CMYK|RGB, `printAreas` with unique keys).
+- Pricing `/api/admin/fulfilment/pricing`: `GET /rules`, `PUT|DELETE /rules/{scope}/{scopeKey}`
+  with scope `CATEGORY` (markupPercent, handlingFees, minMargin, minGrossMarginPercent,
+  rushPercent, volumeTiers; key `*` is the fallback), `TIER` (discountPercent) or `SETTINGS`
+  (key `general`: `defaultCurrency`, `currencyByCountry`, `quoteTtlMinutes`, `estimatedShipping`);
+  `POST /preview` (admin only: shows cost and margin).
+- Kits `/api/admin/fulfilment/kits`: kit CRUD, `POST /{id}/active`, items under `/{id}/items`
+  (`POST`, `PUT /{itemId}`, `DELETE /{itemId}`), `GET /{id}/preview?sector=`.
+
+**PricingService** (`PricingServiceImpl`, maths in `PricingMath`):
+unit = cost × (1 + category markup) × (1 - volume tier %) × (1 - client tier %) (× (1 + rush %)
+when the resource options carry `"rush": true`). The line total is floored at cost + max(min
+margin, min gross margin % of cost) minus handling, then rounded up to the next .00 or .50. The
+quote shows one `shipping` figure, shipping at cost rounded up plus handling. Currency is
+`currencyByCountry`, else GBP for GB, else USD. Cost comes from `PrintRouter` candidates and
+`PrintPartner.quote` (injected as optional; partner SKU from the template's `partnerSkus`),
+falling back to `baseCostJson` and `estimatedShipping`. Quotes are persisted with a 30 minute
+expiry and never expose partner cost or identity. `fromPrice(template, currency)` gives the
+"from" price for the gallery. Tax is the `TaxCalculator` bean (no-op default). The client's tier
+comes from the optional `ClientTierResolver` port (no implementation yet, so no tier discount
+applies until the tenant provides one).
+
+**StarterKitService** (`StarterKitServiceImpl`): `kitsFor(packageCode)`; `apply(clientRef, kitId)`
+and `applyForPackage(clientRef, packageCode)` run the `StarterKitSelector` (fallback `ALL`, it
+can only narrow). DRAFT items create DRAFT `ClientResource`s. DIGITAL items are recorded as
+`PENDING` applications and completed by the optional `KitAssetGenerator` port (stream E/K
+adapts its asset generation to it; failures are retried on the next apply). Idempotent per client
++ kit + item. `StarterKitTriggerImpl` is the core listener: `packageGranted` runs
+`applyForPackage` asynchronously and never throws. Nothing fires the trigger yet (stream K).
+
+**Seed**: `deploy/seed-print-catalogue.py <base> [--live]` (dry run without `--live`) creates
+about 45 templates, the category and tier rules, the settings, and the Launch kit
+(`package.basic`) and Complete kit (`package.medium`). Idempotent, never overwrites existing
+rules, values are starting data only.
+
 **U5 `os/print-sdk`** (java-library, package `ai.genesisbrands.platform.print`):
 - `PrintPartner`: `partnerId()`, `displayName()`, `configured()`, `sandbox()`,
   `supports(templateSku, country)`, `quote(PartnerOrder) → PartnerQuote`,
@@ -295,10 +352,13 @@ agent.
   - Orders are held for one hour before submission.
 
 ## Admin pages (each automatically a Platform-connector capability)
-- `/dashboard/print-templates`: CRUD, spec, options, mockups, partner SKUs, active and sector.
-- `/dashboard/starter-kits`: kits per package, items, perks and sectors, with a preview for a
-  sample client.
-- `/dashboard/print-pricing`: category markups, fees, minimum margin, tier discounts, rush.
+- `/dashboard/print-templates` (BUILT, nav order 60): list, edit form, spec and options JSON
+  editors with server validation errors, mockup upload, cost estimate, partner SKUs, active.
+- `/dashboard/starter-kits` (BUILT, order 62): kits per package, items, free quantities and
+  sectors, with a sector preview.
+- `/dashboard/print-pricing` (BUILT, order 61): category rules, tier discounts, general settings,
+  and a price preview. Static pages in `os/fulfilment/.../static` share `fulfilment-admin.css`
+  and `fulfilment-admin.js`.
 - `/dashboard/print-partners`: adopted modules, status, routing rules.
 - `/dashboard/print-orders`: all orders, holds, cancel and retry, partner refs.
 - Themes page: the "Show client variants" toggle (U1).
