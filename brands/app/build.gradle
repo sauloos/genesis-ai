@@ -65,6 +65,8 @@ dependencies {
     // (os:runtime's implementation deps are not transitively visible)
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    // Outbound mail for lifecycle emails; inert until the app sets spring.mail.host.
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
 
     // Spring AI — Anthropic + OpenAI (needed for ChatClient beans in agents/evaluators)
     implementation 'org.springframework.ai:spring-ai-starter-model-anthropic'
