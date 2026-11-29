@@ -34,6 +34,7 @@ public class EngagementPaymentCompletionTrigger implements PaymentCompletionTrig
     private final EngagementRepository engagementRepo;
     private final ObjectMapper objectMapper;
     private final ClientGrantService grants;
+    private final StarterKitDelivery starterKits;
 
     @Override
     public void onPaymentSucceeded(String flowSessionToken, String clientUserId) {
@@ -64,6 +65,7 @@ public class EngagementPaymentCompletionTrigger implements PaymentCompletionTrig
             // session expired; grants are still recorded against the client
         }
         grants.record(paymentId, clientUserId, engagementId, cart);
+        starterKits.deliverForClient(clientUserId);
     }
 
     private void markPaid(String engagementId) {

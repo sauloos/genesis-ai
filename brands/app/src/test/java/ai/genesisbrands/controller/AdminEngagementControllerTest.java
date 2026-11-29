@@ -42,7 +42,8 @@ class AdminEngagementControllerTest {
     @BeforeEach
     void setUp() {
         controller = new AdminEngagementController(engagementRepo, orchestrator, adminAuth, adminSession,
-            regenerationService, adoptedLogos, new ObjectMapper());
+            regenerationService, adoptedLogos, new ObjectMapper(),
+            org.mockito.Mockito.mock(ai.genesisbrands.service.StarterKitDelivery.class));
     }
 
     private Engagement done() {

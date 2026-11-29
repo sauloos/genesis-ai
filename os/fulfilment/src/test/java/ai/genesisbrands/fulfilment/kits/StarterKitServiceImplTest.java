@@ -33,8 +33,9 @@ class StarterKitServiceImplTest {
     private final ClientResourceRepository resources = mock(ClientResourceRepository.class);
     private final ObjectProvider<StarterKitSelector> selector = mock(ObjectProvider.class);
     private final ObjectProvider<KitAssetGenerator> generator = mock(ObjectProvider.class);
+    private final ObjectProvider<ai.genesisbrands.service.AgentCatalogService> catalog = mock(ObjectProvider.class);
     private final StarterKitServiceImpl service =
-        new StarterKitServiceImpl(kits, items, applications, templates, resources, selector, generator);
+        new StarterKitServiceImpl(kits, items, applications, templates, resources, selector, generator, catalog);
     private final List<StarterKitApplication> saved = new ArrayList<>();
     private StarterKit kit;
 
@@ -82,6 +83,22 @@ class StarterKitServiceImplTest {
         t.setProducedBy(producedBy);
         t.setActive(active);
         when(templates.findById(id)).thenReturn(Optional.of(t));
+    }
+
+    @Test
+    void digitalItemOfASlotAgentIsDeliveredByTheEngagementNotGenerated() throws Exception {
+        var svc = mock(ai.genesisbrands.service.AgentCatalogService.class);
+        var entry = mock(ai.genesisbrands.service.AgentCatalogService.AgentCatalogEntry.class);
+        when(entry.agentId()).thenReturn("logo");
+        when(entry.outputMode()).thenReturn(ai.genesisbrands.platform.OutputMode.SLOT);
+        when(svc.listCatalog()).thenReturn(List.of(entry));
+        when(catalog.getIfAvailable()).thenReturn(svc);
+        KitAssetGenerator g = mock(KitAssetGenerator.class);
+        when(generator.getIfAvailable()).thenReturn(g);
+        template("t-sig", "logo", true);
+        service.apply("c1", "k1");
+        assertEquals(StarterKitApplication.DONE, saved.get(1).getStatus());
+        org.mockito.Mockito.verify(g, org.mockito.Mockito.never()).generate(any(), any(), any());
     }
 
     @Test
