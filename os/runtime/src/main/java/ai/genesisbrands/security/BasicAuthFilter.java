@@ -33,7 +33,16 @@ public class BasicAuthFilter extends OncePerRequestFilter {
         "/dashboard/subscription-tiers", "/subscription-tiers.html",
         "/dashboard/rss-feeds", "/rss-feeds.html",
         "/dashboard/quotas", "/quota.html",
-        "/dashboard/activity", "/activity.html"
+        "/dashboard/activity", "/activity.html",
+        "/engagement.html"
+    );
+
+    /**
+     * Path prefixes whose every sub-path is protected.  Used for pages with dynamic segments,
+     * such as {@code /dashboard/engagements/<id>}, where an exact-path set is not practical.
+     */
+    private static final Set<String> PROTECTED_PREFIXES = Set.of(
+        "/dashboard/engagements/"
     );
 
     private final AdminAuthHelper adminAuth;
@@ -77,7 +86,9 @@ public class BasicAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (!protectedPaths.contains(path)) {
+        boolean isProtected = protectedPaths.contains(path)
+            || PROTECTED_PREFIXES.stream().anyMatch(path::startsWith);
+        if (!isProtected) {
             chain.doFilter(req, res);
             return;
         }
