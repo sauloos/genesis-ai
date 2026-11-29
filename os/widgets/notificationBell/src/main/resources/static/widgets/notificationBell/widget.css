@@ -1,0 +1,174 @@
+/* Notification bell widget — floating badge + dropdown. Theme tokens only. */
+
+/* The widget container itself is not visible — just a mounting point. */
+.widget-notificationBell { position: static; }
+
+/* Floating bell trigger */
+.nb-trigger {
+  position: fixed;
+  top: 60px;
+  right: 16px;
+  z-index: 999;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--theme-btn-border);
+  background: var(--theme-card-bg);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background 0.15s, border-color 0.15s;
+}
+.nb-trigger:hover {
+  background: color-mix(in srgb, var(--theme-text-primary) 7%, transparent);
+  border-color: var(--theme-text-primary);
+}
+.nb-trigger:focus-visible {
+  outline: 2px solid var(--theme-text-primary);
+  outline-offset: 2px;
+}
+
+/* Bell SVG icon */
+.nb-icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--theme-text-primary);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/* Unread badge — red dot overlay on the trigger */
+.nb-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--theme-danger);
+  border: 2px solid var(--theme-body-bg);
+  pointer-events: none;
+}
+.nb-badge[hidden] { display: none; }
+
+/* Dropdown panel */
+.nb-panel {
+  position: fixed;
+  top: 108px;
+  right: 16px;
+  z-index: 998;
+  width: 320px;
+  max-height: 420px;
+  overflow-y: auto;
+  background: var(--theme-card-bg);
+  border: 1px solid var(--theme-card-border);
+  border-radius: 14px;
+  box-shadow: 0 8px 32px color-mix(in srgb, var(--theme-text-primary) 12%, transparent);
+  display: flex;
+  flex-direction: column;
+}
+.nb-panel[hidden] { display: none; }
+
+/* Panel header */
+.nb-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--theme-card-border);
+  flex-shrink: 0;
+}
+.nb-panel-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--theme-text-label, var(--theme-text-muted));
+}
+.nb-mark-read {
+  font: inherit;
+  font-size: 11px;
+  color: var(--theme-text-muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.nb-mark-read:hover { color: var(--theme-text-primary); }
+.nb-mark-read:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
+
+/* Notification list */
+.nb-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Individual notification row */
+.nb-item {
+  padding: 11px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--theme-card-border) 60%, transparent);
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.nb-item:last-child { border-bottom: none; }
+
+/* Unread dot beside the item title */
+.nb-dot {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--theme-warning);
+  margin-top: 5px;
+}
+.nb-dot-read { background: transparent; }
+
+.nb-item-body { flex: 1; min-width: 0; }
+.nb-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--theme-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nb-item-meta {
+  font-size: 11px;
+  color: var(--theme-text-muted);
+  margin-top: 2px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.nb-status-done { color: var(--theme-success); font-weight: 600; }
+.nb-status-progress { color: var(--theme-warning); }
+
+/* Empty state */
+.nb-empty {
+  font-size: 13px;
+  color: var(--theme-text-muted);
+  padding: 20px 16px;
+  text-align: center;
+}
+
+/* Backdrop — close panel on outside click */
+.nb-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 997;
+}
+.nb-backdrop[hidden] { display: none; }
+
+/* Phone-width: panel takes most of the viewport width */
+@media (max-width: 400px) {
+  .nb-panel { width: calc(100vw - 32px); }
+}
