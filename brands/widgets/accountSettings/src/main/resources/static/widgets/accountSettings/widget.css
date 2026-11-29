@@ -133,6 +133,25 @@
   font-size: 13px;
 }
 .acs-sub-meta { font-size: 12px; color: var(--theme-text-muted); margin: 0; }
+.acs-sub-billing { margin-top: 4px; }
+.acs-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 18px;
+  background: transparent;
+  color: var(--theme-text);
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+.acs-btn-secondary:hover { background: color-mix(in srgb, var(--theme-text) 6%, transparent); border-color: var(--theme-text-muted); }
+.acs-btn-secondary:disabled { opacity: 0.5; cursor: default; }
+.acs-billing-note { font-size: 11px; font-weight: 400; color: var(--theme-text-muted); margin-left: 6px; }
 .acs-sub-info { font-size: 14px; color: var(--theme-text); max-width: 480px; line-height: 1.6; }
 .acs-sub-info p { margin: 0; }
 

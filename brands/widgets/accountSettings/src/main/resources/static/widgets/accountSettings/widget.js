@@ -217,6 +217,18 @@ function renderSubscription(panel, ctx) {
       }
     }
 
+    const hasPaidPlan = !!sub.packageKey;
+
+    // Billing portal button — only shown for paid plans
+    let billingPortalHtml = '';
+    if (ctx.simulate) {
+      billingPortalHtml = `
+        <button class="acs-btn-secondary acs-billing-btn" disabled title="Not available in preview">Manage billing <span class="acs-billing-note">(Stripe not active)</span></button>
+      `;
+    } else if (hasPaidPlan) {
+      billingPortalHtml = `<button class="acs-btn-secondary acs-billing-btn" id="acs-billing-portal-btn">Manage billing</button>`;
+    }
+
     panel.innerHTML = `
       <div class="acs-sub-card">
         <div class="acs-sub-plan">
@@ -225,13 +237,40 @@ function renderSubscription(panel, ctx) {
         </div>
         ${sub.createdAt ? `<p class="acs-sub-meta">Active since ${formatDate(sub.createdAt)}</p>` : ''}
         ${sub.expiresAt ? `<p class="acs-sub-meta">Renews ${formatDate(sub.expiresAt)}</p>` : ''}
+        ${billingPortalHtml ? `<div class="acs-sub-billing">${billingPortalHtml}</div>` : ''}
       </div>
       <div class="acs-sub-info">
-        ${sub.packageKey
+        ${hasPaidPlan
           ? `<p>Your <strong>${escHtml(sub.packageLabel)}</strong> plan gives you access to AI brand generation, the Brand Consultant, improvement runs and social asset creation. For higher limits, upgrade your plan.</p>`
           : `<p>You are on the <strong>Free</strong> tier. Purchase a plan to unlock brand generation, the Consultant and social asset creation.</p>`}
       </div>
     `;
+
+    if (!ctx.simulate && hasPaidPlan) {
+      const billingBtn = panel.querySelector('#acs-billing-portal-btn');
+      if (billingBtn) {
+        billingBtn.addEventListener('click', async () => {
+          billingBtn.disabled = true;
+          billingBtn.textContent = 'Opening…';
+          try {
+            const res = await apiFetch(ctx, '/api/client/account/billing-portal', { method: 'POST' });
+            if (res.ok) {
+              const data = await res.json();
+              window.open(data.url, '_blank', 'noopener,noreferrer');
+            } else if (res.status === 404) {
+              // No Stripe subscription — hide the button silently
+              billingBtn.closest('.acs-sub-billing')?.remove();
+            } else {
+              billingBtn.disabled = false;
+              billingBtn.textContent = 'Manage billing';
+            }
+          } catch (_) {
+            billingBtn.disabled = false;
+            billingBtn.textContent = 'Manage billing';
+          }
+        });
+      }
+    }
   }
 
   init();

@@ -12,6 +12,7 @@ import com.stripe.exception.StripeException;
 import com.stripe.model.Event;
 import com.stripe.model.EventDataObjectDeserializer;
 import com.stripe.model.Invoice;
+import com.stripe.model.Subscription;
 import com.stripe.model.checkout.Session;
 import com.stripe.net.Webhook;
 import com.stripe.param.checkout.SessionCreateParams;
@@ -22,6 +23,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -248,6 +250,52 @@ public class PaymentService {
         List<CartItem> paid = cart;
         paymentCompletionTrigger.ifPresent(t ->
             t.onPaymentSucceeded(payment.getId(), payment.getFlowSessionToken(), payment.getClientUserId(), paid));
+    }
+
+    /**
+     * Creates a Stripe Customer Portal session for the given client. Looks up the most
+     * recent succeeded payment with a Stripe subscription ID, retrieves the subscription
+     * to obtain the Stripe customer ID, and creates a portal session with the given
+     * returnUrl. Returns {@code null} when no Stripe subscription exists for this client
+     * or when Stripe is not configured (MOCK mode / blank secret key).
+     */
+    public String createBillingPortalSession(String clientUserId, String returnUrl) {
+        List<Payment> succeeded = paymentRepo.findByClientUserIdAndStatus(clientUserId, Payment.Status.SUCCEEDED);
+        String subscriptionId = succeeded.stream()
+            .filter(p -> p.getStripeSubscriptionId() != null && !p.getStripeSubscriptionId().isBlank())
+            .max(Comparator.comparing(Payment::getCreatedAt))
+            .map(Payment::getStripeSubscriptionId)
+            .orElse(null);
+
+        if (subscriptionId == null) {
+            return null;
+        }
+
+        Payment.Mode mode = currentMode();
+        String secretKey = secretKeyFor(mode);
+        if (secretKey == null || secretKey.isBlank()) {
+            return null;
+        }
+
+        Stripe.apiKey = secretKey;
+        try {
+            Subscription subscription = Subscription.retrieve(subscriptionId);
+            String customerId = subscription.getCustomer();
+
+            com.stripe.param.billingportal.SessionCreateParams params =
+                com.stripe.param.billingportal.SessionCreateParams.builder()
+                    .setCustomer(customerId)
+                    .setReturnUrl(returnUrl)
+                    .build();
+
+            com.stripe.model.billingportal.Session portalSession =
+                com.stripe.model.billingportal.Session.create(params);
+
+            return portalSession.getUrl();
+        } catch (StripeException e) {
+            log.warn("Could not create billing portal session for client {}: {}", clientUserId, e.getMessage());
+            return null;
+        }
     }
 
     private String secretKeyFor(Payment.Mode mode) {

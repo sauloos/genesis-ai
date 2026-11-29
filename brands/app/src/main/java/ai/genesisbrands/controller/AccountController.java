@@ -6,8 +6,10 @@ import ai.genesisbrands.repository.ClientGrantRepository;
 import ai.genesisbrands.repository.ClientUserRepository;
 import ai.genesisbrands.security.ClientAuthHelper;
 import ai.genesisbrands.service.EmailVerificationService;
+import ai.genesisbrands.service.PaymentService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
@@ -40,6 +42,10 @@ public class AccountController {
     private final ClientUserRepository userRepo;
     private final ClientGrantRepository grantRepo;
     private final EmailVerificationService emailVerificationService;
+    private final PaymentService paymentService;
+
+    @Value("${genesis.email.base-url:https://www.genesisbrands.ai}")
+    private String baseUrl;
 
     // ── Profile ───────────────────────────────────────────────────────────────
 
@@ -163,6 +169,25 @@ public class AccountController {
         String label = PACKAGE_LABELS.getOrDefault(latest.getGrantKey(), latest.getGrantKey());
         return new SubscriptionResponse(latest.getGrantKey(), label,
             latest.getGrantedAt(), latest.getExpiresAt());
+    }
+
+    // ── Billing portal ────────────────────────────────────────────────────────
+
+    /**
+     * Creates a Stripe Customer Portal session for the authenticated client and returns
+     * its URL. Returns 404 when this client has no active Stripe subscription (e.g. MOCK
+     * mode or free-tier client).
+     */
+    @PostMapping("/billing-portal")
+    public Map<String, String> billingPortal(HttpServletRequest req) {
+        ClientUser client = requireClient(req);
+        String returnUrl = baseUrl + "/live/account";
+        String url = paymentService.createBillingPortalSession(client.getId(), returnUrl);
+        if (url == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "No active Stripe subscription found for this account.");
+        }
+        return Map.of("url", url);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
