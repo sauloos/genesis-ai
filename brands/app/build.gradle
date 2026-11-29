@@ -49,6 +49,7 @@ dependencies {
     implementation project(':os:widgets:documentPreview')
     implementation project(':os:widgets:agentSubscriptions')
     implementation project(':os:widgets:agentInbox')
+    implementation project(':os:widgets:agentConnections')
     implementation project(':brands:widgets:dashboardCatalog')
     implementation project(':brands:agents:copy')
     implementation project(':brands:agents:visual-identity')

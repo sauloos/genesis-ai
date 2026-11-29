@@ -1,0 +1,61 @@
+.acon-panel { background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 14px; padding: 24px 26px; }
+.acon-label { font-size: 10px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
+  color: var(--theme-text-label, var(--theme-text-muted)); margin-bottom: 16px; }
+.acon-section { margin-bottom: 28px; }
+.acon-section:last-child { margin-bottom: 0; }
+.acon-section-title { font-size: 13px; font-weight: 600; color: var(--theme-text-primary); margin-bottom: 10px; }
+.acon-intro { font-size: 13px; color: var(--theme-text-muted); line-height: 1.45; margin: 0 0 14px; max-width: 60ch; }
+.acon-empty { font-size: 13px; color: var(--theme-text-muted); padding: 6px 0; }
+
+/* Key list */
+.acon-list { display: flex; flex-direction: column; gap: 0; }
+.acon-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 11px 0; border-top: 1px solid var(--theme-card-border); }
+.acon-row:last-child { border-bottom: 1px solid var(--theme-card-border); }
+.acon-info { min-width: 0; flex: 1 1 200px; }
+.acon-name { font-size: 14px; font-weight: 600; color: var(--theme-text-primary); }
+.acon-meta { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--theme-text-muted); margin-top: 3px; }
+.acon-prefix { font-family: ui-monospace, 'Cascadia Code', Menlo, monospace; font-size: 12px;
+  color: var(--theme-text-muted); letter-spacing: 0.03em; }
+
+/* Buttons */
+.acon-btn { font: inherit; font-size: 12px; color: var(--theme-text-primary); background: none; cursor: pointer;
+  border: 1px solid var(--theme-btn-border); border-radius: 8px; padding: 6px 12px; white-space: nowrap; }
+.acon-btn:hover:not(:disabled) { border-color: var(--theme-text-primary); }
+.acon-btn:disabled { opacity: 0.5; cursor: default; }
+.acon-btn:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
+.acon-btn-primary { background: var(--theme-text-primary); color: var(--theme-body-bg);
+  border-color: var(--theme-text-primary); font-weight: 600; }
+.acon-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--theme-text-primary) 85%, transparent); }
+.acon-btn-danger { color: var(--theme-danger); border-color: var(--theme-danger); }
+.acon-btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--theme-danger) 10%, transparent); }
+
+/* Generate form */
+.acon-generate { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+.acon-input { font: inherit; font-size: 13px; color: var(--theme-text-primary); background: var(--theme-card-bg);
+  border: 1px solid var(--theme-btn-border); border-radius: 8px; padding: 7px 10px; min-width: 180px; flex: 1 1 180px; }
+.acon-input:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
+
+/* Issued key reveal */
+.acon-reveal { background: color-mix(in srgb, var(--theme-success) 10%, transparent);
+  border: 1px solid var(--theme-success); border-radius: 10px; padding: 14px 16px; margin-top: 14px; }
+.acon-reveal-label { font-size: 11px; font-weight: 700; color: var(--theme-success); letter-spacing: 0.5px;
+  text-transform: uppercase; margin-bottom: 8px; }
+.acon-reveal-key { font-family: ui-monospace, 'Cascadia Code', Menlo, monospace; font-size: 13px;
+  color: var(--theme-text-primary); word-break: break-all; line-height: 1.5; }
+.acon-reveal-note { font-size: 11px; color: var(--theme-text-muted); margin-top: 6px; }
+.acon-reveal-actions { display: flex; gap: 8px; margin-top: 10px; }
+
+/* Error / status */
+.acon-status { font-size: 12px; color: var(--theme-danger); margin-top: 8px; }
+.acon-status:empty { display: none; }
+
+/* Endpoint URLs */
+.acon-endpoints { display: flex; flex-direction: column; gap: 8px; }
+.acon-endpoint-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.acon-endpoint-label { font-size: 11px; font-weight: 600; color: var(--theme-text-muted);
+  text-transform: uppercase; letter-spacing: 0.5px; min-width: 36px; }
+.acon-endpoint-url { font-family: ui-monospace, 'Cascadia Code', Menlo, monospace; font-size: 12px;
+  color: var(--theme-text-primary); word-break: break-all; flex: 1 1 200px; }
