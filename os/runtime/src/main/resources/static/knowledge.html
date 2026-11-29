@@ -634,6 +634,134 @@
   .case-verdict-GOOD { color: #6fe0a5; }
   .case-verdict-BAD { color: #e07070; }
   @media (max-width: 760px) { .case-detail, .case-row { grid-template-columns: 1fr; } }
+
+  /* ─── Quality review ─────────────────────────────────────────────── */
+  .quality-filter-row {
+    display: flex;
+    gap: 4px;
+    padding: 4px 12px 6px 14px;
+    flex-wrap: wrap;
+  }
+  .qf-btn {
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 10px;
+    border: 1px solid #2a2a2a;
+    background: transparent;
+    color: #666;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+    white-space: nowrap;
+  }
+  .qf-btn:hover { background: #1c1c1c; color: #ccc; }
+  .qf-btn.active { background: rgba(111,224,165,0.12); color: #6fe0a5; border-color: rgba(111,224,165,0.35); }
+
+  .sources-stats {
+    padding: 2px 14px 6px;
+    font-size: 10px;
+    color: #555;
+    display: none;
+  }
+  .sources-stats.visible { display: block; }
+  .sources-stats .stat-hi  { color: #6fe0a5; }
+  .sources-stats .stat-lo  { color: #f87171; }
+
+  .item-quality {
+    font-size: 10px;
+    color: #666;
+    flex-shrink: 0;
+    margin-left: auto;
+    line-height: 1;
+  }
+  .item-quality.q-hi { color: #6fe0a5; }
+  .item-quality.q-lo { color: #f87171; }
+  .item-quality.q-mid { color: #fbbf24; }
+
+  /* review panel inside detail-body */
+  .review-panel {
+    border: 1px solid var(--theme-card-border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    background: var(--theme-card-bg);
+    margin-bottom: 12px;
+  }
+  .review-panel h3 {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--theme-text-label);
+    margin-bottom: 10px;
+  }
+  .star-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .star-btn {
+    font-size: 20px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    line-height: 1;
+    color: #333;
+    transition: transform 0.1s;
+  }
+  .star-btn.filled { color: #fbbf24; }
+  .star-btn:hover { transform: scale(1.2); }
+  .star-label {
+    font-size: 11px;
+    color: var(--theme-text-muted);
+    margin-left: 4px;
+  }
+  .review-notes-input {
+    width: 100%;
+    background: rgba(0,0,0,0.2);
+    border: 1px solid var(--theme-card-border);
+    border-radius: 6px;
+    color: var(--theme-text-primary);
+    font-size: 12px;
+    padding: 7px 10px;
+    outline: none;
+    font-family: inherit;
+    resize: vertical;
+    min-height: 48px;
+    transition: border-color 0.15s;
+    margin-bottom: 10px;
+  }
+  .review-notes-input:focus { border-color: rgba(111,224,165,0.5); }
+  .review-actions { display: flex; gap: 8px; align-items: center; }
+  .btn-save-review {
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 14px;
+    border-radius: 7px;
+    border: 1px solid rgba(111,224,165,0.4);
+    background: rgba(111,224,165,0.12);
+    color: #6fe0a5;
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+  .btn-save-review:hover { background: rgba(111,224,165,0.22); }
+  .btn-clear-review {
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 5px 10px;
+    border-radius: 7px;
+    border: 1px solid #2a2a2a;
+    background: transparent;
+    color: #666;
+    cursor: pointer;
+    transition: color 0.12s;
+  }
+  .btn-clear-review:hover { color: #aaa; }
+  .review-saved-at { font-size: 10px; color: #555; margin-left: auto; }
 </style>
 <link rel="stylesheet" href="/api/themes/active/styles.css">
 </head>
@@ -748,6 +876,14 @@
         <span class="section-title">Sources</span>
         <span class="section-count" id="sources-count"></span>
       </div>
+      <div class="quality-filter-row" id="quality-filter-row">
+        <button class="qf-btn active" data-qf="all">All</button>
+        <button class="qf-btn" data-qf="reviewed">Reviewed</button>
+        <button class="qf-btn" data-qf="unreviewed">Unreviewed</button>
+        <button class="qf-btn" data-qf="high">High ★★★★+</button>
+        <button class="qf-btn" data-qf="poor">Poor ★★</button>
+      </div>
+      <div class="sources-stats" id="sources-stats"></div>
       <div class="section-body open" id="sources-body">
         <div class="sidebar-msg">Loading…</div>
       </div>
@@ -990,21 +1126,30 @@ const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': KEY };
 let allModules = [], allTraining = [], allSources = [];
 let selectedType = null, selectedId = null;
 let pendingDeleteId = null;
+// Map of sourceId → review object { qualityScore, reviewNotes, reviewedAt }
+let reviewsMap = {};
+let activeQualityFilter = 'all';
 
 // ── Boot ─────────────────────────────────────────────────────────────────
 (async () => {
-  const [modules, training, sources] = await Promise.all([
+  const [modules, training, sources, reviewsList] = await Promise.all([
     fetchJSON(`${API}/api/knowledge/modules`).catch(() => []),
     fetchJSON(`${API}/api/training/sessions`).catch(() => []),
     fetchJSON(`${API}/api/knowledge/sources`).catch(() => []),
+    fetch(`${API}/api/admin/knowledge/sources`, { credentials: 'include' })
+      .then(r => r.ok ? r.json() : []).catch(() => []),
   ]);
   allModules  = modules  || [];
   allTraining = training || [];
   allSources  = sources  || [];
+  for (const r of (reviewsList || [])) {
+    if (r.sourceId) reviewsMap[r.sourceId] = r;
+  }
   renderModules();
   renderTraining();
   renderSources();
   loadCases();
+  updateSourcesStats();
 })();
 
 async function fetchJSON(url, method, body) {
@@ -1127,8 +1272,24 @@ function renderSources(q = '') {
   const body = document.getElementById('sources-body');
   const countEl = document.getElementById('sources-count');
   updateLayer1aCount(q);
-  const filtered = allSources.filter(s =>
+
+  // Apply text search
+  let filtered = allSources.filter(s =>
     matchQ(q, s.title || '', s.sourceUrl || '', s.domain || '', inferSourceType(s)));
+
+  // Apply quality filter
+  if (activeQualityFilter !== 'all') {
+    filtered = filtered.filter(s => {
+      const r = reviewsMap[s.sourceId];
+      const score = r && r.qualityScore;
+      if (activeQualityFilter === 'reviewed')   return score != null;
+      if (activeQualityFilter === 'unreviewed') return score == null;
+      if (activeQualityFilter === 'high')       return score != null && score >= 4;
+      if (activeQualityFilter === 'poor')       return score != null && score <= 2;
+      return true;
+    });
+  }
+
   countEl.textContent = filtered.length;
 
   if (!allSources.length) { body.innerHTML = '<div class="sidebar-msg">No sources indexed</div>'; return; }
@@ -1152,14 +1313,40 @@ function renderSources(q = '') {
     for (const s of items) {
       const label = s.title || s.domain || s.sourceId || 'Untitled';
       const active = selectedType === 'source' && selectedId === s.sourceId ? ' active' : '';
+      const starBadge = renderSourceStarBadge(s.sourceId);
       html += `<div class="tree-item${active}" data-type="source" data-id="${escAttr(s.sourceId)}" title="${escAttr(s.sourceUrl || s.sourceId)}">
-        <span class="item-icon">${icon}</span><span class="item-label">${escHtml(label)}</span>
+        <span class="item-icon">${icon}</span><span class="item-label">${escHtml(label)}</span>${starBadge}
       </div>`;
     }
     html += '</div>';
   }
   body.innerHTML = html || '<div class="sidebar-msg">No matches</div>';
   bindItems(body);
+}
+
+function renderSourceStarBadge(sourceId) {
+  const r = reviewsMap[sourceId];
+  if (!r || r.qualityScore == null) return '';
+  const score = r.qualityScore;
+  let cls = 'q-mid';
+  if (score >= 4) cls = 'q-hi';
+  else if (score <= 2) cls = 'q-lo';
+  return `<span class="item-quality ${cls}">★${score}</span>`;
+}
+
+function updateSourcesStats() {
+  const statsEl = document.getElementById('sources-stats');
+  if (!statsEl) return;
+  const total = allSources.length;
+  if (!total) { statsEl.classList.remove('visible'); return; }
+  const reviewed = allSources.filter(s => reviewsMap[s.sourceId] && reviewsMap[s.sourceId].qualityScore != null).length;
+  const high = allSources.filter(s => reviewsMap[s.sourceId] && reviewsMap[s.sourceId].qualityScore >= 4).length;
+  const poor = allSources.filter(s => reviewsMap[s.sourceId] && reviewsMap[s.sourceId].qualityScore <= 2 && reviewsMap[s.sourceId].qualityScore != null).length;
+  const pct = total > 0 ? Math.round(reviewed / total * 100) : 0;
+  statsEl.innerHTML = `${total} sources · ${reviewed} reviewed (${pct}%) · `
+    + `<span class="stat-hi">${high} high ★★★★+</span>`
+    + (poor ? ` · <span class="stat-lo">${poor} poor</span>` : '');
+  statsEl.classList.add('visible');
 }
 
 // ── Bind tree item & group click handlers ────────────────────────────────
@@ -1334,9 +1521,16 @@ async function showSource(sourceId) {
       </div>`;
     }
   }
+
+  // Quality review panel
+  html += buildReviewPanel(sourceId);
+
   html += `<div class="content-block" id="chunk-block"><h3>First Chunk</h3><p style="color:#bbb;font-size:12px">Loading…</p></div>`;
   document.getElementById('detail-body').innerHTML = html;
   showDetail();
+
+  // Wire up star buttons and save button
+  wireReviewPanel(sourceId);
 
   try {
     const detail = await fetchJSON(`${API}/api/knowledge/sources/${encodeURIComponent(sourceId)}`);
@@ -1346,6 +1540,125 @@ async function showSource(sourceId) {
   } catch {
     const chunkEl = document.getElementById('chunk-block');
     if (chunkEl) chunkEl.innerHTML = `<h3>First Chunk</h3><p style="color:#c0392b;font-size:12px">Failed to load</p>`;
+  }
+}
+
+// ── Review panel helpers ──────────────────────────────────────────────────
+function buildReviewPanel(sourceId) {
+  const r = reviewsMap[sourceId];
+  const currentScore = r && r.qualityScore != null ? r.qualityScore : 0;
+  const currentNotes = r && r.reviewNotes ? r.reviewNotes : '';
+  const reviewedAt   = r && r.reviewedAt ? fmtDate(r.reviewedAt) : '';
+
+  let stars = '';
+  for (let i = 1; i <= 5; i++) {
+    const filled = i <= currentScore ? ' filled' : '';
+    stars += `<button class="star-btn${filled}" data-star="${i}" title="${i} star${i > 1 ? 's' : ''}">★</button>`;
+  }
+
+  const scoreLabel = currentScore > 0
+    ? `<span class="star-label">${currentScore}/5 — ${scoreLabel_(currentScore)}</span>`
+    : `<span class="star-label" style="color:#555">Not yet rated — click to rate</span>`;
+
+  return `<div class="review-panel" id="review-panel">
+    <h3>Quality Review</h3>
+    <div class="star-row" id="star-row">
+      ${stars}${scoreLabel}
+    </div>
+    <textarea class="review-notes-input" id="review-notes" placeholder="Notes (optional) — why this score? anything missing or outdated?">${escHtml(currentNotes)}</textarea>
+    <div class="review-actions">
+      <button class="btn-save-review" id="btn-save-review">Save review</button>
+      ${currentScore > 0 ? `<button class="btn-clear-review" id="btn-clear-review">Clear</button>` : ''}
+      ${reviewedAt ? `<span class="review-saved-at">Last reviewed ${reviewedAt}</span>` : ''}
+    </div>
+  </div>`;
+}
+
+function scoreLabel_(score) {
+  return ['', 'Very poor', 'Poor', 'Average', 'Good', 'Excellent'][score] || '';
+}
+
+function wireReviewPanel(sourceId) {
+  let selectedScore = (reviewsMap[sourceId] && reviewsMap[sourceId].qualityScore) || 0;
+
+  // Star hover / click
+  const starRow = document.getElementById('star-row');
+  if (!starRow) return;
+  const starBtns = starRow.querySelectorAll('.star-btn');
+
+  const refreshStars = (hovered) => {
+    const active = hovered !== undefined ? hovered : selectedScore;
+    starBtns.forEach(b => {
+      const v = parseInt(b.dataset.star);
+      b.classList.toggle('filled', v <= active);
+    });
+  };
+
+  starBtns.forEach(btn => {
+    btn.addEventListener('mouseenter', () => refreshStars(parseInt(btn.dataset.star)));
+    btn.addEventListener('mouseleave', () => refreshStars());
+    btn.addEventListener('click', () => {
+      selectedScore = parseInt(btn.dataset.star);
+      refreshStars();
+      // Update label
+      const label = starRow.querySelector('.star-label');
+      if (label) {
+        label.style.color = '';
+        label.textContent = `${selectedScore}/5 — ${scoreLabel_(selectedScore)}`;
+      }
+    });
+  });
+
+  document.getElementById('btn-save-review')?.addEventListener('click', async () => {
+    if (!selectedScore) { toast('Please select a star rating'); return; }
+    const notes = document.getElementById('review-notes')?.value || '';
+    await saveReview(sourceId, selectedScore, notes);
+  });
+
+  document.getElementById('btn-clear-review')?.addEventListener('click', async () => {
+    await clearReview(sourceId);
+  });
+}
+
+async function saveReview(sourceId, qualityScore, reviewNotes) {
+  try {
+    const r = await fetch(`${API}/api/admin/knowledge/sources/${encodeURIComponent(sourceId)}/review`, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ qualityScore, reviewNotes }),
+    });
+    if (!r.ok) throw new Error(r.status);
+    const saved = await r.json();
+    reviewsMap[sourceId] = saved;
+    renderSources(document.getElementById('search-input').value);
+    updateSourcesStats();
+    // Refresh review panel in-place
+    const panel = document.getElementById('review-panel');
+    if (panel) panel.outerHTML = buildReviewPanel(sourceId);
+    // Re-wire after DOM replacement
+    wireReviewPanel(sourceId);
+    toast('Review saved');
+  } catch (e) {
+    toast('Failed to save review: ' + e.message);
+  }
+}
+
+async function clearReview(sourceId) {
+  try {
+    await fetch(`${API}/api/admin/knowledge/sources/${encodeURIComponent(sourceId)}/review`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    delete reviewsMap[sourceId];
+    renderSources(document.getElementById('search-input').value);
+    updateSourcesStats();
+    const panel = document.getElementById('review-panel');
+    if (panel) panel.outerHTML = buildReviewPanel(sourceId);
+    wireReviewPanel(sourceId);
+    toast('Review cleared');
+  } catch (e) {
+    toast('Failed to clear review: ' + e.message);
   }
 }
 
@@ -1423,6 +1736,16 @@ document.addEventListener('click', () => document.getElementById('nav-menu').cla
 document.getElementById('search-input').addEventListener('input', e => {
   const q = e.target.value.toLowerCase();
   renderModules(q); renderTraining(q); renderSources(q); renderCases(q);
+});
+
+// ── Quality filter buttons ────────────────────────────────────────────────
+document.getElementById('quality-filter-row').addEventListener('click', e => {
+  const btn = e.target.closest('.qf-btn');
+  if (!btn) return;
+  document.querySelectorAll('.qf-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  activeQualityFilter = btn.dataset.qf;
+  renderSources(document.getElementById('search-input').value.toLowerCase());
 });
 
 // ── Case library ──────────────────────────────────────────────────────────
