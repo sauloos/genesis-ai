@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genesis — Print orders</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --theme-bg-image: url('/bg-earth.jpg');
+    --theme-bg-transform: rotate(180deg);
+    --theme-bg-overlay: rgba(0, 0, 10, 0.52);
+    --theme-body-bg: #000010;
+    --theme-text-primary: #f2f2f2;
+    --theme-text-muted: rgba(255, 255, 255, 0.52);
+    --theme-text-label: rgba(255, 255, 255, 0.38);
+    --theme-card-bg: rgba(255, 255, 255, 0.07);
+    --theme-card-bg-hover: rgba(255, 255, 255, 0.12);
+    --theme-card-border: rgba(255, 255, 255, 0.10);
+    --theme-backdrop: blur(12px);
+    --theme-btn-color: rgba(255, 255, 255, 0.4);
+    --theme-btn-border: rgba(255, 255, 255, 0.12);
+    --theme-btn-color-hover: rgba(255, 255, 255, 0.75);
+    --theme-btn-border-hover: rgba(255, 255, 255, 0.3);
+    --theme-env-badge-bg: rgba(0, 0, 0, 0.4);
+    --standing-accent: #6fe0a5;
+    --standing-warn: #f5b84a;
+    --standing-bad: #f26d6d;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; min-height: 100vh; color: var(--theme-text-primary); background: var(--theme-body-bg); position: relative; overflow-x: hidden; }
+  body::before { content: ''; position: fixed; inset: 0; background: var(--theme-bg-image) center center / cover no-repeat; transform: var(--theme-bg-transform, none); z-index: -2; }
+  body::after { content: ''; position: fixed; inset: 0; background: var(--theme-bg-overlay); z-index: -1; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 24px 40px 0; }
+  .back-btn { font-size: 12px; color: var(--theme-btn-color); border: 1px solid var(--theme-btn-border); border-radius: 6px; padding: 5px 12px; text-decoration: none; }
+  .back-btn:hover { color: var(--theme-btn-color-hover); border-color: var(--theme-btn-border-hover); }
+  .hero { text-align: center; padding: 36px 24px 28px; }
+  .hero-label { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--theme-text-label); margin-bottom: 10px; }
+  .hero h1 { font-size: clamp(20px, 3vw, 28px); font-weight: 600; }
+  .hero-sub { font-size: 14px; color: var(--theme-text-muted); margin-top: 8px; }
+  .main { max-width: 1100px; margin: 0 auto; padding: 0 24px 80px; display: flex; flex-direction: column; gap: 16px; }
+  .panel { background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 16px; backdrop-filter: var(--theme-backdrop); -webkit-backdrop-filter: var(--theme-backdrop); padding: 20px 22px; }
+  .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .bar select { font: inherit; font-size: 13px; color: var(--theme-text-primary); background: var(--theme-env-badge-bg); border: 1px solid var(--theme-card-border); border-radius: 8px; padding: 6px 9px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { text-align: left; font-weight: 600; color: var(--theme-text-label); padding: 0 8px 8px 0; white-space: nowrap; }
+  td { padding: 7px 8px 7px 0; border-top: 1px solid var(--theme-card-border); color: var(--theme-text-muted); vertical-align: top; }
+  td.name { color: var(--theme-text-primary); word-break: break-word; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.date { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.sub { padding-left: 18px; font-size: 11px; border-top: none; }
+  code { font-size: 11px; color: var(--theme-text-primary); word-break: break-all; }
+  .pill { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; padding: 2px 7px; border-radius: 10px; border: 1px solid currentColor; }
+  .pill.DELIVERED, .pill.SHIPPED { color: var(--standing-accent); }
+  .pill.ORDERED, .pill.SENT_TO_PARTNER, .pill.IN_PRODUCTION { color: var(--standing-warn); }
+  .pill.CANCELLED { color: var(--theme-text-label); }
+  .err { color: var(--standing-bad); }
+  .btn { font-size: 12px; color: var(--theme-text-primary); background: var(--theme-card-bg-hover); border: 1px solid var(--theme-btn-border-hover); border-radius: 6px; padding: 6px 14px; cursor: pointer; }
+  .btn:hover { border-color: var(--standing-accent); }
+  .btn.small { padding: 3px 10px; font-size: 11px; background: none; color: var(--theme-btn-color); border-color: var(--theme-btn-border); margin-right: 4px; }
+  .btn:focus-visible { outline: 2px solid var(--standing-accent); outline-offset: 2px; }
+  .msg { font-size: 12px; color: var(--theme-text-muted); min-height: 16px; }
+  .msg.bad { color: var(--standing-bad); }
+  .empty { text-align: center; padding: 18px; color: var(--theme-text-muted); font-size: 13px; }
+  @media (max-width: 480px) { header { padding: 20px 16px 0; } .hero { padding: 28px 16px 20px; } .main { padding: 0 16px 60px; } }
+</style>
+<link rel="stylesheet" href="/api/themes/active/styles.css">
+</head>
+<body>
+<header>
+  <a href="/dashboard" class="back-btn">← Dashboard</a>
+  <a href="/dashboard/print-partners" class="back-btn">Print partners →</a>
+</header>
+<div class="hero">
+  <div class="hero-label">Fulfilment</div>
+  <h1>Print orders</h1>
+  <p class="hero-sub">Every client order with its partner, cost and any error. Clients see none of the partner detail.</p>
+</div>
+<div class="main">
+  <section class="panel">
+    <div class="bar">
+      <label for="status" class="help" style="font-size:11px;color:var(--theme-text-label)">Status</label>
+      <select id="status">
+        <option value="">All (latest 200)</option>
+        <option>ORDERED</option><option>SENT_TO_PARTNER</option><option>IN_PRODUCTION</option>
+        <option>SHIPPED</option><option>DELIVERED</option><option>CANCELLED</option>
+      </select>
+      <button class="btn" id="refresh">Refresh</button>
+      <span class="msg" id="msg" role="status"></span>
+    </div>
+  </section>
+  <section class="panel"><div class="table-wrap" id="orders"><div class="empty">Loading…</div></div></section>
+</div>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = t => t ? new Date(t).toLocaleString() : '—';
+const B = '/api/admin/fulfilment';
+
+async function api(path, init = {}) {
+  const r = await fetch(path, { credentials: 'include', headers: { 'Content-Type': 'application/json' }, ...init });
+  if (!r.ok) {
+    let msg = `HTTP ${r.status}`;
+    try { msg = (await r.json()).message || msg; } catch {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+function say(text, bad) {
+  const el = document.getElementById('msg');
+  el.textContent = text || '';
+  el.className = 'msg' + (bad ? ' bad' : '');
+}
+
+async function act(id, what) {
+  try { await api(`${B}/orders/${id}/${what}`, { method: 'POST' }); say(what === 'cancel' ? 'Order cancelled.' : 'Queued for another attempt.'); load(); }
+  catch (e) { say(e.message, true); }
+}
+
+async function load() {
+  const box = document.getElementById('orders');
+  const status = document.getElementById('status').value;
+  try {
+    const list = await api(B + '/orders' + (status ? '?status=' + encodeURIComponent(status) : ''));
+    if (!list.length) { box.innerHTML = '<div class="empty">No orders.</div>'; return; }
+    box.innerHTML = `<table><thead><tr><th>Placed</th><th>Order</th><th>Client</th><th>Status</th><th class="num">Total</th><th>Hold until</th><th></th></tr></thead><tbody>${
+      list.map(o => `<tr>
+        <td class="date">${when(o.createdAt)}</td><td><code>${esc(o.id.slice(0, 8))}</code></td><td><code>${esc(o.clientRef.slice(0, 8))}</code></td>
+        <td><span class="pill ${esc(o.status)}">${esc(o.status.replace(/_/g, ' '))}</span></td>
+        <td class="num">${esc(o.total)} ${esc(o.currency)}</td><td class="date">${when(o.holdUntil)}</td>
+        <td>${o.status !== 'CANCELLED' && o.status !== 'DELIVERED' && o.status !== 'SHIPPED' ? `<button class="btn small" data-cancel="${esc(o.id)}">Cancel</button>` : ''}
+            ${o.status === 'ORDERED' && o.paymentRef ? `<button class="btn small" data-retry="${esc(o.id)}">Retry submission</button>` : ''}</td></tr>
+        ${o.error ? `<tr><td class="sub err" colspan="7">${esc(o.error)} (attempts: ${o.submitAttempts ?? 0})</td></tr>` : ''}
+        ${o.lines.map(l => `<tr><td class="sub" colspan="7">${l.quantity} × template <code>${esc(l.templateId.slice(0, 8))}</code> —
+          <span class="pill ${esc(l.status)}">${esc(l.status.replace(/_/g, ' '))}</span>
+          ${l.partnerId ? ` partner <code>${esc(l.partnerId)}</code> ref <code>${esc(l.partnerRef)}</code> sku <code>${esc(l.partnerSku)}</code>` : ' not yet at a partner'}
+          ${l.partnerCost != null ? ` cost ${esc(l.partnerCost)}` : ''}
+          ${l.trackingNumber ? ` tracking ${l.trackingUrl ? `<a href="${esc(l.trackingUrl)}" target="_blank" rel="noopener" style="color:var(--standing-accent)">${esc(l.trackingNumber)}</a>` : esc(l.trackingNumber)}${l.carrier ? ' (' + esc(l.carrier) + ')' : ''}` : ''}
+        </td></tr>`).join('')}`).join('')}</tbody></table>`;
+    box.querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => { if (confirm('Cancel this order and refund the client?')) act(b.dataset.cancel, 'cancel'); });
+    box.querySelectorAll('[data-retry]').forEach(b => b.onclick = () => act(b.dataset.retry, 'retry'));
+  } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+document.getElementById('refresh').onclick = load;
+document.getElementById('status').onchange = load;
+load();
+</script>
+</body>
+</html>

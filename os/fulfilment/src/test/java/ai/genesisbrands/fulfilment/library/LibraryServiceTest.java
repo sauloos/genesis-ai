@@ -1,0 +1,95 @@
+package ai.genesisbrands.fulfilment.library;
+
+import ai.genesisbrands.fulfilment.ClientResource;
+import ai.genesisbrands.fulfilment.PrintOrder;
+import ai.genesisbrands.service.ClientWorkItem;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class LibraryServiceTest {
+
+    private static ClientWorkItem.Asset asset(String label) {
+        return new ClientWorkItem.Asset("pdf", label, true, "/p", "/d", null);
+    }
+
+    private static ClientWorkItem item(String id, String chosenKey) {
+        List<ClientWorkItem.Variant> vs = List.of("ANCHORED", "EVOLVED", "DISRUPTIVE").stream()
+            .map(k -> new ClientWorkItem.Variant(k, k.equals(chosenKey), List.of(asset("Brand book")), List.of()))
+            .toList();
+        return new ClientWorkItem(id, "Brand", true, vs, false, null);
+    }
+
+    @Test
+    void hidesPastEngagementsAndNonChosenDirections() {
+        var v = LibraryService.visibleVariants(List.of(item("new", "EVOLVED"), item("old", "ANCHORED")), false);
+        assertEquals(1, v.variants().size());
+        assertEquals("EVOLVED", v.variants().get(0).variant().key());
+        assertEquals(5, v.hidden());
+    }
+
+    @Test
+    void showsEveryDirectionWhenNoneChosen() {
+        var v = LibraryService.visibleVariants(List.of(item("new", null)), false);
+        assertEquals(3, v.variants().size());
+        assertEquals(0, v.hidden());
+    }
+
+    @Test
+    void showAllRevealsEverything() {
+        var v = LibraryService.visibleVariants(List.of(item("new", "EVOLVED"), item("old", "ANCHORED")), true);
+        assertEquals(6, v.variants().size());
+        assertEquals(0, v.hidden());
+    }
+
+    @Test
+    void deliverableEntriesGetStableIdsAndFormats() {
+        var v = LibraryService.visibleVariants(List.of(item("w1", "EVOLVED")), false);
+        var e = LibraryService.deliverableEntries(v.variants().get(0));
+        assertEquals("w1:EVOLVED:0", e.get(0).id());
+        assertEquals("Brand book", e.get(0).label());
+        assertEquals("pdf", e.get(0).formats().get(0).key());
+        assertTrue(e.get(0).ready());
+        assertEquals("Design", e.get(0).stage());
+    }
+
+    @Test
+    void lockedVariantIsNotDownloadable() {
+        var locked = new ClientWorkItem.Variant("DISRUPTIVE", false, List.of(), List.of(), null, true);
+        var w = new ClientWorkItem("w", "B", true, List.of(locked), false, null);
+        var e = LibraryService.deliverableEntries(new LibraryService.VariantRef(w, locked, false));
+        assertTrue(e.get(0).locked());
+        assertFalse(e.get(0).ready());
+    }
+
+    @Test
+    void resourceStagesFollowStatusAndOrderLine() {
+        ClientResource r = new ClientResource();
+        r.setStatus(ClientResource.DRAFT);
+        assertEquals("Draft", LibraryService.resourceStage(r, null));
+        r.setStatus(ClientResource.PROOF_READY);
+        assertEquals("Draft", LibraryService.resourceStage(r, null));
+        r.setStatus(ClientResource.APPROVED);
+        assertEquals("Ready to order", LibraryService.resourceStage(r, null));
+        r.setStatus(ClientResource.ORDERED);
+        assertEquals("Ordered", LibraryService.resourceStage(r, null));
+        assertEquals("In production", LibraryService.resourceStage(r, PrintOrder.IN_PRODUCTION));
+        assertEquals("Shipped", LibraryService.resourceStage(r, PrintOrder.SHIPPED));
+        assertEquals("Delivered", LibraryService.resourceStage(r, PrintOrder.DELIVERED));
+    }
+
+    @Test
+    void linkFillsMadeFromThisChildren() {
+        var logo = new LibraryEntry("logo", "asset", "Logo", "logo", "Design", "design", null, null, List.of(), null,
+            List.of(), null, null, true, false, null, null, List.of(), false);
+        var card = new LibraryEntry("card", "asset", "Card", "business-card", "Draft", "print", null, null, List.of(),
+            "logo", List.of(), null, null, false, false, null, null, List.of(), false);
+        var linked = LibraryService.link(List.of(logo, card));
+        assertEquals(List.of("card"), linked.get(0).children());
+        assertTrue(linked.get(1).children().isEmpty());
+    }
+}

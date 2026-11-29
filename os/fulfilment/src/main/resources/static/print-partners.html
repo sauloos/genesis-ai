@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genesis — Print partners</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --theme-bg-image: url('/bg-earth.jpg');
+    --theme-bg-transform: rotate(180deg);
+    --theme-bg-overlay: rgba(0, 0, 10, 0.52);
+    --theme-body-bg: #000010;
+    --theme-text-primary: #f2f2f2;
+    --theme-text-muted: rgba(255, 255, 255, 0.52);
+    --theme-text-label: rgba(255, 255, 255, 0.38);
+    --theme-card-bg: rgba(255, 255, 255, 0.07);
+    --theme-card-bg-hover: rgba(255, 255, 255, 0.12);
+    --theme-card-border: rgba(255, 255, 255, 0.10);
+    --theme-backdrop: blur(12px);
+    --theme-btn-color: rgba(255, 255, 255, 0.4);
+    --theme-btn-border: rgba(255, 255, 255, 0.12);
+    --theme-btn-color-hover: rgba(255, 255, 255, 0.75);
+    --theme-btn-border-hover: rgba(255, 255, 255, 0.3);
+    --theme-env-badge-bg: rgba(0, 0, 0, 0.4);
+    --standing-accent: #6fe0a5;
+    --standing-warn: #f5b84a;
+    --standing-bad: #f26d6d;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; min-height: 100vh; color: var(--theme-text-primary); background: var(--theme-body-bg); position: relative; overflow-x: hidden; }
+  body::before { content: ''; position: fixed; inset: 0; background: var(--theme-bg-image) center center / cover no-repeat; transform: var(--theme-bg-transform, none); z-index: -2; }
+  body::after { content: ''; position: fixed; inset: 0; background: var(--theme-bg-overlay); z-index: -1; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 24px 40px 0; }
+  .back-btn { font-size: 12px; color: var(--theme-btn-color); border: 1px solid var(--theme-btn-border); border-radius: 6px; padding: 5px 12px; text-decoration: none; }
+  .back-btn:hover { color: var(--theme-btn-color-hover); border-color: var(--theme-btn-border-hover); }
+  .hero { text-align: center; padding: 36px 24px 28px; }
+  .hero-label { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--theme-text-label); margin-bottom: 10px; }
+  .hero h1 { font-size: clamp(20px, 3vw, 28px); font-weight: 600; }
+  .hero-sub { font-size: 14px; color: var(--theme-text-muted); margin-top: 8px; }
+  .main { max-width: 1000px; margin: 0 auto; padding: 0 24px 80px; display: flex; flex-direction: column; gap: 16px; }
+  .panel { background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 16px; backdrop-filter: var(--theme-backdrop); -webkit-backdrop-filter: var(--theme-backdrop); padding: 20px 22px; }
+  .section-title { font-size: 13px; font-weight: 600; color: var(--theme-text-muted); margin: 12px 0 0; }
+  .help { font-size: 11px; color: var(--theme-text-label); margin-top: 4px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { text-align: left; font-weight: 600; color: var(--theme-text-label); padding: 0 8px 8px 0; white-space: nowrap; }
+  td { padding: 7px 8px 7px 0; border-top: 1px solid var(--theme-card-border); color: var(--theme-text-muted); vertical-align: middle; }
+  td.name { color: var(--theme-text-primary); }
+  code { font-size: 11px; color: var(--theme-text-primary); word-break: break-all; }
+  .pill { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; padding: 2px 7px; border-radius: 10px; border: 1px solid currentColor; }
+  .pill.ok { color: var(--standing-accent); }
+  .pill.off { color: var(--theme-text-label); }
+  .pill.warn { color: var(--standing-warn); }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px 16px; align-items: end; }
+  .field label.cap { display: block; font-size: 11px; color: var(--theme-text-label); margin-bottom: 6px; }
+  .field input[type=text], .field input[type=number] { width: 100%; font: inherit; font-size: 13px; color: var(--theme-text-primary); background: var(--theme-env-badge-bg); border: 1px solid var(--theme-card-border); border-radius: 8px; padding: 7px 9px; }
+  .btn { font-size: 12px; color: var(--theme-text-primary); background: var(--theme-card-bg-hover); border: 1px solid var(--theme-btn-border-hover); border-radius: 6px; padding: 6px 14px; cursor: pointer; }
+  .btn:hover { border-color: var(--standing-accent); }
+  .btn.small { padding: 3px 10px; font-size: 11px; background: none; color: var(--theme-btn-color); border-color: var(--theme-btn-border); }
+  .btn:focus-visible { outline: 2px solid var(--standing-accent); outline-offset: 2px; }
+  .msg { font-size: 12px; color: var(--theme-text-muted); margin-top: 10px; min-height: 16px; }
+  .msg.bad { color: var(--standing-bad); }
+  .empty { text-align: center; padding: 18px; color: var(--theme-text-muted); font-size: 13px; }
+  @media (max-width: 480px) { header { padding: 20px 16px 0; } .hero { padding: 28px 16px 20px; } .main { padding: 0 16px 60px; } }
+</style>
+<link rel="stylesheet" href="/api/themes/active/styles.css">
+</head>
+<body>
+<header>
+  <a href="/dashboard" class="back-btn">← Dashboard</a>
+  <a href="/dashboard/print-orders" class="back-btn">Print orders →</a>
+</header>
+<div class="hero">
+  <div class="hero-label">Fulfilment</div>
+  <h1>Print partners</h1>
+  <p class="hero-sub">Partners are admin-only: clients never see their names, products or costs.</p>
+</div>
+<div class="main">
+  <div class="section-title">Connected partners</div>
+  <section class="panel"><div class="table-wrap" id="partners"><div class="empty">Loading…</div></div>
+    <p class="help">Credentials are set in the app's environment as genesis.print-partners.&lt;id&gt;.*; they are never shown here.</p></section>
+
+  <div class="section-title">Routing rules</div>
+  <section class="panel">
+    <p class="help" style="margin:0 0 12px">The most specific matching rule decides (category and country, then category, then country, then catch-all). Partners are tried in the order listed. With no rule, any configured partner that can make the product is used, cheapest first.</p>
+    <div class="table-wrap" id="routes"></div>
+  </section>
+
+  <div class="section-title">Add a rule</div>
+  <section class="panel">
+    <div class="fields">
+      <div class="field"><label class="cap" for="r-cat">Category (* for any)</label><input type="text" id="r-cat" placeholder="*"></div>
+      <div class="field"><label class="cap" for="r-country">Country (* for any)</label><input type="text" id="r-country" placeholder="*" maxlength="2"></div>
+      <div class="field"><label class="cap" for="r-partners">Partners, in order (comma separated)</label><input type="text" id="r-partners" placeholder="gelato,cloudprinter"></div>
+      <div class="field"><label class="cap" for="r-priority">Priority (lower first)</label><input type="number" id="r-priority" value="0"></div>
+      <div class="field"><button class="btn" id="r-add">Add rule</button></div>
+    </div>
+    <div class="msg" id="msg" role="status"></div>
+  </section>
+</div>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const B = '/api/admin/fulfilment';
+
+async function api(path, init = {}) {
+  const r = await fetch(path, { credentials: 'include', headers: { 'Content-Type': 'application/json' }, ...init });
+  if (!r.ok) {
+    let msg = `HTTP ${r.status}`;
+    try { msg = (await r.json()).message || msg; } catch {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+function say(text, bad) {
+  const el = document.getElementById('msg');
+  el.textContent = text || '';
+  el.className = 'msg' + (bad ? ' bad' : '');
+}
+
+async function loadPartners() {
+  const box = document.getElementById('partners');
+  try {
+    const list = await api(B + '/partners');
+    if (!list.length) { box.innerHTML = '<div class="empty">No print partner modules are adopted by this app.</div>'; return; }
+    box.innerHTML = `<table><thead><tr><th>Partner</th><th>Id</th><th>Status</th><th>Mode</th><th>Webhook path</th></tr></thead><tbody>${
+      list.map(p => `<tr><td class="name">${esc(p.displayName)}</td><td><code>${esc(p.id)}</code></td>
+        <td><span class="pill ${p.configured ? 'ok' : 'off'}">${p.configured ? 'Configured' : 'Not configured'}</span></td>
+        <td>${p.configured ? `<span class="pill ${p.sandbox ? 'warn' : 'ok'}">${p.sandbox ? 'Sandbox' : 'Live'}</span>` : '—'}</td>
+        <td><code>${esc(p.webhookPath)}</code></td></tr>`).join('')}</tbody></table>`;
+  } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+async function loadRoutes() {
+  const box = document.getElementById('routes');
+  try {
+    const list = await api(B + '/routes');
+    if (!list.length) { box.innerHTML = '<div class="empty">No rules yet. The capability fallback applies.</div>'; return; }
+    box.innerHTML = `<table><thead><tr><th>Category</th><th>Country</th><th>Partners</th><th>Priority</th><th>Active</th><th></th></tr></thead><tbody>${
+      list.map(r => `<tr><td class="name">${esc(r.category)}</td><td>${esc(r.country)}</td><td>${esc(r.partnerIds.join(' → '))}</td>
+        <td>${r.priority}</td>
+        <td><input type="checkbox" data-toggle="${esc(r.id)}" ${r.active ? 'checked' : ''} aria-label="Active"></td>
+        <td><button class="btn small" data-del="${esc(r.id)}">Delete</button></td></tr>`).join('')}</tbody></table>`;
+    const byId = Object.fromEntries(list.map(r => [r.id, r]));
+    box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      if (!confirm('Delete this rule?')) return;
+      try { await api(`${B}/routes/${b.dataset.del}`, { method: 'DELETE' }); say('Rule deleted.'); loadRoutes(); }
+      catch (e) { say(e.message, true); }
+    });
+    box.querySelectorAll('[data-toggle]').forEach(c => c.onchange = async () => {
+      const r = byId[c.dataset.toggle];
+      try {
+        await api(`${B}/routes/${r.id}`, { method: 'PUT', body: JSON.stringify({ category: r.category, country: r.country, partnerIds: r.partnerIds, priority: r.priority, active: c.checked }) });
+        say('Saved.');
+      } catch (e) { say(e.message, true); c.checked = !c.checked; }
+    });
+  } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+document.getElementById('r-add').onclick = async () => {
+  const partnerIds = document.getElementById('r-partners').value.split(',').map(s => s.trim()).filter(Boolean);
+  try {
+    await api(B + '/routes', { method: 'POST', body: JSON.stringify({
+      category: document.getElementById('r-cat').value, country: document.getElementById('r-country').value,
+      partnerIds, priority: Number(document.getElementById('r-priority').value) || 0, active: true }) });
+    say('Rule added.');
+    loadRoutes();
+  } catch (e) { say(e.message, true); }
+};
+
+loadPartners();
+loadRoutes();
+</script>
+</body>
+</html>

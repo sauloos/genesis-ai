@@ -95,6 +95,10 @@ public class PrintOrder {
     @Column(columnDefinition = "TEXT")
     private String error;
 
+    /** How many times submission to a partner was attempted (retry backoff); null counts as zero. */
+    @Column(name = "submit_attempts")
+    private Integer submitAttempts;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
