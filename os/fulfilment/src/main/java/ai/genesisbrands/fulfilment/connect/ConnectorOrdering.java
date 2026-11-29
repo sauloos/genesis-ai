@@ -40,6 +40,7 @@ public class ConnectorOrdering {
     private final Clock clock;
     private final ConcurrentHashMap<String, Object> locks = new ConcurrentHashMap<>();
 
+    @org.springframework.beans.factory.annotation.Autowired
     public ConnectorOrdering(ConnectorKeyRepository keys, PrintOrderService orders, PricingService pricing,
                              PrintOrderRepository orderRepo) {
         this(keys, orders, pricing, orderRepo, Clock.systemUTC());

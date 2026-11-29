@@ -37,6 +37,7 @@ public class AssetKindCatalog {
 
     private final Map<String, AssetKind> kinds;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public AssetKindCatalog(ObjectMapper mapper) {
         this(load(mapper));
     }
