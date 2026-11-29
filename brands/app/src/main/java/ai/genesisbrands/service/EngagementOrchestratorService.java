@@ -28,9 +28,11 @@ import ai.genesisbrands.agent.visualidentity.VisualIdentityOutput;
 import ai.genesisbrands.agent.visualidentity.VisualIdentityRefinementLoop;
 import ai.genesisbrands.usage.UsageContext;
 import ai.genesisbrands.usage.UsageScope;
+import ai.genesisbrands.model.ClientUser;
 import ai.genesisbrands.model.Engagement;
 import ai.genesisbrands.model.QuestionnaireAnswer;
 import ai.genesisbrands.model.QuestionnaireQuestion;
+import ai.genesisbrands.repository.ClientUserRepository;
 import ai.genesisbrands.repository.EngagementRepository;
 import ai.genesisbrands.repository.QuestionnaireAnswerRepository;
 import ai.genesisbrands.repository.QuestionnaireQuestionRepository;
@@ -61,6 +63,8 @@ public class EngagementOrchestratorService {
     private static final Logger log = LoggerFactory.getLogger(EngagementOrchestratorService.class);
 
     private final EngagementRepository engagementRepo;
+    private final ClientUserRepository clientUserRepo;
+    private final EngagementEmailService emailService;
     private final QuestionnaireResponseRepository responseRepo;
     private final QuestionnaireQuestionRepository questionRepo;
     private final QuestionnaireAnswerRepository answerRepo;
@@ -190,6 +194,7 @@ public class EngagementOrchestratorService {
             saveEngagement(engagement);
 
             log.info("Engagement {} completed successfully", engagementId);
+            notifyDirectionsReady(engagement);
 
             // Layer 2 ingestion on completion, as the architecture has always specified. Last and
             // non-fatal by design: the engagement is already saved as DONE, and project memory for
@@ -202,6 +207,25 @@ public class EngagementOrchestratorService {
             engagement.setUpdatedAt(Instant.now());
             saveEngagement(engagement);
         }
+    }
+
+    /**
+     * Sends the directions-ready email. Prefers the email address already denormalised onto the
+     * Engagement (admin-created engagements have it); falls back to a ClientUser lookup for
+     * PageFlow engagements that only carry a clientUserId. Non-fatal: a lookup miss or a mail
+     * failure must not affect the engagement record or Layer 2 ingestion.
+     */
+    private void notifyDirectionsReady(Engagement engagement) {
+        String email = engagement.getClientEmail();
+        String name = engagement.getClientName();
+        if ((email == null || email.isBlank()) && engagement.getClientUserId() != null) {
+            Optional<ClientUser> user = clientUserRepo.findById(engagement.getClientUserId());
+            if (user.isPresent()) {
+                email = user.get().getEmail();
+                name = user.get().getName();
+            }
+        }
+        emailService.sendDirectionsReady(email, name, engagement.getId());
     }
 
     /**

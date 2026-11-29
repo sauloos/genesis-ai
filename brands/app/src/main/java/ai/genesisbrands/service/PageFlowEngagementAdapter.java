@@ -4,6 +4,7 @@ import ai.genesisbrands.model.Engagement;
 import ai.genesisbrands.model.QuestionnaireAnswer;
 import ai.genesisbrands.model.QuestionnaireQuestion;
 import ai.genesisbrands.platform.FlowEngagementTrigger;
+import ai.genesisbrands.repository.ClientUserRepository;
 import ai.genesisbrands.repository.EngagementRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -28,6 +29,8 @@ public class PageFlowEngagementAdapter implements FlowEngagementTrigger {
 
     private final EngagementRepository engagementRepo;
     private final EngagementOrchestratorService orchestrator;
+    private final ClientUserRepository clientUserRepo;
+    private final EngagementEmailService emailService;
 
     @Override
     public String createAndRun(List<QuestionnaireQuestion> questions, List<QuestionnaireAnswer> answers, String clientUserId) {
@@ -49,13 +52,21 @@ public class PageFlowEngagementAdapter implements FlowEngagementTrigger {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
+                    sendJourneyStartedEmail(clientUserId, engagementId);
                     orchestrator.runEngagementWithAnswers(engagementId, questions, answers);
                 }
             });
         } else {
+            sendJourneyStartedEmail(clientUserId, engagementId);
             orchestrator.runEngagementWithAnswers(engagementId, questions, answers);
         }
         return engagementId;
+    }
+
+    private void sendJourneyStartedEmail(String clientUserId, String engagementId) {
+        if (clientUserId == null) return;
+        clientUserRepo.findById(clientUserId).ifPresent(u ->
+            emailService.sendJourneyStarted(u.getEmail(), u.getName(), engagementId));
     }
 
     /** The results page; an anonymous visitor signs up first through the /register flow, and
