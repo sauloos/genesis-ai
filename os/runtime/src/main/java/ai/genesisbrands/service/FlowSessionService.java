@@ -201,6 +201,26 @@ public class FlowSessionService {
         return new AdvanceResult(sessionRepo.save(session), redirectToFlowId, nextUrl);
     }
 
+    /** Admin-only simulate jump: sets the session's current page directly, bypassing
+     *  the transition graph. Only valid on simulated sessions so it can never be misused
+     *  to skip pages in a live visitor session. */
+    @Transactional
+    public FlowSession jumpSimulated(String token, String targetPageId) {
+        FlowSession session = get(token);
+        if (!session.isSimulated()) {
+            throw new IllegalStateException("Jump is only allowed on simulated sessions");
+        }
+        Page page = pageRepo.findById(targetPageId)
+            .orElseThrow(() -> new NoSuchElementException("Page not found: " + targetPageId));
+        if (!page.getPageFlowId().equals(session.getPageFlowId())) {
+            throw new IllegalArgumentException("Page does not belong to this session's flow");
+        }
+        session.setCurrentPageId(targetPageId);
+        session.setEnded(false);
+        session.setUpdatedAt(Instant.now());
+        return sessionRepo.save(session);
+    }
+
     public List<FlowSessionEvent> history(String token) {
         get(token); // validate exists and not expired
         return eventRepo.findByFlowSessionTokenOrderByOccurredAtAsc(token);

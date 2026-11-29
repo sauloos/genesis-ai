@@ -89,26 +89,75 @@
   #state-screen p { font-size: 14px; color: var(--theme-text-muted); max-width: 400px; }
 
 
-
-
-
-
-  #sim-badge {
+  /* ── Simulate toolbar ──────────────────────────────────────────────────────
+     Replaces the old sim-badge pill. Fixed 40px amber bar at the top while in
+     simulate mode; body gets matching top padding so card content isn't obscured. */
+  #sim-toolbar {
     display: none;
-    position: fixed; top: 16px; left: 16px; z-index: 9999;
-    align-items: center; gap: 7px;
-    background: rgba(0, 0, 0, 0.4); border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 20px; padding: 5px 12px;
+    position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 9999;
+    align-items: center; gap: 10px; padding: 0 14px;
+    background: rgba(120, 68, 0, 0.88);
+    border-bottom: 1px solid rgba(245, 158, 11, 0.4);
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   }
-  #sim-badge .dot { width: 7px; height: 7px; border-radius: 50%; background: #a78bfa; flex-shrink: 0; }
-  #sim-badge span.label { font-size: 10px; font-weight: 700; letter-spacing: 0.5px; color: #a78bfa; text-transform: uppercase; }
+  body.simulating { padding-top: 40px; }
+  #sim-toolbar .sim-label {
+    font-size: 10px; font-weight: 800; letter-spacing: 0.7px; color: rgba(253, 211, 77, 0.95);
+    text-transform: uppercase; white-space: nowrap; flex-shrink: 0;
+  }
+  #sim-toolbar .sim-divider {
+    width: 1px; height: 18px; background: rgba(245, 158, 11, 0.3); flex-shrink: 0;
+  }
+  #sim-toolbar .sim-page-label {
+    font-size: 11px; color: rgba(253, 211, 77, 0.75); white-space: nowrap; flex-shrink: 0;
+  }
+  #sim-toolbar select#sim-jump {
+    font-size: 11px; padding: 3px 6px; border-radius: 5px; border: 1px solid rgba(245, 158, 11, 0.4);
+    background: rgba(0,0,0,0.3); color: rgba(253, 211, 77, 0.9); font-family: inherit;
+    max-width: 240px; cursor: pointer; outline: none;
+  }
+  #sim-toolbar select#sim-jump:focus { border-color: rgba(245, 158, 11, 0.7); }
+  #sim-toolbar button.sim-btn {
+    font-size: 11px; padding: 3px 10px; border-radius: 5px; border: 1px solid rgba(245, 158, 11, 0.4);
+    background: rgba(0,0,0,0.25); color: rgba(253, 211, 77, 0.9); cursor: pointer; font-family: inherit;
+    transition: background 0.15s; white-space: nowrap; flex-shrink: 0;
+  }
+  #sim-toolbar button.sim-btn:hover:not(:disabled) { background: rgba(0,0,0,0.45); }
+  #sim-toolbar button.sim-btn:disabled { opacity: 0.35; cursor: default; }
+
+  /* Widget-level visual hint when a widget called requireCompletion() in simulate mode.
+     Shown as a subtle amber badge in the top-right corner of the widget container.
+     Widget CSS never carries colour literals (WidgetCssTokensTest enforces this), but
+     this rule is in flow-runtime.html, not in widget CSS, so it is exempt. */
+  .widget-container.sim-blocks {
+    position: relative;
+  }
+  .widget-container.sim-blocks::after {
+    content: '\26A0 Required in live';
+    position: absolute;
+    top: 8px; right: 8px;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: rgba(245, 158, 11, 0.85);
+    font-size: 11px; font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 4px;
+    pointer-events: none;
+    z-index: 10;
+  }
 </style>
 <!--PF_THEME_INJECT-->
 </head>
 <body>
 
-<div id="sim-badge"><span class="dot"></span><span class="label">Simulated</span></div>
+<!-- Simulate toolbar: replaces the old sim-badge pill, shown only in simulate mode -->
+<div id="sim-toolbar">
+  <span class="sim-label">&#9889; Simulate mode</span>
+  <span class="sim-divider"></span>
+  <span class="sim-page-label" id="sim-page-label">Page 1</span>
+  <select id="sim-jump" title="Jump to page"></select>
+  <button class="sim-btn" id="sim-back-btn" onclick="simBack()" disabled>&#8592; Back</button>
+</div>
 
 <div id="card">
   <div id="page-header"></div>
@@ -144,6 +193,11 @@ let simulate = false;
 let pageFlowId = null;
 function fsBase() { return simulate ? '/api/admin/flow-sessions' : '/api/public/flow-sessions'; }
 
+// Simulate toolbar state
+let simPages = [];          // [{id, name}] — all pages in the flow, in creation order
+let simHistory = [];        // stack of previously-visited page IDs for the Back button
+let simCurrentPageId = null;
+
 function updateOutcomeButtons() {
   document.querySelectorAll('.outcome-btn').forEach(b => b.disabled = requiredPending.size > 0);
 }
@@ -156,7 +210,8 @@ async function boot() {
   pageFlowId = params.get('pageFlowId');
 
   if (simulate) {
-    document.getElementById('sim-badge').style.display = 'flex';
+    document.getElementById('sim-toolbar').style.display = 'flex';
+    document.body.classList.add('simulating');
     try {
       layouts = await fetch(`${API}/api/public/page-layouts`, { headers: HEADERS }).then(r => r.json());
       const res = await fetch(`${API}${fsBase()}`, {
@@ -166,6 +221,8 @@ async function boot() {
       if (!res.ok) throw new Error('no such flow');
       const view = await res.json();
       token = view.token;
+      // Load all pages for the toolbar dropdown — admin-only, uses session cookie
+      loadSimPages();
       render(view);
     } catch (e) {
       showState('Nothing here', 'This page flow could not be simulated.');
@@ -219,7 +276,7 @@ async function boot() {
         // rather than bounce between the two pages for ever.
         const me = await fetch(`${API}/api/auth/me`, { headers: HEADERS }).catch(() => null);
         if (me && me.ok) {
-          showState('Can’t open this page', 'You are signed in, but this page could not be opened for your account. Please try again in a moment.');
+          showState('Can\'t open this page', 'You are signed in, but this page could not be opened for your account. Please try again in a moment.');
           return;
         }
         window.location.href = '/login?next=' + encodeURIComponent(window.location.pathname + window.location.search);
@@ -237,6 +294,85 @@ async function boot() {
   }
 }
 
+// Loads all pages in the flow from the admin API so the toolbar dropdown can list them.
+// Fires-and-forgets — the toolbar just won't be populated if this fails.
+async function loadSimPages() {
+  if (!pageFlowId) return;
+  try {
+    const detail = await fetch(`${API}/api/admin/page-flows/${encodeURIComponent(pageFlowId)}`, {
+      headers: HEADERS, credentials: 'include'
+    }).then(r => r.ok ? r.json() : null);
+    if (!detail) return;
+    simPages = (detail.pages || []).map(p => ({ id: p.id, name: p.name }));
+    updateSimToolbar();
+  } catch {}
+}
+
+function updateSimToolbar() {
+  if (!simulate) return;
+  const idx = simCurrentPageId ? simPages.findIndex(p => p.id === simCurrentPageId) : -1;
+  const label = document.getElementById('sim-page-label');
+  label.textContent = idx >= 0
+    ? 'Page ' + (idx + 1) + ' of ' + simPages.length
+    : (simPages.length ? 'of ' + simPages.length : '');
+
+  const sel = document.getElementById('sim-jump');
+  sel.innerHTML = simPages.map((p, i) =>
+    '<option value="' + esc(p.id) + '"' + (p.id === simCurrentPageId ? ' selected' : '') + '>' +
+    (i + 1) + '. ' + esc(p.name) + '</option>'
+  ).join('');
+  sel.onchange = () => {
+    const targetId = sel.value;
+    if (targetId && targetId !== simCurrentPageId) simJumpTo(targetId);
+  };
+
+  document.getElementById('sim-back-btn').disabled = simHistory.length === 0;
+}
+
+function esc(s) {
+  return (s ?? '').toString().replace(/[&<>"']/g, c =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function simJumpTo(targetPageId) {
+  document.querySelectorAll('.outcome-btn').forEach(b => b.disabled = true);
+  try {
+    const res = await fetch(`${API}${fsBase()}/${token}/jump`, {
+      method: 'POST', headers: HEADERS, credentials: 'include',
+      body: JSON.stringify({ targetPageId })
+    });
+    if (!res.ok) throw new Error('jump failed');
+    // Push current page to history before moving away
+    if (simCurrentPageId) simHistory.push(simCurrentPageId);
+    render(await res.json());
+  } catch (e) {
+    document.querySelectorAll('.outcome-btn').forEach(b => b.disabled = false);
+  }
+}
+
+async function simBack() {
+  if (!simHistory.length) return;
+  const targetPageId = simHistory.pop();
+  document.querySelectorAll('.outcome-btn').forEach(b => b.disabled = true);
+  try {
+    const res = await fetch(`${API}${fsBase()}/${token}/jump`, {
+      method: 'POST', headers: HEADERS, credentials: 'include',
+      body: JSON.stringify({ targetPageId })
+    });
+    if (!res.ok) throw new Error('jump failed');
+    // Note: we already popped from history; don't push current to history here (Back is Back)
+    const view = await res.json();
+    simCurrentPageId = view.page ? view.page.pageId : simCurrentPageId;
+    renderPage(view.page, false);
+    updateSimToolbar();
+    document.querySelectorAll('.outcome-btn').forEach(b => b.disabled = requiredPending.size > 0);
+  } catch (e) {
+    // Restore popped entry on failure
+    simHistory.push(targetPageId);
+    document.querySelectorAll('.outcome-btn').forEach(b => b.disabled = false);
+  }
+}
+
 function render(view) {
   token = view.token;
 
@@ -247,6 +383,11 @@ function render(view) {
     // have no end page at all (REDIRECT_FLOW/CREATE_ENGAGEMENT already navigated away,
     // or a plain end-of-flow with nothing configured).
     if (view.page) {
+      if (simulate && view.page.pageId) {
+        if (simCurrentPageId) simHistory.push(simCurrentPageId);
+        simCurrentPageId = view.page.pageId;
+        updateSimToolbar();
+      }
       renderPage(view.page, true);
       return;
     }
@@ -264,6 +405,14 @@ function render(view) {
     slug = view.slug;
     localStorage.setItem(storageKey(slug), token);
     history.replaceState(null, '', view.livePath || ('/live/' + slug));
+  }
+
+  if (simulate && view.page && view.page.pageId) {
+    if (simCurrentPageId && simCurrentPageId !== view.page.pageId) {
+      simHistory.push(simCurrentPageId);
+    }
+    simCurrentPageId = view.page.pageId;
+    updateSimToolbar();
   }
 
   renderPage(view.page, false);
@@ -313,9 +462,9 @@ function renderPage(page, isEnded) {
 // plus that module, never an edit here.
 function renderWidget(w) {
   const div = document.createElement('div');
-  div.className = 'widget-' + w.widgetType.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+  div.className = 'widget-container widget-' + w.widgetType.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
   const generation = renderGeneration;
-  const ctx = widgetCtx(w);
+  const ctx = widgetCtx(w, div);
   // Blocks the outcome buttons while the module loads; released once mount resolves
   // unless the widget asked to keep blocking via ctx.requireCompletion().
   requiredPending.add(w.id);
@@ -332,7 +481,9 @@ function renderWidget(w) {
 
 // The host services a widget module may use. Calls made after the page has changed are
 // ignored, so a slow widget can never block or advance a page it no longer belongs to.
-function widgetCtx(w) {
+// container is the div renderWidget created for this widget — used in simulate mode
+// to mark it with the sim-blocks class when the widget calls requireCompletion().
+function widgetCtx(w, container) {
   const generation = renderGeneration;
   const live = () => generation === renderGeneration;
   const credentials = simulate ? 'include' : 'same-origin';
@@ -341,6 +492,12 @@ function widgetCtx(w) {
     outcomes: currentPageOutcomes.map(o => ({ key: o.key, label: o.label })),
     page: { ended: currentPageEnded, widgetCount: currentPageWidgets.length },
     requireCompletion() {
+      if (simulate) {
+        // In simulate mode: show visual hint on the widget container but never block
+        // navigation — the admin must be able to advance freely regardless of widget state.
+        if (container) container.classList.add('sim-blocks');
+        return; // do NOT set _blocking; leave outcome buttons enabled
+      }
       ctx._blocking = true;
       if (!live()) return;
       requiredPending.add(w.id);
@@ -348,6 +505,10 @@ function widgetCtx(w) {
     },
     complete() {
       ctx._blocking = false;
+      if (simulate) {
+        if (container) container.classList.remove('sim-blocks');
+        return;
+      }
       if (!live()) return;
       requiredPending.delete(w.id);
       updateOutcomeButtons();
@@ -368,6 +529,9 @@ function widgetCtx(w) {
       }
     },
     saveContext(patch) {
+      // No-op in simulate mode: context writes are skipped so the simulated session
+      // doesn't accumulate side-effect data from an admin preview run.
+      if (simulate) return Promise.resolve();
       return ctx.session.fetch('/context', {
         method: 'PUT', body: JSON.stringify({ contextPatchJson: JSON.stringify(patch) })
       });

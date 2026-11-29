@@ -76,6 +76,20 @@ public class FlowSessionController {
         }
     }
 
+    /** Simulate-only jump: teleports the session to any page in the flow without going
+     *  through the transition graph, so an admin can inspect any page in any order. */
+    @PostMapping("/{token}/jump")
+    public ResponseEntity<?> jump(@PathVariable String token, @RequestBody JumpRequest body, HttpServletRequest req) {
+        if (!authorized(req)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        try {
+            return ResponseEntity.ok(publicFlowRuntimeService.jumpSimulated(token, body.targetPageId()));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResponse(e.getMessage()));
+        }
+    }
+
     @GetMapping("/{token}/history")
     public ResponseEntity<?> history(@PathVariable String token, HttpServletRequest req) {
         if (!authorized(req)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -93,5 +107,6 @@ public class FlowSessionController {
     public record StartRequest(String pageFlowId) {}
     public record ContextPatchRequest(String contextPatchJson) {}
     public record AdvanceRequest(String outcomeKey) {}
+    public record JumpRequest(String targetPageId) {}
     public record ErrorResponse(String message) {}
 }
