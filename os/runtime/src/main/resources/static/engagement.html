@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genesis — Engagement Detail</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --theme-bg-image: url('/bg-earth.jpg');
+    --theme-bg-transform: rotate(180deg);
+    --theme-bg-overlay: rgba(0, 0, 10, 0.52);
+    --theme-body-bg: #000010;
+    --theme-text-primary: #f2f2f2;
+    --theme-text-muted: rgba(255, 255, 255, 0.52);
+    --theme-text-label: rgba(255, 255, 255, 0.38);
+    --theme-card-bg: rgba(255, 255, 255, 0.07);
+    --theme-card-border: rgba(255, 255, 255, 0.10);
+    --theme-backdrop: blur(12px);
+    --theme-btn-color: rgba(255, 255, 255, 0.4);
+    --theme-btn-border: rgba(255, 255, 255, 0.12);
+    --theme-btn-color-hover: rgba(255, 255, 255, 0.75);
+    --theme-btn-border-hover: rgba(255, 255, 255, 0.3);
+
+    --status-pending:   rgba(245, 158, 11, 0.9);
+    --status-running:   rgba(99, 102, 241, 0.9);
+    --status-done:      rgba(34, 197, 94, 0.9);
+    --status-failed:    rgba(239, 68, 68, 0.9);
+    --status-pending-bg: rgba(245, 158, 11, 0.12);
+    --status-running-bg: rgba(99, 102, 241, 0.12);
+    --status-done-bg:    rgba(34, 197, 94, 0.12);
+    --status-failed-bg:  rgba(239, 68, 68, 0.12);
+    --status-pending-border: rgba(245, 158, 11, 0.3);
+    --status-running-border: rgba(99, 102, 241, 0.3);
+    --status-done-border:    rgba(34, 197, 94, 0.3);
+    --status-failed-border:  rgba(239, 68, 68, 0.3);
+
+    --asset-ok:    rgba(34, 197, 94, 0.85);
+    --asset-ok-bg: rgba(34, 197, 94, 0.10);
+    --asset-ok-border: rgba(34, 197, 94, 0.25);
+    --asset-miss:    rgba(107, 114, 128, 0.7);
+    --asset-miss-bg: rgba(107, 114, 128, 0.07);
+    --asset-miss-border: rgba(107, 114, 128, 0.18);
+
+    --chosen-glow: rgba(167, 139, 250, 0.08);
+    --chosen-border: rgba(167, 139, 250, 0.4);
+
+    --theme-env-badge-bg: rgba(0, 0, 0, 0.4);
+    --theme-env-badge-border: rgba(255, 255, 255, 0.08);
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    min-height: 100vh; color: var(--theme-text-primary);
+    background: var(--theme-body-bg); position: relative; overflow-x: hidden;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0;
+    background: var(--theme-bg-image) center center / cover no-repeat;
+    transform: var(--theme-bg-transform, none); z-index: -2;
+  }
+  body::after { content: ''; position: fixed; inset: 0; background: var(--theme-bg-overlay); z-index: -1; }
+
+  header { display: flex; align-items: center; justify-content: space-between; padding: 24px 40px 0; }
+  .back-btn {
+    font-size: 12px; color: var(--theme-btn-color); background: none;
+    border: 1px solid var(--theme-btn-border); border-radius: 6px; padding: 5px 12px;
+    cursor: pointer; text-decoration: none; transition: color 0.15s, border-color 0.15s;
+  }
+  .back-btn:hover { color: var(--theme-btn-color-hover); border-color: var(--theme-btn-border-hover); }
+
+  .hero { text-align: center; padding: 36px 24px 20px; }
+  .hero-logo {
+    height: 52px; width: auto; aspect-ratio: 805 / 220; display: block; margin: 0 auto 20px;
+    background-color: var(--theme-text-primary, currentColor);
+    -webkit-mask-image: url(/api/themes/active/logo); mask-image: url(/api/themes/active/logo);
+    -webkit-mask-size: contain; mask-size: contain;
+    -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+    -webkit-mask-position: center; mask-position: center;
+  }
+  .hero-label { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--theme-text-label); margin-bottom: 10px; }
+  .hero h1 { font-size: clamp(18px, 3vw, 26px); font-weight: 600; letter-spacing: -0.3px; }
+  .hero-sub { font-size: 13px; color: var(--theme-text-muted); margin-top: 6px; }
+
+  .main { max-width: 960px; margin: 0 auto; padding: 0 24px 80px; display: flex; flex-direction: column; gap: 20px; }
+
+  /* ── Meta card ── */
+  .meta-card {
+    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 16px;
+    backdrop-filter: var(--theme-backdrop); -webkit-backdrop-filter: var(--theme-backdrop);
+    padding: 20px 24px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 14px 32px;
+  }
+  .meta-row { display: flex; flex-direction: column; gap: 3px; }
+  .meta-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em; color: var(--theme-text-label); }
+  .meta-value { font-size: 13px; color: var(--theme-text-primary); font-weight: 500; word-break: break-all; }
+  .meta-value.muted { color: var(--theme-text-muted); font-weight: 400; }
+
+  /* ── Status badge ── */
+  .status-badge {
+    display: inline-block; padding: 2px 8px; border-radius: 20px;
+    font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; white-space: nowrap;
+  }
+  .status-badge.PENDING  { color: var(--status-pending);  background: var(--status-pending-bg);  border: 1px solid var(--status-pending-border); }
+  .status-badge.RUNNING  { color: var(--status-running);  background: var(--status-running-bg);  border: 1px solid var(--status-running-border); }
+  .status-badge.DONE     { color: var(--status-done);     background: var(--status-done-bg);     border: 1px solid var(--status-done-border); }
+  .status-badge.FAILED   { color: var(--status-failed);   background: var(--status-failed-bg);   border: 1px solid var(--status-failed-border); }
+
+  /* ── Section heading ── */
+  .section-heading {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.2em;
+    color: var(--theme-text-label); padding: 0 2px;
+  }
+
+  /* ── Directions grid ── */
+  .directions-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+
+  .direction-card {
+    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 14px;
+    backdrop-filter: var(--theme-backdrop); -webkit-backdrop-filter: var(--theme-backdrop);
+    padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .direction-card.chosen {
+    background: var(--chosen-glow); border-color: var(--chosen-border);
+  }
+
+  .dir-header { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  .dir-name {
+    font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+    color: var(--theme-text-primary);
+  }
+  .chosen-pill {
+    display: inline-block; padding: 2px 7px; border-radius: 20px;
+    font-size: 10px; font-weight: 700; letter-spacing: 0.3px;
+    color: rgba(167, 139, 250, 0.9);
+    background: rgba(167, 139, 250, 0.12); border: 1px solid rgba(167, 139, 250, 0.3);
+    white-space: nowrap; flex-shrink: 0;
+  }
+
+  .dir-archetype { font-size: 11px; color: var(--theme-text-muted); line-height: 1.4; }
+  .dir-brand     { font-size: 11px; color: var(--theme-text-label);  margin-top: -4px; }
+
+  /* ── Asset badges row ── */
+  .assets-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .asset-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 8px; border-radius: 20px; font-size: 10px; font-weight: 600;
+    letter-spacing: 0.2px; white-space: nowrap;
+  }
+  .asset-badge.ok   { color: var(--asset-ok);   background: var(--asset-ok-bg);   border: 1px solid var(--asset-ok-border); }
+  .asset-badge.miss { color: var(--asset-miss);  background: var(--asset-miss-bg); border: 1px solid var(--asset-miss-border); }
+  .asset-badge .dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+  .asset-badge.ok   .dot { background: var(--asset-ok); }
+  .asset-badge.miss .dot { background: var(--asset-miss); }
+
+  /* ── Admin actions card ── */
+  .actions-card {
+    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 16px;
+    backdrop-filter: var(--theme-backdrop); -webkit-backdrop-filter: var(--theme-backdrop);
+    padding: 20px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+  }
+  .action-btn {
+    font-size: 12px; color: var(--theme-btn-color); background: none;
+    border: 1px solid var(--theme-btn-border); border-radius: 6px; padding: 6px 14px;
+    cursor: pointer; text-decoration: none; transition: color 0.15s, border-color 0.15s;
+    display: inline-block;
+  }
+  .action-btn:hover { color: var(--theme-btn-color-hover); border-color: var(--theme-btn-border-hover); }
+  .action-btn.primary {
+    color: rgba(167, 139, 250, 0.9); border-color: rgba(167, 139, 250, 0.3);
+    background: rgba(167, 139, 250, 0.08);
+  }
+  .action-btn.primary:hover { color: rgba(167, 139, 250, 1); border-color: rgba(167, 139, 250, 0.6); }
+  .action-sep { font-size: 11px; color: var(--theme-text-label); }
+
+  /* ── Raw JSON toggle ── */
+  .json-card {
+    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 16px;
+    backdrop-filter: var(--theme-backdrop); -webkit-backdrop-filter: var(--theme-backdrop);
+    overflow: hidden;
+  }
+  .json-toggle {
+    width: 100%; padding: 14px 20px; background: none; border: none;
+    color: var(--theme-text-muted); font-size: 12px; font-family: inherit;
+    text-align: left; cursor: pointer; display: flex; align-items: center; gap: 8px;
+    transition: color 0.15s;
+  }
+  .json-toggle:hover { color: var(--theme-text-primary); }
+  .json-toggle .arrow { transition: transform 0.2s; font-style: normal; display: inline-block; }
+  .json-toggle.open .arrow { transform: rotate(90deg); }
+  .json-body {
+    display: none; border-top: 1px solid var(--theme-card-border);
+    padding: 16px 20px; overflow-x: auto;
+  }
+  .json-body.open { display: block; }
+  .json-body pre {
+    font-size: 11px; font-family: 'SF Mono', 'Fira Code', 'Fira Mono', monospace;
+    color: rgba(255,255,255,0.55); line-height: 1.6; white-space: pre; margin: 0;
+  }
+
+  /* ── Error / loading states ── */
+  .state-msg { text-align: center; padding: 60px 24px; color: var(--theme-text-muted); font-size: 13px; }
+  .state-msg.error { color: #ef4444; }
+
+  #env-badge {
+    position: fixed; bottom: 20px; left: 24px; display: flex; align-items: center; gap: 7px;
+    background: var(--theme-env-badge-bg); border: 1px solid var(--theme-env-badge-border);
+    border-radius: 20px; padding: 5px 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+
+  @media (max-width: 700px) {
+    header { padding: 20px 16px 0; }
+    .hero { padding: 28px 16px 16px; }
+    .main { padding: 0 16px 60px; }
+    .meta-card { grid-template-columns: 1fr; }
+    .directions-grid { grid-template-columns: 1fr; }
+  }
+</style>
+<link rel="stylesheet" href="/api/themes/active/styles.css">
+</head>
+<body>
+
+<header>
+  <a href="/dashboard/activity" class="back-btn">← Activity</a>
+</header>
+
+<div class="hero">
+  <div class="hero-logo" role="img" aria-label="Genesis"></div>
+  <div class="hero-label">Brain Engine</div>
+  <h1 id="hero-title">Engagement</h1>
+  <p class="hero-sub" id="hero-sub">Loading…</p>
+</div>
+
+<div class="main" id="main" style="display:none">
+
+  <!-- Meta card -->
+  <div class="meta-card">
+    <div class="meta-row">
+      <span class="meta-label">Client</span>
+      <span class="meta-value" id="meta-client">—</span>
+    </div>
+    <div class="meta-row">
+      <span class="meta-label">Status</span>
+      <span class="meta-value" id="meta-status">—</span>
+    </div>
+    <div class="meta-row">
+      <span class="meta-label">Engagement ID</span>
+      <span class="meta-value muted" id="meta-id" style="font-family:'SF Mono','Fira Code',monospace;font-size:11px">—</span>
+    </div>
+    <div class="meta-row">
+      <span class="meta-label">Payment</span>
+      <span class="meta-value" id="meta-payment">—</span>
+    </div>
+    <div class="meta-row">
+      <span class="meta-label">Created</span>
+      <span class="meta-value muted" id="meta-created">—</span>
+    </div>
+    <div class="meta-row">
+      <span class="meta-label">Last Updated</span>
+      <span class="meta-value muted" id="meta-updated">—</span>
+    </div>
+    <div class="meta-row" id="meta-chosen-row" style="display:none">
+      <span class="meta-label">Chosen Direction</span>
+      <span class="meta-value" id="meta-chosen">—</span>
+    </div>
+    <div class="meta-row" id="meta-error-row" style="display:none">
+      <span class="meta-label">Error</span>
+      <span class="meta-value muted" id="meta-error"
+        style="color:#ef4444;font-size:11px;font-family:'SF Mono','Fira Code',monospace;word-break:break-all">—</span>
+    </div>
+  </div>
+
+  <!-- Directions -->
+  <div class="section-heading">Directions</div>
+  <div class="directions-grid" id="directions-grid">
+    <div class="state-msg">No direction data yet.</div>
+  </div>
+
+  <!-- Admin actions -->
+  <div class="section-heading">Actions</div>
+  <div class="actions-card">
+    <a id="view-client-link" href="/live/dashboard" class="action-btn primary">View as Client →</a>
+    <span class="action-sep">|</span>
+    <button id="mark-paid-btn" class="action-btn">Mark Paid</button>
+    <span id="mark-paid-msg" style="font-size:11px;color:var(--theme-text-muted);display:none"></span>
+  </div>
+
+  <!-- Raw JSON -->
+  <div class="json-card">
+    <button class="json-toggle" id="json-toggle">
+      <em class="arrow">▶</em> Raw resultsJson
+    </button>
+    <div class="json-body" id="json-body">
+      <pre id="json-pre"></pre>
+    </div>
+  </div>
+
+</div>
+
+<div class="main" id="state-container">
+  <div id="state-msg" class="state-msg">Loading…</div>
+</div>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function absTime(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString();
+}
+
+function shortId(id) {
+  if (!id) return '—';
+  return id.length > 12 ? id.substring(0, 8) + '…' + id.slice(-4) : id;
+}
+
+const ASSETS = [
+  { key: 'copy',           label: 'Copy' },
+  { key: 'visualIdentity', label: 'Visual Identity' },
+  { key: 'logo',           label: 'Logo' },
+  { key: 'playbook',       label: 'Playbook' },
+  { key: 'brandBook',      label: 'Brand Book' },
+];
+
+function assetBadgesHtml(dir) {
+  return ASSETS.map(a => {
+    const present = dir[a.key] != null;
+    const cls = present ? 'ok' : 'miss';
+    return `<span class="asset-badge ${cls}"><span class="dot"></span>${esc(a.label)}</span>`;
+  }).join('');
+}
+
+function directionCardHtml(dir, chosenDirection) {
+  const isChosen = chosenDirection && dir.direction === chosenDirection.toUpperCase();
+  const archetype = dir.brief?.purpose?.archetype || '';
+  const brandName  = dir.brief?.brand?.name || '';
+  return `<div class="direction-card${isChosen ? ' chosen' : ''}">
+    <div class="dir-header">
+      <span class="dir-name">${esc(dir.direction)}</span>
+      ${isChosen ? '<span class="chosen-pill">Selected</span>' : ''}
+    </div>
+    ${archetype ? `<div class="dir-archetype">${esc(archetype)}</div>` : ''}
+    ${brandName  ? `<div class="dir-brand">${esc(brandName)}</div>`   : ''}
+    <div class="assets-row">${assetBadgesHtml(dir)}</div>
+  </div>`;
+}
+
+async function load() {
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get('id');
+  if (!id) {
+    showError('No engagement ID in URL. Use ?id=<id>.');
+    return;
+  }
+  try {
+    const res = await fetch('/api/engagements/' + encodeURIComponent(id), { credentials: 'include' });
+    if (res.status === 401 || res.status === 403) {
+      showError('Not authorised — please sign in as an admin.');
+      return;
+    }
+    if (res.status === 404) {
+      showError('Engagement not found: ' + esc(id));
+      return;
+    }
+    if (!res.ok) {
+      showError('Could not load engagement (HTTP ' + res.status + ').');
+      return;
+    }
+    const data = await res.json();
+    render(data);
+  } catch (e) {
+    showError('Could not load engagement: ' + e.message);
+  }
+}
+
+function showError(msg) {
+  document.getElementById('state-msg').className = 'state-msg error';
+  document.getElementById('state-msg').textContent = msg;
+  document.getElementById('hero-sub').textContent = '';
+}
+
+function render(data) {
+  const s = data.summary;
+  const results = data.results;
+
+  document.getElementById('state-container').style.display = 'none';
+  document.getElementById('main').style.display = '';
+
+  // Hero
+  const clientLabel = s.clientName || s.clientEmail || shortId(s.id);
+  document.getElementById('hero-title').textContent = clientLabel;
+  document.getElementById('hero-sub').textContent =
+    'Engagement ' + shortId(s.id) + (s.source ? '  ·  ' + s.source : '');
+
+  // Meta
+  document.getElementById('meta-client').textContent =
+    [s.clientName, s.clientEmail].filter(Boolean).join(' · ') || '—';
+  document.getElementById('meta-id').textContent = s.id || '—';
+  document.getElementById('meta-created').textContent = absTime(s.createdAt);
+  document.getElementById('meta-updated').textContent = absTime(s.updatedAt);
+
+  // Status badge
+  const statusEl = document.getElementById('meta-status');
+  statusEl.innerHTML = `<span class="status-badge ${esc(s.status || '')}">${esc(s.status || '—')}</span>`;
+
+  // Payment badge
+  const payEl = document.getElementById('meta-payment');
+  if (s.paymentStatus === 'PAID') {
+    payEl.innerHTML = '<span class="status-badge DONE">PAID</span>';
+  } else if (s.paymentStatus === 'REQUESTED') {
+    payEl.innerHTML = '<span class="status-badge PENDING">REQUESTED</span>';
+  } else {
+    payEl.textContent = s.paymentStatus || 'NONE';
+  }
+
+  // Chosen direction
+  if (s.chosenDirection) {
+    document.getElementById('meta-chosen-row').style.display = '';
+    document.getElementById('meta-chosen').innerHTML =
+      `<span class="chosen-pill">${esc(s.chosenDirection)}</span>`;
+  }
+
+  // Error message
+  if (s.errorMessage) {
+    document.getElementById('meta-error-row').style.display = '';
+    document.getElementById('meta-error').textContent = s.errorMessage;
+  }
+
+  // Directions
+  const grid = document.getElementById('directions-grid');
+  if (results && results.directions && results.directions.length) {
+    grid.innerHTML = results.directions
+      .map(dir => directionCardHtml(dir, s.chosenDirection))
+      .join('');
+  } else {
+    grid.innerHTML =
+      '<div class="state-msg">No direction data yet — the engagement may still be running.</div>';
+  }
+
+  // View as client link (goes to their dashboard)
+  const viewLink = document.getElementById('view-client-link');
+  if (!s.clientUserId) {
+    viewLink.style.display = 'none';
+  }
+
+  // Mark paid
+  const markPaidBtn = document.getElementById('mark-paid-btn');
+  if (s.paymentStatus === 'PAID') {
+    markPaidBtn.disabled = true;
+    markPaidBtn.textContent = 'Already Paid';
+    markPaidBtn.style.opacity = '0.4';
+    markPaidBtn.style.cursor = 'default';
+  } else {
+    markPaidBtn.addEventListener('click', () => markPaid(s.id));
+  }
+
+  // Raw JSON
+  const jsonPre = document.getElementById('json-pre');
+  try {
+    jsonPre.textContent = JSON.stringify(results, null, 2);
+  } catch {
+    jsonPre.textContent = '(could not serialise results)';
+  }
+  document.getElementById('json-toggle').addEventListener('click', () => {
+    const btn  = document.getElementById('json-toggle');
+    const body = document.getElementById('json-body');
+    const isOpen = body.classList.toggle('open');
+    btn.classList.toggle('open', isOpen);
+  });
+}
+
+async function markPaid(id) {
+  const btn = document.getElementById('mark-paid-btn');
+  const msg = document.getElementById('mark-paid-msg');
+  btn.disabled = true;
+  msg.style.display = 'inline';
+  msg.textContent = 'Saving…';
+  try {
+    const res = await fetch('/api/engagements/' + encodeURIComponent(id) + '/mark-paid', {
+      method: 'POST', credentials: 'include',
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    msg.textContent = 'Marked as paid.';
+    setTimeout(() => window.location.reload(), 800);
+  } catch (e) {
+    msg.textContent = 'Failed: ' + e.message;
+    btn.disabled = false;
+  }
+}
+
+load();
+
+// Env badge
+(async () => {
+  try {
+    const r = await fetch('/api/admin/env', { credentials: 'include' });
+    if (!r.ok) return;
+    const { env } = await r.json();
+    const col = { PRODUCTION: '#ef4444', QA: '#f59e0b', DEV: '#6b7280' }[env] || '#888';
+    const el = document.createElement('div');
+    el.id = 'env-badge';
+    el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:' + col
+      + ';flex-shrink:0;display:inline-block"></span>'
+      + '<span style="font-size:10px;font-weight:700;letter-spacing:0.5px;color:' + col
+      + ';text-transform:uppercase">' + env + '</span>';
+    document.body.appendChild(el);
+  } catch {}
+})();
+</script>
+</body>
+</html>
