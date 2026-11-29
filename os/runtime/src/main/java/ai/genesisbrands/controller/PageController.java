@@ -136,6 +136,11 @@ public class PageController {
     @GetMapping("/rss-feeds")
     public String rssFeedsRedirect() { return "redirect:/dashboard/rss-feeds"; }
 
+    @GetMapping("/dashboard/quotas")
+    public String quotasPage() { return "forward:/quota.html"; }
+    @GetMapping("/quotas")
+    public String quotasRedirect() { return "redirect:/dashboard/quotas"; }
+
     @GetMapping("/dashboard/playground")
     public String playgroundPage() { return "forward:/playground.html"; }
     @GetMapping("/playground")

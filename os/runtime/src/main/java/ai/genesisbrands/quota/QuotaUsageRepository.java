@@ -6,9 +6,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 public interface QuotaUsageRepository extends JpaRepository<QuotaUsage, Long> {
+
+    /** All rows for a given counter key and window (used by admin usage view). */
+    List<QuotaUsage> findAllByCounterKeyAndWindowStart(String counterKey, Instant windowStart);
 
     Optional<QuotaUsage> findByClientUserIdAndCounterKeyAndWindowStart(
             String clientUserId, String counterKey, Instant windowStart);

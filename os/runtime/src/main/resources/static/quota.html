@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quota Enforcement</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0b12;
+    --panel: #111218;
+    --border: rgba(255,255,255,0.09);
+    --text: #f2f2f2;
+    --muted: rgba(255,255,255,0.45);
+    --label: rgba(255,255,255,0.35);
+    --accent: #7c9ef8;
+    --accent-dim: rgba(124,158,248,0.15);
+    --success: #22c55e;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+    --success-dim: rgba(34,197,94,0.15);
+    --warning-dim: rgba(245,158,11,0.15);
+    --danger-dim: rgba(239,68,68,0.15);
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 0 0 60px;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+
+  .header-left { display: flex; align-items: center; gap: 16px; }
+  .back-link {
+    font-size: 12px; color: var(--muted); text-decoration: none;
+    border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .back-link:hover { color: var(--text); border-color: rgba(255,255,255,0.3); }
+  h1 { font-size: 17px; font-weight: 600; }
+
+  .container { max-width: 1100px; margin: 0 auto; padding: 32px 24px; display: flex; flex-direction: column; gap: 28px; }
+
+  /* ── Cards ─────────────────────────────────────────────────── */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+  }
+  .card-title {
+    font-size: 11px; font-weight: 600; color: var(--label);
+    text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 20px;
+  }
+
+  /* ── Enforcement badge card ──────────────────────────────────── */
+  .enforce-row {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .enforce-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 18px; border-radius: 999px; font-size: 14px; font-weight: 700;
+    letter-spacing: 0.03em;
+  }
+  .enforce-badge.on  { background: var(--success-dim); color: var(--success); border: 1px solid rgba(34,197,94,0.3); }
+  .enforce-badge.off { background: rgba(255,255,255,0.06); color: var(--muted);  border: 1px solid var(--border); }
+  .enforce-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+  }
+  .enforce-badge.on  .enforce-dot { background: var(--success); }
+  .enforce-badge.off .enforce-dot { background: var(--muted); }
+
+  .enforce-meta { font-size: 13px; color: var(--muted); line-height: 1.6; }
+  .enforce-meta strong { color: var(--text); font-weight: 500; }
+
+  .enforce-hint {
+    margin-top: 14px;
+    font-size: 12px; color: var(--label);
+    padding: 10px 14px; background: rgba(255,255,255,0.03); border-radius: 7px;
+    border: 1px solid var(--border);
+  }
+  .enforce-hint code {
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    color: var(--accent); font-size: 11px;
+    background: rgba(124,158,248,0.08); padding: 1px 5px; border-radius: 3px;
+  }
+
+  /* ── Tier table ───────────────────────────────────────────── */
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    font-size: 11px; color: var(--label); text-align: left;
+    padding: 8px 14px; border-bottom: 1px solid var(--border);
+    letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  tbody tr { border-bottom: 1px solid var(--border); }
+  tbody tr:last-child { border-bottom: none; }
+  td { padding: 12px 14px; font-size: 13px; vertical-align: middle; }
+
+  .tier-badge {
+    display: inline-block; padding: 2px 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .tier-badge.starter { background: rgba(148,163,184,0.12); color: #94a3b8; border: 1px solid rgba(148,163,184,0.25); }
+  .tier-badge.growth  { background: var(--accent-dim);   color: var(--accent); border: 1px solid rgba(124,158,248,0.25); }
+  .tier-badge.pro     { background: rgba(167,139,250,0.14); color: #a78bfa;   border: 1px solid rgba(167,139,250,0.3); }
+  .tier-badge.grace   { background: var(--warning-dim);  color: var(--warning); border: 1px solid rgba(245,158,11,0.3); }
+
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ── Usage table ───────────────────────────────────────────── */
+  .usage-controls {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;
+  }
+  .usage-controls input[type="search"] {
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 7px; padding: 7px 12px; color: var(--text); font-size: 13px;
+    min-width: 220px; transition: border-color 0.15s;
+  }
+  .usage-controls input[type="search"]:focus { outline: none; border-color: var(--accent); }
+  .usage-count { font-size: 12px; color: var(--muted); margin-left: auto; }
+
+  .usage-cell { display: flex; flex-direction: column; gap: 4px; min-width: 90px; }
+  .usage-nums { font-size: 13px; font-variant-numeric: tabular-nums; }
+  .usage-bar-wrap {
+    height: 4px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; min-width: 70px;
+  }
+  .usage-bar { height: 100%; border-radius: 2px; transition: width 0.3s; }
+  .bar-green  { background: var(--success); }
+  .bar-amber  { background: var(--warning); }
+  .bar-red    { background: var(--danger); }
+
+  .pct-badge {
+    display: inline-block; font-size: 10px; font-weight: 600; padding: 1px 6px;
+    border-radius: 4px; font-variant-numeric: tabular-nums;
+  }
+  .pct-green { background: var(--success-dim); color: var(--success); }
+  .pct-amber { background: var(--warning-dim); color: var(--warning); }
+  .pct-red   { background: var(--danger-dim);  color: var(--danger);  }
+  .pct-none  { color: var(--muted); }
+
+  .client-email { font-size: 12px; color: var(--accent); }
+  .client-id    { font-size: 10px; color: var(--label); font-family: 'SF Mono', monospace; }
+
+  .empty { color: var(--muted); font-size: 13px; padding: 24px 0; }
+  .sort-btn {
+    background: none; border: none; cursor: pointer; color: var(--label);
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
+    display: inline-flex; align-items: center; gap: 4px; padding: 0;
+  }
+  .sort-btn:hover { color: var(--text); }
+  .sort-btn.active { color: var(--accent); }
+
+  #toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 18px;
+    font-size: 13px; color: var(--text);
+    opacity: 0; pointer-events: none; transition: opacity 0.3s;
+    z-index: 100;
+  }
+  #toast.show { opacity: 1; }
+
+  .no-limits-note {
+    font-size: 11px; color: var(--label); padding: 8px 14px;
+    background: rgba(255,255,255,0.02); border-radius: 6px; border: 1px solid var(--border);
+  }
+</style>
+<link rel="stylesheet" href="/api/themes/active/styles.css">
+</head>
+<body>
+<header>
+  <div class="header-left">
+    <a href="/dashboard" class="back-link">← Dashboard</a>
+    <h1>Quota Enforcement</h1>
+  </div>
+  <div id="period-label" style="font-size:12px;color:var(--muted)"></div>
+</header>
+
+<div class="container">
+
+  <!-- Enforcement status -->
+  <div class="card" id="enforce-card">
+    <div class="card-title">Enforcement Status</div>
+    <div class="enforce-row">
+      <div id="enforce-badge" class="enforce-badge off">
+        <span class="enforce-dot"></span>
+        <span id="enforce-label">Loading…</span>
+      </div>
+      <div class="enforce-meta" id="enforce-meta"></div>
+    </div>
+    <div class="enforce-hint">
+      Toggle via <code>GENESIS_QUOTAS_ENFORCE</code> env var in Container App config
+      (or <code>genesis.quotas.enforce=true</code> in <code>application.yml</code>).
+      When <code>false</code>, all quota checks pass silently — usage is still tracked.
+    </div>
+  </div>
+
+  <!-- Tier definitions -->
+  <div class="card">
+    <div class="card-title">Tier Definitions</div>
+    <div id="tiers-container"><p class="empty">Loading…</p></div>
+    <p style="margin-top:12px;font-size:11px;color:var(--label)">
+      Edit values at runtime via
+      <a href="/dashboard/subscription-tiers" style="color:var(--accent);text-decoration:none">Subscription Tiers</a>
+      — changes take effect immediately without a redeploy.
+    </p>
+  </div>
+
+  <!-- Per-client usage -->
+  <div class="card">
+    <div class="card-title">Per-Client Usage — This Billing Period</div>
+    <div class="usage-controls">
+      <input type="search" id="search-input" placeholder="Filter by email or tier…" oninput="renderUsage()">
+      <span class="usage-count" id="usage-count"></span>
+    </div>
+    <div id="no-limits-note" class="no-limits-note" style="display:none;margin-bottom:12px">
+      Limit columns are unavailable — the tier enricher is not registered in this deployment
+      (genesis-os without a tenant layer). Usage counts are shown as-is.
+    </div>
+    <div id="usage-container"><p class="empty">Loading…</p></div>
+  </div>
+
+</div>
+
+<div id="toast"></div>
+
+<script>
+let usageData = [];
+let sortKey = 'maxPct';
+let sortDir = -1; // -1 = desc
+
+function toast(msg, duration = 3000) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), duration);
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function pct(used, limit) {
+  if (limit <= 0) return null;
+  return Math.min(100, Math.round(used / limit * 100));
+}
+
+function barClass(p) {
+  if (p === null) return '';
+  if (p >= 90) return 'bar-red';
+  if (p >= 70) return 'bar-amber';
+  return 'bar-green';
+}
+
+function pctBadgeClass(p) {
+  if (p === null) return 'pct-none';
+  if (p >= 90) return 'pct-red';
+  if (p >= 70) return 'pct-amber';
+  return 'pct-green';
+}
+
+function usageCell(used, limit) {
+  const p = pct(used, limit);
+  const limitStr = limit > 0 ? limit : '—';
+  const pctStr = p !== null ? p + '%' : '';
+  const barW = p !== null ? p : 0;
+  const bc = barClass(p);
+  const pbc = pctBadgeClass(p);
+  return `<div class="usage-cell">
+    <span class="usage-nums">${used} / ${limitStr}</span>
+    ${p !== null ? `<div class="usage-bar-wrap"><div class="usage-bar ${bc}" style="width:${barW}%"></div></div>` : ''}
+    <span class="pct-badge ${pbc}">${pctStr}</span>
+  </div>`;
+}
+
+function maxPct(row) {
+  const ps = [
+    pct(row.rounds, row.roundsLimit),
+    pct(row.runs, row.runsLimit),
+    pct(row.assets, row.assetsLimit)
+  ].filter(v => v !== null);
+  return ps.length ? Math.max(...ps) : -1;
+}
+
+function tierBadge(tierKey) {
+  if (!tierKey) return '<span style="color:var(--muted);font-size:12px">—</span>';
+  const cls = ['starter','growth','pro','grace'].includes(tierKey) ? tierKey : '';
+  return `<span class="tier-badge ${cls}">${esc(tierKey)}</span>`;
+}
+
+function renderUsage() {
+  const filter = document.getElementById('search-input').value.toLowerCase().trim();
+  let rows = usageData.filter(r => {
+    if (!filter) return true;
+    return (r.clientEmail || '').toLowerCase().includes(filter)
+        || (r.tierKey || '').toLowerCase().includes(filter)
+        || (r.grantKey || '').toLowerCase().includes(filter);
+  });
+
+  rows = rows.slice().sort((a, b) => {
+    let av, bv;
+    if (sortKey === 'maxPct') { av = maxPct(a); bv = maxPct(b); }
+    else if (sortKey === 'rounds') { av = a.rounds; bv = b.rounds; }
+    else if (sortKey === 'runs')   { av = a.runs;   bv = b.runs; }
+    else if (sortKey === 'assets') { av = a.assets; bv = b.assets; }
+    else { av = (a.clientEmail || '').toLowerCase(); bv = (b.clientEmail || '').toLowerCase(); sortDir = 1; }
+    if (av < bv) return sortDir;
+    if (av > bv) return -sortDir;
+    return 0;
+  });
+
+  document.getElementById('usage-count').textContent = `${rows.length} client${rows.length !== 1 ? 's' : ''}`;
+
+  const c = document.getElementById('usage-container');
+  if (!rows.length) {
+    c.innerHTML = '<p class="empty">No usage data this billing period.</p>';
+    return;
+  }
+
+  const hasLimits = usageData.some(r => r.roundsLimit > 0);
+
+  const sortArrow = dir => dir === -1 ? '↓' : '↑';
+
+  c.innerHTML = `<table>
+    <thead><tr>
+      <th><button class="sort-btn ${sortKey==='email'?'active':''}" onclick="setSort('email')">Client ${sortKey==='email'?sortArrow(sortDir):''}</button></th>
+      <th>Tier / Grant</th>
+      <th><button class="sort-btn ${sortKey==='rounds'?'active':''}" onclick="setSort('rounds')">Rounds (week) ${sortKey==='rounds'?sortArrow(sortDir):''}</button></th>
+      <th><button class="sort-btn ${sortKey==='runs'?'active':''}" onclick="setSort('runs')">Runs (month) ${sortKey==='runs'?sortArrow(sortDir):''}</button></th>
+      <th><button class="sort-btn ${sortKey==='assets'?'active':''}" onclick="setSort('assets')">Assets (month) ${sortKey==='assets'?sortArrow(sortDir):''}</button></th>
+      <th><button class="sort-btn ${sortKey==='maxPct'?'active':''}" onclick="setSort('maxPct')">Peak % ${sortKey==='maxPct'?sortArrow(sortDir):''}</button></th>
+    </tr></thead>
+    <tbody>
+    ${rows.map(r => {
+      const mp = maxPct(r);
+      const mpStr = mp >= 0 ? `<span class="pct-badge ${pctBadgeClass(mp)}">${mp}%</span>` : '<span class="pct-none" style="color:var(--muted);font-size:12px">—</span>';
+      return `<tr>
+        <td>
+          <div class="client-email">${esc(r.clientEmail || '—')}</div>
+          <div class="client-id">${esc(r.clientUserId)}</div>
+        </td>
+        <td>
+          ${tierBadge(r.tierKey)}
+          ${r.grantKey ? `<div style="font-size:10px;color:var(--label);margin-top:3px">${esc(r.grantKey)}</div>` : ''}
+        </td>
+        <td>${usageCell(r.rounds, r.roundsLimit)}</td>
+        <td>${usageCell(r.runs, r.runsLimit)}</td>
+        <td>${usageCell(r.assets, r.assetsLimit)}</td>
+        <td>${mpStr}</td>
+      </tr>`;
+    }).join('')}
+    </tbody>
+  </table>`;
+}
+
+function setSort(key) {
+  if (sortKey === key) {
+    sortDir = -sortDir;
+  } else {
+    sortKey = key;
+    sortDir = key === 'email' ? 1 : -1;
+  }
+  renderUsage();
+}
+
+async function loadStatus() {
+  try {
+    const res = await fetch('/api/admin/quotas/status', { credentials: 'include' });
+    if (!res.ok) throw new Error(res.status);
+    const d = await res.json();
+    const badge  = document.getElementById('enforce-badge');
+    const label  = document.getElementById('enforce-label');
+    const meta   = document.getElementById('enforce-meta');
+    const period = document.getElementById('period-label');
+
+    badge.className = 'enforce-badge ' + (d.enforce ? 'on' : 'off');
+    label.textContent = 'Quota Enforcement: ' + (d.enforce ? 'ON' : 'OFF');
+    meta.innerHTML = `Billing period: <strong>${d.currentMonth}</strong> &nbsp;·&nbsp; Current week: <strong>${d.currentWeek}</strong>`;
+    period.textContent = d.currentMonth;
+  } catch (e) {
+    document.getElementById('enforce-badge').querySelector('#enforce-label').textContent = 'Error loading status';
+  }
+}
+
+async function loadTiers() {
+  try {
+    const res = await fetch('/api/admin/quotas/config', { credentials: 'include' });
+    if (!res.ok) throw new Error(res.status);
+    const tiers = await res.json();
+    const c = document.getElementById('tiers-container');
+    if (!tiers.length) { c.innerHTML = '<p class="empty">No tiers defined.</p>'; return; }
+
+    c.innerHTML = `<table>
+      <thead><tr>
+        <th>Tier</th>
+        <th>Consultant Rounds / Week</th>
+        <th>Improvement Runs / Month</th>
+        <th>Social Assets / Month</th>
+        <th>Rollover Weeks</th>
+      </tr></thead>
+      <tbody>
+      ${tiers.map(t => `<tr>
+        <td><span class="tier-badge ${t.tierKey}">${esc(t.tierKey)}</span></td>
+        <td class="num">${t.roundsPerWeek}</td>
+        <td class="num">${t.runsPerMonth}</td>
+        <td class="num">${t.assetsPerMonth}</td>
+        <td class="num">${t.rolloverMaxWeeks}</td>
+      </tr>`).join('')}
+      </tbody>
+    </table>`;
+  } catch (e) {
+    document.getElementById('tiers-container').innerHTML = '<p class="empty">Failed to load tier config.</p>';
+  }
+}
+
+async function loadUsage() {
+  try {
+    const res = await fetch('/api/admin/quotas/usage', { credentials: 'include' });
+    if (!res.ok) throw new Error(res.status);
+    usageData = await res.json();
+
+    const hasLimits = usageData.some(r => r.roundsLimit > 0);
+    document.getElementById('no-limits-note').style.display = (!hasLimits && usageData.length > 0) ? 'block' : 'none';
+
+    renderUsage();
+  } catch (e) {
+    document.getElementById('usage-container').innerHTML = '<p class="empty">Failed to load usage data.</p>';
+    toast('Error loading usage: ' + e.message);
+  }
+}
+
+loadStatus();
+loadTiers();
+loadUsage();
+</script>
+</body>
+</html>
