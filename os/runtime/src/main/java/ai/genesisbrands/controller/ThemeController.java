@@ -23,11 +23,25 @@ import java.util.Map;
 public class ThemeController {
 
     private final ThemeService themeService;
+    private final ai.genesisbrands.security.AdminAuthHelper adminAuth;
 
     @GetMapping
-    @Operation(summary = "List all installed themes")
-    public List<Theme> list() {
-        return themeService.list();
+    @Operation(summary = "List installed themes; BASE only unless an admin asks for client variants")
+    public List<Theme> list(@RequestParam(defaultValue = "false") boolean includeClient,
+                            jakarta.servlet.http.HttpServletRequest req) {
+        if (includeClient && !adminAuth.isAdminRequest(req)) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Admin only");
+        }
+        return themeService.list(includeClient);
+    }
+
+    @PostMapping("/{id}/regenerate")
+    @Operation(summary = "Rebuild a client theme variant from the client's current brand (admin only)")
+    public Theme regenerate(@PathVariable String id, jakarta.servlet.http.HttpServletRequest req) {
+        if (!adminAuth.isAdminRequest(req)) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Admin only");
+        }
+        return themeService.regenerate(id);
     }
 
     @GetMapping(value = "/active/styles.css", produces = "text/css")

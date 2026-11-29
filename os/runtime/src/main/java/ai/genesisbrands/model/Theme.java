@@ -41,6 +41,33 @@ public class Theme {
     @Column(name = "logo_content_type", length = 64)
     private String logoContentType;
 
+    /** BASE (also when null, for rows written before variants existed) or CLIENT. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private Kind kind = Kind.BASE;
+
+    /** CLIENT only: the base theme the variant derives from. */
+    @Column(name = "base_theme_id", length = 64)
+    private String baseThemeId;
+
+    /** CLIENT only: opaque client reference, never a tenant model. */
+    @Column(name = "owner_ref", length = 128)
+    private String ownerRef;
+
+    @Column(name = "generated_at")
+    private Instant generatedAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
+
+    public enum Kind { BASE, CLIENT }
+
+    public Kind getKind() {
+        return kind == null ? Kind.BASE : kind;
+    }
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isClientVariant() {
+        return getKind() == Kind.CLIENT;
+    }
 }

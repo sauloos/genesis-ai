@@ -26,25 +26,29 @@ records the change here.
 
 ## Architecture upgrades (extend, don't replace)
 
-### U1 — Theme variants (os/runtime `Theme`)
-- New columns:
-  - `kind`: `BASE` (default) or `CLIENT`.
-  - `baseThemeId`: the base theme a variant derives from.
-  - `ownerRef`: an opaque client reference string. It is never a tenant model.
-  - `generatedAt`.
-- A CLIENT variant is built from a base theme plus brand tokens from the new core SPI
-  **`ClientBrandProvider`**. That SPI returns `ClientBrand { palette[], headingFont, bodyFont,
-  logoSvg/logoUrl, name, tagline }` for a clientUserId. brands/app implements it from the chosen
-  direction.
-- `ThemeService.variantFor(clientRef)` creates the variant or refreshes it when stale. It checks
-  contrast (WCAG AA for text tokens) and falls back to the base token when a check fails.
-- `GET /api/client/brand-theme.css` serves the variant for the signed-in client. It is
-  registered conditionally, like `ClientWorkspaceConfiguration`.
-- The admin theme list shows BASE only by default. A "Show client variants" toggle reveals CLIENT
-  rows, read-only with their owner and base. They can be regenerated or deleted, and are never
-  activated globally.
+### U1 — Theme variants (os/runtime `Theme`) — BUILT (stream T)
+- New `Theme` columns: `kind` (`BASE` default / `CLIENT`; null reads as BASE), `baseThemeId`,
+  `ownerRef` (opaque client reference, never a tenant model), `generatedAt`. For a CLIENT row,
+  `version` holds a fingerprint of base theme + brand, used for staleness.
+- Core SPI **`ClientBrandProvider.brandFor(clientUserId)`** returns `Optional<ClientBrand>`:
+  `ClientBrand(name, tagline, List<Swatch(hex, role)> palette, headingFont, bodyFont, logoSvg,
+  logoUrl, version)`. brands/app implements it as `EngagementClientBrandProvider` (the client's
+  latest DONE engagement, chosen direction).
+- `ThemeService.variantFor(clientRef)` creates the variant or refreshes it when stale;
+  `ThemeService.regenerate(id)` forces it. `ThemeVariantBuilder` derives tokens (`--theme-accent`,
+  `-link-color`, `-accent-muted`, `-accent-border`, `-input-border-focus`, `-text-primary`,
+  `--theme-font-heading`, `--theme-font-body`) and falls back to the base token when WCAG AA fails
+  (4.5:1 text, 3:1 focus ring, against the base `--theme-body-bg`). Fonts are imported only when
+  listed in `themes-google-fonts.txt`.
+- `GET /api/client/brand-theme.css` serves the variant for the signed-in client (empty 200 with no
+  session or brand). Registered by `ClientBrandThemeConfiguration` when a provider exists and
+  `genesis.themes.client-variants.enabled` is true (dev default true). `flow-runtime.html` links it
+  after the theme CSS for flows on the active theme when a client session cookie exists.
+- Admin: `GET /api/themes` lists BASE only; `?includeClient=true` (admin only) adds CLIENT rows.
+  `POST /api/themes/{id}/regenerate` (admin only) and DELETE act on them. `activate()` rejects them.
+  The themes page has a "Show client variants" toggle with read-only owner/base cards.
 - The renderer and mockups (U4) take their brand tokens from the same variant, so customer pages
-  and printed goods match.
+  and printed goods match. Not yet wired: the renderer reading `ClientBrand`/the variant.
 
 ### U2 — Widget host upgrades (loader.js / flow-runtime, additive ctx members)
 - `ctx.panel.open({ title, mount(container) })` / `ctx.panel.close()`: a host-provided drawer

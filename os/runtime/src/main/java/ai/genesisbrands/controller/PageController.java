@@ -27,6 +27,10 @@ public class PageController {
     private final PageFlowRepository pageFlowRepo;
     private final String flowRuntimeTemplate = readClasspathResource("static/flow-runtime.html");
 
+    /** Off unless enabled (on in dev); only has an effect when a tenant supplies a ClientBrandProvider. */
+    @Value("${genesis.themes.client-variants.enabled:false}")
+    private boolean clientVariantsEnabled;
+
     @Value("${genesis.google-oauth.client-id:}")
     private String googleOauthClientId;
 
@@ -53,7 +57,8 @@ public class PageController {
      */
     @GetMapping("/flow-runtime.html")
     public ResponseEntity<String> flowRuntime(
-            @RequestParam(required = false) String slug, @RequestParam(required = false) String rootPrefix) {
+            @RequestParam(required = false) String slug, @RequestParam(required = false) String rootPrefix,
+            jakarta.servlet.http.HttpServletRequest request) {
         String slugJson;
         String rootPrefixJson;
         String googleClientIdJson;
@@ -66,10 +71,16 @@ public class PageController {
         }
         String themeStylesUrl = slug == null ? DEFAULT_THEME_STYLES_URL
             : pageFlowRepo.findLiveByRoute(rootPrefix, slug).map(PageController::themeStylesUrl).orElse(DEFAULT_THEME_STYLES_URL);
+        // The client's brand variant goes after the theme CSS, only for a signed-in client and only
+        // on flows that use the active theme (a flow's own theme override is left alone).
+        boolean activeTheme = themeStylesUrl.equals(DEFAULT_THEME_STYLES_URL);
+        String brandLink = clientVariantsEnabled && activeTheme
+            && ai.genesisbrands.security.ClientAuthFilter.extractSessionCookie(request) != null
+            ? "<link rel=\"stylesheet\" href=\"/api/client/brand-theme.css\">" : "";
         String html = flowRuntimeTemplate
             .replace(SLUG_MARKER, "<script>window.__PF_SLUG__ = " + slugJson + "; window.__PF_ROOT_PREFIX__ = " + rootPrefixJson
                 + "; window.__PF_GOOGLE_CLIENT_ID__ = " + googleClientIdJson + ";</script>")
-            .replace(THEME_MARKER, "<link rel=\"stylesheet\" href=\"" + themeStylesUrl + "\">");
+            .replace(THEME_MARKER, "<link rel=\"stylesheet\" href=\"" + themeStylesUrl + "\">" + brandLink);
         return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(html);
     }
 

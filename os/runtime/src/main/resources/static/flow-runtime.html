@@ -22,7 +22,7 @@
   }
 
   body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: var(--theme-font-body, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
     min-height: 100vh; color: var(--theme-text-primary); background: var(--theme-body-bg);
     display: flex; flex-direction: column; align-items: center; position: relative;
   }
@@ -31,6 +31,7 @@
     background: var(--theme-bg-image) var(--theme-bg-position, center center) / var(--theme-bg-size, cover) no-repeat;
     transform: var(--theme-bg-transform, none); z-index: -2;
   }
+  h1, h2, h3 { font-family: var(--theme-font-heading, inherit); }
   body::after { content: ''; position: fixed; inset: 0; background: var(--theme-bg-overlay); z-index: -1; }
 
   #card {
