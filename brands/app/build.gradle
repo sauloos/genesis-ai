@@ -44,6 +44,7 @@ dependencies {
     implementation project(':brands:widgets:accountSettings')
     implementation project(':brands:widgets:brandResults')
     implementation project(':brands:widgets:logoAssessment')
+    implementation project(':brands:widgets:journeyProgress')
     implementation project(':os:widgets:login')
     implementation project(':os:widgets:dashboardAgents')
     implementation project(':os:widgets:dashboardAssets')

@@ -1,0 +1,169 @@
+/* Journey Progress widget — theme tokens only; no hex/rgb/hsl literals */
+
+.jp-view { padding: 0; }
+
+/* ── Loading / empty ──────────────────────────────────────────────── */
+.jp-loading {
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 0; color: var(--theme-text-muted); font-size: 13px;
+}
+.jp-loading-text { font-size: 13px; color: var(--theme-text-muted); }
+.jp-empty { font-size: 13px; color: var(--theme-text-muted); margin: 0; padding: 8px 0; }
+
+/* ── Step list ────────────────────────────────────────────────────── */
+.jp-steps {
+  list-style: none;
+  margin: 0; padding: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Each step + its trailing connector are wrapped in the li */
+.jp-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  flex: 1;
+  min-width: 72px;
+  padding: 0 4px;
+}
+
+/* ── Connector line between steps ────────────────────────────────── */
+.jp-connector {
+  position: absolute;
+  top: 20px;
+  left: calc(50% + 20px);
+  right: calc(-50% + 20px);
+  height: 2px;
+  background: var(--theme-border);
+  z-index: 0;
+}
+.jp-connector-done {
+  background: var(--theme-success);
+}
+
+/* ── Icon circle ──────────────────────────────────────────────────── */
+.jp-icon {
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  position: relative;
+  z-index: 1;
+  transition: background 0.25s, border-color 0.25s;
+  flex-shrink: 0;
+}
+
+.jp-icon svg {
+  width: 18px; height: 18px;
+  display: block;
+}
+
+/* Completed step */
+.jp-done .jp-icon {
+  background: var(--theme-success);
+  border: 2px solid var(--theme-success);
+  color: var(--theme-surface);
+}
+
+/* Active step */
+.jp-active .jp-icon {
+  background: color-mix(in srgb, var(--theme-primary) 12%, transparent);
+  border: 2px solid var(--theme-primary);
+  color: var(--theme-primary);
+}
+
+/* Upcoming step */
+.jp-upcoming .jp-icon {
+  background: var(--theme-surface);
+  border: 2px solid var(--theme-border);
+  color: var(--theme-text-faint);
+}
+
+/* ── Spinner on active icon ───────────────────────────────────────── */
+.jp-active .jp-icon svg:first-child { display: none; }
+
+.jp-spinner {
+  width: 20px !important; height: 20px !important;
+  color: var(--theme-primary);
+  animation: jp-spin 1s linear infinite;
+}
+
+@keyframes jp-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* ── Text labels ──────────────────────────────────────────────────── */
+.jp-text {
+  display: flex; flex-direction: column; align-items: center;
+  margin-top: 10px; gap: 2px; text-align: center;
+}
+
+.jp-label {
+  font-size: 12px; font-weight: 600; line-height: 1.2;
+  transition: color 0.2s;
+}
+
+.jp-done .jp-label    { color: var(--theme-success); }
+.jp-active .jp-label  { color: var(--theme-primary); }
+.jp-upcoming .jp-label { color: var(--theme-text-muted); }
+
+.jp-desc {
+  font-size: 11px; color: var(--theme-text-faint); line-height: 1.3;
+  display: none; /* hidden on small screens; shown below md breakpoint */
+}
+
+/* ── Responsive: stack vertically on narrow viewports ─────────────── */
+@media (max-width: 540px) {
+  .jp-steps {
+    flex-direction: column;
+    gap: 0;
+    overflow-x: visible;
+  }
+
+  .jp-step {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 0 0 20px;
+    flex: none;
+    width: 100%;
+  }
+
+  .jp-connector {
+    position: absolute;
+    top: 40px;
+    left: 19px;
+    right: auto;
+    width: 2px;
+    height: calc(100% - 40px);
+    background: var(--theme-border);
+  }
+  .jp-connector-done {
+    background: var(--theme-success);
+  }
+
+  .jp-icon {
+    flex-shrink: 0;
+  }
+
+  .jp-text {
+    align-items: flex-start;
+    text-align: left;
+    margin-top: 8px;
+  }
+
+  .jp-desc {
+    display: block;
+  }
+}
+
+/* On wider screens show descriptions too */
+@media (min-width: 700px) {
+  .jp-desc { display: block; }
+}
