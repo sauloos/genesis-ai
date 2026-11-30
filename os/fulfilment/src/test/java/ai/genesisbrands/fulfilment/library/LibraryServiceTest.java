@@ -21,7 +21,7 @@ class LibraryServiceTest {
         List<ClientWorkItem.Variant> vs = List.of("ANCHORED", "EVOLVED", "DISRUPTIVE").stream()
             .map(k -> new ClientWorkItem.Variant(k, k.equals(chosenKey), List.of(asset("Brand book")), List.of()))
             .toList();
-        return new ClientWorkItem(id, "Brand", true, vs, false, null);
+        return new ClientWorkItem(id, "Brand", true, vs, false, null, false, null);
     }
 
     @Test
@@ -60,7 +60,7 @@ class LibraryServiceTest {
     @Test
     void lockedVariantIsNotDownloadable() {
         var locked = new ClientWorkItem.Variant("DISRUPTIVE", false, List.of(), List.of(), null, true);
-        var w = new ClientWorkItem("w", "B", true, List.of(locked), false, null);
+        var w = new ClientWorkItem("w", "B", true, List.of(locked), false, null, false, null);
         var e = LibraryService.deliverableEntries(new LibraryService.VariantRef(w, locked, false));
         assertTrue(e.get(0).locked());
         assertFalse(e.get(0).ready());

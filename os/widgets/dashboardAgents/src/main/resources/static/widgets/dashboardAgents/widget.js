@@ -18,21 +18,22 @@ async function resolveTarget() {
   const res = await fetch('/api/client/workspace', { headers: HEADERS });
   if (!res.ok) throw new Error(String(res.status));
   const items = await res.json();
-  for (const item of items) {
-    if (!item.unlocked) continue;
-    const chosen = (item.variants || []).find(v => v.chosen);
-    if (chosen) return { engagementId: item.id, direction: chosen.key };
-  }
-  return null;
+  // The provider flags the newest delivered item `current`; regeneration targets that one.
+  // A provider that does not set it falls back to the first (newest) eligible item.
+  const eligible = items.filter(i => i.unlocked && (i.variants || []).some(v => v.chosen));
+  const item = eligible.find(i => i.current) || eligible[0];
+  if (!item) return null;
+  return { engagementId: item.id, direction: item.variants.find(v => v.chosen).key };
 }
 
-function openAgentDialog(agentId, displayName, target, ctx) {
+function openAgentDialog(agentId, displayName, target, ctx, opener) {
+  const titleId = `da-title-${agentId}-${Date.now()}`;
   const backdrop = document.createElement('div');
   backdrop.className = 'da-dialog-backdrop';
   backdrop.innerHTML = `
-    <div class="da-dialog">
+    <div class="da-dialog" role="dialog" aria-modal="true" aria-labelledby="${titleId}" tabindex="-1">
       <div class="da-dialog-header">
-        <div class="da-dialog-title">${esc(displayName)}</div>
+        <div class="da-dialog-title" id="${titleId}">${esc(displayName)}</div>
         <button class="da-dialog-close" type="button" aria-label="Close">&times;</button>
       </div>
       <div class="da-dialog-body"><div class="da-dialog-body-inner"></div></div>
@@ -41,8 +42,28 @@ function openAgentDialog(agentId, displayName, target, ctx) {
   document.body.appendChild(backdrop);
   backdrop.classList.add('open');
 
-  const close = () => backdrop.remove();
+  const dialog = backdrop.querySelector('.da-dialog');
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+    if (e.key !== 'Tab') return;
+    const f = [...dialog.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter(n => !n.disabled && n.offsetParent !== null);
+    if (!f.length) { e.preventDefault(); dialog.focus(); return; }
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+  let closed = false;
+  function close() {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener('keydown', onKey, true);
+    backdrop.remove();
+    if (opener && opener.isConnected) opener.focus();
+  }
+  document.addEventListener('keydown', onKey, true);
   backdrop.querySelector('.da-dialog-close').onclick = close;
+  backdrop.querySelector('.da-dialog-close').focus();
   backdrop.onclick = (e) => { if (e.target === backdrop) close(); };
 
   import('/widgets/agent-loader.js').then(({ mountAgentLiveView }) => {
@@ -84,15 +105,20 @@ export async function mount(container, widget, ctx) {
     listEl.innerHTML = '';
     agents.forEach(a => {
       const clickable = a.hasLiveView && (!a.requiresEngagementContext || !!target);
-      const card = document.createElement('div');
+      const name = a.customerLabel || a.displayName;
+      const desc = a.customerDescription || a.description;
+      const card = document.createElement('button');
+      card.type = 'button';
       card.className = clickable ? 'da-card clickable' : 'da-card';
       card.innerHTML = `
-        <div class="da-name">${esc(a.displayName)}</div>
-        <div class="da-desc">${esc(a.description)}</div>
-        <div class="da-badge${clickable ? ' live' : ''}">${clickable ? 'Manage' : 'Available once your brand is ready'}</div>
+        <span class="da-name">${esc(name)}</span>
+        <span class="da-desc">${esc(desc)}</span>
+        ${clickable ? '' : '<span class="da-badge">Available once your brand is ready</span>'}
       `;
       if (clickable) {
-        card.onclick = () => openAgentDialog(a.agentId, a.displayName, target || {}, ctx || {});
+        card.onclick = () => openAgentDialog(a.agentId, name, target || {}, ctx || {}, card);
+      } else {
+        card.disabled = true;
       }
       listEl.appendChild(card);
     });

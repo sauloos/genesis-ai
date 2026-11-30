@@ -179,6 +179,71 @@ export function mount(container, widget, ctx = {}) {
   panel.appendChild(list);
   container.appendChild(panel);
 
+  // Approve / Reject are undoable for UNDO_MS: the decision is sent only when the toast closes
+  // without Undo. One decision waits at a time; starting another sends the earlier one first.
+  const UNDO_MS = 5000;
+  const toastHost = el('div', 'ainb-toast-host');
+  toastHost.setAttribute('role', 'status');
+  toastHost.setAttribute('aria-live', 'polite');
+  panel.appendChild(toastHost);
+  let waiting = null;
+
+  async function send(item, decision, feedback, keepalive) {
+    if (simulate) {
+      Object.assign(SAMPLE.find(s => s.id === item.id), { status: decision === 'approve' ? 'APPROVED' : 'REJECTED', feedback });
+      return;
+    }
+    const r = await fetch(`${BASE}/inbox/${encodeURIComponent(item.id)}/${decision}`, {
+      method: 'POST', credentials: 'include', headers: HEADERS, keepalive: !!keepalive, body: JSON.stringify({ feedback })
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || `Something went wrong (${r.status}).`);
+  }
+
+  // Resolves true when the decision was sent, false when undone or failed (onFail gets the error).
+  function decideWithUndo(item, decision, feedback, onUndo, onFail) {
+    if (waiting) waiting.flush();
+    const past = decision === 'approve' ? 'Approved' : 'Rejected';
+    const text = el('span', 'ainb-toast-text', `${past}: ${item.title}.`);
+    const undo = el('button', 'ainb-toast-undo', 'Undo');
+    undo.type = 'button';
+    const toast = el('div', 'ainb-toast');
+    toast.append(text, undo);
+    toastHost.replaceChildren(toast);
+    let timer = null;
+    let done = false;
+    const finish = async () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      window.removeEventListener('pagehide', onHide);
+      toast.remove();
+      waiting = null;
+      try {
+        await send(item, decision, feedback);
+        if (openId === item.id) openId = null;
+        await load();
+      } catch (err) { onFail(err); }
+    };
+    const onHide = () => {
+      if (done) return;
+      done = true;
+      send(item, decision, feedback, true).catch(() => {});
+    };
+    undo.addEventListener('click', () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      window.removeEventListener('pagehide', onHide);
+      toast.remove();
+      waiting = null;
+      onUndo();
+    });
+    window.addEventListener('pagehide', onHide);
+    timer = setTimeout(finish, UNDO_MS);
+    waiting = { flush: finish };
+    undo.focus();
+  }
+
   async function load() {
     tabButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.key === filter)));
     if (simulate) {
@@ -257,22 +322,15 @@ export function mount(container, widget, ctx = {}) {
     for (const [decision, text] of [['approve', 'Approve'], ['reject', 'Reject']]) {
       const b = el('button', `ainb-btn ainb-btn-${decision}`, text);
       b.type = 'button';
-      b.addEventListener('click', async () => {
+      b.addEventListener('click', () => {
         actions.querySelectorAll('button').forEach(x => { x.disabled = true; });
-        try {
-          if (simulate) {
-            Object.assign(SAMPLE.find(s => s.id === item.id), { status: decision === 'approve' ? 'APPROVED' : 'REJECTED', feedback: note.value.trim() || null });
-          } else {
-            await fetch(`${BASE}/inbox/${encodeURIComponent(item.id)}/${decision}`, {
-              method: 'POST', credentials: 'include', headers: HEADERS, body: JSON.stringify({ feedback: note.value.trim() || null })
-            }).then(async r => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || `Something went wrong (${r.status}).`); });
-          }
-          openId = null;
-          await load();
-        } catch (err) {
-          error.textContent = err.message;
-          actions.querySelectorAll('button').forEach(x => { x.disabled = false; });
-        }
+        error.textContent = '';
+        decideWithUndo(item, decision, note.value.trim() || null,
+          () => { actions.querySelectorAll('button').forEach(x => { x.disabled = false; }); b.focus(); },
+          (err) => {
+            error.textContent = err.message;
+            actions.querySelectorAll('button').forEach(x => { x.disabled = false; });
+          });
       });
       actions.appendChild(b);
     }

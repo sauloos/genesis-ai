@@ -101,6 +101,20 @@ class EngagementWorkspaceProviderTest {
     }
 
     @Test
+    void listMineMarksOnlyTheNewestDeliveredEngagementCurrent() throws Exception {
+        Engagement newest = engagement(Engagement.Status.DONE, "u1", direction("EVOLVED", null, null, null));
+        newest.setId("new");
+        Engagement older = engagement(Engagement.Status.DONE, "u1", direction("ANCHORED", null, null, null));
+        older.setId("old");
+        when(repo.findAllByClientUserIdOrderByCreatedAtDesc("u1")).thenReturn(List.of(newest, older));
+
+        List<ClientWorkItem> items = provider.listMine("u1");
+
+        assertThat(items).extracting(ClientWorkItem::current).containsExactly(true, false);
+        assertThat(items.get(0).completedAt()).isNotNull();
+    }
+
+    @Test
     void listMineFillsTheDecisionForTheCurrentVariant() throws Exception {
         var purpose = new DirectionBrief.PurposeDerivation("  A calmer voice ", "t", "Sage", "r", "v",
             List.of("Your name", " ", "Your colours", "Your roots", "A fourth"),

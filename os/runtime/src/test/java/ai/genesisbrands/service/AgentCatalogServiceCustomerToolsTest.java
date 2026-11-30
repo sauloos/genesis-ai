@@ -65,7 +65,7 @@ class AgentCatalogServiceCustomerToolsTest {
         AgentCatalogConfig[] saved = new AgentCatalogConfig[1];
         when(repo.save(org.mockito.ArgumentMatchers.any())).thenAnswer(inv -> saved[0] = inv.getArgument(0));
         service.updateConfig("stationery",
-            new AgentCatalogService.UpdateAgentConfigRequest(false, null, null, null, null, true));
+            new AgentCatalogService.UpdateAgentConfigRequest(false, null, null, null, null, true, null, null));
         assertThat(saved[0].isAvailableForConsultant()).isTrue();
         assertThat(saved[0].isAvailableForLiveView()).isFalse();
     }
@@ -88,7 +88,7 @@ class AgentCatalogServiceCustomerToolsTest {
         when(repo.findById("signage")).thenReturn(Optional.empty());
         AgentCatalogConfig[] saved = new AgentCatalogConfig[1];
         when(repo.save(org.mockito.ArgumentMatchers.any())).thenAnswer(inv -> saved[0] = inv.getArgument(0));
-        svc.updateConfig("signage", new AgentCatalogService.UpdateAgentConfigRequest(null, false, null, null, null, null));
+        svc.updateConfig("signage", new AgentCatalogService.UpdateAgentConfigRequest(null, false, null, null, null, null, null, null));
         assertThat(saved[0].isAvailableForLiveView()).isFalse();
         assertThat(saved[0].isAvailableForConsultant()).isTrue();
         assertThat(saved[0].isAvailableForPlayground()).isFalse();

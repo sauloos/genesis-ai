@@ -38,7 +38,7 @@ public class AgentCatalogService {
         return agents.stream()
             .map(this::toEntry)
             .filter(AgentCatalogEntry::availableForLiveView)
-            .map(e -> new PublicAgentEntry(e.agentId(), e.displayName(), e.description(), e.icon(), e.chatBased(), e.hasLiveView(), e.requiresEngagementContext()))
+            .map(e -> new PublicAgentEntry(e.agentId(), e.displayName(), e.description(), e.icon(), e.chatBased(), e.hasLiveView(), e.requiresEngagementContext(), e.customerLabel(), e.customerDescription()))
             .toList();
     }
 
@@ -145,6 +145,8 @@ public class AgentCatalogService {
         if (req.toolsEnabled() != null) config.setToolsEnabled(req.toolsEnabled());
         if (req.availableForConnectors() != null) config.setAvailableForConnectors(req.availableForConnectors());
         if (req.availableForConsultant() != null) config.setAvailableForConsultant(req.availableForConsultant());
+        if (req.customerLabel() != null) config.setCustomerLabel(blankToNull(req.customerLabel()));
+        if (req.customerDescription() != null) config.setCustomerDescription(blankToNull(req.customerDescription()));
         config.setUpdatedAt(Instant.now());
 
         configRepository.save(config);
@@ -155,6 +157,10 @@ public class AgentCatalogService {
     public void resetConfig(String agentId) {
         findAgent(agentId);
         configRepository.deleteById(agentId);
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 
     private Optional<CoreAgent> agent(String agentId) {
@@ -193,7 +199,9 @@ public class AgentCatalogService {
             config.map(AgentCatalogConfig::isAvailableForConnectors).orElse(false),
             config.map(AgentCatalogConfig::isAvailableForConsultant).orElse(agent.defaultAvailableForConsultant()),
             agent.outputMode(),
-            agent.producesAssetKinds()
+            agent.producesAssetKinds(),
+            config.map(AgentCatalogConfig::getCustomerLabel).filter(s -> !s.isBlank()).orElseGet(agent::customerLabel),
+            config.map(AgentCatalogConfig::getCustomerDescription).filter(s -> !s.isBlank()).orElseGet(agent::customerDescription)
         );
     }
 
@@ -206,16 +214,19 @@ public class AgentCatalogService {
         boolean supportsToolUse, boolean toolsEnabled,
         boolean requiresEngagementContext, boolean hasPlaygroundView,
         boolean availableForConnectors,
-        boolean availableForConsultant, OutputMode outputMode, List<String> producesAssetKinds
+        boolean availableForConsultant, OutputMode outputMode, List<String> producesAssetKinds,
+        String customerLabel, String customerDescription
     ) {}
 
     public record UpdateAgentConfigRequest(
         Boolean availableForLiveView, Boolean availableForPlayground, Boolean abCompareEnabled, Boolean toolsEnabled,
-        Boolean availableForConnectors, Boolean availableForConsultant
+        Boolean availableForConnectors, Boolean availableForConsultant,
+        String customerLabel, String customerDescription
     ) {}
 
     public record PublicAgentEntry(
         String agentId, String displayName, String description, String icon,
-        boolean chatBased, boolean hasLiveView, boolean requiresEngagementContext
+        boolean chatBased, boolean hasLiveView, boolean requiresEngagementContext,
+        String customerLabel, String customerDescription
     ) {}
 }

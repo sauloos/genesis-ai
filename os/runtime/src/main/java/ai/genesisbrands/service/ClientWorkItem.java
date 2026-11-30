@@ -12,6 +12,9 @@ import java.util.List;
  * @param inProgress the item is still being produced; the dashboard re-checks until it isn't
  * @param statusNote a client-facing line about the item's state (e.g. why it has no assets
  *                   yet), or null
+ * @param current    true for the client's newest delivered item: the one agents regenerate
+ *                   into and the dashboard treats as "your brand now"
+ * @param completedAt when the item was delivered, or null while it is not finished
  */
 public record ClientWorkItem(
     String id,
@@ -19,7 +22,9 @@ public record ClientWorkItem(
     boolean unlocked,
     List<Variant> variants,
     boolean inProgress,
-    String statusNote
+    String statusNote,
+    boolean current,
+    Instant completedAt
 ) {
     /**
      * @param decision what a client needs to compare variants and pick one, or null when the

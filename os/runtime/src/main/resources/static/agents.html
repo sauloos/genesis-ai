@@ -381,6 +381,12 @@ function renderAgents(agents) {
           </label>
         ` : ''}
       </div>
+      <div class="settings-grid customer-names">
+        <label class="settings-field">Customer-facing name
+          <input data-name-field="customerLabel" value="${esc(a.customerLabel)}" placeholder="${esc(a.displayName)}"></label>
+        <label class="settings-field">Customer-facing description
+          <input data-name-field="customerDescription" value="${esc(a.customerDescription)}" placeholder="${esc(a.description)}"></label>
+      </div>
       <div class="settings"></div>
     </div>
   `).join('');
@@ -397,6 +403,19 @@ function renderAgents(agents) {
           toast('Saved.');
         } catch (e) {
           input.checked = !input.checked;
+          toast(e.message, false);
+        }
+      });
+    });
+    card.querySelectorAll('input[data-name-field]').forEach(input => {
+      input.addEventListener('change', async () => {
+        try {
+          await apiFetch(`/api/admin/agents/${agentId}/config`, {
+            method: 'PUT',
+            body: JSON.stringify({ [input.dataset.nameField]: input.value })
+          });
+          toast('Saved.');
+        } catch (e) {
           toast(e.message, false);
         }
       });
