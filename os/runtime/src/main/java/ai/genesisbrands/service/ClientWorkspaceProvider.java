@@ -16,4 +16,13 @@ public interface ClientWorkspaceProvider {
 
     Optional<ClientWorkItem.Variant> loadVersion(
         String workItemId, String variantKey, int versionNumber, String clientUserId);
+
+    /**
+     * Makes an archived version of one of the client's own variants current again; the version it
+     * replaces must stay reachable as an archived one. Optional: a tenant that keeps no versions
+     * leaves this, and the endpoint answers 404.
+     */
+    default void restoreVersion(String workItemId, String variantKey, int versionNumber, String clientUserId) {
+        throw new UnsupportedOperationException("Restoring versions is not offered here");
+    }
 }

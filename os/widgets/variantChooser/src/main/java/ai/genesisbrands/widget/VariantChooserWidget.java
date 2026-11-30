@@ -44,7 +44,9 @@ public class VariantChooserWidget implements WidgetDescriptor {
             // when another widget asks (bus 'direction.choose'). panel: inside that drawer.
             new WidgetConfigOption("mode", "Mode", OptionType.SELECT, List.of("page", "inline", "panel"), "page"),
             new WidgetConfigOption("panelTitle", "Drawer title", OptionType.STRING, List.of(), "Choose your direction"),
-            new WidgetConfigOption("workItemId", "Work item id (optional)", OptionType.STRING, List.of(), "")
+            new WidgetConfigOption("workItemId", "Work item id (optional)", OptionType.STRING, List.of(), ""),
+            // inline/panel: where to go once a direction is chosen (a path on this site); blank reloads the page.
+            new WidgetConfigOption("afterChooseUrl", "After choosing, go to (optional)", OptionType.STRING, List.of(), "")
         );
     }
 }

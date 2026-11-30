@@ -57,6 +57,22 @@ public class ClientWorkspaceController {
             .orElseThrow(() -> new NoSuchElementException("Version not found: " + versionNumber));
     }
 
+    @PostMapping("/{workItemId}/variants/{variantKey}/versions/{versionNumber}/restore")
+    @Operation(summary = "Make an archived version of one variant current again")
+    public void restore(
+        @PathVariable String workItemId,
+        @PathVariable String variantKey,
+        @PathVariable int versionNumber,
+        HttpServletRequest req
+    ) {
+        String clientUserId = requireClientUserId(req);
+        try {
+            provider.restoreVersion(workItemId, variantKey, versionNumber, clientUserId);
+        } catch (UnsupportedOperationException ex) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Restoring versions is not offered here");
+        }
+    }
+
     @PostMapping("/{workItemId}/variants/{variantKey}/choose")
     @Operation(summary = "Choose which variant of a work item is the client's own")
     public ClientWorkItem choose(

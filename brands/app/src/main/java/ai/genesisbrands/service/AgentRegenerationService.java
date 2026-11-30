@@ -225,6 +225,46 @@ public class AgentRegenerationService {
         }
     }
 
+    /**
+     * Makes an archived version of one direction current again. The output it replaces is archived
+     * first as the newest version, exactly like an approval, so nothing is ever lost and the client
+     * can go back. The snapshot keeps its own rendered PDF and logo package (each render has its own
+     * blob path), so nothing is re-run and no improvement run is spent.
+     */
+    public void restoreVersion(String engagementId, String direction, int versionNumber, String callerClientUserId) {
+        Engagement engagement = engagementRepo.findById(engagementId)
+            .orElseThrow(() -> new NoSuchElementException("Engagement not found: " + engagementId));
+        requireOwner(engagement, callerClientUserId);
+        if (!entitlements.owns(engagement, direction)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "That direction is not in your package");
+        }
+        String dir = direction.toUpperCase();
+        EngagementDirectionVersion version = versionRepo
+            .findByEngagementIdAndDirectionAndVersionNumber(engagementId, dir, versionNumber)
+            .orElseThrow(() -> new NoSuchElementException("Version not found: " + versionNumber));
+        try {
+            DirectionOutput snapshot = objectMapper.readValue(version.getDirectionOutputJson(), DirectionOutput.class);
+            EngagementResults results = objectMapper.readValue(engagement.getResultsJson(), EngagementResults.class);
+            List<DirectionOutput> directions = new ArrayList<>(results.directions());
+            int idx = -1;
+            for (int i = 0; i < directions.size(); i++) {
+                if (directions.get(i).direction().equalsIgnoreCase(dir)) { idx = i; break; }
+            }
+            if (idx < 0) throw new NoSuchElementException("Direction not found: " + direction);
+            archiveVersion(engagementId, directions.get(idx).direction(), directions.get(idx), null);
+            directions.set(idx, snapshot);
+            engagement.setResultsJson(objectMapper.writeValueAsString(new EngagementResults(directions)));
+            engagement.setUpdatedAt(Instant.now());
+            saveEngagement(engagement);
+            log.info("Engagement {} {} direction restored to version {}", engagementId, dir, versionNumber);
+        } catch (ResponseStatusException | NoSuchElementException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to restore version " + versionNumber + " of " + engagementId + "/" + dir
+                + ": " + e.getMessage(), e);
+        }
+    }
+
     /** Merges an awaiting-approval job's draft into the engagement, archiving the output it
      *  replaces as a new version first so it's never lost. */
     public AgentRegenerationJob approve(String jobId, String callerClientUserId) {

@@ -49,7 +49,7 @@ def build_plan(dashboard_cfg=None):
             ('main', 'journeyProgress', 'Journey progress', {'hideWhenDelivered': True}),
             # Shown only while a direction is still to be chosen; also opens the chooser drawer.
             ('main', 'variantChooser', 'Pick your brand', {
-                'mode': 'inline', 'heading': 'Pick your brand',
+                'mode': 'inline', 'afterChooseUrl': '/live/deliverables', 'heading': 'Pick your brand',
                 'intro': 'Your directions are ready. Compare them, look inside, then choose the one '
                          'that feels like you. Everything we make next follows it.'}),
             ('main', 'nextSteps', 'Next steps', {}),

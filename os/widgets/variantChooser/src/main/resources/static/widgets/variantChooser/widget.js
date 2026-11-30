@@ -101,6 +101,7 @@ export function mount(container, widget, ctx) {
           previous: current ? current.key : null,
           label: labelOf(item, variant.key),
           previousLabel: current ? labelOf(item, current.key) : null,
+          then: config.afterChooseUrl,
         });
       } catch (e) {
         controls.forEach(b => { b.disabled = false; });
@@ -132,8 +133,12 @@ export function mount(container, widget, ctx) {
     if (mode === 'look') {
       try {
         const viewer = await import('/widgets/documentPreview/viewer.js');
+        // A direction the client owns opens in full; its brand book PDF is then downloadable too.
+        const book = variant.locked ? null : (variant.assets || []).find(a => a.kind === 'document' && a.downloadUrl);
         await viewer.openDocumentPreview({
           workItemId: item.id, variantKey: variant.key,
+          downloadUrl: book ? book.downloadUrl : undefined,
+          downloadLabel: book ? 'Download PDF' : undefined,
           chooseLabel: `Choose ${name}`,
           onChoose: () => openDialog(item, variant, 'confirm', controls, pageError),
         });
@@ -388,7 +393,7 @@ export function mount(container, widget, ctx) {
     if (!ctx.panel || !ctx.mountWidget) return false;
     ctx.panel.open({
       title: config.panelTitle || 'Choose your direction',
-      mount: (body) => { ctx.mountWidget('variantChooser', body, { mode: 'panel', workItemId: config.workItemId }); },
+      mount: (body) => { ctx.mountWidget('variantChooser', body, { mode: 'panel', workItemId: config.workItemId, afterChooseUrl: config.afterChooseUrl }); },
     });
     return true;
   };

@@ -27,18 +27,26 @@ async function post(itemId, key) {
   }
 }
 
+/** A same-site path ("/live/deliverables"), or null: never another origin. */
+function safePath(url) {
+  return typeof url === 'string' && /^\/(?!\/)[^\s\\]*$/.test(url.trim()) ? url.trim() : null;
+}
+
 /**
- * Chooses key for itemId, then reloads. When it replaces another choice (previous), the next page
- * offers Undo. Throws on failure (err.status 409 when the package allows no switch).
+ * Chooses key for itemId, then reloads, or goes to `then` (a same-site path) when given. When it
+ * replaces another choice (previous), the next page offers Undo. Throws on failure (err.status
+ * 409 when the package allows no switch).
  */
-export async function chooseVariant(itemId, key, { previous, label, previousLabel } = {}) {
+export async function chooseVariant(itemId, key, { previous, label, previousLabel, then } = {}) {
   await post(itemId, key);
   if (previous && previous.toUpperCase() !== key.toUpperCase()) {
     try {
       sessionStorage.setItem(UNDO_KEY, JSON.stringify({ itemId, previous, label, previousLabel, at: Date.now() }));
     } catch (_) { /* no storage: the switch still happened, just without Undo */ }
   }
-  location.reload();
+  const next = safePath(then);
+  if (next && next !== location.pathname) location.assign(next);
+  else location.reload();
 }
 
 /** Shows the Undo toast for a switch made just before this page loaded, once. */

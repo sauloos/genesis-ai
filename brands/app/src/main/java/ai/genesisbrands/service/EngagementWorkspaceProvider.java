@@ -44,6 +44,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
     private final DirectionEntitlements entitlements;
     private final ProductOptionRepository productOptions;
     private final SoleDirectionAutoChooser autoChooser;
+    private final AgentRegenerationService regeneration;
 
     // Plain-words lines under each direction's name; tenant wording, so they are config.
     @Value("${genesis.brands.directions.descriptor.anchored:Builds on who you are today}")
@@ -134,6 +135,15 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
         return versionRepo.findByEngagementIdAndDirectionAndVersionNumber(
                 workItemId, variantKey.toUpperCase(), versionNumber)
             .flatMap(this::parseArchivedVariant);
+    }
+
+    @Override
+    public void restoreVersion(String workItemId, String variantKey, int versionNumber, String clientUserId) {
+        Engagement e = engagementRepo.findById(workItemId).orElse(null);
+        if (e == null || !clientUserId.equals(e.getClientUserId())) {
+            throw new NoSuchElementException("Work item not found: " + workItemId);
+        }
+        regeneration.restoreVersion(workItemId, variantKey, versionNumber, clientUserId);
     }
 
     @Override

@@ -50,6 +50,18 @@ class LibraryServiceTest {
         assertEquals(offer, a.offer());
         assertEquals("EVOLVED", a.chosenKey());
         assertEquals("Evolved", a.chosenLabel());
+        assertEquals(null, a.logoUrl());
+    }
+
+    @Test
+    void anOwnedAlternateCarriesItsLogo() {
+        var logo = new ClientWorkItem.Asset("image", "Anchored Logo", true, "/logo.png", "/zip", null);
+        var owned = new ClientWorkItem.Variant("ANCHORED", false, List.of(asset("Brand book"), logo), List.of());
+        var chosen = new ClientWorkItem.Variant("EVOLVED", true, List.of(asset("Brand book")), List.of());
+        var w = new ClientWorkItem("w", "B", true, List.of(chosen, owned), false, null, false, null);
+        var a = LibraryService.alternate(new LibraryService.VariantRef(w, owned, false));
+        assertEquals("/logo.png", a.logoUrl());
+        assertEquals(2, a.assetCount());
     }
 
     @Test

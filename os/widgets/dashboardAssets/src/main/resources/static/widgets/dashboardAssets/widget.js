@@ -142,7 +142,8 @@ function sampleLibrary() {
   ];
   const alternates = [
     { workItemId: 'w', key: 'ANCHORED', label: 'Anchored', descriptor: 'Keeps what people already know you for.',
-      previewUrl: null, colour: null, assetCount: 3, locked: false, offer: null, chosenKey: 'EVOLVED', chosenLabel: 'Evolved' },
+      previewUrl: null, colour: null, assetCount: 3, locked: false, offer: null, chosenKey: 'EVOLVED', chosenLabel: 'Evolved',
+      logoUrl: null, logoSvg: sampleSvg('logo') },
     { workItemId: 'w', key: 'DISRUPTIVE', label: 'Disruptive', descriptor: 'A clean break, louder and bolder.',
       previewUrl: null, colour: null, assetCount: 0, locked: true,
       offer: { priceLabel: '$49', priceCents: 4900, currency: 'usd', url: '#' }, chosenKey: 'EVOLVED', chosenLabel: 'Evolved' },
@@ -204,6 +205,11 @@ function openDrawer(state, entry) {
     root.appendChild(meta);
 
     if (current.locked) root.appendChild(lockedBlock(state, current));
+    if (!current.locked && isBook(current) && !simulate) {
+      const row = el('div', 'dass-actions');
+      row.appendChild(button('Read it', 'dass-btn dass-btn-primary', () => openBook(state, current)));
+      root.appendChild(row);
+    }
 
     const parent = current.derivedFrom && byId(current.derivedFrom);
     if (parent) {
@@ -292,6 +298,28 @@ function section(root, heading) {
   return s;
 }
 
+/** Opens the document viewer on one direction's brand book: full pages when the client owns it. */
+async function lookInside(workItemId, variantKey, opts) {
+  const viewer = await import('/widgets/documentPreview/viewer.js');
+  await viewer.openDocumentPreview(Object.assign({ workItemId, variantKey }, opts || {}));
+}
+
+function isBook(entry) {
+  return entry.source === 'deliverable' && (entry.kind === 'document' || entry.kind === 'pdf')
+    && !!entry.workItemId && !!entry.direction;
+}
+
+/** Reads a brand book in the viewer, with its PDF as the download; falls back to the drawer. */
+async function openBook(state, entry) {
+  if (state.simulate) { openDrawer(state, entry); return; }
+  const pdf = (entry.formats || []).find(f => /pdf$/i.test(String(f.key)));
+  try {
+    await lookInside(entry.workItemId, entry.direction, pdf ? { downloadUrl: pdf.url, downloadLabel: 'Download PDF' } : {});
+  } catch (_) {
+    openDrawer(state, entry);
+  }
+}
+
 function lockedBlock(state, entry) {
   const box = el('div', 'dass-locked');
   const note = el('p', 'dass-locked-note',
@@ -301,8 +329,7 @@ function lockedBlock(state, entry) {
   const look = button('Look inside', 'dass-btn', async () => {
     look.disabled = true;
     try {
-      const viewer = await import('/widgets/documentPreview/viewer.js');
-      await viewer.openDocumentPreview({ workItemId: entry.workItemId, variantKey: entry.direction });
+      await lookInside(entry.workItemId, entry.direction);
     } catch (_) {
       note.textContent = 'The preview is not available right now.';
     } finally { look.disabled = false; }
@@ -344,11 +371,12 @@ function versionsBlock(state, entry) {
   select.addEventListener('change', async () => {
     out.innerHTML = '';
     if (select.value === 'current') return;
-    if (state.simulate) { out.appendChild(el('p', 'dass-muted', 'Earlier versions are read-only; downloads are for the current version.')); return; }
+    if (state.simulate) { out.appendChild(el('p', 'dass-muted', 'Preview: you could make this version current again here.')); return; }
     select.disabled = true;
     try {
       const snap = await getJson(`/api/client/workspace/${encodeURIComponent(entry.workItemId)}/variants/${encodeURIComponent(entry.direction)}/versions/${select.value}`);
-      out.appendChild(el('p', 'dass-muted', `Viewing version ${select.value}. Read-only; downloads are for the current version.`));
+      const n = select.value;
+      out.appendChild(el('p', 'dass-muted', `Viewing version ${n}. Make it current to download it or build on it; the current one is kept as a version too.`));
       const list = el('ul', 'dass-kids');
       (snap.assets || []).forEach(a => {
         const li = el('li', 'dass-kid dass-kid-static');
@@ -356,6 +384,25 @@ function versionsBlock(state, entry) {
         list.appendChild(li);
       });
       out.appendChild(list);
+      const msg = el('p', 'dass-alt-msg');
+      msg.setAttribute('role', 'status');
+      const restore = button(`Make version ${n} current`, 'dass-btn dass-btn-primary', async () => {
+        restore.disabled = true;
+        msg.textContent = 'Restoring…';
+        try {
+          const res = await fetch(`/api/client/workspace/${encodeURIComponent(entry.workItemId)}/variants/${encodeURIComponent(entry.direction)}/versions/${encodeURIComponent(n)}/restore`,
+            { method: 'POST', headers: HEADERS });
+          if (!res.ok) throw new Error(String(res.status));
+          // The whole page follows the brand (theme, Consultant, other widgets), so reload it.
+          location.reload();
+        } catch (_) {
+          restore.disabled = false;
+          msg.textContent = 'We could not restore that version. Try again.';
+        }
+      });
+      const row = el('div', 'dass-actions');
+      row.appendChild(restore);
+      out.append(row, msg);
     } catch (_) {
       out.appendChild(el('p', 'dass-muted', 'Could not load that version.'));
     } finally { select.disabled = false; }
@@ -431,10 +478,20 @@ function buildCard(state, entry) {
   const when = updatedLabel(entry.updatedAt);
   if (when) body.appendChild(el('div', 'dass-card-date', when));
   card.appendChild(body);
+  const book = !entry.locked && isBook(entry);
+  if (book) card.setAttribute('aria-label', `Read ${entry.label}`);
   card.addEventListener('click', () => {
-    if (!entry.locked && hasImage(entry)) openLightbox(state, entry, card);
+    if (book) openBook(state, entry);
+    else if (!entry.locked && hasImage(entry)) openLightbox(state, entry, card);
     else openDrawer(state, entry);
   });
+  if (book) {
+    // The card reads the book; its downloads, versions and "Use it on" stay one click away.
+    const wrap = el('div', 'dass-card-wrap');
+    wrap.appendChild(card);
+    wrap.appendChild(button('Details', 'dass-link dass-card-details', () => openDrawer(state, entry)));
+    return wrap;
+  }
   if (!entry.locked) return card;
   // A locked direction shows its price on the button: the card and the button are siblings
   // (a link cannot sit inside a button).
@@ -625,7 +682,11 @@ function buildAlternate(state, alt) {
   const tile = el('article', 'dass-alt' + (alt.locked ? ' dass-alt-locked' : ''));
   tile.setAttribute('aria-label', `${alt.label} direction, ${alt.locked ? 'locked' : 'alternative'}`);
   const thumb = el('div', 'dass-thumb dass-alt-thumb');
-  paintPreview(thumb, { kind: 'pdf', thumbnailUrl: alt.previewUrl, locked: alt.locked }, state.simulate);
+  // The direction's logo says the most at a glance; its brand book cover when it has none.
+  const hasLogo = !!(alt.logoUrl || alt.logoSvg);
+  paintPreview(thumb, hasLogo
+    ? { kind: 'image', thumbnailUrl: alt.logoUrl, inlineSvg: alt.logoSvg, locked: alt.locked }
+    : { kind: 'pdf', thumbnailUrl: alt.previewUrl, locked: alt.locked }, state.simulate);
   tile.appendChild(thumb);
 
   const body = el('div', 'dass-alt-body');
@@ -642,6 +703,17 @@ function buildAlternate(state, alt) {
   if (alt.descriptor) body.appendChild(el('p', 'dass-alt-desc', alt.descriptor));
 
   const actions = el('div', 'dass-alt-actions');
+  const lookMsg = el('p', 'dass-alt-msg');
+  lookMsg.setAttribute('role', 'status');
+  const look = button('Look inside', 'dass-btn', async () => {
+    if (state.simulate) { lookMsg.textContent = 'Preview: the brand book opens here.'; return; }
+    look.disabled = true;
+    try { await lookInside(alt.workItemId, alt.key); }
+    catch (_) { lookMsg.textContent = 'The preview is not available right now.'; }
+    finally { look.disabled = false; }
+  });
+  look.setAttribute('aria-label', `Look inside ${alt.label}`);
+  actions.appendChild(look);
   if (alt.locked) {
     if (alt.offer && alt.offer.url) {
       const a = el('a', 'dass-btn', alt.offer.priceLabel ? `Unlock for ${alt.offer.priceLabel}` : `Unlock ${alt.label}`);
@@ -685,11 +757,11 @@ function buildAlternate(state, alt) {
     const btns = el('div', 'dass-alt-actions');
     btns.append(yes, no);
     confirmBox.append(btns);
-    body.append(actions, confirmBox, msg);
+    body.append(actions, confirmBox, msg, lookMsg);
     tile.appendChild(body);
     return tile;
   }
-  body.appendChild(actions);
+  body.append(actions, lookMsg);
   tile.appendChild(body);
   return tile;
 }
@@ -700,6 +772,13 @@ function renderAlternates(state) {
   const alts = (!state.data.showAll && state.data.alternates) || [];
   box.hidden = !alts.length || state.filter === 'print';
   if (box.hidden) return;
+  // Folded away by default, like earlier work: the chosen kit is the page.
+  const toggle = button(state.altOpen ? 'Hide other directions' : `Show other directions (${alts.length})`,
+    'dass-link dass-alt-toggle', () => { state.altOpen = !state.altOpen; state.altFocus = true; renderAlternates(state); });
+  toggle.setAttribute('aria-expanded', String(!!state.altOpen));
+  box.appendChild(toggle);
+  if (state.altFocus) { state.altFocus = false; toggle.focus(); }
+  if (!state.altOpen) return;
   const owned = alts.filter(a => !a.locked).length;
   box.appendChild(el('h3', 'dass-section-title',
     owned ? `Other directions in your package (${owned})` : 'Other directions'));

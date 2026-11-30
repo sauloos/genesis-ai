@@ -70,7 +70,7 @@ public class LibraryService {
      */
     public record Alternate(String workItemId, String key, String label, String descriptor, String previewUrl,
                             String colour, int assetCount, boolean locked, ClientWorkItem.Offer offer,
-                            String chosenKey, String chosenLabel) {}
+                            String chosenKey, String chosenLabel, String logoUrl, String logoSvg) {}
 
     /**
      * A work item that has nothing to download: still being made, or failed. {@code past} marks
@@ -217,9 +217,15 @@ public class LibraryService {
         String preview = d != null && d.previewUrl() != null ? d.previewUrl()
             : v.assets().stream().map(a -> a.thumbnailUrl() != null ? a.thumbnailUrl() : a.previewUrl())
                 .filter(u -> u != null).findFirst().orElse(null);
+        // The direction's logo, when the client owns it (a locked direction carries no assets).
+        ClientWorkItem.Asset logo = v.locked() ? null : v.assets().stream()
+            .filter(a -> "image".equals(a.kind()) && (a.previewUrl() != null || a.inlineSvg() != null))
+            .findFirst().orElse(null);
         return new Alternate(ref.item.id(), v.key(), variantName(v), d == null ? null : d.descriptor(), preview, colour,
             v.locked() ? 0 : v.assets().size(), v.locked(), v.locked() ? v.offer() : null,
-            chosen == null ? null : chosen.key(), chosen == null ? null : variantName(chosen));
+            chosen == null ? null : chosen.key(), chosen == null ? null : variantName(chosen),
+            logo == null ? null : (logo.thumbnailUrl() != null ? logo.thumbnailUrl() : logo.previewUrl()),
+            logo == null ? null : logo.inlineSvg());
     }
 
     /** The direction's own client-facing name (its Decision label) when it has one, else its key. */
