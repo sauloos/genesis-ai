@@ -4,141 +4,61 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Genesis AI — Training</title>
+<link rel="stylesheet" href="/admin-shell.css">
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-  :root {
-    --theme-bg-image: url('/bg-earth.jpg');
-    --theme-bg-transform: rotate(180deg);
-    --theme-bg-overlay: rgba(0, 0, 10, 0.75);
-    --theme-body-bg: #0a0b12;
-    --theme-text-primary: #f2f2f2;
-    --theme-text-muted: rgba(255, 255, 255, 0.5);
-    --theme-text-label: rgba(255, 255, 255, 0.4);
-    --theme-card-bg: rgba(255, 255, 255, 0.05);
-    --theme-card-bg-hover: rgba(255, 255, 255, 0.12);
-    --theme-card-border: rgba(255, 255, 255, 0.1);
-    --theme-card-shadow: rgba(0, 0, 0, 0.3);
-    --theme-divider: rgba(255, 255, 255, 0.07);
-    --theme-backdrop: none;
-  }
-
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-         background: var(--theme-body-bg); display: flex; height: 100vh; overflow: hidden; color: var(--theme-text-primary); }
-  body::before {
-    content: ''; position: fixed; inset: 0; z-index: -2;
-    background: var(--theme-bg-image) var(--theme-bg-position, center center) / var(--theme-bg-size, cover) no-repeat;
-    transform: var(--theme-bg-transform, none);
-  }
-  body::after {
-    content: ''; position: fixed; inset: 0; z-index: -1;
-    background: var(--theme-bg-overlay);
-  }
-
-  /* ── Sidebar ── */
-  #sidebar {
-    width: 260px; min-width: 260px; background: #111; display: flex;
-    flex-direction: column; border-right: 1px solid #222;
-  }
-  #sidebar-header { padding: 20px 16px 12px; border-bottom: 1px solid #222; position: relative; }
-  .sidebar-logo {
-    height: 22px; width: auto; aspect-ratio: 805 / 220; display: block; margin-bottom: 4px;
-    background-color: #f2f2f2;
-    -webkit-mask-image: url(/api/themes/active/logo);
-    mask-image: url(/api/themes/active/logo);
-    -webkit-mask-size: contain; mask-size: contain;
-    -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-    -webkit-mask-position: center; mask-position: center;
-  }
-  #sidebar-header p  { color: #666; font-size: 11px; margin-top: 2px; }
-  .mode-badge {
-    display: inline-block; margin-top: 8px; padding: 3px 9px;
-    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
-    color: #6fe0a5; background: rgba(111,224,165,0.12); border: 1px solid rgba(111,224,165,0.3);
-    border-radius: 20px;
-  }
-
-  /* ── Nav menu (hamburger) ── */
-  #nav-toggle {
-    position: absolute; top: 16px; right: 12px; width: 26px; height: 26px;
-    background: none; border: none; color: #888; cursor: pointer;
-    display: flex; align-items: center; justify-content: center; border-radius: 5px;
-    transition: background 0.15s, color 0.15s;
-  }
-  #nav-toggle:hover { background: #1e1e1e; color: #fff; }
-  #nav-menu {
-    display: none; position: absolute; top: 100%; right: 12px; margin-top: 6px;
-    background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 8px;
-    overflow: hidden; z-index: 20; min-width: 150px;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
-  }
-  #nav-menu.open { display: block; }
-  #nav-menu .nav-item {
-    display: block; padding: 9px 14px; font-size: 13px; color: #ccc;
-    text-decoration: none; transition: background 0.15s, color 0.15s;
-  }
-  #nav-menu .nav-item:hover { background: #242424; color: #fff; }
-  #nav-menu .nav-item.active {
-    color: #fff; font-weight: 600; background: #222; pointer-events: none;
-  }
-
-  #new-session-btn {
-    margin: 8px 12px; padding: 10px 14px; background: #1a1a1a; border: 1px solid #333;
-    border-radius: 8px; color: #fff; font-size: 13px; font-weight: 500;
-    cursor: pointer; display: flex; align-items: center; gap: 8px; transition: background 0.15s;
-  }
-  #new-session-btn:hover { background: #222; }
-
-  #sessions { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
-  #sessions::-webkit-scrollbar { width: 4px; }
-  #sessions::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
-
-  .session-item {
-    padding: 9px 10px; border-radius: 7px; cursor: pointer; margin-bottom: 2px;
-    display: flex; align-items: center; justify-content: space-between;
-  }
-  .session-item:hover { background: #1c1c1c; }
-  .session-item.active { background: #222; }
+  /* ── Sidebar: sessions list (shell .side-* blocks) ── */
+  .session-item { align-items: flex-start; }
   .session-meta { flex: 1; min-width: 0; }
-  .session-name { color: #ccc; font-size: 13px; white-space: nowrap; overflow: hidden;
-                  text-overflow: ellipsis; }
-  .session-item.active .session-name { color: #fff; }
+  .session-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .session-badge {
-    font-size: 10px; padding: 1px 5px; border-radius: 3px; margin-top: 3px;
-    display: inline-block; font-weight: 500; text-transform: uppercase; letter-spacing: 0.3px;
+    font-size: 10px; padding: 1px 5px; border-radius: 3px; margin-top: 3px; margin-right: 4px;
+    display: inline-block; font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px;
   }
-  .badge-knowledge  { background: #1a3a2a; color: #4caf7d; }
-  .badge-guidelines { background: #1a2a3a; color: #5a9fd4; }
-  .badge-ingested   { background: #2a2a1a; color: #c8a84b; }
+  .badge-knowledge  { background: color-mix(in srgb, var(--theme-success) 15%, transparent); color: var(--theme-success); }
+  .badge-guidelines { background: color-mix(in srgb, var(--theme-info) 15%, transparent); color: var(--theme-info); }
+  .badge-ingested   { background: color-mix(in srgb, var(--theme-warning) 15%, transparent); color: var(--theme-warning); }
   .session-delete {
-    opacity: 0; background: none; border: none; color: #666; cursor: pointer;
+    opacity: 0; background: none; border: none; color: var(--theme-text-muted); cursor: pointer;
     padding: 2px 4px; border-radius: 4px; font-size: 14px; flex-shrink: 0;
     transition: opacity 0.15s, color 0.15s;
   }
-  .session-item:hover .session-delete { opacity: 1; }
-  .session-delete:hover { color: #ff6b6b; }
+  .session-item:hover .session-delete, .session-item:focus-within .session-delete, .session-delete:focus-visible { opacity: 1; }
+  .session-delete:hover { color: var(--theme-danger); }
 
   /* ── Sessions / Review tabs ── */
-  #sessions-tabs { display: flex; gap: 4px; margin: 4px 12px 6px; }
+  #sessions-tabs { display: flex; }
   .stab {
-    flex: 1; padding: 6px 0; font-size: 11px; font-weight: 600; color: #666;
-    background: #1a1a1a; border: 1px solid #2a2a2a; cursor: pointer;
+    flex: 1; padding: 6px 0; font-size: 11px; font-weight: 600; color: var(--theme-text-muted);
+    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); cursor: pointer;
     transition: all 0.15s; font-family: inherit; display: flex; align-items: center;
     justify-content: center; gap: 5px;
   }
   .stab:first-child { border-radius: 7px 0 0 7px; }
   .stab:last-child { border-radius: 0 7px 7px 0; border-left: none; }
-  .stab.active { background: #333; color: #fff; }
+  .stab.active { background: var(--theme-card-bg-hover); color: var(--theme-text-primary); }
   .review-badge {
-    background: #c8a84b; color: #1a1a1a; font-size: 9px; font-weight: 700;
+    background: var(--theme-warning); color: var(--theme-accent-ink); font-size: 9px; font-weight: 700;
     padding: 1px 5px; border-radius: 8px; line-height: 1.3;
   }
-  .badge-feedback { background: #3a1a3a; color: #c07de0; }
-  .badge-pending  { background: #2a2a3a; color: #8a8acf; }
-  .badge-rejected { background: rgba(180,50,50,0.15); color: #e07070; }
+  .badge-feedback { background: color-mix(in srgb, var(--theme-violet) 15%, transparent); color: var(--theme-violet); }
+  .badge-pending  { background: color-mix(in srgb, var(--theme-info) 15%, transparent); color: var(--theme-info); }
+  .badge-rejected { background: color-mix(in srgb, var(--theme-danger) 15%, transparent); color: var(--theme-danger); }
+
+  /* ── Shell main hosts the full-height workspace ── */
+  body.training #main { display: flex; flex-direction: column; overflow: hidden; }
+  body.training .as-page { flex: 1; min-height: 0; width: 100%; padding-bottom: 0; }
+  #train-root { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 -28px; border-top: 1px solid var(--theme-divider); }
+  @media (max-width: 760px) {
+    #train-root { margin: 0 -16px; height: calc(100vh - 150px); min-height: 520px; flex: none; }
+    #detail-header, #classification, #capture-area { padding-left: 16px; padding-right: 16px; }
+    #content-list { padding: 16px; }
+    #source-run { margin: 0 16px 16px; }
+    #detail-header { flex-wrap: wrap; }
+    #detail-header #topic-input { min-width: 0; flex: 1 1 100%; }
+    .sr-brief { grid-template-columns: 1fr; }
+  }
 
   /* ── Main ── */
-  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 
   /* ── Empty state ── */
   #empty {
@@ -160,7 +80,7 @@
     flex: 1; font-size: 15px; font-weight: 600; border: none; outline: none;
     font-family: inherit; color: var(--theme-text-primary); background: transparent;
   }
-  #topic-input::placeholder { color: var(--theme-text-label); font-weight: 400; }
+  #topic-input::placeholder { color: var(--theme-text-muted); font-weight: 400; }
   #submit-btn, #quick-ingest-btn, #approve-btn, #reject-btn {
     padding: 7px 16px; border: none; border-radius: 8px; font-size: 12px; font-weight: 600;
     cursor: pointer; transition: background 0.15s; letter-spacing: 0.3px; flex-shrink: 0;
@@ -168,22 +88,22 @@
   #submit-btn { background: var(--theme-card-bg-hover); color: var(--theme-text-primary); }
   #submit-btn:hover:not(:disabled) { background: var(--theme-card-bg-hover); }
   #submit-btn:disabled { opacity: 0.5; cursor: default; }
-  #quick-ingest-btn { background: #1a1a1a; color: rgba(255,255,255,0.6); border: 1px solid #333; }
-  #quick-ingest-btn:hover { background: #222; color: #fff; }
-  #approve-btn { background: #1a3a2a; color: #4caf7d; }
-  #approve-btn:hover { background: #234f39; }
+  #quick-ingest-btn { background: var(--theme-card-bg); color: var(--theme-text-muted); border: 1px solid var(--theme-card-border); }
+  #quick-ingest-btn:hover { background: var(--theme-card-bg-hover); color: var(--theme-text-primary); }
+  #approve-btn { background: color-mix(in srgb, var(--theme-success) 15%, transparent); color: var(--theme-success); }
+  #approve-btn:hover { background: color-mix(in srgb, var(--theme-success) 28%, transparent); }
   #approve-btn:disabled { opacity: 0.5; cursor: default; }
-  #reject-btn { background: rgba(180,50,50,0.15); color: #e07070; }
-  #reject-btn:hover { background: rgba(180,50,50,0.25); }
+  #reject-btn { background: color-mix(in srgb, var(--theme-danger) 15%, transparent); color: var(--theme-danger); }
+  #reject-btn:hover { background: color-mix(in srgb, var(--theme-danger) 28%, transparent); }
   #reject-btn:disabled { opacity: 0.5; cursor: default; }
 
   .status-badge {
     padding: 5px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
     letter-spacing: 0.3px; flex-shrink: 0;
   }
-  .status-ingested { background: #2a4a3a; color: #4caf7d; }
-  .status-rejected { background: rgba(180,50,50,0.15); color: #e07070; }
-  .status-pending  { background: #2a2a3a; color: #8a8acf; }
+  .status-ingested { background: color-mix(in srgb, var(--theme-success) 18%, transparent); color: var(--theme-success); }
+  .status-rejected { background: color-mix(in srgb, var(--theme-danger) 15%, transparent); color: var(--theme-danger); }
+  .status-pending  { background: color-mix(in srgb, var(--theme-info) 15%, transparent); color: var(--theme-info); }
 
   /* ── Classification bar ── */
   #classification {
@@ -191,7 +111,7 @@
     display: flex; align-items: center; gap: 16px; flex-shrink: 0; flex-wrap: wrap;
     background: var(--theme-card-bg);
   }
-  .cls-label { font-size: 11px; font-weight: 600; color: var(--theme-text-label); text-transform: uppercase;
+  .cls-label { font-size: 11px; font-weight: 600; color: var(--theme-text-muted); text-transform: uppercase;
                letter-spacing: 0.5px; }
   .cls-group { display: flex; align-items: center; gap: 8px; }
   .seg-btn {
@@ -222,19 +142,19 @@
   }
   #source-run.visible { display: block; }
   #source-run-title {
-    font-size: 11px; font-weight: 700; color: var(--theme-text-label); text-transform: uppercase;
+    font-size: 11px; font-weight: 700; color: var(--theme-text-muted); text-transform: uppercase;
     letter-spacing: 0.5px; margin-bottom: 10px; display: flex; align-items: center;
     justify-content: space-between; gap: 10px;
   }
   #source-run-title a {
-    font-size: 11px; font-weight: 600; color: var(--theme-link-color); text-decoration: none;
+    font-size: 11px; font-weight: 600; color: var(--theme-info); text-decoration: none;
     text-transform: none; letter-spacing: 0; white-space: nowrap;
   }
   #source-run-title a:hover { text-decoration: underline; }
-  .sr-loading { font-size: 12px; color: var(--theme-text-label); }
+  .sr-loading { font-size: 12px; color: var(--theme-text-muted); }
   .sr-brief { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; margin-bottom: 12px; }
   .sr-field { font-size: 12px; line-height: 1.5; }
-  .sr-field-label { color: var(--theme-text-label); font-weight: 600; margin-right: 4px; }
+  .sr-field-label { color: var(--theme-text-muted); font-weight: 600; margin-right: 4px; }
   .sr-field-value { color: var(--theme-text-primary); }
   .sr-assets { display: flex; gap: 8px; flex-wrap: wrap; }
   .sr-asset-thumb {
@@ -255,7 +175,7 @@
   }
   .content-item:hover { border-color: var(--theme-btn-border-hover); }
   .content-type-tag {
-    font-size: 10px; font-weight: 600; color: var(--theme-text-label); text-transform: uppercase;
+    font-size: 10px; font-weight: 600; color: var(--theme-text-muted); text-transform: uppercase;
     letter-spacing: 0.4px; margin-bottom: 6px; display: flex; align-items: center; gap: 5px;
   }
   .content-body { font-size: 14px; line-height: 1.6; color: var(--theme-text-primary); white-space: pre-wrap; word-break: break-word; }
@@ -264,12 +184,12 @@
 
   .interp-badge {
     display: inline-block; font-size: 9px; padding: 1px 5px; border-radius: 3px;
-    background: #1a3a2a; color: #4caf7d; font-weight: 600; text-transform: uppercase;
+    background: color-mix(in srgb, var(--theme-success) 15%, transparent); color: var(--theme-success); font-weight: 600; text-transform: uppercase;
     letter-spacing: 0.3px; margin-left: 6px; vertical-align: middle;
   }
   details.raw-transcript { margin-top: 8px; }
   details.raw-transcript > summary {
-    font-size: 11px; color: var(--theme-text-label); cursor: pointer; user-select: none;
+    font-size: 11px; color: var(--theme-text-muted); cursor: pointer; user-select: none;
     list-style: none; display: inline-flex; align-items: center; gap: 5px;
   }
   details.raw-transcript > summary::-webkit-details-marker { display: none; }
@@ -291,11 +211,11 @@
   }
   .content-delete {
     position: absolute; top: 10px; right: 10px; background: none; border: none;
-    color: var(--theme-text-label); cursor: pointer; font-size: 14px; padding: 2px 5px;
+    color: var(--theme-text-muted); cursor: pointer; font-size: 14px; padding: 2px 5px;
     border-radius: 4px; transition: color 0.15s; opacity: 0;
   }
   .content-item:hover .content-delete { opacity: 1; }
-  .content-delete:hover { color: #ff6b6b; }
+  .content-delete:hover { color: var(--theme-danger); }
 
   .content-asset-thumb {
     max-width: 160px; max-height: 160px; border-radius: 8px; border: 1px solid var(--theme-card-border);
@@ -306,8 +226,8 @@
     font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; margin-left: 6px;
     vertical-align: middle;
   }
-  .label-positive { background: #1a3a2a; color: #6fe0a5; }
-  .label-negative { background: #3a1a1a; color: #e07070; }
+  .label-positive { background: color-mix(in srgb, var(--theme-success) 15%, transparent); color: var(--theme-success); }
+  .label-negative { background: color-mix(in srgb, var(--theme-danger) 15%, transparent); color: var(--theme-danger); }
 
   .empty-content {
     flex: 1; display: flex; align-items: center; justify-content: center;
@@ -326,7 +246,7 @@
   #attachment-bar.visible { display: flex; }
   #attachment-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #remove-attach {
-    background: none; border: none; color: var(--theme-text-label); cursor: pointer; font-size: 14px;
+    background: none; border: none; color: var(--theme-text-muted); cursor: pointer; font-size: 14px;
     padding: 0 2px; line-height: 1;
   }
   #context-bar {
@@ -339,8 +259,8 @@
     color: var(--theme-text-muted); font-size: 11px; padding: 5px 9px;
     outline: none;
   }
-  #context-input::placeholder { color: var(--theme-text-label); }
-  #remove-attach:hover { color: #ff6b6b; }
+  #context-input::placeholder { color: var(--theme-text-muted); }
+  #remove-attach:hover { color: var(--theme-danger); }
 
   #capture-wrap {
     display: flex; align-items: flex-end; gap: 8px; background: var(--theme-card-bg);
@@ -354,16 +274,16 @@
     resize: none; outline: none; font-family: inherit; color: var(--theme-text-primary);
     max-height: 120px; overflow-y: auto;
   }
-  #text-input::placeholder { color: var(--theme-text-label); }
+  #text-input::placeholder { color: var(--theme-text-muted); }
 
   .cap-btn {
     width: 32px; height: 32px; background: none; border: 1px solid var(--theme-card-border);
     border-radius: 8px; cursor: pointer; display: flex; align-items: center;
-    justify-content: center; flex-shrink: 0; color: var(--theme-text-label);
+    justify-content: center; flex-shrink: 0; color: var(--theme-text-muted);
     transition: all 0.15s; align-self: flex-end;
   }
   .cap-btn:hover { color: var(--theme-text-primary); background: var(--theme-card-bg-hover); border-color: var(--theme-btn-border-hover); }
-  .cap-btn.recording { color: #fff; background: #e53935; border-color: #e53935; animation: pulse 1s infinite; }
+  .cap-btn.recording { color: var(--theme-text-primary); background: var(--theme-danger); border-color: var(--theme-danger); animation: pulse 1s infinite; }
 
   #send-btn {
     width: 32px; height: 32px; background: rgba(255,255,255,0.9); border: none; border-radius: 8px;
@@ -371,77 +291,25 @@
     flex-shrink: 0; align-self: flex-end; transition: background 0.15s;
   }
   #send-btn svg { filter: invert(1); }
-  #send-btn:hover:not(:disabled) { background: #fff; }
+  #send-btn:hover:not(:disabled) { background: var(--theme-text-primary); }
   #send-btn:disabled { background: rgba(255,255,255,0.12); cursor: not-allowed; }
   #send-btn:disabled svg { filter: none; opacity: 0.3; }
 
-  .hint { text-align: center; font-size: 11px; color: var(--theme-text-label); margin-top: 8px; }
+  .hint { text-align: center; font-size: 11px; color: var(--theme-text-muted); margin-top: 8px; }
 
   @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:.6; } }
 </style>
 <link rel="stylesheet" href="/api/themes/active/styles.css">
 </head>
-<body>
+<body class="training">
 
-<div id="sidebar">
-  <div id="sidebar-header">
-    <a href="/dashboard"><div class="sidebar-logo" role="img" aria-label="Genesis"></div></a>
-
-    <div class="mode-badge">Training</div>
-    <button id="nav-toggle" onclick="toggleNavMenu(event)" aria-label="Menu">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-        <line x1="2" y1="4" x2="14" y2="4"/><line x1="2" y1="8" x2="14" y2="8"/><line x1="2" y1="12" x2="14" y2="12"/>
-      </svg>
-    </button>
-    <div id="nav-menu">
-      <a href="/dashboard" class="nav-item">Dashboard</a>
-      <a href="/dashboard/console" class="nav-item">Consultant</a>
-      <a href="/dashboard/training" class="nav-item active">Training</a>
-      <a href="/dashboard/playground" class="nav-item">Playground</a>
-      <a href="/dashboard/questionnaires" class="nav-item">Questionnaires</a>
-      <a href="/dashboard/products" class="nav-item">Products</a>
-      <a href="/dashboard/knowledge" class="nav-item">Knowledge</a>
-    </div>
-  </div>
-  <script>
-  (async () => {
-    try {
-      const r = await fetch("/api/admin/nav-extensions", { credentials: "include" });
-      if (!r.ok) return;
-      const items = await r.json();
-      const nav = document.getElementById("nav-menu");
-      if (!nav) return;
-      items.forEach(item => {
-        const a = document.createElement("a");
-        a.href = item.path;
-        a.className = "nav-item";
-        a.textContent = item.label;
-        nav.appendChild(a);
-      });
-    } catch {}
-  })();
-  </script>
-
-  <button id="new-session-btn" onclick="newSession()">
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-      <path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-    </svg>
-    New session
-  </button>
-  <div id="sessions-tabs">
-    <button class="stab active" data-tab="all" onclick="switchSessionsTab('all')">Sessions</button>
-    <button class="stab" data-tab="review" onclick="switchSessionsTab('review')">Review <span class="review-badge" id="review-count" style="display:none">0</span></button>
-  </div>
-  <div id="sessions"></div>
-</div>
-
-<div id="main">
-  <div id="empty">
+<div id="train-root">
+<div id="empty">
     <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
-      <rect x="6" y="6" width="36" height="36" rx="6" stroke="#999" stroke-width="2"/>
-      <path d="M16 18h16M16 24h10M16 30h12" stroke="#999" stroke-width="2" stroke-linecap="round"/>
-      <circle cx="38" cy="10" r="6" fill="#1a1a1a"/>
-      <path d="M35 10h6M38 7v6" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+      <rect x="6" y="6" width="36" height="36" rx="6" stroke="currentColor" stroke-width="2"/>
+      <path d="M16 18h16M16 24h10M16 30h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="38" cy="10" r="6" fill="currentColor" opacity=".4"/>
+      <path d="M35 10h6M38 7v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
     </svg>
     <h2>Build your knowledge</h2>
     <p>Create a training session to add guidelines, rules, or knowledge that Genesis AI applies when producing results.</p>
@@ -520,7 +388,31 @@
   </div>
 </div>
 
+<div id="toast"></div>
+<script src="/admin-shell.js"></script>
 <script>
+// Narrow screens: the shell shows the list as a dropdown; close it once something is picked.
+function closeSidePanel() {
+  const t = document.getElementById("side-toggle");
+  if (t && t.getAttribute("aria-expanded") === "true") t.click();
+}
+mountAdminShell({
+  title: 'Training', active: 'training', width: 'full',
+  subtitle: 'Teach Genesis AI guidelines, rules and knowledge.',
+  sidebar: el => {
+    el.innerHTML = `<div class="side-section">
+      <button class="side-btn" id="new-session-btn" type="button" onclick="newSession()">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        New session
+      </button>
+      <div id="sessions-tabs">
+        <button class="stab active" type="button" data-tab="all" onclick="switchSessionsTab('all')">Sessions</button>
+        <button class="stab" type="button" data-tab="review" onclick="switchSessionsTab('review')">Review <span class="review-badge" id="review-count" style="display:none">0</span></button>
+      </div></div>
+      <div class="side-list" id="sessions" aria-label="Sessions"></div>`;
+  }
+});
+
 const API     = '';
 const KEY     = 'genesis-ai-key';
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': KEY };
@@ -587,8 +479,10 @@ async function loadSessions() {
   el.innerHTML = '';
   for (const s of visible) {
     const div = document.createElement('div');
-    div.className = 'session-item' + (s.id === currentSessionId ? ' active' : '');
+    div.className = 'side-item session-item' + (s.id === currentSessionId ? ' active' : '');
     div.dataset.id = s.id;
+    div.setAttribute('role', 'button'); div.tabIndex = 0;
+    div.addEventListener('keydown', e => { if (e.target === div && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openSession(s.id); } });
 
     const intentLabel = s.intent === 'FEEDBACK' ? 'Feedback' : s.intent === 'GUIDELINES' ? 'Guidelines' : 'Knowledge';
     const intentClass = s.intent === 'FEEDBACK' ? 'badge-feedback' : s.intent === 'GUIDELINES' ? 'badge-guidelines' : 'badge-knowledge';
@@ -625,6 +519,7 @@ async function newSession() {
 }
 
 async function openSession(id) {
+  closeSidePanel();
   const detail = await fetch(`${API}/api/training/sessions/${id}`, { headers: HEADERS })
     .then(r => r.json());
 
@@ -853,7 +748,7 @@ function renderContent(items) {
     } else if (item.contentType === 'URL') {
       const preview = item.textContent ? item.textContent.substring(0, 200) + (item.textContent.length > 200 ? '…' : '') : '';
       body = `<div style="display:flex;flex-direction:column;gap:4px;margin-top:2px;">
-        <a href="${esc(item.fileName)}" target="_blank" rel="noopener" style="color:var(--theme-link-color);font-size:11px;word-break:break-all;text-decoration:underline;text-underline-offset:2px;">${esc(item.fileName)}</a>
+        <a href="${esc(item.fileName)}" target="_blank" rel="noopener" style="color:var(--theme-info);font-size:11px;word-break:break-all;text-decoration:underline;text-underline-offset:2px;">${esc(item.fileName)}</a>
         ${preview ? `<div class="content-body" style="font-size:12px;color:var(--theme-text-muted);">${esc(preview)}</div>` : ''}
       </div>`;
     } else if (item.contentType === 'AUDIO') {
@@ -1105,36 +1000,7 @@ function esc(s) {
            .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
-function toggleNavMenu(e) {
-  if (e) e.stopPropagation();
-  document.getElementById('nav-menu').classList.toggle('open');
-}
-document.addEventListener('click', (e) => {
-  const menu = document.getElementById('nav-menu');
-  const toggle = document.getElementById('nav-toggle');
-  if (menu && menu.classList.contains('open') && !menu.contains(e.target) && !toggle.contains(e.target)) {
-    menu.classList.remove('open');
-  }
-});
-
 boot();
-</script>
-<script>
-(async () => {
-  try {
-    const r = await fetch("/api/admin/env", { credentials: "include" });
-    if (!r.ok) return;
-    const { env } = await r.json();
-    const col = { PRODUCTION: "#ef4444", QA: "#f59e0b", DEV: "#6b7280" }[env] || "#888";
-    const el = document.createElement("div");
-    el.id = "env-badge";
-    el.style.cssText = "margin-top:auto;padding:10px 16px;border-top:1px solid #222;display:flex;align-items:center;gap:7px;flex-shrink:0";
-    el.innerHTML = `<span style="width:7px;height:7px;border-radius:50%;background:${col};flex-shrink:0"></span>`
-      + `<span style="font-size:10px;font-weight:700;letter-spacing:0.5px;color:${col};text-transform:uppercase">${env}</span>`;
-    const sb = document.getElementById("sidebar");
-    if (sb) sb.appendChild(el);
-  } catch {}
-})();
 </script>
 </body>
 </html>
