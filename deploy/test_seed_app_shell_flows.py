@@ -1,0 +1,72 @@
+"""Checks deploy/seed-app-shell-flows.py without any network: the plan builds, every widget type
+has a WidgetDescriptor in the repo and every config key is declared by its descriptor, and a dry run
+against a local fake admin API writes nothing. Usage: python3 deploy/test_seed_app_shell_flows.py"""
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+PENDING = {'nextSteps'}  # built in parallel (wave 2), descriptor not on every branch yet
+
+spec = importlib.util.spec_from_file_location('seed', os.path.join(HERE, 'seed-app-shell-flows.py'))
+seed = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(seed)
+
+descriptors = []
+for base in ('os', 'brands'):
+    for dp, _, files in os.walk(os.path.join(ROOT, base)):
+        if '/build/' in dp + '/' or '/src/test' in dp:
+            continue
+        for f in files:
+            if f.endswith('.java'):
+                with open(os.path.join(dp, f), encoding='utf-8') as fh:
+                    text = fh.read()
+                if 'implements WidgetDescriptor' in text:
+                    descriptors.append(text)
+
+plan = seed.build_plan()
+assert [p['slug'] for p in plan] == ['home', 'deliverables', 'inbox', 'team', 'settings']
+for p in plan:
+    assert [w['widgetType'] for w in p['widgets']][:4] == ['appHeader', 'notificationBell', 'accountMenu', 'appNav']
+    for w in p['widgets']:
+        if w['widgetType'] in PENDING:
+            continue
+        srcs = [t for t in descriptors if '"%s"' % w['widgetType'] in t]
+        assert srcs, 'no WidgetDescriptor for ' + w['widgetType']
+        for key in w['config']:
+            assert any('"%s"' % key in t for t in srcs), f"{w['widgetType']} has no config option {key}"
+
+STATE = {'writes': []}
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        raw = json.dumps([] if self.path == '/api/admin/page-flows' else {}).encode()
+        self.send_response(200)
+        self.send_header('Content-Length', str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_POST(self):
+        STATE['writes'].append(self.path)
+        self.send_response(500)
+        self.end_headers()
+
+    do_PUT = do_DELETE = do_POST
+
+
+srv = HTTPServer(('127.0.0.1', 0), H)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+env = dict(os.environ, ADMIN_USER='u', ADMIN_PASS='p', GENESIS_API_KEY='k')
+out = subprocess.run([sys.executable, os.path.join(HERE, 'seed-app-shell-flows.py'),
+                      f'http://127.0.0.1:{srv.server_port}'], env=env, capture_output=True, text=True, check=True).stdout
+assert 'Dry run complete' in out and not STATE['writes'], out
+print('OK')
