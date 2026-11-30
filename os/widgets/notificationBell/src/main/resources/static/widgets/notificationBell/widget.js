@@ -5,6 +5,7 @@ const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-k
 function api(path) {
   return fetch(path, { credentials: 'same-origin', headers: HEADERS, cache: 'no-store' });
 }
+const DEFAULT_INBOX_URL = '/live/dashboard?inbox=1';
 
 // Fake items shown in admin simulate preview.
 const SAMPLE = [
@@ -90,6 +91,15 @@ export function mount(container, widget, ctx = {}) {
   let items = [];        // current workspace items (derived for display)
   let unreadIds = new Set(); // ids of items we consider "new/changed"
   let open = false;
+  let decisions = [];       // pending decisions (null API = no decisions endpoint here)
+  let decisionCount = 0;
+  let decisionsApi = true;
+  const inboxUrl = (widget.config && widget.config.inboxUrl) || DEFAULT_INBOX_URL;
+
+  function decisionHref(id) {
+    const base = inboxUrl;
+    return base + (base.includes('?') ? '&' : '?') + 'decision=' + encodeURIComponent(id);
+  }
 
   // --- DOM scaffold ---
 
@@ -176,7 +186,7 @@ export function mount(container, widget, ctx = {}) {
   // --- Badge ---
 
   function updateBadge() {
-    const count = unreadIds.size + pendingApprovals;
+    const count = unreadIds.size + (decisionsApi ? decisionCount : pendingApprovals);
     badge.hidden = count === 0;
     badge.setAttribute('aria-label', count > 0 ? `${count} unread notification${count === 1 ? '' : 's'}` : '');
   }
@@ -184,11 +194,25 @@ export function mount(container, widget, ctx = {}) {
   // --- Render ---
 
   function renderList() {
-    if (!items.length && !pendingApprovals) {
+    if (!items.length && !decisions.length && !pendingApprovals) {
       list.replaceChildren(el('div', 'nb-empty', 'Nothing yet. Notifications about your brand appear here.'));
       return;
     }
-    const nodes = items.slice(0, 5).map(item => {
+    const decisionRows = decisions.slice(0, 5).map(d => {
+      const row = el('a', 'nb-item');
+      row.href = decisionHref(d.id);
+      const dot = el('span', 'nb-dot');
+      dot.setAttribute('aria-hidden', 'true');
+      const body = el('div', 'nb-item-body');
+      body.appendChild(el('div', 'nb-item-title', d.title));
+      const meta = el('div', 'nb-item-meta');
+      meta.appendChild(el('span', 'nb-status-progress', 'Waiting for you'));
+      if (d.createdAt) meta.appendChild(el('span', null, ago(d.createdAt)));
+      body.appendChild(meta);
+      row.append(dot, body);
+      return row;
+    });
+    const nodes = decisionRows.concat(items.slice(0, Math.max(0, 5 - decisionRows.length)).map(item => {
       const row = el('a', 'nb-item');
       row.href = item.url;
       row.addEventListener('click', () => markRead(item.id));
@@ -205,10 +229,10 @@ export function mount(container, widget, ctx = {}) {
       body.appendChild(meta);
       row.append(dot, body);
       return row;
-    });
-    if (pendingApprovals) {
+    }));
+    if (!decisionsApi && pendingApprovals) {
       const row = el('a', 'nb-item');
-      row.href = '/live/dashboard?inbox=1';
+      row.href = inboxUrl;
       const dot = el('span', 'nb-dot');
       dot.setAttribute('aria-hidden', 'true');
       const body = el('div', 'nb-item-body');
@@ -264,6 +288,23 @@ export function mount(container, widget, ctx = {}) {
 
   // --- Load ---
 
+  async function loadDecisions() {
+    if (!decisionsApi) return;
+    try {
+      const opts = { credentials: 'include', headers: HEADERS };
+      const countRes = await fetch('/api/client/decisions/count', opts);
+      if (countRes.status === 404) { decisionsApi = false; return; }
+      if (!countRes.ok) return;
+      decisionCount = (await countRes.json()).pending || 0;
+      if (decisionCount > 0) {
+        const listRes = await fetch('/api/client/decisions', opts);
+        decisions = listRes.ok ? await listRes.json() : [];
+      } else {
+        decisions = [];
+      }
+    } catch (_) { /* keep existing state */ }
+  }
+
   async function load() {
     if (simulate) {
       items = SAMPLE.map(s => ({ ...s, stamp: s.id, url: '#' }));
@@ -274,8 +315,11 @@ export function mount(container, widget, ctx = {}) {
       return;
     }
 
+    await loadDecisions();
+    updateBadge();
+    if (open) renderList();
     try {
-      const [res, pending] = await Promise.all([api('/api/client/workspace'), loadPendingApprovals()]);
+      const [res, pending] = await Promise.all([api('/api/client/workspace'), decisionsApi ? Promise.resolve(0) : loadPendingApprovals()]);
       pendingApprovals = pending;
       if (!res.ok) { updateBadge(); if (open) renderList(); return; }
       const workItems = await res.json();
@@ -296,6 +340,8 @@ export function mount(container, widget, ctx = {}) {
     if (open) renderList(); // panel was just opened
   }, { capture: true });
 
+  const offChanged = ctx.bus ? ctx.bus.on('decisions.changed', () => { if (container.isConnected) load(); }) : null;
+
   // --- Background poll ---
   if (!simulate) {
     const timer = setInterval(() => {
@@ -309,6 +355,7 @@ export function mount(container, widget, ctx = {}) {
   const observer = new MutationObserver(() => {
     if (!container.isConnected) {
       backdrop.remove();
+      if (offChanged) offChanged();
       observer.disconnect();
     }
   });

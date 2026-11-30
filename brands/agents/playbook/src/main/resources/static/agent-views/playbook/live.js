@@ -1,4 +1,4 @@
-import { fetchEngagementDetail, findDirectionOutput, submitRegeneration, pollRegeneration, renderApprovalGate }
+import { fetchEngagementDetail, findDirectionOutput, submitRegeneration, pollRegeneration, renderApprovalGate, openPendingDraft }
   from '/agent-views/_shared/regenerate.js';
 
 function esc(s) {
@@ -57,6 +57,7 @@ function wireSubmit(container, agent, ctx) {
   const button = container.querySelector('.av-submit');
   const status = container.querySelector('.av-status');
   const feedback = container.querySelector('.av-feedback');
+  openPendingDraft(agent.engagementId, agent.agentId, agent.direction, button, status);
 
   button.onclick = async () => {
     button.disabled = true;

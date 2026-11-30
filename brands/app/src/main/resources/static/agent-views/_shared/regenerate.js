@@ -17,7 +17,31 @@ export function findDirectionOutput(detail, direction) {
   return dirs.find(d => d.direction?.toUpperCase() === direction?.toUpperCase()) || null;
 }
 
+// A draft the client has not decided on yet, from the shared decisions list. Null when there
+// is none, or when the decisions list is not offered here.
+export async function findPendingRegeneration(engagementId, agentId, direction) {
+  try {
+    const res = await fetch('/api/client/decisions', { credentials: 'include', headers: HEADERS });
+    if (!res.ok) return null;
+    const hit = (await res.json()).find(d => d.kind === 'regen' && d.agentId === agentId
+      && d.payload && d.payload.engagementId === engagementId
+      && String(d.payload.direction).toUpperCase() === String(direction).toUpperCase());
+    return hit ? { id: hit.payload.jobId } : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+// Opening a view with a draft waiting reopens that draft; it never starts a second run.
+export async function openPendingDraft(engagementId, agentId, direction, button, status) {
+  if (!button || !(await findPendingRegeneration(engagementId, agentId, direction))) return;
+  if (status) status.textContent = 'Reopening your draft…';
+  button.click();
+}
+
 export async function submitRegeneration(engagementId, agentId, direction, feedback) {
+  const waiting = await findPendingRegeneration(engagementId, agentId, direction);
+  if (waiting) return waiting;
   const res = await fetch(`/api/engagements/${engagementId}/agents/${agentId}/regenerate`, {
     method: 'POST',
     headers: HEADERS,

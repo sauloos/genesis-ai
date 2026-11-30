@@ -33,15 +33,15 @@ public class ConsultantRegenerationToolProvider implements ConsultantToolProvide
 
     private static final List<ToolSpec> TOOL_SPECS = List.of(
         new ToolSpec("copy", "regenerate_copy",
-            "Regenerate this client's tagline, mission statement, brand story, elevator pitch and tone guide. Produces a draft the client must review and approve from their dashboard before anything changes."),
+            "Regenerate this client's tagline, mission statement, brand story, elevator pitch and tone guide. Produces a draft the client must review and approve from their Inbox before anything changes."),
         new ToolSpec("visual-identity", "regenerate_visual_identity",
-            "Regenerate this client's colour palette and typography. Produces a draft the client must review and approve from their dashboard before anything changes."),
+            "Regenerate this client's colour palette and typography. Produces a draft the client must review and approve from their Inbox before anything changes."),
         new ToolSpec("logo", "regenerate_logo",
-            "Regenerate this client's logo concept. Produces a draft the client must review and approve from their dashboard before anything changes."),
+            "Regenerate this client's logo concept. Produces a draft the client must review and approve from their Inbox before anything changes."),
         new ToolSpec("playbook", "regenerate_playbook",
-            "Regenerate this client's brand playbook. Produces a draft the client must review and approve from their dashboard before anything changes."),
+            "Regenerate this client's brand playbook. Produces a draft the client must review and approve from their Inbox before anything changes."),
         new ToolSpec("brand-book", "regenerate_brand_book",
-            "Regenerate this client's brand book. Produces a draft the client must review and approve from their dashboard before anything changes.")
+            "Regenerate this client's brand book. Produces a draft the client must review and approve from their Inbox before anything changes.")
     );
 
     private final AgentRegenerationService regenerationService;
@@ -86,7 +86,7 @@ public class ConsultantRegenerationToolProvider implements ConsultantToolProvide
             AgentRegenerationService.Origin.CONSULTANT);
 
         return "Started regenerating. Job id: " + job.getId() + ", status: " + job.getStatus()
-            + ". This only produces a draft — nothing changes until the client reviews and approves it from their dashboard.";
+            + ". This only produces a draft — nothing changes until the client reviews and approves it from their Inbox.";
     }
 
     /** {@code feedback} is optional — omitted or blank just means "regenerate with no specific
