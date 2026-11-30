@@ -202,7 +202,9 @@ public class LibraryService {
      * The founder rule: past engagements and non-chosen directions are hidden by default. The
      * current item is the newest one that has variants; when the client chose a direction only
      * that one shows, otherwise every direction does. The current item's other directions are
-     * then {@code alternates} (a shelf, not hidden). {@code showAll} reveals everything.
+     * then {@code alternates} (a shelf, not hidden). {@code showAll} reveals the current item's
+     * other directions inline. Earlier runs never show (founder decision 2026-11-30): a client
+     * sees only the newest run of a brand; older deliverables stay reachable through Versions.
      */
     static Visible visibleVariants(List<ClientWorkItem> items, boolean showAll) {
         List<VariantRef> shown = new ArrayList<>();
@@ -211,7 +213,8 @@ public class LibraryService {
         boolean currentSeen = false;
         for (ClientWorkItem w : items) {
             if (w.variants().isEmpty()) continue;
-            boolean current = !currentSeen;
+            if (currentSeen) break;
+            boolean current = true;
             currentSeen = true;
             boolean anyChosen = w.variants().stream().anyMatch(ClientWorkItem.Variant::chosen);
             for (ClientWorkItem.Variant v : w.variants()) {
@@ -272,7 +275,7 @@ public class LibraryService {
             boolean failed = w.failure() != null;
             if (!failed && !w.inProgress() && w.statusNote() == null) continue;
             boolean past = delivered >= 0 && i > delivered;
-            if (past && !showAll) { hidden++; continue; }
+            if (past) continue;
             out.add(new Pending(w.id(), w.title(), failed, past, w.stage(), w.estimate(), w.failure(),
                 w.statusNote(), w.updatedAt()));
         }

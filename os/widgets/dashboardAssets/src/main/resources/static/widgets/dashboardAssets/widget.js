@@ -848,10 +848,6 @@ function renderView(state) {
   if (!state.data.entries.length) renderEmpty(empty, 'No brand assets yet. Complete a brand journey to see your designs here.');
   else if (!shown.length) renderEmpty(empty, 'Nothing here yet.');
 
-  const earlier = root.querySelector('.dass-earlier');
-  earlier.hidden = !(state.data.hiddenCount > 0 || state.data.showAll);
-  earlier.textContent = state.data.showAll ? 'Hide earlier work' : `Show earlier work (${state.data.hiddenCount})`;
-  earlier.setAttribute('aria-pressed', String(!!state.data.showAll));
 
   renderAlternates(state);
 }
@@ -910,13 +906,8 @@ export async function mount(container, widget, ctx) {
     b.dataset.key = f.key;
     filters.appendChild(b);
   });
-  const earlier = button('', 'dass-link dass-earlier', async () => {
-    state.showAll = !state.showAll;
-    if (state.simulate) { renderView(state); return; }
-    await load(state, false);
-  });
-  earlier.hidden = true;
-  bar.append(filters, earlier);
+  // Earlier runs are not offered to clients (only the newest run of a brand shows).
+  bar.append(filters);
   container.appendChild(bar);
 
   const chips = el('div', 'dass-chips');

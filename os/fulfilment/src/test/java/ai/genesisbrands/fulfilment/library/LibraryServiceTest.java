@@ -29,9 +29,9 @@ class LibraryServiceTest {
         var v = LibraryService.visibleVariants(List.of(item("new", "EVOLVED"), item("old", "ANCHORED")), false);
         assertEquals(1, v.variants().size());
         assertEquals("EVOLVED", v.variants().get(0).variant().key());
-        // the current item's other directions sit on the alternates shelf; only the past item is hidden
+        // the current item's other directions sit on the alternates shelf; the past run is not offered
         assertEquals(List.of("ANCHORED", "DISRUPTIVE"), v.alternates().stream().map(r -> r.variant().key()).toList());
-        assertEquals(3, v.hidden());
+        assertEquals(0, v.hidden());
     }
 
     @Test
@@ -73,9 +73,10 @@ class LibraryServiceTest {
     }
 
     @Test
-    void showAllRevealsEverything() {
+    void showAllRevealsTheCurrentRunsDirectionsButNeverAnEarlierRun() {
         var v = LibraryService.visibleVariants(List.of(item("new", "EVOLVED"), item("old", "ANCHORED")), true);
-        assertEquals(6, v.variants().size());
+        assertEquals(3, v.variants().size());
+        assertTrue(v.variants().stream().allMatch(r -> r.item().id().equals("new")));
         assertEquals(0, v.hidden());
     }
 
@@ -142,15 +143,11 @@ class LibraryServiceTest {
     }
 
     @Test
-    void failedWorkOlderThanDeliveredWorkIsPastAndHidden() {
+    void failedWorkOlderThanDeliveredWorkIsNeverOffered() {
         var items = List.of(item("new", "EVOLVED"), pending("f", true));
-        var hiddenR = LibraryService.pendingItems(items, false);
-        assertTrue(hiddenR.items().isEmpty());
-        assertEquals(1, hiddenR.hidden());
-        var shown = LibraryService.pendingItems(items, true);
-        assertEquals(1, shown.items().size());
-        assertTrue(shown.items().get(0).past());
-        assertTrue(shown.items().get(0).failed());
+        assertTrue(LibraryService.pendingItems(items, false).items().isEmpty());
+        assertTrue(LibraryService.pendingItems(items, true).items().isEmpty());
+        assertEquals(0, LibraryService.pendingItems(items, true).hidden());
     }
 
     @Test
