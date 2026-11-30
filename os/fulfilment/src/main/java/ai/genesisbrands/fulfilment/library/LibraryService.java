@@ -162,7 +162,10 @@ public class LibraryService {
     static List<LibraryEntry> deliverableEntries(VariantRef ref) {
         ClientWorkItem w = ref.item;
         ClientWorkItem.Variant v = ref.variant;
-        String dir = v.key().isEmpty() ? v.key() : v.key().charAt(0) + v.key().substring(1).toLowerCase();
+        // The direction's own client-facing name (its Decision label) when it has one, else its key.
+        String dir = v.decision() != null && v.decision().label() != null && !v.decision().label().isBlank()
+            ? v.decision().label().trim()
+            : v.key().isEmpty() ? v.key() : v.key().charAt(0) + v.key().substring(1).toLowerCase();
         List<Integer> versions = v.versions() == null ? List.of()
             : v.versions().stream().map(ClientWorkItem.VersionRef::versionNumber).sorted((a, b) -> b - a).toList();
         List<LibraryEntry> out = new ArrayList<>();
