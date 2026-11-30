@@ -4,614 +4,44 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>GenesisOS — Dashboard</title>
+<link rel="stylesheet" href="/admin-shell.css">
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-  :root {
-    --theme-bg-image: url('/bg-earth.jpg');
-    --theme-bg-transform: rotate(180deg);
-    --theme-bg-overlay: rgba(0, 0, 10, 0.75);
-    --theme-body-bg: #0a0b12;
-    --theme-text-primary: #f2f2f2;
-    --theme-text-muted: rgba(255, 255, 255, 0.5);
-    --theme-text-label: rgba(255, 255, 255, 0.4);
-    --theme-section-label: rgba(255, 255, 255, 0.28);
-    --theme-card-bg: rgba(255, 255, 255, 0.05);
-    --theme-card-bg-hover: rgba(255, 255, 255, 0.12);
-    --theme-card-border: rgba(255, 255, 255, 0.1);
-    --theme-card-icon-bg: rgba(255, 255, 255, 0.08);
-    --theme-card-icon-border: rgba(255, 255, 255, 0.10);
-    --theme-card-shadow: rgba(0, 0, 0, 0.3);
-    --theme-divider: rgba(255, 255, 255, 0.07);
-    --theme-backdrop: none;
-    --theme-btn-color: rgba(255, 255, 255, 0.4);
-    --theme-btn-border: rgba(255, 255, 255, 0.12);
-    --theme-btn-color-hover: rgba(255, 255, 255, 0.75);
-    --theme-btn-border-hover: rgba(255, 255, 255, 0.3);
-    --theme-env-badge-bg: rgba(0, 0, 0, 0.4);
-    --theme-env-badge-border: rgba(255, 255, 255, 0.08);
-    --theme-link-color: rgba(255, 255, 255, 0.5);
-    --theme-link-border: rgba(255, 255, 255, 0.18);
-    --theme-link-color-hover: rgba(255, 255, 255, 0.85);
-    --theme-link-border-hover: rgba(255, 255, 255, 0.4);
-    --theme-go-color: rgba(255, 255, 255, 0.28);
-    --sidebar-width: 220px;
-  }
-
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
-    min-height: 100vh;
-    color: var(--theme-text-primary);
-    background: var(--theme-body-bg);
-    position: relative;
-    overflow-x: hidden;
-  }
-
-  body::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    background: var(--theme-bg-image) var(--theme-bg-position, center center) / var(--theme-bg-size, cover) no-repeat;
-    transform: var(--theme-bg-transform, none);
-    z-index: -2;
-  }
-  body::after {
-    content: '';
-    position: fixed;
-    inset: 0;
-    background: var(--theme-bg-overlay);
-    z-index: -1;
-  }
-
-  /* ===== SIDEBAR ===== */
-  .sidebar {
-    position: fixed;
-    left: 0; top: 0;
-    width: var(--sidebar-width);
-    height: 100vh;
-    background: rgba(10, 11, 18, 0.72);
-    border-right: 1px solid var(--theme-card-border);
-    display: flex;
-    flex-direction: column;
-    z-index: 200;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    transition: transform 0.25s ease;
-  }
-
-  .sidebar-header {
-    padding: 22px 18px 18px;
-    border-bottom: 1px solid var(--theme-divider);
-    flex-shrink: 0;
-  }
-
-  .sidebar-logo {
-    height: 26px;
-    width: 100%;
-    display: block;
-    margin-bottom: 8px;
-    background-color: var(--theme-text-primary, currentColor);
-    -webkit-mask-image: url(/api/themes/active/logo);
-    mask-image: url(/api/themes/active/logo);
-    -webkit-mask-size: contain;
-    mask-size: contain;
-    -webkit-mask-repeat: no-repeat;
-    mask-repeat: no-repeat;
-    -webkit-mask-position: left center;
-    mask-position: left center;
-  }
-
-  .sidebar-admin-label {
-    font-size: 10px;
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
-    color: var(--theme-text-label);
-  }
-
-  .sidebar-nav {
-    flex: 1;
-    padding: 10px 8px;
-    overflow-y: auto;
-    scrollbar-width: none;
-  }
-  .sidebar-nav::-webkit-scrollbar { display: none; }
-
-  .nav-link {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    padding: 7px 10px;
-    border-radius: 7px;
-    font-size: 13px;
-    color: var(--theme-link-color);
-    text-decoration: none;
-    transition: background 0.15s, color 0.15s;
-    white-space: nowrap;
-  }
-  .nav-link:hover {
-    background: rgba(255, 255, 255, 0.07);
-    color: var(--theme-link-color-hover);
-  }
-  .nav-link.active {
-    background: rgba(124, 158, 248, 0.12);
-    color: #7c9ef8;
-  }
-  .nav-link svg {
-    width: 15px; height: 15px;
-    stroke: currentColor;
-    flex-shrink: 0;
-    opacity: 0.75;
-  }
-  .nav-link.active svg { opacity: 1; }
-
-  .nav-divider {
-    height: 1px;
-    background: var(--theme-divider);
-    margin: 6px 10px;
-  }
-
-  .sidebar-footer {
-    padding: 14px 18px;
-    border-top: 1px solid var(--theme-divider);
-    flex-shrink: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  #env-badge {
-    display: none;
-    align-items: center;
-    gap: 7px;
-    background: var(--theme-env-badge-bg);
-    border: 1px solid var(--theme-env-badge-border);
-    border-radius: 20px;
-    padding: 4px 10px;
-    align-self: flex-start;
-  }
-
-  .signout-link {
-    font-size: 12px;
-    color: var(--theme-btn-color);
-    text-decoration: none;
-    padding: 5px 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    transition: color 0.15s;
-  }
-  .signout-link:hover { color: var(--theme-btn-color-hover); }
-  .signout-link svg { width: 14px; height: 14px; stroke: currentColor; flex-shrink: 0; }
-
-  .return-link-sidebar {
-    font-size: 11px;
-    color: var(--theme-text-label);
-    text-decoration: none;
-    padding: 4px 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    transition: color 0.15s;
-    letter-spacing: 0.03em;
-  }
-  .return-link-sidebar:hover { color: var(--theme-text-muted); }
-  .return-link-sidebar svg { width: 13px; height: 13px; stroke: currentColor; flex-shrink: 0; opacity: 0.6; }
-
-  /* ===== SIDEBAR OVERLAY (mobile) ===== */
-  .sidebar-overlay {
-    display: none;
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.5);
-    z-index: 199;
-  }
-
-  /* ===== MAIN CONTENT ===== */
-  .main-content {
-    margin-left: var(--sidebar-width);
-    min-height: 100vh;
-    padding: 32px 36px 60px;
-  }
-
-  .mobile-topbar {
-    display: none;
-    align-items: center;
-    gap: 14px;
-    margin-bottom: 24px;
-  }
-
-  .hamburger {
-    background: none;
-    border: 1px solid var(--theme-btn-border);
-    border-radius: 7px;
-    padding: 7px 8px;
-    cursor: pointer;
-    color: var(--theme-btn-color);
-    transition: color 0.15s, border-color 0.15s;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .hamburger:hover { color: var(--theme-btn-color-hover); border-color: var(--theme-btn-border-hover); }
-  .hamburger svg { width: 16px; height: 16px; stroke: currentColor; }
-
-  .mobile-title {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--theme-text-primary);
-  }
-
-  .page-heading {
-    font-size: clamp(18px, 2.5vw, 24px);
-    font-weight: 600;
-    letter-spacing: -0.3px;
-    color: var(--theme-text-primary);
-    margin-bottom: 28px;
-  }
-
-  /* ===== STATS ROW ===== */
-  .stats-row {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    gap: 14px;
-    margin-bottom: 36px;
-  }
-
-  .stat-tile {
-    background: var(--theme-card-bg);
-    border: 1px solid var(--theme-card-border);
-    border-radius: 12px;
-    padding: 18px 18px 16px;
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 10px;
-  }
-
+  .stat-tile { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
   .stat-tile-body { flex: 1; min-width: 0; }
-
-  .stat-number {
-    font-size: 28px;
-    font-weight: 700;
-    letter-spacing: -0.5px;
-    line-height: 1;
-    color: var(--theme-text-primary);
-    margin-bottom: 6px;
-  }
-
-  .stat-label {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.18em;
-    color: var(--theme-text-label);
-  }
-
-  .stat-icon {
-    width: 34px; height: 34px;
-    border-radius: 9px;
-    background: var(--theme-card-icon-bg);
-    border: 1px solid var(--theme-card-icon-border);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
+  .stat-number { font-size: 28px; font-weight: 700; letter-spacing: -0.5px; line-height: 1; margin-bottom: 6px; }
+  .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--theme-text-muted); }
+  .stat-icon { width: 34px; height: 34px; border-radius: 9px; background: var(--theme-card-bg-hover); border: 1px solid var(--theme-card-border); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .stat-icon svg { width: 16px; height: 16px; stroke: var(--theme-text-muted); fill: none; }
-
-  /* ===== CARD GRID ===== */
-  .grid-wrap {
-    display: flex;
-    flex-direction: column;
-    gap: 36px;
-  }
-
-  .grid-wrap {
-    --accent:        #7c9ef8;
-    --accent-hover:  rgba(124,158,248,0.4);
-    --accent-shadow: rgba(124,158,248,0.15);
-    --accent-from:   #7c9ef8;
-    --accent-to:     #5a7de8;
-    --badge-bg:      rgba(124,158,248,0.12);
-    --badge-border:  rgba(124,158,248,0.22);
-  }
-
-  .section-label {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.2em;
-    color: var(--theme-section-label);
-    margin-bottom: 14px;
-  }
-
-  .feature-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 14px;
-  }
-
-  .feature-card {
-    background: var(--theme-card-bg);
-    border: 1px solid var(--theme-card-border);
-    border-radius: 14px;
-    padding: 24px;
-    text-decoration: none;
-    color: inherit;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    backdrop-filter: var(--theme-backdrop);
-    -webkit-backdrop-filter: var(--theme-backdrop);
-    transition: background 0.18s, border-color 0.18s, transform 0.18s, box-shadow 0.18s;
-    cursor: pointer;
-    position: relative;
-    overflow: hidden;
-  }
-  .feature-card:hover {
-    background: var(--theme-card-bg-hover);
-    border-color: var(--accent-hover);
-    transform: translateY(-3px);
-    box-shadow: 0 8px 32px var(--theme-card-shadow), 0 0 0 1px var(--accent-shadow);
-  }
-  .feature-card::after {
-    content: '';
-    position: absolute;
-    top: 0; left: 0; right: 0;
-    height: 2px;
-    background: linear-gradient(90deg, var(--accent-from), var(--accent-to));
-    opacity: 0;
-    transition: opacity 0.18s;
-  }
-  .feature-card:hover::after { opacity: 1; }
-
-  .card-icon {
-    width: 42px; height: 42px;
-    border-radius: 10px;
-    background: var(--theme-card-icon-bg);
-    border: 1px solid var(--theme-card-icon-border);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
+  .section-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--theme-text-muted); margin-bottom: 12px; }
+  .feature-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 14px; }
+  .feature-card { display: flex; flex-direction: column; gap: 14px; padding: 22px; text-decoration: none; color: inherit; transition: background 0.18s, border-color 0.18s, transform 0.18s; }
+  .feature-card:hover { background: var(--theme-card-bg-hover); border-color: color-mix(in srgb, var(--theme-accent) 40%, transparent); transform: translateY(-2px); }
+  .card-icon { width: 42px; height: 42px; border-radius: 10px; background: var(--theme-card-bg-hover); border: 1px solid var(--theme-card-border); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .card-icon svg { width: 20px; height: 20px; stroke: var(--theme-text-primary); }
-
-  .card-title {
-    font-size: 15px;
-    font-weight: 700;
-    color: var(--theme-text-primary);
-    margin-bottom: 5px;
-  }
-  .card-desc {
-    font-size: 13px;
-    color: var(--theme-text-muted);
-    line-height: 1.55;
-  }
-
-  .card-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-top: 4px;
-  }
+  .card-title { font-size: 15px; font-weight: 700; margin-bottom: 5px; }
+  .card-desc { font-size: 13px; color: var(--theme-text-muted); line-height: 1.55; }
+  .card-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
   .card-badges { display: flex; align-items: center; gap: 6px; }
-  .card-badge {
-    font-size: 10px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-    padding: 2px 7px;
-    border-radius: 4px;
-    background: var(--badge-bg);
-    color: var(--accent);
-    border: 1px solid var(--badge-border);
-  }
-  .prov-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 10px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-    padding: 2px 7px 2px 6px;
-    border-radius: 4px;
-  }
-  .prov-badge .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
-  .prov-core { background: rgba(148,163,184,0.12); border: 1px solid rgba(148,163,184,0.25); color: #94a3b8; }
-  .prov-core .dot { background: #94a3b8; }
-  .prov-customised { background: rgba(167,139,250,0.14); border: 1px solid rgba(167,139,250,0.32); color: #a78bfa; }
-  .prov-customised .dot { background: #a78bfa; }
-  .card-go {
-    color: var(--theme-go-color);
-    transition: color 0.15s, transform 0.15s;
-  }
-  .feature-card:hover .card-go { color: var(--accent); transform: translateX(3px); }
-
-  /* ===== RESPONSIVE ===== */
-  @media (max-width: 768px) {
-    .sidebar {
-      transform: translateX(-100%);
-    }
-    .sidebar.open {
-      transform: translateX(0);
-    }
-    .main-content {
-      margin-left: 0;
-      padding: 20px 16px 48px;
-    }
-    .mobile-topbar {
-      display: flex;
-    }
-    .page-heading {
-      display: none;
-    }
-  }
-
-  @media (max-width: 480px) {
-    .stats-row {
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
-    .stat-number { font-size: 22px; }
-    .feature-grid { grid-template-columns: 1fr; }
-  }
+  .card-go { color: var(--theme-text-muted); transition: color 0.15s, transform 0.15s; }
+  .feature-card:hover .card-go { color: var(--theme-accent); transform: translateX(3px); }
 </style>
 <link rel="stylesheet" href="/api/themes/active/styles.css">
 </head>
-<body>
+<body class="admin-shell">
 
-<!-- Mobile sidebar overlay -->
-<div class="sidebar-overlay" id="sidebar-overlay"></div>
+<div class="as-stats" id="stats-row"></div>
 
-<!-- Sidebar -->
-<nav class="sidebar" id="sidebar" aria-label="Admin navigation">
-  <div class="sidebar-header">
-    <div class="sidebar-logo" role="img" aria-label="GenesisOS"></div>
-    <div class="sidebar-admin-label">Admin</div>
+<div>
+  <div class="section-label">Capabilities</div>
+  <div class="feature-grid" id="card-grid">
+    <div class="as-muted" style="padding:12px 4px;font-size:12px;">Loading…</div>
   </div>
-
-  <div class="sidebar-nav">
-    <a href="/dashboard" class="nav-link" data-path="/dashboard">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="12" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="12" width="7" height="7" rx="1.5"/><rect x="12" y="12" width="7" height="7" rx="1.5"/></svg>
-      Overview
-    </a>
-    <a href="/dashboard/onboarding" class="nav-link" data-path="/dashboard/onboarding">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M11 2a9 9 0 1 0 9 9"/><path d="M11 2v9l6.4-6.4"/><circle cx="11" cy="11" r="2"/></svg>
-      Onboarding
-    </a>
-    <a href="/dashboard/agents" class="nav-link" data-path="/dashboard/agents">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M3 3h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H13l-4 3v-3H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M7 8h8M7 11h5"/></svg>
-      Agents
-    </a>
-    <a href="/dashboard/knowledge" class="nav-link" data-path="/dashboard/knowledge">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><ellipse cx="11" cy="6" rx="7" ry="3"/><path d="M4 6v4c0 1.66 3.13 3 7 3s7-1.34 7-3V6"/><path d="M4 10v4c0 1.66 3.13 3 7 3s7-1.34 7-3v-4"/></svg>
-      Knowledge
-    </a>
-    <a href="/dashboard/training" class="nav-link" data-path="/dashboard/training">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M11 2L2 7l9 5 9-5-9-5Z"/><path d="M2 7v6l9 5 9-5V7"/></svg>
-      Training
-    </a>
-    <a href="/dashboard/questionnaires" class="nav-link" data-path="/dashboard/questionnaires">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><rect x="4" y="2" width="14" height="18" rx="2"/><path d="M8 7h6M8 11h6M8 15h4"/></svg>
-      Questionnaires
-    </a>
-    <a href="/dashboard/page-flows" class="nav-link" data-path="/dashboard/page-flows">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><rect x="2" y="9" width="6" height="6" rx="1.5"/><rect x="14" y="2" width="6" height="6" rx="1.5"/><rect x="14" y="16" width="6" height="6" rx="1.5"/><path d="M8 12h4v-6h2M12 12h2v6"/></svg>
-      Page Flows
-    </a>
-    <a href="/dashboard/products" class="nav-link" data-path="/dashboard/products">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M20 12l-8 8-9-9V3h8l9 9Z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>
-      Products
-    </a>
-    <a href="/dashboard/standing" class="nav-link" data-path="/dashboard/standing">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><circle cx="11" cy="11" r="8"/><path d="M11 7v4l3 3"/></svg>
-      Standing
-    </a>
-    <a href="/dashboard/themes" class="nav-link" data-path="/dashboard/themes">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><circle cx="11" cy="11" r="8"/><path d="M11 3v16M3 11h16"/><path d="M5.1 5.1l11.8 11.8M16.9 5.1L5.1 16.9"/></svg>
-      Themes
-    </a>
-    <a href="/dashboard/connectors" class="nav-link" data-path="/dashboard/connectors">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M6 6l3 3M13 13l3 3M14 7a3 3 0 0 1 0 4.24l-1.06 1.06"/><path d="M8 15a3 3 0 0 1-4.24-4.24l1.06-1.06M9 9l4 4"/></svg>
-      Connectors
-    </a>
-    <a href="/dashboard/rss-feeds" class="nav-link" data-path="/dashboard/rss-feeds">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1" fill="currentColor" stroke="none"/></svg>
-      RSS Feeds
-    </a>
-    <a href="/dashboard/gardener" class="nav-link" data-path="/dashboard/gardener">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M12 2a7 7 0 0 1 7 7c0 5-7 11-7 11S5 14 5 9a7 7 0 0 1 7-7Z"/><circle cx="12" cy="9" r="2.5"/></svg>
-      Gardener
-    </a>
-  </div>
-
-  <div class="sidebar-footer">
-    <div id="env-badge"></div>
-    <a href="/api/admin/logout" class="signout-link">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M9 21H5a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-      Sign out
-    </a>
-    <a href="/" class="return-link-sidebar">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.6"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
-      Return to site
-    </a>
-  </div>
-</nav>
-
-<!-- Main content -->
-<div class="main-content">
-
-  <!-- Mobile top bar -->
-  <div class="mobile-topbar">
-    <button class="hamburger" id="hamburger" aria-label="Open navigation">
-      <svg viewBox="0 0 22 22" fill="none" stroke-width="1.8"><path d="M3 6h16M3 11h16M3 16h16"/></svg>
-    </button>
-    <span class="mobile-title">Dashboard</span>
-  </div>
-
-  <h1 class="page-heading">Brain Engine Platform</h1>
-
-  <!-- Stats row -->
-  <div class="stats-row" id="stats-row"></div>
-
-  <!-- Card grid -->
-  <div class="grid-wrap">
-    <div>
-      <div class="section-label">Capabilities</div>
-      <div class="feature-grid" id="card-grid">
-        <div style="padding:12px 4px;color:var(--theme-text-muted);font-size:12px;">Loading…</div>
-      </div>
-    </div>
-  </div>
-
 </div>
 
+<div id="toast"></div>
+<script src="/admin-shell.js"></script>
 <script>
-// Active nav link
-(function () {
-  const path = window.location.pathname.replace(/\/$/, '') || '/dashboard';
-  document.querySelectorAll('.nav-link[data-path]').forEach(function (a) {
-    const p = a.dataset.path;
-    if (p === path || (p !== '/dashboard' && path.startsWith(p))) {
-      a.classList.add('active');
-    }
-  });
-})();
-
-// Mobile sidebar toggle
-(function () {
-  const btn = document.getElementById('hamburger');
-  const sidebar = document.getElementById('sidebar');
-  const overlay = document.getElementById('sidebar-overlay');
-  function openSidebar() {
-    sidebar.classList.add('open');
-    overlay.style.display = 'block';
-    btn.setAttribute('aria-label', 'Close navigation');
-  }
-  function closeSidebar() {
-    sidebar.classList.remove('open');
-    overlay.style.display = 'none';
-    btn.setAttribute('aria-label', 'Open navigation');
-  }
-  btn.addEventListener('click', openSidebar);
-  overlay.addEventListener('click', closeSidebar);
-})();
-
-// Env badge
-(async function () {
-  try {
-    const r = await fetch("/api/admin/env", { credentials: "include" });
-    if (!r.ok) return;
-    const { env } = await r.json();
-    const col = { PRODUCTION: "#ef4444", QA: "#f59e0b", DEV: "#6b7280" }[env] || "#888";
-    const el = document.getElementById("env-badge");
-    if (!el) return;
-    el.style.display = "flex";
-    el.innerHTML =
-      '<span style="width:7px;height:7px;border-radius:50%;background:' + col + ';flex-shrink:0;display:inline-block"></span>' +
-      '<span style="font-size:10px;font-weight:700;letter-spacing:0.5px;color:' + col + ';text-transform:uppercase">' + env + '</span>';
-  } catch (e) {}
-})();
+mountAdminShell({ title: 'Dashboard', active: 'dashboard', subtitle: 'Brain Engine Platform' });
 
 // Stats row
 (async function () {
@@ -664,7 +94,7 @@
     var count = results[i];
     if (count === null) return;
     var tile = document.createElement('div');
-    tile.className = 'stat-tile';
+    tile.className = 'as-stat stat-tile';
     tile.innerHTML =
       '<div class="stat-tile-body">' +
         '<div class="stat-number">' + count.toLocaleString() + '</div>' +
@@ -694,8 +124,7 @@ var CARD_ICONS = {
 function cardEl(card) {
   var a = document.createElement("a");
   a.href = card.path;
-  a.className = "feature-card";
-  var provClass = card.core ? "prov-core" : "prov-customised";
+  a.className = "as-card feature-card";
   var provLabel = card.core ? "Core" : "Customised";
   a.innerHTML =
     '<div class="card-icon">' +
@@ -707,8 +136,8 @@ function cardEl(card) {
     '</div>' +
     '<div class="card-footer">' +
       '<div class="card-badges">' +
-        '<span class="card-badge">' + (card.live ? "Live" : "Off") + '</span>' +
-        '<span class="prov-badge ' + provClass + '"><span class="dot"></span>' + provLabel + '</span>' +
+        '<span class="as-pill ' + (card.live ? 'as-pill-ok' : '') + '">' + (card.live ? "Live" : "Off") + '</span>' +
+        '<span class="as-pill ' + (card.core ? '' : 'as-pill-accent') + '">' + provLabel + '</span>' +
       '</div>' +
       '<svg class="card-go" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
         '<path d="M3 8h10M9 4l4 4-4 4"/>' +
@@ -728,7 +157,7 @@ function cardEl(card) {
     grid.innerHTML = "";
     cards.forEach(function (card) { grid.appendChild(cardEl(card)); });
   } catch (e) {
-    grid.innerHTML = '<div style="padding:12px 4px;color:var(--theme-text-muted);font-size:12px;">Couldn\'t load capabilities.</div>';
+    grid.innerHTML = '<div style="padding:12px 4px;font-size:12px;" class="as-muted">Couldn\'t load capabilities.</div>';
   }
 })();
 </script>
