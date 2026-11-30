@@ -31,6 +31,7 @@ class PublicFlowRuntimeServiceTest {
     @Mock private PageFlowRepository pageFlowRepo;
     @Mock private PageRepository pageRepo;
     @Mock private PageWidgetRepository pageWidgetRepo;
+    @Mock private ai.genesisbrands.repository.FlowShellWidgetRepository shellRepo;
     @Mock private PageTransitionService pageTransitionService;
     @Mock private FlowSessionService flowSessionService;
 
@@ -38,7 +39,7 @@ class PublicFlowRuntimeServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new PublicFlowRuntimeService(pageFlowRepo, pageRepo, pageWidgetRepo,
+        service = new PublicFlowRuntimeService(pageFlowRepo, pageRepo, pageWidgetRepo, shellRepo,
             pageTransitionService, flowSessionService, new ObjectMapper());
     }
 
@@ -77,6 +78,37 @@ class PublicFlowRuntimeServiceTest {
         s.setEnded(ended);
         s.setExpiresAt(Instant.now().plusSeconds(3600));
         return s;
+    }
+
+    @Test
+    void start_flowShellIsMergedAheadOfThePageWidgets_unlessThePageHidesIt() {
+        PageFlow f = flow("f1", "shelled");
+        when(pageFlowRepo.findLiveByRoute(null, "shelled")).thenReturn(Optional.of(f));
+        when(flowSessionService.start("f1", false)).thenReturn(session("tok", "f1", "p1", false));
+        Page p = page("p1", "f1");
+        p.setLayoutKey("APP_SHELL");
+        when(pageRepo.findById("p1")).thenReturn(Optional.of(p));
+        when(pageWidgetRepo.findByPageIdOrderByOrderInSlotAsc("p1")).thenReturn(List.of(
+            widget("p1", "header", 0, "pageBadge", null), widget("p1", "main", 0, "content", null)));
+        ai.genesisbrands.model.FlowShellWidget s = new ai.genesisbrands.model.FlowShellWidget();
+        s.setId("shell-1");
+        s.setPageFlowId("f1");
+        s.setSlotKey("header");
+        s.setWidgetType("appHeader");
+        s.setConfigJson("{\"showAsk\":true}");
+        when(shellRepo.findByPageFlowIdOrderByOrderInSlotAsc("f1")).thenReturn(List.of(s));
+        when(pageTransitionService.outcomesForPage(p)).thenReturn(List.of(WidgetOutcome.DEFAULT));
+
+        var view = service.start("shelled", null, null);
+
+        assertThat(view.page().widgets()).extracting(PublicFlowRuntimeService.PageWidgetView::widgetType)
+            .containsExactly("appHeader", "pageBadge", "content");
+        assertThat(view.page().widgets().get(0).config()).containsEntry("showAsk", true);
+
+        p.setHideShell(true);
+        var hidden = service.start("shelled", null, null);
+        assertThat(hidden.page().widgets()).extracting(PublicFlowRuntimeService.PageWidgetView::widgetType)
+            .containsExactly("pageBadge", "content");
     }
 
     @Test

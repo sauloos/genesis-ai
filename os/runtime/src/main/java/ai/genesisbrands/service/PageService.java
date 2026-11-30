@@ -97,6 +97,13 @@ public class PageService {
         return pageRepo.save(page);
     }
 
+    public Page updateHideShell(String id, boolean hideShell) {
+        Page page = get(id);
+        page.setHideShell(hideShell);
+        page.setUpdatedAt(Instant.now());
+        return pageRepo.save(page);
+    }
+
     @Transactional
     public void delete(String id) {
         get(id); // validate exists

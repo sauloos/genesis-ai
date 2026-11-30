@@ -1,15 +1,19 @@
 """Seeds the five APP_SHELL client pages: /live/home, /live/deliverables, /live/inbox, /live/team,
 /live/settings, and makes /live/dashboard forward to /live/home.
 
-Every page uses layoutKey APP_SHELL. Header: appHeader, consultantDock, notificationBell, accountMenu. Nav: appNav
-(defaults match os/widgets/appNav). Main widgets differ per page (see build_plan).
+Every page uses layoutKey APP_SHELL. The shell is set once per flow (flow shell widgets, admin API
+/api/admin/page-flows/{id}/shell-widgets), not on each page: header = appHeader, consultantDock,
+notificationBell, accountMenu; nav = appNav (defaults match os/widgets/appNav). The runtime merges them into
+every page of the flow. Each of the five pages is its own flow (own slug), so each flow gets the same shell;
+a flow with several pages would need it only once. Main widgets differ per page (see build_plan).
 
 Usage:
   ADMIN_USER=... ADMIN_PASS=... GENESIS_API_KEY=... python3 deploy/seed-app-shell-flows.py https://www.genesisbrands.ai [--live]
 
 Dry run by default: prints the plan, writes nothing. Idempotent: an existing flow keeps its widgets;
-only the APP_SHELL layout and widgets whose (slot, type) is missing are added, and the flow is
-finished (start page, live) when that was never done.
+only the APP_SHELL layout, shell widgets and page widgets whose (slot, type) is missing are added, the
+per-page header/nav copies an earlier version of this script created are removed (same slot and type as a
+shell widget), and the flow is finished (start page, live) when that was never done.
 
 Dashboard redirect: a `redirect` widget (targetUrl /live/home) is added to the main slot of the
 /live/dashboard start page. Its pages and widgets stay, so removing that one widget restores the
@@ -24,7 +28,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 LAYOUT = 'APP_SHELL'
 ASK_URL = ''  # the consultantDock widget handles Ask
-HEADER = [
+SHELL_SLOTS = ('header', 'nav', 'aside')
+SHELL = [
     ('header', 'appHeader', 'App header', {'showAsk': True, 'askUrl': ASK_URL}),
     ('header', 'consultantDock', 'Consultant dock', {}),
     ('header', 'notificationBell', 'Notifications', {'placement': 'inline', 'inboxUrl': '/live/inbox'}),
@@ -62,14 +67,21 @@ def build_plan(dashboard_cfg=None):
             ('main', 'channelConnections', 'Social accounts', {}),
         ]),
     ]
-    return [{'slug': s, 'name': n, 'widgets': [dict(zip(FIELDS, w)) for w in HEADER + extra]}
+    return [{'slug': s, 'name': n, 'widgets': [dict(zip(FIELDS, w)) for w in extra]}
             for s, n, extra in pages]
+
+
+def shell_plan():
+    """Pure: the flow shell widgets, the same for every flow."""
+    return [dict(zip(FIELDS, w)) for w in SHELL]
 
 
 def describe(plan):
     lines = []
     for p in plan:
         lines.append(f"/live/{p['slug']} ({p['name']}, {LAYOUT}, requiresAuth)")
+        for w in shell_plan():
+            lines.append(f"    shell {w['slotKey']:<7} {w['widgetType']:<20} {json.dumps(w['config'])}")
         for w in p['widgets']:
             lines.append(f"    {w['slotKey']:<7} {w['widgetType']:<20} {json.dumps(w['config'])}")
     lines.append(f"/live/dashboard: add {REDIRECT[1]} {json.dumps(REDIRECT[3])} to main of its start page")
@@ -105,6 +117,13 @@ def main():
             'slotKey': w['slotKey'], 'widgetType': w['widgetType'], 'label': w['label'],
             'configJson': json.dumps(w['config'])})
 
+    def add_shell(flow_id, w):
+        return do('POST', f'/api/admin/page-flows/{flow_id}/shell-widgets', {
+            'slotKey': w['slotKey'], 'widgetType': w['widgetType'], 'label': w['label'],
+            'configJson': json.dumps(w['config'])})
+
+    shell_keys = {(w['slotKey'], w['widgetType']) for w in shell_plan()}
+
     for p in plan:
         existing = by_slug.get(p['slug'])
         if existing:
@@ -116,8 +135,16 @@ def main():
             page = next((x for x in pages if x['id'] == d['flow'].get('startPageId')), pages[0])
             if page.get('layoutKey') != LAYOUT:
                 do('PUT', f"/api/admin/pages/{page['id']}/layout", {'layoutKey': LAYOUT})
-            have = {(w['slotKey'], w['widgetType']) for w in d.get('widgets', [])
-                    if w.get('pageId', page['id']) == page['id']}
+            page_widgets = [w for w in d.get('widgets', []) if w.get('pageId', page['id']) == page['id']]
+            for w in page_widgets:  # per-page header/nav copies from the old seed: the shell replaces them
+                if (w['slotKey'], w['widgetType']) in shell_keys:
+                    do('DELETE', f"/api/admin/pages/{page['id']}/widgets/{w['id']}")
+            have = {(w['slotKey'], w['widgetType']) for w in page_widgets} - shell_keys
+            have_shell = {(w['slotKey'], w['widgetType'])
+                          for w in call('GET', f"/api/admin/page-flows/{existing['id']}/shell-widgets")}
+            for w in shell_plan():
+                if (w['slotKey'], w['widgetType']) not in have_shell:
+                    add_shell(existing['id'], w)
             for w in p['widgets']:
                 if (w['slotKey'], w['widgetType']) not in have:
                     add_widget(page['id'], w)
@@ -129,6 +156,8 @@ def main():
         do('PUT', f'/api/admin/pages/{page["id"]}', {
             'name': p['name'], 'requiresAuth': True, 'errorPage': False, 'endPage': False, 'bordered': False})
         do('PUT', f'/api/admin/pages/{page["id"]}/layout', {'layoutKey': LAYOUT})
+        for w in shell_plan():
+            add_shell(flow['id'], w)
         for w in p['widgets']:
             add_widget(page['id'], w)
         if live:

@@ -156,6 +156,14 @@ through closures, never document-wide ids. A button that advances the flow uses 
 host-provided `.outcome-btn` (`.outcome-btn-back`), which the host disables while any widget
 blocks or the flow is advancing.
 
+**Flow shell.** An app shell (header, nav, aside) is set once per flow, not per page: a `PageFlow`
+owns `FlowShellWidget` rows (same shape as a page widget; admin API
+`/api/admin/page-flows/{id}/shell-widgets`, "Shell" button in the flow editor). The flow-session API
+merges them into every page's widget list, `FlowShell.merge`: shell widgets first, then the page's own
+widgets in the same slot, and a page can opt out with `hideShell`. The merge is server-side, so shell
+widgets remount on each page change and share that page's `bus`/`panel` services (there is no flow-scoped
+service set).
+
 **The host is pure chrome.** `flow-runtime.html` mounts every type through `loader.js`; it has no
 per-type code. Adding a widget, including a tenant's own, means one descriptor bean plus one
 static module in a widget module. It never requires editing a host page or a core dispatch

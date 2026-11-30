@@ -50,6 +50,13 @@ public class FlowPageController {
         return handle(req, () -> pageService.updateLayout(id, body.layoutKey()));
     }
 
+    /** A page opts out of (true) or back into (false) its flow's shell widgets. */
+    @PutMapping("/api/admin/pages/{id}/hide-shell")
+    public ResponseEntity<?> updateHideShell(@PathVariable String id, @RequestBody HideShellRequest body, HttpServletRequest req) {
+        if (!authorized(req)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        return handle(req, () -> pageService.updateHideShell(id, body.hideShell()));
+    }
+
     @DeleteMapping("/api/admin/pages/{id}")
     public ResponseEntity<?> delete(@PathVariable String id, HttpServletRequest req) {
         if (!authorized(req)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -80,5 +87,6 @@ public class FlowPageController {
     public record UpdatePositionRequest(double x, double y) {}
     public record UpdatePreviousPageRequest(String previousPageId) {}
     public record UpdateLayoutRequest(String layoutKey) {}
+    public record HideShellRequest(boolean hideShell) {}
     public record ErrorResponse(String message) {}
 }

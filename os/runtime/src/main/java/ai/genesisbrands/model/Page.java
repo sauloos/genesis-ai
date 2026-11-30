@@ -47,6 +47,10 @@ public class Page {
     @Column(nullable = false, columnDefinition = "boolean default true")
     private boolean bordered = true;
 
+    /** Null/false = the flow's shell widgets are merged in; true = this page opts out. */
+    @Column(name = "hide_shell")
+    private Boolean hideShell;
+
     @Column(name = "previous_page_id", length = 36)
     private String previousPageId;
 

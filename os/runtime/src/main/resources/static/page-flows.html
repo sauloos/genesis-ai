@@ -306,6 +306,7 @@
         <span><span class="legend-dot" style="background:#999"></span>previous</span>
         <span style="color:var(--theme-text-label)">Each page's outcome ports come from its widgets. Start/End are fixed anchors — drag any outcome dot into End to end the flow there.</span>
       </div>
+      <button class="tbtn tbtn-ghost" onclick="openShellEditor()" title="Header, navigation and aside widgets shown on every page of this flow">Shell</button>
       <button class="tbtn tbtn-ghost" onclick="addPage()">+ Add page</button>
       <button class="tbtn tbtn-ghost" onclick="openSimulatePanel()">▶ Simulate</button>
       <button class="tbtn tbtn-primary" id="mark-live-btn" onclick="markLive()">Mark live</button>
@@ -322,6 +323,7 @@
         <label class="check-field"><input type="checkbox" id="pg-error"> Is error page</label>
         <label class="check-field"><input type="checkbox" id="pg-endpage"> Is end-of-flow page</label>
         <label class="check-field"><input type="checkbox" id="pg-bordered"> Show card border</label>
+        <label class="check-field"><input type="checkbox" id="pg-hide-shell"> Hide the flow shell on this page</label>
         <div class="form-field">
           <label>Layout</label>
           <select id="pg-layout"></select>
@@ -397,6 +399,17 @@ let widgetTypes = [];
 let l2PageId = null;
 let l2Widgets = [];
 let l2SelectedWidgetId = null;
+// true while the level-2 editor edits the flow's shell widgets instead of one page's widgets.
+// Same editor, different base URL and slot list.
+let l2Shell = false;
+const SHELL_SLOTS = [
+  { key: 'header', label: 'Header — on every page of the flow' },
+  { key: 'nav', label: 'Navigation' },
+  { key: 'aside', label: 'Aside' }
+];
+function l2WidgetsUrl() {
+  return l2Shell ? `/api/admin/page-flows/${currentFlow.id}/shell-widgets` : `/api/admin/pages/${l2PageId}/widgets`;
+}
 
 function closeSimulatePanel() {
   document.getElementById('sim-panel').classList.remove('visible');
@@ -1004,6 +1017,7 @@ function selectPage(pageId) {
   document.getElementById('pg-error').checked = page.errorPage;
   document.getElementById('pg-endpage').checked = page.endPage;
   document.getElementById('pg-bordered').checked = page.bordered !== false;
+  document.getElementById('pg-hide-shell').checked = page.hideShell === true;
   document.getElementById('pg-layout').value = page.layoutKey;
   document.getElementById('meta-panel').classList.add('visible');
 }
@@ -1023,6 +1037,13 @@ async function savePageMeta() {
       })
     });
     Object.assign(page, updated);
+
+    const hideShell = document.getElementById('pg-hide-shell').checked;
+    if (hideShell !== (page.hideShell === true)) {
+      Object.assign(page, await apiFetch(`/api/admin/pages/${selectedPageId}/hide-shell`, {
+        method: 'PUT', body: JSON.stringify({ hideShell })
+      }));
+    }
 
     const newLayout = document.getElementById('pg-layout').value;
     if (newLayout !== page.layoutKey) {
@@ -1092,8 +1113,23 @@ async function saveEndConfig() {
 }
 
 // ── Level 2: layout editor ─────────────────────────────────────────────
+async function openShellEditor() {
+  if (!currentFlow) return;
+  l2Shell = true;
+  l2PageId = null;
+  l2SelectedWidgetId = null;
+  document.getElementById('l2-page-title').textContent = 'Flow shell — ' + currentFlow.name;
+  document.getElementById('layout-picker').innerHTML =
+    '<span style="color:var(--theme-text-muted);font-size:12px">These widgets are merged into every page of this flow, ahead of the page\'s own widgets in the same slot. A page can opt out in its settings.</span>';
+  document.getElementById('widget-config-panel').classList.remove('visible');
+  document.getElementById('level1').style.display = 'none';
+  document.getElementById('level2').style.display = 'flex';
+  await loadL2Widgets();
+}
+
 async function openLayoutEditor() {
   if (!selectedPageId) return;
+  l2Shell = false;
   l2PageId = selectedPageId;
   const page = currentPages.find(p => p.id === l2PageId);
   document.getElementById('l2-page-title').textContent = page.name;
@@ -1108,6 +1144,7 @@ function backToFlow() {
   document.getElementById('level1').style.display = 'flex';
   document.getElementById('widget-config-panel').classList.remove('visible');
   l2SelectedWidgetId = null;
+  l2Shell = false;
 }
 
 function renderLayoutPicker(activeKey) {
@@ -1129,7 +1166,7 @@ function renderLayoutPicker(activeKey) {
 }
 
 async function loadL2Widgets() {
-  l2Widgets = await apiFetch(`/api/admin/pages/${l2PageId}/widgets`);
+  l2Widgets = await apiFetch(l2WidgetsUrl());
   renderLayoutGrid();
 }
 
@@ -1152,6 +1189,13 @@ function renderSlotBox(slot, extraClass) {
 }
 
 function renderLayoutGrid() {
+  if (l2Shell) {
+    const shellGrid = document.getElementById('layout-grid');
+    shellGrid.style.gridTemplateColumns = '1fr';
+    shellGrid.innerHTML = SHELL_SLOTS.map(s => renderSlotBox(s, s.key === 'header' ? 'header-slot' : undefined)).join('');
+    wireLayoutGrid(shellGrid);
+    return;
+  }
   const page = currentPages.find(p => p.id === l2PageId);
   const layout = layouts.find(l => l.id === page.layoutKey);
   const grid = document.getElementById('layout-grid');
@@ -1166,7 +1210,10 @@ function renderLayoutGrid() {
   const headerBox = ownsHeader ? '' : renderSlotBox({ key: 'header', label: 'Header — spans full width, all layouts' }, 'header-slot');
   const slotBoxes = layout.slots.map(slot => renderSlotBox(slot, slot.key === 'header' ? 'header-slot' : undefined)).join('');
   grid.innerHTML = headerBox + slotBoxes;
+  wireLayoutGrid(grid);
+}
 
+function wireLayoutGrid(grid) {
   grid.querySelectorAll('.widget-chip').forEach(chip => {
     chip.addEventListener('click', () => selectWidget(chip.dataset.id));
   });
@@ -1175,7 +1222,7 @@ function renderLayoutGrid() {
       const widgetType = sel.value;
       if (!widgetType) return;
       try {
-        const widget = await apiFetch(`/api/admin/pages/${l2PageId}/widgets`, {
+        const widget = await apiFetch(l2WidgetsUrl(), {
           method: 'POST',
           body: JSON.stringify({ slotKey: sel.dataset.slot, widgetType, label: '', configJson: '{}' })
         });
@@ -1299,7 +1346,7 @@ async function saveWidget() {
   if (!l2SelectedWidgetId) return;
   const widget = l2Widgets.find(w => w.id === l2SelectedWidgetId);
   try {
-    const updated = await apiFetch(`/api/admin/pages/${l2PageId}/widgets/${l2SelectedWidgetId}`, {
+    const updated = await apiFetch(`${l2WidgetsUrl()}/${l2SelectedWidgetId}`, {
       method: 'PUT',
       body: JSON.stringify({
         slotKey: widget.slotKey,
@@ -1318,7 +1365,7 @@ async function deleteWidget() {
   if (!l2SelectedWidgetId) return;
   if (!confirm('Delete this widget?')) return;
   try {
-    await apiFetch(`/api/admin/pages/${l2PageId}/widgets/${l2SelectedWidgetId}`, { method: 'DELETE' });
+    await apiFetch(`${l2WidgetsUrl()}/${l2SelectedWidgetId}`, { method: 'DELETE' });
     l2Widgets = l2Widgets.filter(w => w.id !== l2SelectedWidgetId);
     l2SelectedWidgetId = null;
     document.getElementById('widget-config-panel').classList.remove('visible');

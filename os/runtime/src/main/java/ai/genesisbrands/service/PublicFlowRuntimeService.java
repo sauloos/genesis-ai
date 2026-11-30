@@ -34,6 +34,7 @@ public class PublicFlowRuntimeService {
     private final PageFlowRepository pageFlowRepo;
     private final PageRepository pageRepo;
     private final PageWidgetRepository pageWidgetRepo;
+    private final ai.genesisbrands.repository.FlowShellWidgetRepository shellRepo;
     private final PageTransitionService pageTransitionService;
     private final FlowSessionService flowSessionService;
     private final ObjectMapper objectMapper;
@@ -142,8 +143,11 @@ public class PublicFlowRuntimeService {
         }
         List<PageWidget> widgets = pageWidgetRepo.findByPageIdOrderByOrderInSlotAsc(page.getId());
 
-        List<PageWidgetView> widgetViews = widgets.stream()
-            .map(w -> new PageWidgetView(w.getId(), w.getSlotKey(), w.getOrderInSlot(), w.getWidgetType(), parseConfig(w.getConfigJson())))
+        // Flow shell (header/nav/aside set once per flow) first, the page's own widgets after it.
+        List<PageWidgetView> widgetViews = FlowShell.merge(
+                shellRepo.findByPageFlowIdOrderByOrderInSlotAsc(page.getPageFlowId()),
+                widgets, page.getLayoutKey(), Boolean.TRUE.equals(page.getHideShell())).stream()
+            .map(e -> new PageWidgetView(e.id(), e.slotKey(), e.orderInSlot(), e.widgetType(), parseConfig(e.configJson())))
             .toList();
 
         List<WidgetOutcome> outcomes = pageTransitionService.outcomesForPage(page).stream()
