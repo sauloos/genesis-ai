@@ -82,11 +82,11 @@ public class ClientAuthController {
     }
 
     @GetMapping("/me")
-    public ResponseEntity<AuthResponse> me(HttpServletRequest req) {
+    public ResponseEntity<MeResponse> me(HttpServletRequest req) {
         String token = ClientAuthFilter.extractSessionCookie(req);
         return authService.validateSession(token)
-            .map(u -> ResponseEntity.ok(new AuthResponse(u.getId(), u.getEmail(), u.getName(), null)))
-            .orElse(ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
+            .map(u -> ResponseEntity.ok(new MeResponse(true, u.getId(), u.getEmail(), u.getName())))
+            .orElseGet(() -> ResponseEntity.ok(new MeResponse(false, null, null, null)));
     }
 
     private void setSessionCookie(HttpServletResponse res, String token) {
@@ -98,6 +98,8 @@ public class ClientAuthController {
         res.addCookie(c);
     }
 
+    /** Anonymous visitors get 200 with authenticated=false, so a plain visit never logs a 401. */
+    public record MeResponse(boolean authenticated, String id, String email, String name) {}
     public record AuthRequest(String email, String name, String password) {}
     public record GoogleAuthRequest(String idToken) {}
     public record AuthResponse(String id, String email, String name, String error) {}

@@ -11,11 +11,12 @@ final class SharePageHtml {
 
     static String render(String engagementId, String directionKey,
                          String brandName, String tagline, String directionLabel,
-                         String thumbnailUrl) {
+                         String thumbnailUrl, String absoluteThumbnailUrl) {
         String safeName   = escape(brandName);
         String safeTag    = escape(tagline);
         String safeDir    = escape(directionLabel);
         String safeThumb  = escape(thumbnailUrl);
+        String safeAbsThumb = escape(absoluteThumbnailUrl);
         String safeEngId  = escape(engagementId);
         String safeDirKey = escape(directionKey);
 
@@ -39,12 +40,12 @@ final class SharePageHtml {
               <meta property="og:type"        content="website">
               <meta property="og:title"       content="%s">
               <meta property="og:description" content="%s">
-              <meta property="og:image"       id="og-image-meta">
+              <meta property="og:image"       content="%s">
               <!-- Twitter Card -->
               <meta name="twitter:card"        content="summary_large_image">
               <meta name="twitter:title"       content="%s">
               <meta name="twitter:description" content="%s">
-              <meta name="twitter:image"       id="twitter-image-meta">
+              <meta name="twitter:image"       content="%s">
               <style>
                 :root {
                   --sp-bg:   #0a0a0a;
@@ -283,17 +284,6 @@ final class SharePageHtml {
                   var tagline = %s;
                   var dirLbl  = %s;
 
-                  // Absolute thumbnail URL for OG.
-                  var thumbUrl = window.location.origin + '/api/engagements/' + engId
-                    + '/directions/' + dirKey + '/thumbnail';
-
-                  // Patch OG/Twitter meta tags with absolute URLs at runtime
-                  // (the server-rendered ones are relative; crawlers hit the server directly).
-                  document.getElementById('og-image-meta')
-                    && document.getElementById('og-image-meta').setAttribute('content', thumbUrl);
-                  document.getElementById('twitter-image-meta')
-                    && document.getElementById('twitter-image-meta').setAttribute('content', thumbUrl);
-
                   // LinkedIn share
                   var liBtn = document.getElementById('sp-linkedin-btn');
                   if (liBtn) {
@@ -351,8 +341,10 @@ final class SharePageHtml {
             ogTitle,                                 // <title>
             ogTitle,                                 // og:title
             ogDesc,                                  // og:description
+            safeAbsThumb,                            // og:image (absolute)
             ogTitle,                                 // twitter:title
             ogDesc,                                  // twitter:description
+            safeAbsThumb,                            // twitter:image (absolute)
             safeName,                                // img alt
             safeThumb,                               // img src
             safeDir,                                 // badge text

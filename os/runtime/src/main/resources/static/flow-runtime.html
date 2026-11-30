@@ -4,7 +4,7 @@
 <!--PF_SLUG_INJECT-->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Genesis AI</title>
+<!--PF_HEAD_INJECT--><title>Genesis AI</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -289,7 +289,7 @@ async function boot() {
         // Already signed in? Then /login would send them straight back here — stop
         // rather than bounce between the two pages for ever.
         const me = await fetch(`${API}/api/auth/me`, { headers: HEADERS }).catch(() => null);
-        if (me && me.ok) {
+        if (me && me.ok && (await me.json().catch(() => ({}))).authenticated !== false) {
           showState('Can\'t open this page', 'You are signed in, but this page could not be opened for your account. Please try again in a moment.');
           return;
         }

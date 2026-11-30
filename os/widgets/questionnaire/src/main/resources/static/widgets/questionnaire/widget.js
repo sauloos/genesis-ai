@@ -91,6 +91,9 @@ function buildSteps(questions) {
 export async function mount(container, widget, ctx) {
   ctx.requireCompletion?.();
 
+  // Scopes element ids to this mount; never document-wide.
+  const uid = 'q' + Math.random().toString(36).slice(2, 8);
+
   const state = {
     questionnaireId: (widget.config || {}).questionnaireId,
     sections: [],
@@ -184,7 +187,12 @@ export async function mount(container, widget, ctx) {
     // the client is actually giving, so show that where the scale has words.
     const describe = (v) => (labels && labels[v - min] !== undefined ? labels[v - min] : String(v));
     const valueEl = el('div', 'q-embed-slider-value', describe(Number(val)));
-    input.oninput = () => { valueEl.textContent = describe(Number(input.value)); };
+    // Screen readers announce the word, not the number.
+    input.setAttribute('aria-valuetext', describe(Number(val)));
+    input.oninput = () => {
+      valueEl.textContent = describe(Number(input.value));
+      input.setAttribute('aria-valuetext', describe(Number(input.value)));
+    };
     wrap.appendChild(input);
 
     // "Warm … cool" means nothing as two words. Where the scale IS a spectrum, the config
@@ -873,14 +881,27 @@ export async function mount(container, widget, ctx) {
     step.forEach((q, i) => {
       refs[q.id] = {};
       const block = el('div', 'q-embed-question' + (i > 0 ? ' stacked' : ''));
-      block.appendChild(el('div', 'q-embed-prompt', q.prompt + (q.required ? ' *' : '')));
+      const promptEl = el('div', 'q-embed-prompt', q.prompt + (q.required ? ' *' : ''));
+      promptEl.id = `${uid}-prompt-${q.id}`;
+      block.setAttribute('role', 'group');
+      block.setAttribute('aria-labelledby', promptEl.id);
+      block.appendChild(promptEl);
       if (q.helpText) block.appendChild(el('div', 'q-embed-help', q.helpText));
 
       const body = el('div', 'q-embed-body');
       block.appendChild(body);
       (TYPES[q.type] ? TYPES[q.type].render : renderUnsupported)(body, q);
 
+      // The prompt names each field, so a screen reader hears the question, not "edit text".
+      body.querySelectorAll('input:not([type=file]):not([type=hidden]), textarea').forEach(ctl => {
+        if (!ctl.hasAttribute('aria-label') && !ctl.hasAttribute('aria-labelledby')) {
+          ctl.setAttribute('aria-labelledby', promptEl.id);
+        }
+        if (q.required) ctl.setAttribute('aria-required', 'true');
+      });
+
       refs[q.id].error = el('div', 'q-embed-error');
+      refs[q.id].error.setAttribute('role', 'alert');
       block.appendChild(refs[q.id].error);
       container.appendChild(block);
     });

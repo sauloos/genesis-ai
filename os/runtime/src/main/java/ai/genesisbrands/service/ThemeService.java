@@ -88,6 +88,20 @@ public class ThemeService {
         theme.setBuiltIn(true);
         theme.setCssContent(css);
 
+        theme.setMetaDescription(meta.has("metaDescription") ? meta.get("metaDescription").asText() : theme.getMetaDescription());
+        for (String fav : List.of("favicon.svg", "favicon.png", "favicon.ico")) {
+            Resource candidate = new PathMatchingResourcePatternResolver().getResource(themeDirPrefix + fav);
+            if (candidate.exists()) {
+                try {
+                    theme.setFaviconContent(candidate.getInputStream().readAllBytes());
+                    theme.setFaviconContentType(faviconType(fav));
+                } catch (IOException e) {
+                    log.warn("Failed to read favicon for theme {}: {}", id, e.getMessage());
+                }
+                break;
+            }
+        }
+
         findLogoResource(themeDirPrefix).ifPresent(logo -> {
             try {
                 theme.setLogoContent(logo.getInputStream().readAllBytes());
@@ -99,6 +113,25 @@ public class ThemeService {
 
         themeRepository.save(theme);
         log.info("Synced built-in theme: {}", id);
+    }
+
+    private static String faviconType(String filename) {
+        return filename.endsWith(".svg") ? "image/svg+xml" : filename.endsWith(".ico") ? "image/x-icon" : "image/png";
+    }
+
+    /** The active theme's favicon; falls back to its logo, then the platform default. */
+    public Map.Entry<byte[], String> getActiveFavicon() {
+        return themeRepository.findByActiveTrue()
+            .filter(t -> t.getFaviconContent() != null)
+            .map(t -> (Map.Entry<byte[], String>) new AbstractMap.SimpleEntry<>(t.getFaviconContent(), t.getFaviconContentType()))
+            .orElseGet(this::getActiveLogo);
+    }
+
+    /** The active theme's meta description, if it supplies one. */
+    public Optional<String> getActiveMetaDescription() {
+        return themeRepository.findByActiveTrue()
+            .map(Theme::getMetaDescription)
+            .filter(d -> d != null && !d.isBlank());
     }
 
     private Optional<Resource> findLogoResource(String themeDirPrefix) {
@@ -185,6 +218,9 @@ public class ThemeService {
         String themeCss = "";
         byte[] logoPng = null;
         byte[] logoSvg = null;
+        String themeMetaDescription = null;
+        byte[] favicon = null;
+        String faviconType = null;
 
         try (ZipInputStream zis = new ZipInputStream(file.getInputStream())) {
             ZipEntry entry;
@@ -196,8 +232,12 @@ public class ThemeService {
                     themeName = meta.get("name").asText();
                     themeVersion = meta.get("version").asText();
                     themeDescription = meta.has("description") ? meta.get("description").asText() : "";
+                    themeMetaDescription = meta.has("metaDescription") ? meta.get("metaDescription").asText() : null;
                 } else if (name.endsWith("theme.css")) {
                     themeCss = new String(zis.readAllBytes(), StandardCharsets.UTF_8);
+                } else if (name.endsWith("favicon.svg") || name.endsWith("favicon.png") || name.endsWith("favicon.ico")) {
+                    favicon = zis.readAllBytes();
+                    faviconType = faviconType(name);
                 } else if (name.endsWith("logo.svg")) {
                     logoSvg = zis.readAllBytes();
                 } else if (name.endsWith("logo.png")) {
@@ -220,6 +260,11 @@ public class ThemeService {
         theme.setDescription(themeDescription);
         theme.setCssContent(themeCss);
         theme.setBuiltIn(false);
+        if (themeMetaDescription != null) theme.setMetaDescription(themeMetaDescription);
+        if (favicon != null) {
+            theme.setFaviconContent(favicon);
+            theme.setFaviconContentType(faviconType);
+        }
         if (logoContent != null) {
             theme.setLogoContent(logoContent);
             theme.setLogoContentType(logoContentType);

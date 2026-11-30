@@ -36,112 +36,128 @@ async function handleGoogleCredential(response, errEl, onOutcome) {
   }
 }
 
+function safeUrl(u) {
+  const v = typeof u === 'string' ? u.trim() : '';
+  return /^(https?:\/\/|\/)/i.test(v) ? v : '';
+}
+
 function renderForm(container, config, onOutcome) {
   container.innerHTML = '';
   let mode = config.initialTab === 'signup' ? 'signup' : 'signin';
+  // Ids are scoped to this mount, never document-wide.
+  const uid = 'wl' + Math.random().toString(36).slice(2, 8);
 
-  const tabs = document.createElement('div');
-  tabs.className = 'wl-tabs';
-  const signinTab = document.createElement('button');
-  signinTab.type = 'button'; signinTab.className = 'wl-tab' + (mode === 'signin' ? ' active' : ''); signinTab.textContent = 'Sign in';
-  const signupTab = document.createElement('button');
-  signupTab.type = 'button'; signupTab.className = 'wl-tab' + (mode === 'signup' ? ' active' : ''); signupTab.textContent = 'Create account';
-  tabs.appendChild(signinTab); tabs.appendChild(signupTab);
+  const el = (tag, cls, props) => {
+    const n = document.createElement(tag);
+    if (cls) n.classList.add(...cls.split(' '));
+    return Object.assign(n, props || {});
+  };
+
+  const tabs = el('div', 'wl-tabs', { role: 'tablist' });
+  const signinTab = el('button', 'wl-tab', { type: 'button', textContent: 'Sign in', role: 'tab' });
+  const signupTab = el('button', 'wl-tab', { type: 'button', textContent: 'Create account', role: 'tab' });
+  tabs.append(signinTab, signupTab);
   container.appendChild(tabs);
 
-  const nameField = document.createElement('div');
-  nameField.className = 'wl-field'; nameField.style.display = mode === 'signup' ? 'flex' : 'none';
-  const nameLabel = document.createElement('label'); nameLabel.textContent = 'Name';
-  const nameInput = document.createElement('input'); nameInput.type = 'text'; nameInput.placeholder = 'Your name';
-  nameField.appendChild(nameLabel); nameField.appendChild(nameInput);
-  container.appendChild(nameField);
+  const form = el('form', 'wl-form', { noValidate: true });
+  container.appendChild(form);
 
-  const emailField = document.createElement('div');
-  emailField.className = 'wl-field';
-  const emailLabel = document.createElement('label'); emailLabel.textContent = 'Email';
-  const emailInput = document.createElement('input'); emailInput.type = 'email'; emailInput.placeholder = 'your@email.com';
-  emailField.appendChild(emailLabel); emailField.appendChild(emailInput);
-  container.appendChild(emailField);
+  function field(key, labelText, inputProps) {
+    const wrap = el('div', 'wl-field');
+    const input = el('input', null, { id: `${uid}-${key}`, ...inputProps });
+    const label = el('label', null, { htmlFor: input.id, textContent: labelText });
+    wrap.append(label, input);
+    form.appendChild(wrap);
+    return { wrap, input };
+  }
+  const name = field('name', 'Name', { type: 'text', placeholder: 'Your name', autocomplete: 'name' });
+  const email = field('email', 'Email', { type: 'email', placeholder: 'your@email.com', autocomplete: 'email', inputMode: 'email' });
+  const password = field('password', 'Password', { type: 'password', placeholder: 'Min 8 characters' });
 
-  const passwordField = document.createElement('div');
-  passwordField.className = 'wl-field';
-  const passwordLabel = document.createElement('label'); passwordLabel.textContent = 'Password';
-  const passwordInput = document.createElement('input'); passwordInput.type = 'password'; passwordInput.placeholder = 'Min 8 characters';
-  passwordField.appendChild(passwordLabel); passwordField.appendChild(passwordInput);
-  container.appendChild(passwordField);
+  const errEl = el('div', 'wl-err', { id: `${uid}-err`, role: 'alert' });
+  errEl.setAttribute('aria-live', 'polite');
+  form.appendChild(errEl);
+  [name.input, email.input, password.input].forEach(i => i.setAttribute('aria-describedby', errEl.id));
 
-  const errEl = document.createElement('div');
-  errEl.className = 'wl-err';
-  container.appendChild(errEl);
+  const submitBtn = el('button', 'wl-submit-btn', { type: 'submit' });
+  form.appendChild(submitBtn);
 
-  const submitBtn = document.createElement('button');
-  submitBtn.type = 'button';
-  submitBtn.className = 'wl-submit-btn';
-  submitBtn.textContent = mode === 'signup' ? 'Create account' : 'Sign in';
-  container.appendChild(submitBtn);
+  const termsUrl = safeUrl(config.termsUrl);
+  const privacyUrl = safeUrl(config.privacyUrl);
+  if (termsUrl || privacyUrl) {
+    const legal = el('p', 'wl-legal');
+    legal.append('By continuing you agree to the ');
+    const link = (href, text) => el('a', null, { href, textContent: text, target: '_blank', rel: 'noopener noreferrer' });
+    if (termsUrl) legal.append(link(termsUrl, 'Terms'));
+    if (termsUrl && privacyUrl) legal.append(' and ');
+    if (privacyUrl) legal.append(link(privacyUrl, 'Privacy Policy'));
+    legal.append('.');
+    container.appendChild(legal);
+  }
 
-  signinTab.onclick = () => {
-    mode = 'signin';
-    signinTab.classList.add('active'); signupTab.classList.remove('active');
-    nameField.style.display = 'none';
-    submitBtn.textContent = 'Sign in';
+  function applyMode() {
+    const signup = mode === 'signup';
+    signinTab.classList.toggle('active', !signup);
+    signupTab.classList.toggle('active', signup);
+    signinTab.setAttribute('aria-selected', String(!signup));
+    signupTab.setAttribute('aria-selected', String(signup));
+    name.wrap.hidden = !signup;
+    password.input.autocomplete = signup ? 'new-password' : 'current-password';
+    submitBtn.textContent = 'Continue';
     errEl.textContent = '';
-  };
-  signupTab.onclick = () => {
-    mode = 'signup';
-    signupTab.classList.add('active'); signinTab.classList.remove('active');
-    nameField.style.display = 'flex';
-    submitBtn.textContent = 'Create account';
-    errEl.textContent = '';
-  };
+  }
+  signinTab.onclick = () => { mode = 'signin'; applyMode(); };
+  signupTab.onclick = () => { mode = 'signup'; applyMode(); };
+  applyMode();
 
-  submitBtn.onclick = async () => {
+  form.onsubmit = async (e) => {
+    e.preventDefault();
     errEl.textContent = '';
-    const email = emailInput.value.trim();
-    const password = passwordInput.value;
-    const name = nameInput.value.trim();
-    if (!email || !password) { errEl.textContent = 'Please fill in email and password.'; return; }
-    if (mode === 'signup' && !name) { errEl.textContent = 'Please enter your name.'; return; }
-    if (mode === 'signup' && password.length < 8) { errEl.textContent = 'Password must be at least 8 characters.'; return; }
+    const emailVal = email.input.value.trim();
+    const passwordVal = password.input.value;
+    const nameVal = name.input.value.trim();
+    if (!emailVal || !passwordVal) { errEl.textContent = 'Please fill in email and password.'; return; }
+    if (mode === 'signup' && !nameVal) { errEl.textContent = 'Please enter your name.'; return; }
+    if (mode === 'signup' && passwordVal.length < 8) { errEl.textContent = 'Password must be at least 8 characters.'; return; }
 
     submitBtn.disabled = true;
     submitBtn.textContent = mode === 'signup' ? 'Creating account…' : 'Signing in…';
     try {
       const endpoint = mode === 'signup' ? '/api/auth/register' : '/api/auth/login';
       const res = await fetch(endpoint, {
-        method: 'POST', headers: HEADERS, body: JSON.stringify({ email, name, password })
+        method: 'POST', headers: HEADERS, body: JSON.stringify({ email: emailVal, name: nameVal, password: passwordVal })
       });
       const body = await res.json();
       if (!res.ok || body.error) {
         errEl.textContent = body.error || 'Something went wrong. Please try again.';
         submitBtn.disabled = false;
-        submitBtn.textContent = mode === 'signup' ? 'Create account' : 'Sign in';
+        submitBtn.textContent = 'Continue';
         return;
       }
       onOutcome();
-    } catch (e) {
+    } catch (err) {
       errEl.textContent = 'Something went wrong. Please try again.';
       submitBtn.disabled = false;
-      submitBtn.textContent = mode === 'signup' ? 'Create account' : 'Sign in';
+      submitBtn.textContent = 'Continue';
     }
   };
 
   if (configBool(config.googleEnabled, true) && window.__PF_GOOGLE_CLIENT_ID__) {
-    const divider = document.createElement('div');
-    divider.className = 'wl-divider';
-    divider.textContent = 'or';
-    container.appendChild(divider);
-
-    const googleContainer = document.createElement('div');
-    googleContainer.className = 'wl-google-btn';
-    container.appendChild(googleContainer);
+    const divider = el('div', 'wl-divider', { textContent: 'or' });
+    form.after(divider);
+    const googleContainer = el('div', 'wl-google-btn');
+    divider.after(googleContainer);
 
     loadGoogleScript().then(() => {
       window.google.accounts.id.initialize({
         client_id: window.__PF_GOOGLE_CLIENT_ID__,
         callback: (response) => handleGoogleCredential(response, errEl, onOutcome)
       });
-      window.google.accounts.id.renderButton(googleContainer, { theme: 'outline', size: 'large', width: 280 });
+      // Match the fields' width (Google allows 200-400) and the page's language.
+      const width = Math.max(200, Math.min(400, Math.round(form.getBoundingClientRect().width) || 280));
+      window.google.accounts.id.renderButton(googleContainer, {
+        theme: 'outline', size: 'large', width, locale: document.documentElement.lang || navigator.language
+      });
     }).catch(() => { /* Google button simply doesn't render — email/password still works */ });
   }
 }
@@ -163,7 +179,7 @@ export async function mount(container, widget, ctx) {
 
   try {
     const res = await fetch('/api/auth/me', { headers: HEADERS });
-    if (res.ok) { onOutcome(); return; }
+    if (res.ok && (await res.json().catch(() => ({}))).authenticated !== false) { onOutcome(); return; }
   } catch (e) { /* fall through to the form */ }
   renderForm(container, config, onOutcome);
 }
