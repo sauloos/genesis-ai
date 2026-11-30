@@ -442,14 +442,23 @@ function openLightbox(state, entry, opener) {
   const meta = el('p', 'dass-lb-meta');
   const live = el('p', 'dass-lb-live');
   live.setAttribute('role', 'status');
-  const actions = el('div', 'dass-actions');
-  const prev = button('Previous', 'dass-btn', () => go(-1));
-  const next = button('Next', 'dass-btn', () => go(1));
+  const actions = el('div', 'dass-lb-actions');
+  const prev = button('‹', 'dass-btn dass-lb-nav', () => go(-1));
+  prev.setAttribute('aria-label', 'Previous');
+  const next = button('›', 'dass-btn dass-lb-nav', () => go(1));
+  next.setAttribute('aria-label', 'Next');
   const download = button('Download', 'dass-btn dass-btn-primary');
   const details = button('Details', 'dass-btn', () => { const e = items[index]; close(); openDrawer(state, e); });
-  const closeBtn = button('Close', 'dass-btn', () => close());
-  actions.append(prev, next, download, details, closeBtn);
-  dialog.append(title, stageBox, meta, actions, live);
+  const closeBtn = button('×', 'dass-btn dass-lb-close', () => close());
+  closeBtn.setAttribute('aria-label', 'Close');
+  const head = el('div', 'dass-lb-head');
+  head.append(title, closeBtn);
+  const navGroup = el('div', 'dass-lb-group');
+  navGroup.append(prev, next);
+  const mainGroup = el('div', 'dass-lb-group');
+  mainGroup.append(details, download);
+  actions.append(navGroup, mainGroup);
+  dialog.append(head, stageBox, meta, actions, live);
   overlay.appendChild(dialog);
 
   function show() {

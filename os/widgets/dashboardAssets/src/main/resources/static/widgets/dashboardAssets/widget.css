@@ -129,10 +129,19 @@
 
 /* Lightbox */
 .dass-lb { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px;
-  background: color-mix(in srgb, var(--theme-body-bg) 70%, transparent); }
-.dass-lb-dialog { display: flex; flex-direction: column; gap: 12px; width: min(720px, 100%); max-height: 100%; overflow: auto;
-  box-sizing: border-box; padding: 20px; border-radius: 14px; color: var(--theme-text-primary);
-  background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); }
+  background: color-mix(in srgb, var(--theme-body-bg) 92%, transparent);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+/* Opaque even when the theme's card colour is translucent: the card tint is layered over the page colour. */
+.dass-lb-dialog { display: flex; flex-direction: column; gap: 14px; width: min(760px, 100%); max-height: 100%; overflow: auto;
+  box-sizing: border-box; padding: 16px 20px 20px; border-radius: 16px; color: var(--theme-text-primary);
+  background: linear-gradient(var(--theme-card-bg), var(--theme-card-bg)), var(--theme-body-bg);
+  border: 1px solid var(--theme-card-border); box-shadow: 0 24px 64px var(--theme-card-shadow); }
+.dass-lb-head { display: flex; align-items: center; gap: 12px; }
+.dass-lb-head .dass-lb-title { flex: 1; min-width: 0; }
+.dass-lb-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.dass-lb-group { display: flex; gap: 8px; }
+.dass-lb-nav, .dass-lb-close { min-width: 44px; padding: 0 12px; font-size: 22px; line-height: 1; }
+.dass-lb-close { border-color: transparent; background: transparent; }
 .dass-lb-dialog:focus { outline: none; }
 .dass-lb-title { margin: 0; font-size: 16px; }
 .dass-lb-stage { display: flex; }
