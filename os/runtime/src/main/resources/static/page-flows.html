@@ -1161,8 +1161,10 @@ function renderLayoutGrid() {
   // above the grid regardless of which layout the page uses. Shown here first, in every
   // layout, so it's never invisible in this editor the way it was before this slot box
   // existed (data existed, nothing rendered it).
-  const headerBox = renderSlotBox({ key: 'header', label: 'Header — spans full width, all layouts' }, 'header-slot');
-  const slotBoxes = layout.slots.map(slot => renderSlotBox(slot)).join('');
+  // A layout that declares its own 'header' slot (APP_SHELL) owns it: no second box.
+  const ownsHeader = layout.slots.some(s => s.key === 'header');
+  const headerBox = ownsHeader ? '' : renderSlotBox({ key: 'header', label: 'Header — spans full width, all layouts' }, 'header-slot');
+  const slotBoxes = layout.slots.map(slot => renderSlotBox(slot, slot.key === 'header' ? 'header-slot' : undefined)).join('');
   grid.innerHTML = headerBox + slotBoxes;
 
   grid.querySelectorAll('.widget-chip').forEach(chip => {

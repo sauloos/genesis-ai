@@ -83,6 +83,10 @@ function saveLastSeen(key, iso) {
 
 export function mount(container, widget, ctx = {}) {
   container.classList.add('widget-nb');
+  // placement 'inline' renders in normal flow (for the header slot) instead of floating.
+  let cfg = widget.config || {};
+  if (typeof cfg === 'string') { try { cfg = JSON.parse(cfg) || {}; } catch (_) { cfg = {}; } }
+  if (cfg.placement === 'inline') container.classList.add('nb-inline');
   const simulate = !!ctx.simulate;
 
   const SNAP_KEY = `nb_snap_${widget.id}`;

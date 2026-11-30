@@ -14,6 +14,10 @@ function initials(name, email) {
 }
 
 export async function mount(container, widget, ctx = {}) {
+  // placement 'inline' renders in normal flow (for the header slot) instead of floating.
+  let cfg = widget.config || {};
+  if (typeof cfg === 'string') { try { cfg = JSON.parse(cfg) || {}; } catch (_) { cfg = {}; } }
+  if (cfg.placement === 'inline') container.classList.add('am-inline');
   // --- trigger button ---
   const btn = document.createElement('button');
   btn.type = 'button';

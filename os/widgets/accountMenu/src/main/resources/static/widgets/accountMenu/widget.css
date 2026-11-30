@@ -163,6 +163,10 @@
 .am-signout:hover .am-nav-icon { color: var(--theme-danger); }
 .am-signout:disabled { opacity: 0.5; cursor: default; }
 
+/* Inline placement (header slot): the trigger sits in normal flow; the drawer stays fixed. */
+.am-inline { flex: 0 0 auto; }
+.am-inline .am-trigger { position: relative; top: auto; right: auto; z-index: auto; }
+
 @media (max-width: 480px) {
   .am-drawer { width: 100vw; max-width: 100vw; }
 }

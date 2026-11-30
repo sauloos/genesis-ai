@@ -47,6 +47,15 @@ public record PageLayout(
             "FULL_BLEED", "Full bleed",
             List.of(new Slot("main", "Main")),
             "1fr", false
+        ),
+        // App shell: sticky header across the top, side nav, main, optional aside. The grid
+        // columns cover the three body slots; 'header' spans the full row (CSS in flow-runtime.html).
+        // Phones turn the nav into a bottom tab bar and stack the aside under main.
+        new PageLayout(
+            "APP_SHELL", "App shell (header, nav, main, aside)",
+            List.of(new Slot("header", "Header"), new Slot("nav", "Navigation"),
+                    new Slot("main", "Main"), new Slot("aside", "Aside")),
+            "232px minmax(0, 1fr) 320px", true
         )
     );
 

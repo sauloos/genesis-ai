@@ -24,6 +24,14 @@ public class AccountMenuWidget implements WidgetDescriptor {
     }
 
     @Override
+    public List<ai.genesisbrands.platform.WidgetConfigOption> configOptions() {
+        return List.of(new ai.genesisbrands.platform.WidgetConfigOption(
+            "placement", "Placement (inline sits in the header slot)",
+            ai.genesisbrands.platform.WidgetConfigOption.OptionType.SELECT,
+            List.of("floating", "inline"), "floating"));
+    }
+
+    @Override
     public String description() {
         return "Floating account button (top-right) with slide-out drawer: settings, subscription, support and sign-out.";
     }

@@ -1,0 +1,96 @@
+/* App navigation widget: vertical list on desktop, bottom tab bar on phones. Theme tokens only. */
+.app-nav { width: 100%; }
+
+.an-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--theme-space-1);
+}
+
+.an-item {
+  display: flex;
+  align-items: center;
+  gap: var(--theme-space-3);
+  min-height: 44px;
+  padding: 0 var(--theme-space-3);
+  box-sizing: border-box;
+  border-radius: var(--theme-radius-md);
+  color: var(--theme-text-muted);
+  font-size: var(--theme-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background var(--theme-motion-fast) var(--theme-ease), color var(--theme-motion-fast) var(--theme-ease);
+}
+.an-item:hover {
+  background: var(--theme-surface-2);
+  color: var(--theme-text-primary);
+}
+.an-item[aria-current="page"] {
+  background: var(--theme-surface-3);
+  color: var(--theme-text-primary);
+}
+.an-item:focus-visible {
+  outline: var(--theme-focus-ring);
+  outline-offset: 2px;
+}
+
+.an-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+.an-icon {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.an-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.an-badge {
+  position: absolute;
+  top: -6px;
+  right: -10px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: var(--theme-radius-pill);
+  background: var(--theme-danger);
+  color: var(--theme-body-bg);
+  font-size: var(--theme-text-xs);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.an-badge[hidden] { display: none; }
+
+/* Phones: five equal tabs, icon over label. Placed after the base rules. */
+@media (max-width: 899px) {
+  .an-list {
+    flex-direction: row;
+    gap: 0;
+  }
+  .an-item {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-height: 56px;
+    padding: var(--theme-space-1) 0;
+    border-radius: 0;
+    font-size: var(--theme-text-xs);
+  }
+  .an-item[aria-current="page"] { background: none; }
+  .an-item:focus-visible { outline-offset: -3px; }
+}
