@@ -44,7 +44,7 @@ It moves every top-level body node (except script/style/link/`#toast`) into the 
 | `width` | `'wide'` (default, max 1100px), `'narrow'` (760px, forms) or `'full'` |
 | `sidebar` | `(el) => void`; fill the contextual area under the header |
 
-Returns `{ sidebar, main, actions, toast }`: the sidebar body element, the content wrapper, the
+Returns `{ sidebar, main, actions, toast, closeSide }`: the sidebar body element, the content wrapper, the
 page-title action row (append buttons there) and `toast(msg, ok = true)`. `adminToast` is the same function.
 
 The shell builds the sidebar (logo mask of `/api/themes/active/logo` linking to `/dashboard`, mode
@@ -108,10 +108,22 @@ no horizontal page scroll (wrap wide tables in `.as-table-wrap`).
    keyboard focus visible.
 8. Do not touch `admin-shell.*`. If a primitive is missing, put the rule in the page and flag it.
 
-## Not yet migrated
+## Coverage
 
-`dashboard`, `console`, `training`, `playground`, `questionnaires`, `products`, `knowledge`, `themes`,
-`activity`, `quota`, `rss-feeds`, `subscription-tiers`, `onboarding`, `engagement`, `widget-preview`
-(os/runtime); brands pages; the module pages (`os/fulfilment`, `os/standing`, gardener) which use
-`fulfilment-admin.css/js`, to be folded in later. `page-flows.html` keeps its own inline copy of the
-shell for now and can switch to `mountAdminShell` once its sidebar list is expressed with `.side-*`.
+Every `/dashboard/*` admin page is on the shell (2026-11-30): all os/runtime admin pages, page-flows,
+standing, gardener, the five fulfilment pages, and brands' templates and client quota
+(`client-quota.html`, renamed so it no longer collides with os/runtime's `quota.html`). Not admin
+chrome, deliberately: `widget-preview.html`, `flow-runtime.html`, brands' public `index.html`.
+
+Two rules learned in the migration:
+- A page must not have its own top-level `id="main"`: the shell creates `<main id="main">` and skips
+  an existing one. Rename it (`#pf-root`, `#eng-main`).
+- On the phone top bar the shell closes the list panel when a `.side-item` or `.side-btn` is clicked;
+  `shell.closeSide()` closes it from code.
+
+## Known gaps (page-local CSS covers them today)
+
+An app/full-bleed mode for canvas and chat pages (page-flows, console, training each make `#main` a
+flex column in page CSS), `sidebar: false` for pages with nothing in the sidebar, a progress bar,
+a toggle switch, a segmented control, a modal/confirm primitive, a list row with a hover-revealed
+action, form-field grids with help lines, and a collapsible `.side-section`.

@@ -29,7 +29,7 @@ public class BrandPageController {
     public String templatesRedirect() { return "redirect:/dashboard/templates"; }
 
     @GetMapping("/dashboard/quota")
-    public String quotaPage() { return "forward:/quota.html"; }
+    public String quotaPage() { return "forward:/client-quota.html"; }
 
     /**
      * Where a finished brand journey lands. The results live on the {@code /live/dashboard}

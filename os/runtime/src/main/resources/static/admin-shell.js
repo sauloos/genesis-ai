@@ -124,6 +124,10 @@
 
     var sideBody = el('div', { id: 'sidebar-body' });
     sidebar.appendChild(sideBody);
+    // On the phone top bar, picking a list item or pressing a sidebar button reveals the editor.
+    sideBody.addEventListener('click', function (e) {
+      if (sidebar.classList.contains('side-open') && e.target.closest && e.target.closest('.side-item, .side-btn')) setSide(false);
+    });
     var foot = el('div', { id: 'sidebar-foot' });
     sidebar.appendChild(foot);
 
@@ -173,7 +177,7 @@
       })
       .catch(function () {});
 
-    return { sidebar: sideBody, main: page, actions: actions, toast: toast };
+    return { sidebar: sideBody, main: page, actions: actions, toast: toast, closeSide: function () { setSide(false); } };
   }
 
   window.mountAdminShell = mountAdminShell;
