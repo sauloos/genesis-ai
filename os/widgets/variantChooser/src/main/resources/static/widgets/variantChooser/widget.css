@@ -99,6 +99,10 @@
   .widget-variant-chooser .vc-cards {
     display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 4px 14px;
     scrollbar-width: none;
+    /* A scroller has no automatic min-height, so in a height-bound host (the drawer) it would
+       shrink and the cards' text would run past their borders; keep it at content height and
+       let the host scroll instead. */
+    flex: none; width: 100%; box-sizing: border-box; overflow-y: hidden;
   }
   .widget-variant-chooser .vc-cards::-webkit-scrollbar { display: none; }
   .widget-variant-chooser .vc-card { display: flex; flex-direction: column; flex: 0 0 min(560px, 86%); scroll-snap-align: center; gap: 12px; }
