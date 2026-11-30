@@ -29,7 +29,8 @@ public class VariantChooserWidget implements WidgetDescriptor {
 
     @Override
     public String description() {
-        return "Compare the variants of a work item side by side and choose one. Blocks the page until one is chosen.";
+        return "Compare the variants of a work item side by side and choose one. As a flow step it blocks the page "
+            + "until one is chosen; inline it is a section that appears only while a choice is open.";
     }
 
     @Override
@@ -37,7 +38,13 @@ public class VariantChooserWidget implements WidgetDescriptor {
         return List.of(
             new WidgetConfigOption("heading", "Heading", OptionType.STRING, List.of(), "Your brand directions are ready"),
             new WidgetConfigOption("intro", "Introduction", OptionType.STRING, List.of(),
-                "Three ways to be you. Compare them, look inside, then choose the one that feels right.")
+                "Three ways to be you. Compare them, look inside, then choose the one that feels right."),
+            // page: a flow step that blocks until chosen. inline: a section (e.g. on Home) shown only
+            // while a choice is open, with "Decide later"; it also opens the chooser in the drawer
+            // when another widget asks (bus 'direction.choose'). panel: inside that drawer.
+            new WidgetConfigOption("mode", "Mode", OptionType.SELECT, List.of("page", "inline", "panel"), "page"),
+            new WidgetConfigOption("panelTitle", "Drawer title", OptionType.STRING, List.of(), "Choose your direction"),
+            new WidgetConfigOption("workItemId", "Work item id (optional)", OptionType.STRING, List.of(), "")
         );
     }
 }

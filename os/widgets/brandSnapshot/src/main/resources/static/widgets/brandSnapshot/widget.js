@@ -47,7 +47,21 @@ export async function mount(container, widget, ctx) {
 
   container.classList.add('bsnap-panel');
   container.innerHTML = '';
-  container.appendChild(el('h2', 'bsnap-heading', heading));
+  const head = el('div', 'bsnap-head');
+  head.appendChild(el('h2', 'bsnap-heading', heading));
+  // "Change direction" shows only when a chooser on this page can switch (bus probe + its ready event).
+  const change = el('button', 'bsnap-change', 'Change direction');
+  change.type = 'button';
+  change.hidden = true;
+  change.addEventListener('click', () => { if (ctx.bus) ctx.bus.emit('direction.choose', { handled: false }); });
+  head.appendChild(change);
+  container.appendChild(head);
+  if (ctx.bus) {
+    const probe = { available: false };
+    ctx.bus.emit('variants.available', probe);
+    if (probe.available) change.hidden = false;
+    ctx.bus.on('variants.ready', (p) => { change.hidden = !(p && p.switchable); });
+  }
 
   const live = el('div', 'bsnap-live');
   live.setAttribute('role', 'status');

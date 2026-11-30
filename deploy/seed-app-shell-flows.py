@@ -47,6 +47,11 @@ def build_plan(dashboard_cfg=None):
     pages = [
         ('home', 'Home', [
             ('main', 'journeyProgress', 'Journey progress', {'hideWhenDelivered': True}),
+            # Shown only while a direction is still to be chosen; also opens the chooser drawer.
+            ('main', 'variantChooser', 'Pick your brand', {
+                'mode': 'inline', 'heading': 'Pick your brand',
+                'intro': 'Your directions are ready. Compare them, look inside, then choose the one '
+                         'that feels like you. Everything we make next follows it.'}),
             ('main', 'nextSteps', 'Next steps', {}),
             ('main', 'brandSnapshot', 'Your brand', {}),
         ]),
@@ -124,6 +129,23 @@ def main():
 
     shell_keys = {(w['slotKey'], w['widgetType']) for w in shell_plan()}
 
+    def reorder(page_id, planned):
+        """A widget added to an existing page lands last; put the plan's widgets back in plan order
+        (slot by slot), with any widgets an admin added after them in their existing order."""
+        if not live:
+            print('  DRY RUN: would reorder the page widgets to the plan order')
+            return
+        current = call('GET', f'/api/admin/pages/{page_id}/widgets')
+        for slot in {w['slotKey'] for w in planned}:
+            rank = {w['widgetType']: i for i, w in enumerate(x for x in planned if x['slotKey'] == slot)}
+            in_slot = sorted((w for w in current if w['slotKey'] == slot), key=lambda w: w.get('orderInSlot', 0))
+            ordered = sorted(in_slot, key=lambda w: (rank.get(w['widgetType'], len(rank)), in_slot.index(w)))
+            for i, w in enumerate(ordered):
+                if w.get('orderInSlot') != i:
+                    do('PUT', f"/api/admin/pages/{page_id}/widgets/{w['id']}", {
+                        'slotKey': slot, 'orderInSlot': i, 'label': w.get('label'),
+                        'configJson': w.get('configJson') or '{}'})
+
     for p in plan:
         existing = by_slug.get(p['slug'])
         if existing:
@@ -145,9 +167,13 @@ def main():
             for w in shell_plan():
                 if (w['slotKey'], w['widgetType']) not in have_shell:
                     add_shell(existing['id'], w)
+            added = False
             for w in p['widgets']:
                 if (w['slotKey'], w['widgetType']) not in have:
                     add_widget(page['id'], w)
+                    added = True
+            if added:
+                reorder(page['id'], p['widgets'])
             if live:
                 admin.finish(existing['id'], page['id'], flows, True)
             continue

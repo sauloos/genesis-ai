@@ -38,7 +38,9 @@ class EngagementWorkspaceProviderTest {
     void setUp() {
         provider = new EngagementWorkspaceProvider(repo, versions, mapper,
             new DirectionEntitlements(org.mockito.Mockito.mock(ai.genesisbrands.repository.ClientGrantRepository.class), false),
-            productOptions);
+            productOptions, new SoleDirectionAutoChooser(repo, mapper));
+        org.mockito.Mockito.when(repo.save(org.mockito.ArgumentMatchers.any(Engagement.class)))
+            .thenAnswer(inv -> inv.getArgument(0));
         ReflectionTestUtils.setField(provider, "upgradeUrl", "/live/upgrade");
         ReflectionTestUtils.setField(provider, "anchoredDescriptor", "Builds on who you are today");
         ReflectionTestUtils.setField(provider, "evolvedDescriptor", "A confident step forward");

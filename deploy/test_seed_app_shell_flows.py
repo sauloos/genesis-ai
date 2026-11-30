@@ -84,6 +84,7 @@ assert 'Dry run complete' in out and not STATE['writes'], out
 assert 'DRY RUN: would DELETE /api/admin/pages/p1/widgets/w1' in out, out
 assert 'DELETE /api/admin/pages/p1/widgets/w2' not in out, out
 assert 'POST /api/admin/page-flows/f1/shell-widgets' in out, out
-assert out.count('POST /api/admin/pages/p1/widgets') == 2, out  # journeyProgress + brandSnapshot; nextSteps exists
+assert out.count('POST /api/admin/pages/p1/widgets') == 3, out  # journeyProgress + variantChooser + brandSnapshot; nextSteps exists
+assert 'would reorder the page widgets to the plan order' in out, out
 assert out.count('POST /api/admin/page-flows/f1/shell-widgets') == 5, out
 print('OK')

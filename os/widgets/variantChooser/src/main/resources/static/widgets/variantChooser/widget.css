@@ -1,4 +1,5 @@
-.widget-variant-chooser { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.widget-variant-chooser { display: flex; flex-direction: column; align-items: center; text-align: center; container-type: inline-size; }
+.widget-variant-chooser[hidden] { display: none; }
 .widget-variant-chooser .vc-heading { font-size: clamp(22px, 3vw, 30px); font-weight: 700; margin-bottom: 8px; letter-spacing: -0.01em; color: var(--theme-text-primary); }
 .widget-variant-chooser .vc-intro { font-size: 15px; color: var(--theme-text-muted); max-width: 560px; line-height: 1.5; margin-bottom: 22px; }
 .widget-variant-chooser .vc-status { font-size: 13px; color: var(--theme-text-muted); max-width: 380px; line-height: 1.5; }
@@ -83,7 +84,8 @@
 /* Segmented control and the phone action bar only exist below the three-column breakpoint. */
 .widget-variant-chooser .vc-segmented, .widget-variant-chooser .vc-bar { display: none; }
 
-@media (max-width: 999px) {
+/* Container queries, so the same chooser fits a page, a Home section and the drawer. */
+@container (max-width: 999px) {
   .widget-variant-chooser .vc-segmented {
     display: flex; gap: 4px; padding: 4px; margin-bottom: 16px; border-radius: 999px;
     border: 1px solid var(--theme-card-border); background: var(--theme-card-bg);
@@ -104,7 +106,7 @@
   .widget-variant-chooser .vc-ribbon { display: none; }
 }
 /* Phones: the card's own buttons give way to a sticky bar that follows the visible card. */
-@media (max-width: 699px) {
+@container (max-width: 699px) {
   .widget-variant-chooser .vc-card .vc-actions { display: none; }
   .widget-variant-chooser .vc-bar {
     display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; position: sticky; bottom: 0; width: 100%;
@@ -168,3 +170,12 @@
 @media (prefers-reduced-motion: reduce) {
   .widget-variant-chooser .vc-card-enter { animation: none; }
 }
+
+/* Inline (Home) section: "Decide later" and the folded reminder. */
+.widget-variant-chooser .vc-later { margin-top: 18px; color: var(--theme-text-muted); }
+.widget-variant-chooser.vc-folded { align-items: stretch; text-align: left; }
+.widget-variant-chooser .vc-reminder {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 14px 16px; border-radius: 14px; border: 1px solid var(--theme-card-border); background: var(--theme-card-bg);
+}
+.widget-variant-chooser .vc-reminder-text { font-size: 15px; font-weight: 600; color: var(--theme-text-primary); }

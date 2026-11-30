@@ -43,6 +43,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
     private final ObjectMapper objectMapper;
     private final DirectionEntitlements entitlements;
     private final ProductOptionRepository productOptions;
+    private final SoleDirectionAutoChooser autoChooser;
 
     // Plain-words lines under each direction's name; tenant wording, so they are config.
     @Value("${genesis.brands.directions.descriptor.anchored:Builds on who you are today}")
@@ -94,7 +95,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
     public List<ClientWorkItem> listMine(String clientUserId) {
         List<ClientWorkItem> items = engagementRepo.findAllByClientUserIdOrderByCreatedAtDesc(clientUserId).stream()
             .map(e -> switch (e.getStatus()) {
-                case DONE -> toWorkItem(e);
+                case DONE -> toWorkItem(autoChooser.apply(e));
                 // No customer retry exists (a re-run is an admin action), so a failure is never retryable here.
                 case FAILED -> new ClientWorkItem(e.getId(), "Your brand", false, List.of(), false,
                     FAILURE_MESSAGE, null, null,

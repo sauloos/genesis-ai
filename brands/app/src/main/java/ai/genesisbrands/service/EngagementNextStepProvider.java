@@ -14,15 +14,18 @@ import java.util.List;
 public class EngagementNextStepProvider implements ClientNextStepProvider {
 
     private final EngagementRepository engagementRepo;
+    private final SoleDirectionAutoChooser autoChooser;
 
-    public EngagementNextStepProvider(EngagementRepository engagementRepo) {
+    public EngagementNextStepProvider(EngagementRepository engagementRepo, SoleDirectionAutoChooser autoChooser) {
         this.engagementRepo = engagementRepo;
+        this.autoChooser = autoChooser;
     }
 
     @Override
     public List<ClientNextStep> nextSteps(String clientUserId) {
         Engagement latest = engagementRepo.findAllByClientUserIdOrderByCreatedAtDesc(clientUserId).stream()
             .findFirst().orElse(null);
+        if (autoChooser != null) latest = autoChooser.apply(latest);
         if (latest == null || latest.getStatus() == Engagement.Status.FAILED) {
             return List.of(new ClientNextStep("start-brand", "Start your brand",
                 "Answer a few questions and we'll create three brand directions for you.", 60,
@@ -34,7 +37,7 @@ public class EngagementNextStepProvider implements ClientNextStepProvider {
             case DONE -> latest.getChosenDirection() == null || latest.getChosenDirection().isBlank()
                 ? List.of(new ClientNextStep("choose-direction", "Choose your direction",
                     "Your brand is ready. Look through the options and pick the one that feels right.", 70,
-                    "See your directions", "/live/deliverables", "brand"))
+                    "See your directions", "/live/home?choose=1", "brand"))
                 : List.of(new ClientNextStep("download-brand-book", "Download your brand book",
                     "Your logo, colours, fonts and words, all in one place.", 40,
                     "Open your brand", "/live/deliverables", "brand"));

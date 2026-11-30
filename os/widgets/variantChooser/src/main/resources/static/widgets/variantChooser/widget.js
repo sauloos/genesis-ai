@@ -5,7 +5,17 @@
  *
  * Layout: three columns with aligned rows on wide screens; a swipeable carousel with a segmented
  * control below 1000px, plus a sticky action bar on phones.
+ *
+ * Modes (config.mode):
+ * - page (default): a flow step; blocks the page until a variant is chosen, then advances.
+ * - inline: a section on a page such as Home. Shows only while nothing is chosen and there is
+ *   something to choose between; "Decide later" folds it into a one-line reminder for the session.
+ *   ?choose=1 in the URL unfolds it. It also answers the bus topic 'direction.choose' by opening
+ *   the chooser (mode panel) in the host drawer, and announces 'variants.ready' { switchable }.
+ * - panel: inside that drawer; choosing or switching reloads the page (Undo after a switch).
  */
+import { chooseVariant, showPendingUndo } from './switch.js';
+
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 
 function el(tag, className, text) {
@@ -54,25 +64,52 @@ function fact(label, value) {
 }
 
 export function mount(container, widget, ctx) {
+  ctx = ctx || {};
   const config = widget.config || {};
+  let lastSwitchable = false;
+  let lastOpen = false;
   const heading = config.heading || 'Your brand directions are ready';
   const intro = config.intro || 'Three ways to be you. Compare them, look inside, then choose the one that feels right.';
-  ctx.requireCompletion?.();
+  const mode = ['inline', 'panel'].includes(config.mode) ? config.mode : 'page';
+  if (mode === 'page') ctx.requireCompletion?.();
+  if (mode === 'inline') showPendingUndo();
 
   const status = (message, isError) => {
     container.innerHTML = '';
     container.append(el('h2', 'vc-heading', heading), el(isError ? 'div' : 'p', isError ? 'vc-error' : 'vc-status', message));
   };
 
+  const labelOf = (item, key) => {
+    const v = (item.variants || []).find(x => x.key === key);
+    return (v && v.decision && v.decision.label) || key;
+  };
+
   const choose = async (item, variant, controls, errorEl, dialog) => {
     if (ctx.simulate) {
       if (dialog && dialog.open) dialog.close();
+      if (mode !== 'page') return;
       ctx.complete?.();
       ctx.onOutcome?.('next');
       return;
     }
     controls.forEach(b => { b.disabled = true; });
     errorEl.textContent = '';
+    if (mode !== 'page') {
+      const current = (item.variants || []).find(v => v.chosen);
+      try {
+        await chooseVariant(item.id, variant.key, {
+          previous: current ? current.key : null,
+          label: labelOf(item, variant.key),
+          previousLabel: current ? labelOf(item, current.key) : null,
+        });
+      } catch (e) {
+        controls.forEach(b => { b.disabled = false; });
+        errorEl.textContent = e.status === 409
+          ? 'Your package includes one direction and it is already chosen. Upgrade to switch.'
+          : 'We could not save your choice. Check your connection and try again.';
+      }
+      return;
+    }
     try {
       const res = await fetch(`/api/client/workspace/${encodeURIComponent(item.id)}/variants/${encodeURIComponent(variant.key)}/choose`,
         { method: 'POST', headers: HEADERS });
@@ -116,9 +153,20 @@ export function mount(container, widget, ctx) {
     dialog.appendChild(head);
 
     if (mode === 'confirm') {
-      dialog.appendChild(el('p', 'vc-dialog-text',
-        `Everything we build next, from your brand book to your assets, follows the ${name} direction. ` +
-        'You can still look at the others first.'));
+      const current = (item.variants || []).find(v => v.chosen);
+      const onePackage = !current && (item.variants || []).every(v => v.locked);
+      let message;
+      if (current) {
+        message = `Your brand kit, your Consultant and everything we make from now on will follow ${name} ` +
+          `instead of ${labelOf(item, current.key)}. Nothing is deleted, and you can switch back at any time.`;
+      } else if (onePackage) {
+        message = `Your package includes one direction, so ${name} becomes your brand. ` +
+          'Everything we build next follows it. To switch later you would need the full package.';
+      } else {
+        message = `Everything we build next, from your brand book to your assets, follows the ${name} direction. ` +
+          'You can switch to another of your directions later.';
+      }
+      dialog.appendChild(el('p', 'vc-dialog-text', message));
     } else {
       if (d.previewUrl) {
         const img = el('img', 'vc-dialog-img');
@@ -148,8 +196,15 @@ export function mount(container, widget, ctx) {
     dialog.showModal();
   };
 
+  // What can be chosen: every direction until one is chosen; after that only the ones the client
+  // owns (unbought ones stay in the brand kit with their offer).
+  const choosable = (item) => {
+    const withDecision = (item.variants || []).filter(v => v.decision);
+    return withDecision.some(v => v.chosen) ? withDecision.filter(v => !v.locked) : withDecision;
+  };
+
   const render = (item) => {
-    const variants = item.variants.filter(v => v.decision);
+    const variants = choosable(item);
     container.innerHTML = '';
     loadFonts(variants.map(v => fontOf(v.decision)));
 
@@ -293,8 +348,49 @@ export function mount(container, widget, ctx) {
     }, { passive: true });
     if (active > 0) requestAnimationFrame(() => cards[active].card.scrollIntoView({ inline: 'center', block: 'nearest' }));
 
-    container.append(el('h2', 'vc-heading', heading), el('p', 'vc-intro', intro), ribbon, segmented, pageError, grid, bar,
-      el('div', 'vc-note', 'Your progress is saved — you can come back later and pick up where you left off.'));
+    const top = [el(mode === 'panel' ? 'p' : 'h2', mode === 'panel' ? 'vc-intro' : 'vc-heading', mode === 'panel' ? '' : heading)];
+    if (mode !== 'panel') top.push(el('p', 'vc-intro', intro));
+    container.append(...top.filter(n => n.textContent), ribbon, segmented, pageError, grid, bar);
+    if (mode === 'page') {
+      container.appendChild(el('div', 'vc-note', 'Your progress is saved — you can come back later and pick up where you left off.'));
+    } else if (mode === 'inline') {
+      const later = el('button', 'vc-btn vc-btn-quiet vc-later', 'Decide later');
+      later.type = 'button';
+      later.onclick = () => {
+        try { sessionStorage.setItem(laterKey(item), '1'); } catch (_) { /* no storage: fold for now only */ }
+        renderReminder(item);
+      };
+      container.appendChild(later);
+    }
+  };
+
+  const laterKey = (item) => `vc-later:${item.id}`;
+
+  // "Decide later": a one-line reminder that unfolds the chooser again.
+  const renderReminder = (item) => {
+    container.innerHTML = '';
+    container.classList.add('vc-folded');
+    const row = el('div', 'vc-reminder');
+    row.appendChild(el('span', 'vc-reminder-text', `Your ${choosable(item).length} brand directions are waiting for your pick.`));
+    const open = el('button', 'vc-btn vc-btn-primary', 'Pick now');
+    open.type = 'button';
+    open.onclick = () => {
+      try { sessionStorage.removeItem(laterKey(item)); } catch (_) { /* ignore */ }
+      container.classList.remove('vc-folded');
+      render(item);
+    };
+    row.appendChild(open);
+    container.appendChild(row);
+  };
+
+  // The drawer chooser: mounted by an inline instance when someone asks to choose or switch.
+  const openPanel = () => {
+    if (!ctx.panel || !ctx.mountWidget) return false;
+    ctx.panel.open({
+      title: config.panelTitle || 'Choose your direction',
+      mount: (body) => { ctx.mountWidget('variantChooser', body, { mode: 'panel', workItemId: config.workItemId }); },
+    });
+    return true;
   };
 
   const load = async () => {
@@ -309,7 +405,10 @@ export function mount(container, widget, ctx) {
       return;
     }
     const withChoices = items.filter(i => (i.variants || []).some(v => v.decision));
-    const item = config.workItemId ? withChoices.find(i => i.id === config.workItemId) : withChoices[0];
+    // The current item (the provider flags the newest delivered one), else the newest with choices.
+    const item = config.workItemId ? withChoices.find(i => i.id === config.workItemId)
+      : (withChoices.find(i => i.current) || withChoices[0]);
+    if (mode === 'inline') { inline(item); return; }
     if (!item) {
       status('There is nothing to choose from yet.', true);
       return;
@@ -317,6 +416,47 @@ export function mount(container, widget, ctx) {
     render(item);
   };
 
+  // Inline: visible only while a choice is open; otherwise an invisible bus listener.
+  const inline = (item) => {
+    const options = item ? choosable(item) : [];
+    const chosen = !!item && (item.variants || []).some(v => v.chosen);
+    const switchable = chosen && options.length > 1;
+    ctx.bus?.emit('variants.ready', { switchable, open: !!item && !chosen && options.length > 1 });
+    if (!item || chosen || options.length < 2) {
+      container.innerHTML = '';
+      container.hidden = true;
+      return;
+    }
+    container.hidden = false;
+    const asked = new URLSearchParams(location.search).get('choose') === '1';
+    let deferred = false;
+    try { deferred = sessionStorage.getItem(laterKey(item)) === '1'; } catch (_) { /* ignore */ }
+    if (deferred && !asked) { renderReminder(item); return; }
+    render(item);
+    if (asked) requestAnimationFrame(() => container.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
+
+  if (mode === 'inline' && ctx.bus) {
+    // A probe like consultant.available: a widget asks whether switching is possible here.
+    ctx.bus.on('variants.available', (p) => { if (p && lastSwitchable) p.available = true; });
+    ctx.bus.on('direction.choose', (p) => { if (openPanel() && p) p.handled = true; });
+    ctx.bus.on('variants.ready', (p) => {
+      lastSwitchable = !!(p && (p.switchable || p.open));
+      lastOpen = !!(p && p.open);
+    });
+    ctx.bus.on('palette.commands', (ask) => {
+      if (!ask || !Array.isArray(ask.commands) || !lastSwitchable) return;
+      ask.commands.push({
+        title: lastOpen ? 'Choose your brand direction' : 'Switch brand direction',
+        hint: 'Compare your directions side by side',
+        run: () => openPanel(),
+      });
+    });
+  }
+
+  if (ctx.simulate && mode === 'inline') {
+    ctx.bus?.emit('variants.ready', { switchable: true, open: true });
+  }
   if (ctx.simulate) {
     render({
       id: 'simulate',

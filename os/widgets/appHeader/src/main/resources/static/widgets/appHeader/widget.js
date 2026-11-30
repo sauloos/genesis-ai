@@ -133,6 +133,15 @@ function mountPalette(container, ctx) {
     window.location.href = row.href;
   }
 
+  // Commands other widgets on this page offer: bus 'palette.commands' { commands: [{ title, hint?, run }] }.
+  function pageCommands() {
+    if (!ctx.bus) return [];
+    const ask = { commands: [] };
+    ctx.bus.emit('palette.commands', ask);
+    return ask.commands.filter(c => c && typeof c.title === 'string' && c.title && typeof c.run === 'function')
+      .map(c => ({ title: c.title, hint: typeof c.hint === 'string' ? c.hint : '', run: c.run }));
+  }
+
   function consultantAvailable() {
     if (!ctx.bus) return false;
     const probe = { available: false };
@@ -203,6 +212,7 @@ function mountPalette(container, ctx) {
       rows = [];
       if (!sources) { status.textContent = 'Loading…'; setActive(-1); return; }
       const groups = [
+        ['Actions', rank(pageCommands(), q)],
         ['Places', rank(sources.places, q)],
         ['Files', rank(sources.files, q)],
         ['Decisions', rank(sources.decisions, q)],

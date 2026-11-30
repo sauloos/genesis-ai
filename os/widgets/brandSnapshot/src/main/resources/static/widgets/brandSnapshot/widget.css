@@ -43,3 +43,14 @@
   .bsnap-panel { padding: 16px; }
   .bsnap-logo { flex-basis: 100%; }
 }
+
+/* Heading row with the "Change direction" control (shown only when switching is possible). */
+.bsnap-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.bsnap-head .bsnap-heading { margin: 0; }
+.bsnap-change {
+  min-height: 36px; padding: 6px 12px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600;
+  border: 1px solid var(--theme-btn-border); background: none; color: var(--theme-text-primary);
+}
+.bsnap-change:hover { border-color: var(--theme-text-primary); }
+.bsnap-change:focus-visible { outline: 2px solid var(--theme-focus, var(--theme-text-primary)); outline-offset: 2px; }
+.bsnap-change[hidden] { display: none; }
