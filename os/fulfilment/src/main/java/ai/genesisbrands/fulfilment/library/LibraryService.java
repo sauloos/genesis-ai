@@ -45,12 +45,32 @@ public class LibraryService {
 
     /** The library and what the default view hid. */
     public record Library(List<LibraryEntry> entries, int hiddenCount, boolean showAll, boolean inProgress,
-                          String statusNote, List<Pending> pending) {
+                          String statusNote, List<Pending> pending, List<Alternate> alternates) {
+        public Library {
+            pending = pending == null ? List.of() : pending;
+            alternates = alternates == null ? List.of() : alternates;
+        }
+        public Library(List<LibraryEntry> entries, int hiddenCount, boolean showAll, boolean inProgress,
+                       String statusNote, List<Pending> pending) {
+            this(entries, hiddenCount, showAll, inProgress, statusNote, pending, List.of());
+        }
         public Library(List<LibraryEntry> entries, int hiddenCount, boolean showAll, boolean inProgress,
                        String statusNote) {
-            this(entries, hiddenCount, showAll, inProgress, statusNote, List.of());
+            this(entries, hiddenCount, showAll, inProgress, statusNote, List.of(), List.of());
         }
     }
+
+    /**
+     * Another variant of the current work item once the client has chosen one: the brand kit
+     * shows it on a shelf ("Other directions in your package") so it is never lost, without
+     * mixing its files into the chosen kit. A locked one carries its {@code offer}.
+     *
+     * @param colour     a {@code #rrggbb} chip from the variant's palette, or null
+     * @param assetCount how many files it has
+     */
+    public record Alternate(String workItemId, String key, String label, String descriptor, String previewUrl,
+                            String colour, int assetCount, boolean locked, ClientWorkItem.Offer offer,
+                            String chosenKey, String chosenLabel) {}
 
     /**
      * A work item that has nothing to download: still being made, or failed. {@code past} marks
@@ -92,6 +112,7 @@ public class LibraryService {
         boolean inProgress = false;
         String note = null;
         List<Pending> pending = List.of();
+        List<Alternate> alternates = List.of();
 
         ClientWorkspaceProvider provider = workspace.getIfAvailable();
         if (provider != null) {
@@ -103,6 +124,7 @@ public class LibraryService {
             Visible v = visibleVariants(items, showAll);
             hidden += v.hidden;
             for (VariantRef ref : v.variants) out.addAll(deliverableEntries(ref));
+            alternates = v.alternates.stream().map(LibraryService::alternate).toList();
             PendingResult pr = pendingItems(items, showAll);
             pending = pr.items;
             hidden += pr.hidden;
@@ -148,22 +170,26 @@ public class LibraryService {
                 r.getUpdatedAt(), Map.of(), null));
         }
 
-        return new Library(link(out), hidden, showAll, inProgress, note, pending);
+        return new Library(link(out), hidden, showAll, inProgress, note, pending, alternates);
     }
 
     // ── Merge rules, kept free of storage so they are unit-testable ──
 
     record VariantRef(ClientWorkItem item, ClientWorkItem.Variant variant, boolean oneShown) {}
 
-    record Visible(List<VariantRef> variants, int hidden) {}
+    record Visible(List<VariantRef> variants, int hidden, List<VariantRef> alternates) {
+        Visible(List<VariantRef> variants, int hidden) { this(variants, hidden, List.of()); }
+    }
 
     /**
      * The founder rule: past engagements and non-chosen directions are hidden by default. The
      * current item is the newest one that has variants; when the client chose a direction only
-     * that one shows, otherwise every direction does. {@code showAll} reveals everything.
+     * that one shows, otherwise every direction does. The current item's other directions are
+     * then {@code alternates} (a shelf, not hidden). {@code showAll} reveals everything.
      */
     static Visible visibleVariants(List<ClientWorkItem> items, boolean showAll) {
         List<VariantRef> shown = new ArrayList<>();
+        List<VariantRef> alternates = new ArrayList<>();
         int hidden = 0;
         boolean currentSeen = false;
         for (ClientWorkItem w : items) {
@@ -174,10 +200,33 @@ public class LibraryService {
             for (ClientWorkItem.Variant v : w.variants()) {
                 boolean show = showAll || (current && (!anyChosen || v.chosen()));
                 if (show) shown.add(new VariantRef(w, v, !showAll && anyChosen));
+                else if (current) alternates.add(new VariantRef(w, v, false));
                 else hidden += Math.max(1, v.assets().size());
             }
         }
-        return new Visible(shown, hidden);
+        return new Visible(shown, hidden, alternates);
+    }
+
+    static Alternate alternate(VariantRef ref) {
+        ClientWorkItem.Variant v = ref.variant;
+        ClientWorkItem.Variant chosen = ref.item.variants().stream().filter(ClientWorkItem.Variant::chosen)
+            .findFirst().orElse(null);
+        ClientWorkItem.Decision d = v.decision();
+        String colour = d == null || d.palette() == null ? null
+            : d.palette().stream().filter(c -> c != null && c.matches("#[0-9a-fA-F]{6}")).findFirst().orElse(null);
+        String preview = d != null && d.previewUrl() != null ? d.previewUrl()
+            : v.assets().stream().map(a -> a.thumbnailUrl() != null ? a.thumbnailUrl() : a.previewUrl())
+                .filter(u -> u != null).findFirst().orElse(null);
+        return new Alternate(ref.item.id(), v.key(), variantName(v), d == null ? null : d.descriptor(), preview, colour,
+            v.locked() ? 0 : v.assets().size(), v.locked(), v.locked() ? v.offer() : null,
+            chosen == null ? null : chosen.key(), chosen == null ? null : variantName(chosen));
+    }
+
+    /** The direction's own client-facing name (its Decision label) when it has one, else its key. */
+    static String variantName(ClientWorkItem.Variant v) {
+        return v.decision() != null && v.decision().label() != null && !v.decision().label().isBlank()
+            ? v.decision().label().trim()
+            : v.key().isEmpty() ? v.key() : v.key().charAt(0) + v.key().substring(1).toLowerCase();
     }
 
     record PendingResult(List<Pending> items, int hidden) {}
@@ -210,10 +259,7 @@ public class LibraryService {
     static List<LibraryEntry> deliverableEntries(VariantRef ref) {
         ClientWorkItem w = ref.item;
         ClientWorkItem.Variant v = ref.variant;
-        // The direction's own client-facing name (its Decision label) when it has one, else its key.
-        String dir = v.decision() != null && v.decision().label() != null && !v.decision().label().isBlank()
-            ? v.decision().label().trim()
-            : v.key().isEmpty() ? v.key() : v.key().charAt(0) + v.key().substring(1).toLowerCase();
+        String dir = variantName(v);
         List<Integer> versions = v.versions() == null ? List.of()
             : v.versions().stream().map(ClientWorkItem.VersionRef::versionNumber).sorted((a, b) -> b - a).toList();
         List<LibraryEntry> out = new ArrayList<>();

@@ -29,7 +29,27 @@ class LibraryServiceTest {
         var v = LibraryService.visibleVariants(List.of(item("new", "EVOLVED"), item("old", "ANCHORED")), false);
         assertEquals(1, v.variants().size());
         assertEquals("EVOLVED", v.variants().get(0).variant().key());
-        assertEquals(5, v.hidden());
+        // the current item's other directions sit on the alternates shelf; only the past item is hidden
+        assertEquals(List.of("ANCHORED", "DISRUPTIVE"), v.alternates().stream().map(r -> r.variant().key()).toList());
+        assertEquals(3, v.hidden());
+    }
+
+    @Test
+    void alternateCarriesNameColourChosenAndOffer() {
+        var offer = new ClientWorkItem.Offer("$49", 4900, "usd", "/buy");
+        var dec = new ClientWorkItem.Decision("Bold", "Louder", null, null, null, null, List.of("nope", "#112233"),
+            null, null, null, null, "/cover");
+        var locked = new ClientWorkItem.Variant("DISRUPTIVE", false, List.of(), List.of(), dec, true, offer);
+        var chosen = new ClientWorkItem.Variant("EVOLVED", true, List.of(asset("Brand book")), List.of());
+        var w = new ClientWorkItem("w", "B", true, List.of(chosen, locked), false, null, false, null);
+        var a = LibraryService.alternate(new LibraryService.VariantRef(w, locked, false));
+        assertEquals("Bold", a.label());
+        assertEquals("#112233", a.colour());
+        assertEquals("/cover", a.previewUrl());
+        assertTrue(a.locked());
+        assertEquals(offer, a.offer());
+        assertEquals("EVOLVED", a.chosenKey());
+        assertEquals("Evolved", a.chosenLabel());
     }
 
     @Test
@@ -37,6 +57,7 @@ class LibraryServiceTest {
         var v = LibraryService.visibleVariants(List.of(item("new", null)), false);
         assertEquals(3, v.variants().size());
         assertEquals(0, v.hidden());
+        assertTrue(v.alternates().isEmpty());
     }
 
     @Test

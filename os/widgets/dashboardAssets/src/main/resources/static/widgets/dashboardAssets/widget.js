@@ -135,15 +135,19 @@ function sampleLibrary() {
   ];
   const day = n => new Date(Date.now() - n * 864e5).toISOString();
   entries.forEach((x, i) => { x.updatedAt = day(i + 1); x.thumbnailUrl = null; });
-  entries.push(e({ id: 's-locked', source: 'deliverable', label: 'Disruptive direction', kind: 'locked', stage: 'Design', group: 'design',
-    inlineSvg: sampleSvg('book'), ready: false, locked: true, workItemId: 'w', direction: 'DISRUPTIVE',
-    offer: { priceLabel: '$49', priceCents: 4900, currency: 'usd', url: '#' } }));
   const pending = [
     { id: 'p1', title: 'Your brand', failed: false, past: false, stage: 'Drawing your logo', estimate: { minMinutes: 5, maxMinutes: 10 }, failure: null, statusNote: null },
     { id: 'p2', title: 'Your brand', failed: true, past: false, stage: null, estimate: null, statusNote: null,
       failure: { message: "We've been told and will look into it. You can try again.", retryable: false, retryUrl: null, supportUrl: null } },
   ];
-  return { entries, hiddenCount: 0, showAll: false, inProgress: false, statusNote: null, pending };
+  const alternates = [
+    { workItemId: 'w', key: 'ANCHORED', label: 'Anchored', descriptor: 'Keeps what people already know you for.',
+      previewUrl: null, colour: null, assetCount: 3, locked: false, offer: null, chosenKey: 'EVOLVED', chosenLabel: 'Evolved' },
+    { workItemId: 'w', key: 'DISRUPTIVE', label: 'Disruptive', descriptor: 'A clean break, louder and bolder.',
+      previewUrl: null, colour: null, assetCount: 0, locked: true,
+      offer: { priceLabel: '$49', priceCents: 4900, currency: 'usd', url: '#' }, chosenKey: 'EVOLVED', chosenLabel: 'Evolved' },
+  ];
+  return { entries, hiddenCount: 0, showAll: false, inProgress: false, statusNote: null, pending, alternates };
 }
 
 // ── The asset drawer ────────────────────────────────────────────────────────────────────
@@ -565,6 +569,114 @@ function buildPending(state, p) {
   return card;
 }
 
+// ── Other directions (the alternates shelf) ─────────────────────────────────────────────
+// Once a direction is chosen the kit shows only its files; the package's other directions sit
+// here, smaller, so they are never lost. Switching goes through variantChooser's switch helper
+// (confirm here, Undo after the reload); a locked one keeps its unlock offer.
+
+function loadSwitch() {
+  return import('/widgets/variantChooser/switch.js').catch(() => null);
+}
+
+async function switchTo(alt) {
+  const mod = await loadSwitch();
+  if (mod && mod.chooseVariant) {
+    await mod.chooseVariant(alt.workItemId, alt.key, { previous: alt.chosenKey, label: alt.label, previousLabel: alt.chosenLabel });
+    return;
+  }
+  const res = await fetch(`/api/client/workspace/${encodeURIComponent(alt.workItemId)}/variants/${encodeURIComponent(alt.key)}/choose`,
+    { method: 'POST', headers: HEADERS });
+  if (!res.ok) { const err = new Error('choose failed'); err.status = res.status; throw err; }
+  location.reload();
+}
+
+function buildAlternate(state, alt) {
+  const tile = el('article', 'dass-alt' + (alt.locked ? ' dass-alt-locked' : ''));
+  tile.setAttribute('aria-label', `${alt.label} direction, ${alt.locked ? 'locked' : 'alternative'}`);
+  const thumb = el('div', 'dass-thumb dass-alt-thumb');
+  paintPreview(thumb, { kind: 'pdf', thumbnailUrl: alt.previewUrl, locked: alt.locked }, state.simulate);
+  tile.appendChild(thumb);
+
+  const body = el('div', 'dass-alt-body');
+  const row = el('div', 'dass-alt-row');
+  if (alt.colour && /^#[0-9a-fA-F]{6}$/.test(alt.colour)) {
+    const chip = el('span', 'dass-alt-chip');
+    chip.style.background = alt.colour; // the direction's own brand colour (client artwork)
+    chip.setAttribute('aria-hidden', 'true');
+    row.appendChild(chip);
+  }
+  row.append(el('h4', 'dass-alt-name', alt.label),
+    el('span', 'dass-pill dass-alt-pill', alt.locked ? 'Not in your package' : 'Alternative'));
+  body.appendChild(row);
+  if (alt.descriptor) body.appendChild(el('p', 'dass-alt-desc', alt.descriptor));
+
+  const actions = el('div', 'dass-alt-actions');
+  if (alt.locked) {
+    if (alt.offer && alt.offer.url) {
+      const a = el('a', 'dass-btn', alt.offer.priceLabel ? `Unlock for ${alt.offer.priceLabel}` : `Unlock ${alt.label}`);
+      a.href = alt.offer.url;
+      actions.appendChild(a);
+    } else if (state.upgradeUrl) {
+      const a = el('a', 'dass-btn', `Unlock ${alt.label}`);
+      a.href = state.upgradeUrl;
+      actions.appendChild(a);
+    }
+  } else {
+    const msg = el('p', 'dass-alt-msg');
+    msg.setAttribute('role', 'status');
+    const use = button('Use this direction', 'dass-btn', () => {
+      actions.hidden = true;
+      confirmBox.hidden = false;
+      confirmBox.querySelector('button').focus();
+    });
+    actions.appendChild(use);
+    if (alt.assetCount) actions.appendChild(el('span', 'dass-alt-count', `${alt.assetCount} file${alt.assetCount === 1 ? '' : 's'} kept`));
+
+    const confirmBox = el('div', 'dass-alt-confirm');
+    confirmBox.hidden = true;
+    confirmBox.appendChild(el('p', 'dass-alt-confirm-text',
+      `Switch your brand to ${alt.label}? Your kit, the Consultant and anything new will follow it.`
+      + (alt.chosenLabel ? ` ${alt.chosenLabel} stays here, and you can switch back any time.` : '')));
+    const yes = button(`Switch to ${alt.label}`, 'dass-btn dass-btn-primary', async () => {
+      if (state.simulate) { msg.textContent = 'Preview: nothing was changed.'; return; }
+      yes.disabled = no.disabled = true;
+      msg.textContent = 'Switching…';
+      try {
+        await switchTo(alt);
+      } catch (err) {
+        yes.disabled = no.disabled = false;
+        msg.textContent = err && err.status === 409
+          ? 'Your package includes one direction and it is already chosen. Upgrade to switch.'
+          : 'We could not switch right now. Try again.';
+      }
+    });
+    const no = button('Cancel', 'dass-btn', () => { confirmBox.hidden = true; actions.hidden = false; msg.textContent = ''; use.focus(); });
+    const btns = el('div', 'dass-alt-actions');
+    btns.append(yes, no);
+    confirmBox.append(btns);
+    body.append(actions, confirmBox, msg);
+    tile.appendChild(body);
+    return tile;
+  }
+  body.appendChild(actions);
+  tile.appendChild(body);
+  return tile;
+}
+
+function renderAlternates(state) {
+  const box = state.altBox;
+  box.innerHTML = '';
+  const alts = (!state.data.showAll && state.data.alternates) || [];
+  box.hidden = !alts.length || state.filter === 'print';
+  if (box.hidden) return;
+  const owned = alts.filter(a => !a.locked).length;
+  box.appendChild(el('h3', 'dass-section-title',
+    owned ? `Other directions in your package (${owned})` : 'Other directions'));
+  const list = el('div', 'dass-alt-grid');
+  alts.forEach(a => list.appendChild(buildAlternate(state, a)));
+  box.appendChild(list);
+}
+
 function visible(state) {
   return state.data.entries.filter(e => {
     if (state.filter === 'designs' && e.group !== 'design') return false;
@@ -635,6 +747,8 @@ function renderView(state) {
   earlier.hidden = !(state.data.hiddenCount > 0 || state.data.showAll);
   earlier.textContent = state.data.showAll ? 'Hide earlier work' : `Show earlier work (${state.data.hiddenCount})`;
   earlier.setAttribute('aria-pressed', String(!!state.data.showAll));
+
+  renderAlternates(state);
 }
 
 async function load(state, fromPoll) {
@@ -717,7 +831,12 @@ export async function mount(container, widget, ctx) {
   state.errorBox = error;
   const pendingBox = el('div', 'dass-pending');
   pendingBox.hidden = true;
-  container.append(error, note, pendingBox, empty, el('div', 'dass-grid'));
+  const altBox = el('section', 'dass-alternates');
+  altBox.hidden = true;
+  state.altBox = altBox;
+  container.append(error, note, pendingBox, empty, el('div', 'dass-grid'), altBox);
+  // A switch made from the shelf reloads the page; offer Undo on the way back.
+  if (!state.simulate) loadSwitch().then(m => m && m.showPendingUndo && m.showPendingUndo());
 
   await load(state, false);
 

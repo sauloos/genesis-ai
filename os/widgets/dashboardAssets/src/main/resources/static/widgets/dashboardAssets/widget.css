@@ -156,3 +156,29 @@
 @media (prefers-reduced-motion: reduce) {
   .dass-progress-bar { animation: none; left: 0; width: 100%; opacity: 0.5; }
 }
+
+/* Other directions: the alternates shelf under the chosen kit. Smaller than kit cards, never greyed. */
+.dass-alternates { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; padding-top: 18px;
+  border-top: 1px solid var(--theme-card-border); }
+.dass-alternates[hidden] { display: none; }
+.dass-alt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.dass-alt { display: grid; grid-template-columns: 96px 1fr; align-items: start; min-width: 0; overflow: hidden;
+  color: var(--theme-text-primary); background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 12px; }
+.dass-alt-thumb { height: 100%; min-height: 96px; aspect-ratio: auto; border-bottom: none; border-right: 1px solid var(--theme-card-border); }
+.dass-alt-thumb .dass-icon { width: 28px; height: 28px; }
+.dass-alt-body { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px; min-width: 0; }
+.dass-alt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.dass-alt-chip { width: 12px; height: 12px; border-radius: 50%; flex: none;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-text-primary) 18%, transparent); }
+.dass-alt-name { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.3; }
+.dass-alt-pill { color: var(--theme-text-primary); background: color-mix(in srgb, var(--theme-text-primary) 8%, transparent); }
+.dass-alt-locked .dass-alt-pill { color: var(--theme-text-muted); }
+.dass-alt-desc, .dass-alt-confirm-text, .dass-alt-msg { margin: 0; font-size: 13px; line-height: 1.45; color: var(--theme-text-muted); }
+.dass-alt-confirm-text { color: var(--theme-text-primary); }
+.dass-alt-msg:empty { display: none; }
+.dass-alt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; }
+.dass-alt-actions .dass-btn { min-height: 38px; padding: 8px 12px; font-size: 13px; }
+.dass-alt-actions[hidden], .dass-alt-confirm[hidden] { display: none; }
+.dass-alt-confirm { display: flex; flex-direction: column; gap: 8px; }
+.dass-alt-count { font-size: 12px; color: var(--theme-text-muted); }
+@media (max-width: 400px) { .dass-alt { grid-template-columns: 72px 1fr; } }
