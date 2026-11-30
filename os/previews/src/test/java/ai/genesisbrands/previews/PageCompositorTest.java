@@ -89,6 +89,14 @@ class PageCompositorTest {
     }
 
     @Test
+    void aFullPageCarriesNoWatermark() throws Exception {
+        byte[] base = page(1200, 1600);
+        BufferedImage full = decode(PageCompositor.compose(base, Access.FULL, "sa***@x.com", "ABCD2345", "2026-11-28", 1200));
+        assertThat(full.getRGB(600, 1599) & 0xff).isGreaterThan(200);   // no footer band
+        assertThat(contrast(full, 600, 300, 360)).isGreaterThan(120);
+    }
+
+    @Test
     void aWithheldPageIsNeverRendered() {
         assertThatThrownBy(() -> PageCompositor.compose(new byte[]{1}, Access.WITHHOLD, "i", "c", "d", 1200))
             .isInstanceOf(IllegalArgumentException.class);

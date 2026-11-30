@@ -243,6 +243,19 @@ public class BrandBookTemplateRenderer {
         return renderPreviewPages(input, output, templateHtml, includedSections);
     }
 
+    /**
+     * Every page as a JPEG, complete: the same pages as the PDF, colour specifications included.
+     * Only for a client who owns the book; the preview service serves these unmarked.
+     */
+    public List<PreviewPage> renderFullPages(BrandBookInput input, BrandBookOutput output) {
+        BrandBookTemplate template = brandBookTemplateService.select(
+            input.brief().brand(), input.brief().direction());
+        Set<String> includedSections = brandBookTemplateService.resolveIncludedSections(template);
+        String html = buildHtml(input, output, brandBookTemplateService.loadHtml(template), includedSections);
+        List<String> chapters = pageChapters(html);
+        return onRenderThread(browser -> renderPages(browser, html, chapters));
+    }
+
     List<PreviewPage> renderPreviewPages(BrandBookInput input, BrandBookOutput output,
                                          String templateHtml, Set<String> includedSections) {
         String html = injectPreviewRedactionCss(buildHtml(input, output, templateHtml, includedSections));

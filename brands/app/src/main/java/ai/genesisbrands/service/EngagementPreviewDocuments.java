@@ -62,6 +62,7 @@ public class EngagementPreviewDocuments implements DocumentPreviewProvider {
     private final EngagementRepository engagements;
     private final ObjectMapper mapper;
     private final BrandBookTemplateRenderer renderer;
+    private final DirectionEntitlements entitlements;
 
     @Override
     public List<Document> listPreviewable(String clientUserId) {
@@ -93,14 +94,27 @@ public class EngagementPreviewDocuments implements DocumentPreviewProvider {
         DirectionOutput d = direction(e, document.variantKey());
         if (d == null || d.brandBook() == null) throw new IllegalStateException("No brand book to preview");
         BrandBookInput input = new BrandBookInput(d.brief(), d.playbook(), d.copy(), d.visualIdentity(), d.logo());
-        return renderer.renderPreviewPages(input, d.brandBook()).stream()
+        // The client's own book is rendered whole; any other is rendered with its colour specifications redacted.
+        boolean owned = document.owned() && entitlements.owns(e, document.variantKey());
+        return (owned ? renderer.renderFullPages(input, d.brandBook()) : renderer.renderPreviewPages(input, d.brandBook())).stream()
             .map(p -> new RenderedPage(p.chapter(), p.jpeg()))
             .toList();
     }
 
     @Override
     public List<PageSpec> curate(Document document, List<String> chapters) {
-        return curateChapters(chapters);
+        return document.owned() ? fullChapters(chapters) : curateChapters(chapters);
+    }
+
+    /** The client's own book: every page, whole. */
+    static List<PageSpec> fullChapters(List<String> chapters) {
+        List<PageSpec> out = new ArrayList<>(chapters.size());
+        for (int i = 0; i < chapters.size(); i++) {
+            String chapter = chapters.get(i);
+            out.add(new PageSpec(i, chapter, Access.FULL, "Page " + (i + 1) + (chapter.isBlank() ? "" : " · " + chapter),
+                CHAPTER_CONTENT.getOrDefault(chapter, chapter.isBlank() ? "Your brand book" : chapter)));
+        }
+        return out;
     }
 
     /** The default preview policy, from nothing but each page's chapter. */
@@ -141,7 +155,10 @@ public class EngagementPreviewDocuments implements DocumentPreviewProvider {
         String key = d.direction().toUpperCase();
         String label = key.charAt(0) + key.substring(1).toLowerCase();
         try {
-            return Optional.of(new Document(e.getId(), key, label, name + DOC_TITLE_SUFFIX, contentVersion(d)));
+            boolean owned = entitlements.owns(e, key);
+            // Owned books are stored apart: their pages are complete, the others' are redacted.
+            return Optional.of(new Document(e.getId(), key, label, name + DOC_TITLE_SUFFIX,
+                contentVersion(d) + (owned ? "-full" : ""), owned));
         } catch (Exception ex) {
             log.warn("Could not version preview for engagement {} direction {}: {}", e.getId(), key, ex.toString());
             return Optional.empty();

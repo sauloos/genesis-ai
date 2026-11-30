@@ -25,6 +25,12 @@
   min-height: 44px; padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer;
   background: var(--theme-text-primary); color: var(--theme-body-bg); font: inherit; font-weight: 600;
 }
+.dp-download { left: 16px; right: auto; }
+.dp-download-btn {
+  display: inline-flex; align-items: center; text-decoration: none; box-sizing: border-box;
+  background: color-mix(in srgb, var(--theme-body-bg) 85%, transparent); color: var(--theme-text-primary);
+  border: 1px solid var(--theme-border, currentColor);
+}
 .dp-choose-btn:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 3px; }
 
 .dp-skip {

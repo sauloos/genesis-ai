@@ -1,8 +1,9 @@
 /**
  * Document preview viewer (core). openDocumentPreview() fetches a document's page manifest and
- * shows it in PhotoSwipe. Only watermarked page images ever reach the browser; pages the server
- * withholds are summarised in text so the viewer knows what it is not seeing. Used by the
- * documentPreview widget and by any widget that offers "Look inside".
+ * shows it in PhotoSwipe. For a document the client has not paid for, only watermarked page
+ * images reach the browser and withheld pages are summarised in text; a document the client
+ * owns (manifest.owned) comes back whole and unmarked. Used by the documentPreview widget and by
+ * any widget that offers "Look inside" or a brand book viewer.
  */
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 const BASE = '/widgets/documentPreview/';
@@ -86,6 +87,7 @@ function placeholderElement(page) {
  * @param {object} [o.manifest]   pre-built manifest (Simulate samples); pages without a url are placeholders
  * @param {string} [o.title]
  * @param {string} [o.chooseLabel] @param {Function} [o.onChoose]  adds a choose button inside the viewer
+ * @param {string} [o.downloadUrl] @param {string} [o.downloadLabel]  adds a download link (owned documents)
  * @returns {Promise<object>} the PhotoSwipe instance; rejects when the manifest cannot be loaded
  */
 export async function openDocumentPreview(o) {
@@ -132,6 +134,18 @@ export async function openDocumentPreview(o) {
         show();
       },
     });
+    if (o.downloadUrl) {
+      pswp.ui.registerElement({
+        name: 'dp-download', order: 7, isButton: false, appendTo: 'root',
+        onInit: (node) => {
+          node.classList.add('dp-choose', 'dp-download');
+          const a = el('a', 'dp-choose-btn dp-download-btn', o.downloadLabel || 'Download PDF');
+          a.href = o.downloadUrl;
+          a.setAttribute('download', '');
+          node.appendChild(a);
+        },
+      });
+    }
     if (typeof o.onChoose === 'function') {
       pswp.ui.registerElement({
         name: 'dp-choose', order: 8, isButton: false, appendTo: 'root',
@@ -147,8 +161,9 @@ export async function openDocumentPreview(o) {
   });
 
   // Deterrent only (the watermark is the control): no context menu or drag-save on pages.
-  pswp.on('contentAppend', () => {});
+  // A document the client owns is theirs to keep, so it gets neither.
   pswp.on('openingAnimationStart', () => {
+    if (manifest.owned) return;
     pswp.element?.addEventListener('contextmenu', e => e.preventDefault());
     pswp.element?.addEventListener('dragstart', e => e.preventDefault());
   });

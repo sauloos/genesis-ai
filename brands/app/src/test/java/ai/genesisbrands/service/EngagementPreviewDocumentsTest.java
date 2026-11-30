@@ -27,7 +27,7 @@ class EngagementPreviewDocumentsTest {
 
     @BeforeEach
     void setUp() {
-        docs = new EngagementPreviewDocuments(repo, mapper, mock(BrandBookTemplateRenderer.class));
+        docs = new EngagementPreviewDocuments(repo, mapper, mock(BrandBookTemplateRenderer.class), mock(DirectionEntitlements.class));
     }
 
     private Engagement engagement(Engagement.Status status, String owner, String... directions) throws Exception {
@@ -99,5 +99,12 @@ class EngagementPreviewDocumentsTest {
         var one = EngagementPreviewDocuments.curateChapters(List.of("Cover"));
         assertThat(one).hasSize(1);
         assertThat(one.get(0).access()).isEqualTo(Access.SHOW);
+    }
+
+    @Test
+    void anOwnedBookShowsEveryPageInFull() {
+        var specs = EngagementPreviewDocuments.fullChapters(List.of("Cover", "Brand Colours", "Closing"));
+        assertThat(specs).extracting(PageSpec::access).containsOnly(Access.FULL);
+        assertThat(specs.get(1).description()).contains("HEX");
     }
 }

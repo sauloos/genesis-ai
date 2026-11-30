@@ -38,6 +38,7 @@ class DocumentPreviewServiceTest {
     private final PreviewViewLogRepository audit = mock(PreviewViewLogRepository.class);
     private final AtomicInteger renderCalls = new AtomicInteger();
     private Optional<Document> findResult;
+    private Access firstAccess = Access.SHOW;
     private String version = "v1";
     private DocumentPreviewService service;
     private Instant now = Instant.parse("2026-11-28T10:00:00Z");
@@ -56,7 +57,7 @@ class DocumentPreviewServiceTest {
         }
         public List<PageSpec> curate(Document d, List<String> chapters) {
             return List.of(
-                new PageSpec(0, "Cover", Access.SHOW, "Cover", "The cover"),
+                new PageSpec(0, "Cover", firstAccess, "Cover", "The cover"),
                 new PageSpec(1, "Logo System", Access.BLUR, "Logo", "Your logo"),
                 new PageSpec(2, "Typography", Access.WITHHOLD, "Typography", "Fonts and sizes, not shown in the preview"));
         }
@@ -119,6 +120,32 @@ class DocumentPreviewServiceTest {
         assertThat(m1.pages().get(2).description()).contains("not shown");   // but the viewer is told what it holds
         assertThat(m1.viewCode()).hasSize(8);
         verify(audit, times(2)).save(any(PreviewViewLog.class));
+    }
+
+    @Test
+    void anOwnedDocumentServesItsFullPagesUnmarked() throws Exception {
+        firstAccess = Access.FULL;
+        findResult = Optional.of(new Document("e1", "EVOLVED", "Evolved", "One Way", "v1-full", true));
+        var m = service.manifest("u1", "e1", "EVOLVED", "ip", "ua");
+        assertThat(m.owned()).isTrue();
+        assertThat(m.pages().get(0).access()).isEqualTo("FULL");
+        byte[] jpeg = service.page(tokenOf(m.pages().get(0)), "u1", "sa***@x.com", "ip", "ua").jpeg();
+        var img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(jpeg));
+        assertThat(img.getRGB(450, 1199) & 0xff).isGreaterThan(200);   // no dark watermark footer band
+
+        // Ownership is checked again on every page: a link from an owned manifest dies when the client no longer owns it.
+        findResult = Optional.of(new Document("e1", "EVOLVED", "Evolved", "One Way", "v1-full", false));
+        assertThatThrownBy(() -> service.page(tokenOf(m.pages().get(0)), "u1", "sa***@x.com", "ip", "ua"))
+            .isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test
+    void aProviderCannotHandFullPagesOfADocumentTheClientDoesNotOwn() {
+        firstAccess = Access.FULL;   // the document is not owned (5-arg constructor)
+        var m = service.manifest("u1", "e1", "EVOLVED", "ip", "ua");
+        assertThat(m.owned()).isFalse();
+        assertThat(m.pages().get(0).access()).isEqualTo("SHOW");   // downgraded to a watermarked page
     }
 
     @Test

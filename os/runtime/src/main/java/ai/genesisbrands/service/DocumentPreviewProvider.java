@@ -22,11 +22,22 @@ public interface DocumentPreviewProvider {
         /** Served heavily blurred, so its layout shows and its words do not. */
         BLUR,
         /** Never served; the viewer is told what it holds instead. */
-        WITHHOLD
+        WITHHOLD,
+        /** Served whole, with no watermark or blur: only for a document the client owns. */
+        FULL
     }
 
-    /** A previewable document, listed for one client. {@code contentVersion} changes whenever its content does. */
-    record Document(String workItemId, String variantKey, String variantLabel, String title, String contentVersion) {}
+    /**
+     * A previewable document, listed for one client. {@code contentVersion} changes whenever its content does.
+     * {@code owned} is true when the client has paid for this document: its pages are then rendered complete
+     * and may be curated {@link Access#FULL}. A document that is not owned must never get FULL pages.
+     */
+    record Document(String workItemId, String variantKey, String variantLabel, String title, String contentVersion,
+                    boolean owned) {
+        public Document(String workItemId, String variantKey, String variantLabel, String title, String contentVersion) {
+            this(workItemId, variantKey, variantLabel, title, contentVersion, false);
+        }
+    }
 
     /** One rendered page image (JPEG) and the chapter it belongs to; the base for every rendition. */
     record RenderedPage(String chapter, byte[] image) {}
@@ -43,7 +54,9 @@ public interface DocumentPreviewProvider {
     /**
      * Renders every page of a document to an image. Slow; called once per content version and
      * cached by core. Images must hold nothing the client has not been allowed to see (the
-     * tenant redacts exact colour specifications and the like at this stage).
+     * tenant redacts exact colour specifications and the like at this stage, unless the
+     * document is {@code owned}; an owned document must carry its own contentVersion so the
+     * complete pages are stored apart from the redacted ones).
      */
     List<RenderedPage> renderPages(Document document, String clientUserId);
 

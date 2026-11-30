@@ -47,6 +47,7 @@ final class PageCompositor {
         int h = size[1];
 
         BufferedImage img = scale(src, w, h);
+        if (access == Access.FULL) return jpeg(img, 0.9f);   // the client's own document: no marks
         if (access == Access.BLUR) img = blur(img);
 
         Graphics2D g = img.createGraphics();

@@ -55,7 +55,7 @@ public class DocumentPreviewService {
                                int width, int height) {}
 
     public record Manifest(String title, String variantKey, String variantLabel, String viewCode,
-                           int expiresInSeconds, List<ManifestPage> pages) {}
+                           int expiresInSeconds, boolean owned, List<ManifestPage> pages) {}
 
     /** A rendered page and the filename-free headers' worth of facts the controller needs. */
     public record Rendition(byte[] jpeg) {}
@@ -95,7 +95,10 @@ public class DocumentPreviewService {
         Document doc = requirePreviewable(workItemId, variantKey, clientUserId);
         List<String> chapters = ensureBasePages(doc, clientUserId);
         List<int[]> sizes = pageSizes(doc, chapters.size());
-        List<PageSpec> specs = provider.curate(doc, chapters);
+        List<PageSpec> specs = provider.curate(doc, chapters).stream()
+            .map(s -> s.access() == Access.FULL && !doc.owned()   // never trust FULL on a document the client does not own
+                ? new PageSpec(s.index(), s.chapter(), Access.SHOW, s.label(), s.description()) : s)
+            .toList();
         String viewCode = newViewCode();
         Instant expires = clock.instant().plus(settings.tokenTtl());
 
@@ -113,10 +116,10 @@ public class DocumentPreviewService {
         }
         recordView(viewCode, clientUserId, doc, PreviewViewLog.MANIFEST, null, ip, userAgent);
         return new Manifest(doc.title(), doc.variantKey(), doc.variantLabel(), viewCode,
-            (int) settings.tokenTtl().toSeconds(), pages);
+            (int) settings.tokenTtl().toSeconds(), doc.owned(), pages);
     }
 
-    /** One watermarked page for the signed-in client, or an error: never an unmarked or foreign page. */
+    /** One page for the signed-in client, or an error: never a foreign page, never an unmarked page of a document it does not own. */
     public Rendition page(String token, String clientUserId, String identity, String ip, String userAgent) {
         requireReady();
         String payload = tokens.verify(token, clock.instant())
@@ -141,6 +144,8 @@ public class DocumentPreviewService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown page");
         }
         if (access == Access.WITHHOLD) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Page withheld");
+        // A FULL link only stands while the document is still the client's own (checked again, fails closed).
+        if (access == Access.FULL && !doc.owned()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your document");
 
         byte[] base;
         try {
