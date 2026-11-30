@@ -67,7 +67,9 @@ function fetchBlobUrl(url) {
 /** Fills `thumb` with the entry's picture: inline SVG, fetched image, or a kind icon. */
 function paintPreview(thumb, entry, simulate) {
   const isImage = entry.kind === 'image' || entry.kind === 'logo';
-  thumb.classList.toggle('dass-thumb-art', isImage);
+  const photo = !!(entry.thumbnailUrl && entry.mockups && entry.mockups.indexOf(entry.thumbnailUrl) >= 0);
+  thumb.classList.toggle('dass-thumb-art', isImage && !photo);
+  thumb.classList.toggle('dass-thumb-photo', photo);
   thumb.innerHTML = isImage ? IMG_ICON : DOC_ICON;
   if (entry.inlineSvg) {
     thumb.innerHTML = entry.inlineSvg;
@@ -553,13 +555,35 @@ function openLightbox(state, entry, opener, list) {
   dialog.append(head, stageBox, meta, actions, live);
   overlay.appendChild(dialog);
 
+  const views = el('div', 'dass-lb-views');
+  views.setAttribute('role', 'group');
+  views.setAttribute('aria-label', 'View');
+  stageBox.after(views);
+  let view = 0;
+
+  // A product design shows on its product's photos first; "Design" is the flat artwork.
+  function paintView(e) {
+    const shots = e.mockups || [];
+    stageBox.innerHTML = '';
+    const pic = el('div', 'dass-lb-pic');
+    const flat = view >= shots.length;
+    paintPreview(pic, flat ? Object.assign({}, e, { thumbnailUrl: null }) : Object.assign({}, e, { thumbnailUrl: shots[view] }), state.simulate);
+    stageBox.appendChild(pic);
+    views.innerHTML = '';
+    views.hidden = !shots.length;
+    const labels = shots.map((_, i) => (shots.length === 1 ? 'On the product' : `Photo ${i + 1}`)).concat('Design');
+    labels.forEach((label, i) => {
+      const b = button(label, 'dass-lb-view', () => { view = i; paintView(e); b.focus(); });
+      b.setAttribute('aria-pressed', String(i === Math.min(view, shots.length)));
+      views.appendChild(b);
+    });
+  }
+
   function show() {
     const e = items[index];
     title.textContent = e.label;
-    stageBox.innerHTML = '';
-    const pic = el('div', 'dass-lb-pic');
-    paintPreview(pic, e, state.simulate);
-    stageBox.appendChild(pic);
+    view = 0;
+    paintView(e);
     const bits = [e.stage, updatedLabel(e.updatedAt)];
     if (e.meta) Object.keys(e.meta).forEach(k => bits.push(e.meta[k]));
     meta.textContent = bits.filter(Boolean).join(' \u00b7 ');
@@ -881,15 +905,37 @@ function renderProducts(state) {
   list.forEach(t => {
     const card = el('div', 'dass-card dass-product');
     const thumb = el('div', 'dass-thumb');
-    if (t.previewUrl && !state.simulate) {
-      fetchBlobUrl(t.previewUrl).then(url => {
+    const shots = (t.photos && t.photos.length) ? t.photos : (t.previewUrl ? [t.previewUrl] : []);
+    if (t.photos && t.photos.length) thumb.classList.add('dass-thumb-photo');
+    let shown = 0;
+    const paintShot = i => {
+      shown = i;
+      if (!shots.length || state.simulate) { thumb.innerHTML = IMG_ICON; return; }
+      fetchBlobUrl(shots[i]).then(url => {
+        if (shown !== i) return;
         if (!url) { thumb.innerHTML = IMG_ICON; return; }
         const img = document.createElement('img');
         img.src = url; img.alt = '';
         thumb.innerHTML = ''; thumb.appendChild(img);
       });
-    } else thumb.innerHTML = IMG_ICON;
+    };
+    paintShot(0);
     card.appendChild(thumb);
+    if (shots.length > 1 && !state.simulate) {
+      const dots = el('div', 'dass-dots');
+      dots.setAttribute('role', 'group');
+      dots.setAttribute('aria-label', `${t.name} photos`);
+      shots.forEach((_, i) => {
+        const d = button('', 'dass-dot', () => {
+          dots.querySelectorAll('.dass-dot').forEach((x, j) => x.setAttribute('aria-pressed', String(j === i)));
+          paintShot(i);
+        });
+        d.setAttribute('aria-label', `Photo ${i + 1} of ${shots.length}`);
+        d.setAttribute('aria-pressed', String(i === 0));
+        dots.appendChild(d);
+      });
+      card.appendChild(dots);
+    }
     const body = el('div', 'dass-card-body');
     body.appendChild(el('div', 'dass-card-label', t.name));
     const row = el('div', 'dass-card-row');

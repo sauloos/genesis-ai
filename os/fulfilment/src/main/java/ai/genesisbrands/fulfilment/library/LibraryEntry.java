@@ -35,6 +35,8 @@ import java.util.Map;
  * @param updatedAt   when it last changed, or null
  * @param meta        small facts to show (format, pages, size); empty when none
  * @param offer       for a locked deliverable: price and link to unlock it, or null
+ * @param mockups     the design on photos of the product it will be printed on (print entries), in order;
+ *                    empty when the product has no photos yet
  */
 public record LibraryEntry(
     String id,
@@ -59,10 +61,23 @@ public record LibraryEntry(
     String thumbnailUrl,
     Instant updatedAt,
     Map<String, String> meta,
-    ClientWorkItem.Offer offer
+    ClientWorkItem.Offer offer,
+    List<String> mockups
 ) {
     public LibraryEntry {
         meta = meta == null ? Map.of() : Map.copyOf(meta);
+        mockups = mockups == null ? List.of() : List.copyOf(mockups);
+    }
+
+    /** The shape before mockups; they stay empty. */
+    public LibraryEntry(String id, String source, String label, String kind, String stage, String group,
+                        String previewUrl, String inlineSvg, List<Format> formats, String derivedFrom,
+                        List<String> children, Price fromPrice, String templateId, boolean ready, boolean locked,
+                        String workItemId, String direction, List<Integer> versions, boolean chosen,
+                        String thumbnailUrl, Instant updatedAt, Map<String, String> meta, ClientWorkItem.Offer offer) {
+        this(id, source, label, kind, stage, group, previewUrl, inlineSvg, formats, derivedFrom, children,
+            fromPrice, templateId, ready, locked, workItemId, direction, versions, chosen, thumbnailUrl, updatedAt,
+            meta, offer, List.of());
     }
 
     /** The shape before thumbnails, dates and offers; those stay empty. */
@@ -94,6 +109,14 @@ public record LibraryEntry(
     public LibraryEntry withChildren(List<String> kids) {
         return new LibraryEntry(id, source, label, kind, stage, group, previewUrl, inlineSvg, formats,
             derivedFrom, kids, fromPrice, templateId, ready, locked, workItemId, direction, versions, chosen,
-            thumbnailUrl, updatedAt, meta, offer);
+            thumbnailUrl, updatedAt, meta, offer, mockups);
+    }
+
+    /** The same entry with product mockups; the tile then shows the first one. */
+    public LibraryEntry withMockups(List<String> urls) {
+        if (urls == null || urls.isEmpty()) return this;
+        return new LibraryEntry(id, source, label, kind, stage, group, previewUrl, inlineSvg, formats,
+            derivedFrom, children, fromPrice, templateId, ready, locked, workItemId, direction, versions, chosen,
+            urls.get(0), updatedAt, meta, offer, urls);
     }
 }

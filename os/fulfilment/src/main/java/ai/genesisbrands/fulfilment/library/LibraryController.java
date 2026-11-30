@@ -4,6 +4,8 @@ import ai.genesisbrands.fulfilment.ClientAsset;
 import ai.genesisbrands.fulfilment.ClientAssetStore;
 import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
+import ai.genesisbrands.fulfilment.ProductPhoto;
+import ai.genesisbrands.fulfilment.photos.ProductPhotoService;
 import ai.genesisbrands.fulfilment.render.ProductSketch;
 import ai.genesisbrands.model.ClientUser;
 import ai.genesisbrands.security.ClientAuthHelper;
@@ -44,7 +46,11 @@ public class LibraryController {
 
     /** A template as the gallery shows it. */
     public record TemplateCard(String id, String name, String category, String assetKind, List<String> sectorTags,
-                               boolean digitalOnly, String size, String previewUrl, LibraryEntry.Price fromPrice) {}
+                               boolean digitalOnly, String size, String previewUrl, LibraryEntry.Price fromPrice,
+                               List<String> photos) {}
+
+    private static final java.util.regex.Pattern ASSET_PREVIEW =
+        java.util.regex.Pattern.compile("^/api/client/library/assets/([^/?]+)/preview$");
 
     private final LibraryService library;
     private final ClientAssetStore store;
@@ -52,10 +58,68 @@ public class LibraryController {
     private final BlobStorageService blobs;
     private final ClientAuthHelper clientAuth;
     private final ObjectMapper json;
+    private final ProductPhotoService photos;
 
     @GetMapping("/library")
     public LibraryService.Library mine(@RequestParam(defaultValue = "false") boolean showAll, HttpServletRequest req) {
-        return library.library(clientId(req), showAll);
+        LibraryService.Library lib = library.library(clientId(req), showAll);
+        Map<String, List<ProductPhoto>> byTemplate = new HashMap<>();
+        List<LibraryEntry> entries = lib.entries().stream().map(e -> withMockups(e, byTemplate)).toList();
+        return new LibraryService.Library(entries, lib.hiddenCount(), lib.showAll(), lib.inProgress(),
+            lib.statusNote(), lib.pending(), lib.alternates());
+    }
+
+    /** A design for a printable product shows on that product's photos. */
+    private LibraryEntry withMockups(LibraryEntry e, Map<String, List<ProductPhoto>> byTemplate) {
+        if (e.templateId() == null || e.previewUrl() == null) return e;
+        var m = ASSET_PREVIEW.matcher(e.previewUrl());
+        if (!m.matches()) return e;
+        List<ProductPhoto> ps = byTemplate.computeIfAbsent(e.templateId(),
+            id -> templates.findById(id).map(photos::forTemplate).orElse(List.of()));
+        if (ps.isEmpty()) return e;
+        String assetId = m.group(1);
+        return e.withMockups(ps.stream().map(p -> "/api/client/library/assets/" + assetId + "/mockups/"
+            + e.templateId() + "/" + p.getId() + "?v=" + p.version()).toList());
+    }
+
+    /** The client's design composited onto one of its product's photos; cached per photo version. */
+    @GetMapping("/library/assets/{assetId}/mockups/{templateId}/{photoId}")
+    public ResponseEntity<byte[]> designMockup(@PathVariable String assetId, @PathVariable String templateId,
+                                               @PathVariable String photoId, HttpServletRequest req) throws IOException {
+        String clientRef = clientId(req);
+        ClientAsset a = owned(clientRef, assetId);
+        if (a.getPreviewKey() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No preview");
+        PrintTemplate t = templates.findById(templateId).filter(x -> !x.isDigitalOnly())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such product"));
+        ProductPhoto p = photos.find(photoId).filter(x -> photos.belongsTo(x, t))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such photo"));
+        long designVersion = a.getUpdatedAt() == null ? 0 : a.getUpdatedAt().toEpochMilli();
+        String formatKey = "mockup-" + p.getId() + "-" + p.version() + "-" + designVersion;
+        String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
+        byte[] jpg;
+        try {
+            jpg = store.get(clientRef, key);
+        } catch (IOException | RuntimeException miss) {
+            jpg = photos.composite(p, store.get(clientRef, a.getPreviewKey()));
+            try {
+                store.put(clientRef, a.getId(), formatKey, jpg);
+            } catch (IOException ignored) {
+                // serve it anyway; the next view composites again
+            }
+        }
+        return file(jpg, "image/jpeg", null);
+    }
+
+    /** A blank product photo, for the gallery's product tiles. */
+    @GetMapping("/templates/{templateId}/photos/{photoId}")
+    public ResponseEntity<byte[]> productPhoto(@PathVariable String templateId, @PathVariable String photoId,
+                                               HttpServletRequest req) throws IOException {
+        clientId(req);
+        PrintTemplate t = templates.findById(templateId).filter(PrintTemplate::isActive)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such template"));
+        ProductPhoto p = photos.find(photoId).filter(x -> photos.belongsTo(x, t))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such photo"));
+        return file(photos.image(p), ProductPhotoService.mime(p.getImageKey()), null);
     }
 
     @GetMapping("/library/assets/{assetId}/preview")
@@ -117,9 +181,11 @@ public class LibraryController {
     // ── helpers ──
 
     private TemplateCard card(PrintTemplate t, LibraryEntry.Price price) {
+        List<String> shots = photos.forTemplate(t).stream()
+            .map(p -> "/api/client/templates/" + t.getId() + "/photos/" + p.getId() + "?v=" + p.version()).toList();
+        String fallback = mockupKey(t) == null && t.isDigitalOnly() ? null : "/api/client/templates/" + t.getId() + "/mockup";
         return new TemplateCard(t.getId(), t.getName(), t.getCategory(), t.getAssetKind(), strings(t.getSectorTagsJson()),
-            t.isDigitalOnly(), size(t.getPrintSpecJson()),
-            mockupKey(t) == null && t.isDigitalOnly() ? null : "/api/client/templates/" + t.getId() + "/mockup", price);
+            t.isDigitalOnly(), size(t.getPrintSpecJson()), shots.isEmpty() ? fallback : shots.get(0), price, shots);
     }
 
     /** The brandless drawing of a printable product, for a template without an uploaded photo. */

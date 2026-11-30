@@ -1,0 +1,113 @@
+package ai.genesisbrands.fulfilment;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * A photo of a blank product that clients' designs are composited onto: two or three per
+ * product type (asset kind), shared by every template of that kind, or one template's own when
+ * {@link #templateId} is set (a template's own photos replace its kind's).
+ * <p>
+ * Admins upload or generate the photo, then mark where the design goes. A photo reaches clients
+ * only when it is {@link #active}, which requires a print area.
+ * <ul>
+ *   <li>{@code printAreaJson}: {@code {x, y, w, h}} in the photo's pixels, or with
+ *       {@code corners: [[x,y] ×4]} (top-left, top-right, bottom-right, bottom-left) for a surface
+ *       at an angle.</li>
+ *   <li>{@code transformJson}: {@code {fit: contain|cover, rotate, opacity, blend: normal|multiply}}.</li>
+ * </ul>
+ */
+@Entity
+@Table(name = "product_photos", indexes = {
+    @Index(name = "idx_product_photos_kind", columnList = "asset_kind, active"),
+    @Index(name = "idx_product_photos_template", columnList = "template_id")})
+@Data
+@NoArgsConstructor
+public class ProductPhoto {
+
+    public static final String READY = "READY";
+    public static final String GENERATING = "GENERATING";
+    public static final String FAILED = "FAILED";
+
+    @Id
+    @Column(length = 36)
+    private String id;
+
+    @Column(name = "asset_kind", nullable = false, length = 60)
+    private String assetKind;
+
+    /** Null: every template of the kind. Set: that template only. */
+    @Column(name = "template_id", length = 36)
+    private String templateId;
+
+    /** What the shot is, for admins (e.g. "Studio, front", "Worn", "On the counter"). */
+    @Column(length = 120)
+    private String label;
+
+    /** The photo in blob storage; null while it is being generated. */
+    @Column(name = "image_key", length = 300)
+    private String imageKey;
+
+    private Integer width;
+    private Integer height;
+
+    @Column(name = "print_area_json", columnDefinition = "TEXT")
+    private String printAreaJson;
+
+    @Column(name = "transform_json", columnDefinition = "TEXT")
+    private String transformJson;
+
+    @Column(name = "sort_order", nullable = false)
+    private int sortOrder;
+
+    @Column(nullable = false)
+    private boolean active;
+
+    /** UPLOAD or GENERATED. */
+    @Column(length = 20)
+    private String source;
+
+    /** The prompt a generated photo was made from. */
+    @Column(columnDefinition = "TEXT")
+    private String prompt;
+
+    /** READY, GENERATING or FAILED. */
+    @Column(length = 20)
+    private String status = READY;
+
+    @Column(length = 500)
+    private String error;
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at")
+    private Instant updatedAt;
+
+    @PrePersist
+    void onCreate() {
+        if (id == null) id = UUID.randomUUID().toString();
+        if (createdAt == null) createdAt = Instant.now();
+        updatedAt = createdAt;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        updatedAt = Instant.now();
+    }
+
+    /** Changes whenever the photo or its placement does: part of every composite's cache key. */
+    public long version() {
+        return updatedAt == null ? 0 : updatedAt.toEpochMilli();
+    }
+}

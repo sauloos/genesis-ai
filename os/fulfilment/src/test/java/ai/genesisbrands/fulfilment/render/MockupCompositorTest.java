@@ -43,6 +43,39 @@ class MockupCompositorTest {
         assertThat(c.getRed()).isBetween(126, 130); // white × grey = grey
     }
 
+    @Test
+    void aPerspectiveAreaWarpsTheDesignIntoTheQuad() throws Exception {
+        byte[] base = png(200, 200, Color.WHITE);
+        byte[] design = png(50, 50, Color.BLUE);
+        // A trapezoid: narrow at the top, wide at the bottom.
+        MockupCompositor.Area a = MockupCompositor.Area.from(java.util.Map.of("corners",
+            java.util.List.of(java.util.List.of(80, 40), java.util.List.of(120, 40),
+                java.util.List.of(160, 160), java.util.List.of(40, 160))));
+        assertThat(a.quad()).isTrue();
+        assertThat(a.x()).isEqualTo(40);
+        assertThat(a.w()).isEqualTo(120);
+        BufferedImage img = ImageIO.read(new ByteArrayInputStream(
+            MockupCompositor.composite(base, design, a, new MockupCompositor.Transform("cover", 0, 1, "normal"))));
+        assertThat(new Color(img.getRGB(100, 100))).isEqualTo(Color.BLUE);   // inside
+        assertThat(new Color(img.getRGB(50, 150))).isEqualTo(Color.BLUE);    // wide bottom
+        assertThat(new Color(img.getRGB(50, 50))).isEqualTo(Color.WHITE);    // outside the narrow top
+        assertThat(new Color(img.getRGB(100, 190))).isEqualTo(Color.WHITE);  // below
+    }
+
+    @Test
+    void aPlainAreaReadsFromJson() {
+        MockupCompositor.Area a = MockupCompositor.Area.from(java.util.Map.of("x", 5, "y", 6, "w", 70, "h", 80));
+        assertThat(a.quad()).isFalse();
+        assertThat(new double[]{a.x(), a.y(), a.w(), a.h()}).containsExactly(5, 6, 70, 80);
+    }
+
+    @Test
+    void jpegEncodingFlattensOntoWhite() throws Exception {
+        BufferedImage clear = new BufferedImage(10, 10, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage back = ImageIO.read(new ByteArrayInputStream(MockupCompositor.encode(clear, "jpg")));
+        assertThat(new Color(back.getRGB(5, 5)).getRed()).isGreaterThan(250);
+    }
+
     private static byte[] png(int w, int h, Color c) throws Exception {
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = img.createGraphics();

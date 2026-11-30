@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genesis — Product photos</title>
+<link rel="stylesheet" href="/admin-shell.css">
+<link rel="stylesheet" href="/fulfilment-admin.css">
+<link rel="stylesheet" href="/api/themes/active/styles.css">
+<style>
+  .pp-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+  .pp-add textarea { width: 100%; min-height: 120px; font: inherit; font-size: 12px; }
+  .pp-photos { display: grid; gap: 16px; margin-top: 16px; }
+  .pp-photo { display: grid; grid-template-columns: minmax(0, 3fr) minmax(240px, 2fr); gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .pp-photo { grid-template-columns: 1fr; } }
+  .pp-stage { position: relative; border-radius: 8px; overflow: hidden; background: var(--theme-preview-bg);
+    border: 1px solid var(--theme-card-border); touch-action: none; user-select: none; }
+  .pp-stage img { display: block; width: 100%; height: auto; }
+  .pp-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pp-area { fill: color-mix(in srgb, var(--theme-accent) 22%, transparent); stroke: var(--theme-accent); cursor: move; }
+  .pp-handle { fill: var(--theme-card-bg, var(--theme-preview-bg)); stroke: var(--theme-accent); cursor: grab; }
+  .pp-wait { aspect-ratio: 3 / 2; display: flex; align-items: center; justify-content: center; font-size: 13px;
+    color: var(--theme-text-muted); }
+  .pp-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+  .pp-tabs .as-btn[aria-pressed="true"] { border-color: var(--theme-accent); color: var(--theme-accent); }
+  .pp-prompt { font-size: 11px; color: var(--theme-text-muted); margin-top: 6px; white-space: pre-wrap; }
+  .pp-count { font-variant-numeric: tabular-nums; }
+  .pp-off .pp-stage { opacity: 0.8; }
+</style>
+</head>
+<body class="admin-shell">
+<div class="as-card">
+  <div class="as-card-title" id="title">Choose a product type</div>
+  <p class="fa-help" id="intro">Each product type needs two or three blank photos: a studio front shot, the product in use and an angled close-up. Clients see their own design placed on them. A photo reaches clients only when it is on and has a print area.</p>
+  <div id="kind" hidden>
+    <div class="pp-add">
+      <div>
+        <div class="fa-section-title">Upload a photo</div>
+        <div class="fa-fields one">
+          <div class="as-field"><label for="u-file">Photo (PNG or JPEG, at least <span id="min-side">1200</span>px on the long side)</label><input type="file" id="u-file" accept="image/png,image/jpeg"></div>
+          <div class="as-field"><label for="u-label">Label</label><input type="text" id="u-label" placeholder="Studio, front"></div>
+          <div class="as-field"><label for="u-template">Used for</label><select id="u-template"></select></div>
+        </div>
+        <div class="fa-row"><button class="as-btn as-btn-primary" id="u-go">Upload</button><span class="fa-saved" id="u-status" role="status"></span></div>
+        <div class="fa-errors" id="u-errors" role="alert"></div>
+      </div>
+      <div>
+        <div class="fa-section-title">Generate a photo</div>
+        <div class="fa-fields one">
+          <div class="as-field"><label for="g-scene">Scene</label><select id="g-scene"></select></div>
+          <div class="as-field"><label for="g-prompt">Prompt</label><textarea id="g-prompt" class="as-input"></textarea>
+            <div class="fa-help">Each photo is one high-quality image-model call. It arrives switched off so you can check it and mark the print area.</div></div>
+          <div class="as-field"><label for="g-template">Used for</label><select id="g-template"></select></div>
+        </div>
+        <div class="fa-row"><button class="as-btn as-btn-primary" id="g-go">Generate</button><span class="fa-saved" id="g-status" role="status"></span></div>
+        <div class="fa-errors" id="g-errors" role="alert"></div>
+      </div>
+    </div>
+    <div class="pp-photos" id="photos"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="/admin-shell.js"></script>
+<script src="/fulfilment-admin.js"></script>
+<script>
+mountAdminShell({
+  title: 'Product photos', active: '/dashboard/product-photos',
+  subtitle: 'Blank product photos that clients’ designs are placed on.',
+  sidebar: el => { el.innerHTML = '<div class="side-list" id="list"></div>'; }
+});
+const { esc, api, showErrors } = FA;
+const $ = id => document.getElementById(id);
+const BASE = '/api/admin/fulfilment/product-photos';
+const SVGNS = 'http://www.w3.org/2000/svg';
+let meta = { kinds: [], scenes: [], canGenerate: false };
+let kind = null;
+let photos = [];
+let poll = null;
+
+async function loadKinds(selectKind) {
+  try { meta = await api(BASE + '/kinds'); }
+  catch (e) { $('list').innerHTML = `<div class="as-empty">${esc(e.message)}</div>`; return; }
+  $('min-side').textContent = meta.minLongSide || 1200;
+  $('g-scene').innerHTML = meta.scenes.map(s => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('');
+  renderList();
+  const k = selectKind && meta.kinds.find(x => x.kind === selectKind);
+  if (k) select(k, false);
+}
+
+function renderList() {
+  $('list').innerHTML = meta.kinds.length ? meta.kinds.map(k =>
+    `<button data-kind="${esc(k.kind)}" class="side-item ${kind && kind.kind === k.kind ? 'active' : ''}">
+       <span class="side-name">${esc(k.label)}<span class="side-sub pp-count">${k.sharedActive}/3 on${k.shared > k.sharedActive ? ` · ${k.shared - k.sharedActive} off` : ''}${k.generating ? ` · ${k.generating} generating` : ''}</span></span></button>`).join('')
+    : '<div class="as-empty">No printable templates yet</div>';
+}
+
+function templateOptions(selected) {
+  const opts = [`<option value="">Every ${esc(kind.label.toLowerCase())} template</option>`]
+    .concat(kind.templates.map(t => `<option value="${esc(t.id)}" ${t.id === selected ? 'selected' : ''}>Only ${esc(t.name)}${t.active ? '' : ' (inactive)'}</option>`));
+  return opts.join('');
+}
+
+async function select(k, resetForms = true) {
+  kind = k;
+  $('kind').hidden = false;
+  $('title').textContent = k.label;
+  $('u-template').innerHTML = templateOptions(null);
+  $('g-template').innerHTML = templateOptions(null);
+  $('g-go').disabled = !meta.canGenerate;
+  if (!meta.canGenerate) $('g-status').textContent = 'No image model is configured on this server.';
+  if (resetForms) { ['u-errors', 'g-errors'].forEach(id => $(id).innerHTML = ''); ['u-status'].forEach(id => $(id).textContent = ''); await fillPrompt(); }
+  renderList();
+  await loadPhotos();
+}
+
+async function fillPrompt() {
+  try { $('g-prompt').value = (await api(`${BASE}/prompt?kind=${encodeURIComponent(kind.kind)}&scene=${encodeURIComponent($('g-scene').value)}`)).prompt; }
+  catch (e) { $('g-prompt').value = ''; }
+}
+
+async function loadPhotos() {
+  try { photos = await api(`${BASE}?kind=${encodeURIComponent(kind.kind)}`); }
+  catch (e) { $('photos').innerHTML = `<div class="as-empty">${esc(e.message)}</div>`; return; }
+  renderPhotos();
+  clearTimeout(poll);
+  if (photos.some(p => p.status === 'GENERATING')) poll = setTimeout(async () => { await loadPhotos(); await loadKinds(); }, 6000);
+}
+
+function renderPhotos() {
+  const box = $('photos');
+  box.innerHTML = '';
+  if (!photos.length) { box.innerHTML = '<div class="as-empty">No photos yet. Upload or generate two or three.</div>'; return; }
+  photos.forEach(p => box.appendChild(photoCard(p)));
+}
+
+// ── One photo: its print area editor and settings ──
+
+function photoCard(p) {
+  const card = document.createElement('div');
+  card.className = 'as-card pp-photo' + (p.active ? '' : ' pp-off');
+  const left = document.createElement('div');
+  const right = document.createElement('div');
+  card.append(left, right);
+
+  if (p.status === 'GENERATING') {
+    left.innerHTML = '<div class="pp-stage pp-wait">Generating… this takes about a minute.</div>';
+    right.innerHTML = `<div class="as-card-title">${esc(p.label || 'Generated photo')}</div><div class="pp-prompt">${esc(p.prompt || '')}</div>`;
+    return card;
+  }
+  if (p.status === 'FAILED') {
+    left.innerHTML = `<div class="pp-stage pp-wait">Generation failed</div>`;
+    right.innerHTML = `<div class="as-card-title">${esc(p.label || 'Generated photo')}</div><div class="fa-errors">${esc(p.error || 'Unknown error')}</div><div class="pp-prompt">${esc(p.prompt || '')}</div>
+      <div class="fa-row"><button class="as-btn as-btn-sm as-btn-danger" data-act="del">Delete</button></div>`;
+    right.querySelector('[data-act=del]').onclick = () => remove(p);
+    return card;
+  }
+
+  // Area state, in photo pixels.
+  const W = p.width || 1536, H = p.height || 1024;
+  const a0 = p.printArea || { x: W * 0.3, y: H * 0.3, w: W * 0.4, h: H * 0.4 };
+  let quad = Array.isArray(a0.corners) && a0.corners.length === 4;
+  let rect = { x: a0.x, y: a0.y, w: a0.w, h: a0.h };
+  let corners = quad ? a0.corners.map(c => [c[0], c[1]]) : rectCorners(rect);
+  const tr = p.transform || {};
+
+  const tabs = document.createElement('div');
+  tabs.className = 'pp-tabs';
+  tabs.innerHTML = '<button class="as-btn as-btn-sm" data-v="edit">Print area</button><button class="as-btn as-btn-sm" data-v="preview">Preview with a sample design</button>';
+  const stage = document.createElement('div');
+  stage.className = 'pp-stage';
+  const img = document.createElement('img');
+  img.alt = p.label || 'Product photo';
+  img.src = p.imageUrl;
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  stage.append(img, svg);
+  const previewImg = document.createElement('img');
+  previewImg.alt = 'Preview with a sample design';
+  previewImg.hidden = true;
+  previewImg.style.width = '100%';
+  previewImg.style.borderRadius = '8px';
+  left.append(tabs, stage, previewImg);
+  const help = document.createElement('div');
+  help.className = 'fa-help';
+  left.appendChild(help);
+
+  function setView(v) {
+    tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+    stage.hidden = v !== 'edit';
+    previewImg.hidden = v !== 'preview';
+    if (v === 'preview') previewImg.src = `${BASE}/${encodeURIComponent(p.id)}/preview?t=${Date.now()}`;
+  }
+  tabs.onclick = e => { const b = e.target.closest('button[data-v]'); if (b) setView(b.dataset.v); };
+  setView('edit');
+
+  const handleR = Math.max(W, H) / 90;
+  function draw() {
+    svg.innerHTML = '';
+    const stroke = Math.max(W, H) / 400;
+    if (quad) {
+      const poly = document.createElementNS(SVGNS, 'polygon');
+      poly.setAttribute('points', corners.map(c => c.join(',')).join(' '));
+      poly.setAttribute('class', 'pp-area');
+      poly.setAttribute('stroke-width', stroke);
+      poly.dataset.drag = 'move';
+      svg.appendChild(poly);
+      corners.forEach((c, i) => svg.appendChild(handle(c[0], c[1], 'c' + i)));
+      help.textContent = 'Drag each corner onto the corners of the printable surface. Save when it lines up.';
+    } else {
+      const r = document.createElementNS(SVGNS, 'rect');
+      Object.entries({ x: rect.x, y: rect.y, width: rect.w, height: rect.h }).forEach(([k, v]) => r.setAttribute(k, v));
+      r.setAttribute('class', 'pp-area');
+      r.setAttribute('stroke-width', stroke);
+      r.dataset.drag = 'move';
+      svg.appendChild(r);
+      rectCorners(rect).forEach((c, i) => svg.appendChild(handle(c[0], c[1], 'r' + i)));
+      help.textContent = 'Drag the box onto the printable surface, or drag on the photo to draw a new one. Use Perspective for a surface at an angle.';
+    }
+    areaOut.textContent = quad
+      ? corners.map(c => `${Math.round(c[0])},${Math.round(c[1])}`).join('  ')
+      : `${Math.round(rect.x)}, ${Math.round(rect.y)} · ${Math.round(rect.w)} × ${Math.round(rect.h)} px`;
+  }
+  function handle(x, y, id) {
+    const c = document.createElementNS(SVGNS, 'circle');
+    c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', handleR);
+    c.setAttribute('class', 'pp-handle');
+    c.setAttribute('stroke-width', handleR / 3);
+    c.dataset.drag = id;
+    return c;
+  }
+  function toPhoto(ev) {
+    const pt = svg.createSVGPoint();
+    pt.x = ev.clientX; pt.y = ev.clientY;
+    const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+    return [Math.max(0, Math.min(W, q.x)), Math.max(0, Math.min(H, q.y))];
+  }
+  let drag = null;
+  svg.addEventListener('pointerdown', ev => {
+    const kindOf = ev.target.dataset && ev.target.dataset.drag;
+    const at = toPhoto(ev);
+    drag = { kind: kindOf || 'draw', start: at, rect: { ...rect }, corners: corners.map(c => [...c]) };
+    if (!kindOf && quad) { drag = null; return; }
+    svg.setPointerCapture(ev.pointerId);
+    ev.preventDefault();
+  });
+  svg.addEventListener('pointermove', ev => {
+    if (!drag) return;
+    const [x, y] = toPhoto(ev);
+    const dx = x - drag.start[0], dy = y - drag.start[1];
+    if (drag.kind === 'move') {
+      if (quad) corners = drag.corners.map(c => [c[0] + dx, c[1] + dy]);
+      else rect = { ...drag.rect, x: clamp(drag.rect.x + dx, 0, W - drag.rect.w), y: clamp(drag.rect.y + dy, 0, H - drag.rect.h) };
+    } else if (drag.kind === 'draw') {
+      rect = norm(drag.start[0], drag.start[1], x, y);
+    } else if (drag.kind[0] === 'c') {
+      corners[+drag.kind[1]] = [x, y];
+    } else if (drag.kind[0] === 'r') {
+      const i = +drag.kind[1];
+      const pts = rectCorners(drag.rect);
+      const opp = pts[(i + 2) % 4];
+      rect = norm(opp[0], opp[1], x, y);
+    }
+    draw();
+    dirty();
+  });
+  const endDrag = () => { drag = null; };
+  svg.addEventListener('pointerup', endDrag);
+  svg.addEventListener('pointercancel', endDrag);
+
+  // Settings
+  const tid = `p-${p.id.slice(0, 8)}`;
+  right.innerHTML = `
+    <div class="fa-fields one">
+      <div class="as-field"><label for="${tid}-label">Label</label><input type="text" id="${tid}-label" value="${esc(p.label || '')}"></div>
+      <div class="as-field"><label for="${tid}-tpl">Used for</label><select id="${tid}-tpl">${templateOptions(p.templateId)}</select></div>
+    </div>
+    <div class="fa-row"><label class="as-check"><input type="checkbox" id="${tid}-quad" ${quad ? 'checked' : ''}> Perspective (surface at an angle)</label></div>
+    <div class="fa-help" id="${tid}-area"></div>
+    <div class="fa-fields">
+      <div class="as-field"><label for="${tid}-fit">Fit</label><select id="${tid}-fit">
+        <option value="contain" ${tr.fit !== 'cover' ? 'selected' : ''}>Whole design shows</option>
+        <option value="cover" ${tr.fit === 'cover' ? 'selected' : ''}>Fill the area</option></select></div>
+      <div class="as-field"><label for="${tid}-blend">Blend</label><select id="${tid}-blend">
+        <option value="normal" ${tr.blend !== 'multiply' ? 'selected' : ''}>Normal</option>
+        <option value="multiply" ${tr.blend === 'multiply' ? 'selected' : ''}>Multiply (shows fabric and shadows)</option></select></div>
+      <div class="as-field"><label for="${tid}-op">Opacity</label><input type="number" id="${tid}-op" min="0" max="1" step="0.05" value="${tr.opacity ?? 1}"></div>
+      <div class="as-field"><label for="${tid}-rot">Rotate (degrees)</label><input type="number" id="${tid}-rot" step="0.5" value="${tr.rotate ?? 0}"></div>
+      <div class="as-field"><label for="${tid}-order">Order</label><input type="number" id="${tid}-order" value="${p.sortOrder}"></div>
+    </div>
+    <div class="fa-row"><label class="as-check"><input type="checkbox" id="${tid}-active" ${p.active ? 'checked' : ''}> On (clients see it)</label></div>
+    <div class="fa-row">
+      <button class="as-btn as-btn-primary" data-act="save">Save</button>
+      <button class="as-btn as-btn-sm as-btn-danger" data-act="del">Delete</button>
+      <span class="fa-saved" role="status" data-out="status"></span></div>
+    <div class="fa-errors" role="alert" data-out="errors"></div>
+    <div class="fa-help">${esc(p.width)} × ${esc(p.height)} px · ${p.source === 'GENERATED' ? 'generated' : 'uploaded'}</div>
+    ${p.prompt ? `<details><summary class="fa-help">Prompt</summary><div class="pp-prompt">${esc(p.prompt)}</div></details>` : ''}`;
+  const areaOut = right.querySelector(`#${tid}-area`);
+  const status = right.querySelector('[data-out=status]');
+  const errors = right.querySelector('[data-out=errors]');
+  const dirty = () => { status.textContent = 'Unsaved changes'; };
+  right.addEventListener('input', dirty);
+  right.querySelector(`#${tid}-quad`).onchange = e => {
+    if (e.target.checked) corners = rectCorners(rect);
+    else rect = bounds(corners);
+    quad = e.target.checked;
+    draw();
+  };
+  right.querySelector('[data-act=del]').onclick = () => remove(p);
+  right.querySelector('[data-act=save]').onclick = async () => {
+    errors.innerHTML = '';
+    const area = quad
+      ? { ...roundRect(bounds(corners)), corners: corners.map(c => [Math.round(c[0]), Math.round(c[1])]) }
+      : roundRect(rect);
+    const body = {
+      label: right.querySelector(`#${tid}-label`).value,
+      templateId: right.querySelector(`#${tid}-tpl`).value,
+      printArea: area,
+      transform: {
+        fit: right.querySelector(`#${tid}-fit`).value,
+        blend: right.querySelector(`#${tid}-blend`).value,
+        opacity: Number(right.querySelector(`#${tid}-op`).value),
+        rotate: Number(right.querySelector(`#${tid}-rot`).value)
+      },
+      sortOrder: Number(right.querySelector(`#${tid}-order`).value) || 0,
+      active: right.querySelector(`#${tid}-active`).checked
+    };
+    try {
+      const saved = await api(`${BASE}/${encodeURIComponent(p.id)}`, { method: 'PUT', body: JSON.stringify(body) });
+      Object.assign(p, saved);
+      status.textContent = 'Saved';
+      card.classList.toggle('pp-off', !saved.active);
+      if (!previewImg.hidden) setView('preview');
+      loadKinds();
+    } catch (e) { status.textContent = ''; showErrors(errors, e); }
+  };
+  draw();
+  status.textContent = '';
+  return card;
+}
+
+function rectCorners(r) { return [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]]; }
+function bounds(cs) {
+  const xs = cs.map(c => c[0]), ys = cs.map(c => c[1]);
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+function norm(x1, y1, x2, y2) { return { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) }; }
+function roundRect(r) { return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) }; }
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+async function remove(p) {
+  if (!confirm(`Delete "${p.label || 'this photo'}"? Clients stop seeing it straight away.`)) return;
+  try { await api(`${BASE}/${encodeURIComponent(p.id)}`, { method: 'DELETE' }); }
+  catch (e) { alert(e.message); return; }
+  await loadPhotos();
+  loadKinds();
+}
+
+// ── Adding photos ──
+
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('button[data-kind]');
+  if (b) select(meta.kinds.find(k => k.kind === b.dataset.kind));
+});
+$('g-scene').addEventListener('change', fillPrompt);
+$('u-go').addEventListener('click', async () => {
+  $('u-errors').innerHTML = '';
+  const file = $('u-file').files[0];
+  if (!file) { showErrors($('u-errors'), new Error('Choose a photo to upload.')); return; }
+  const fd = new FormData();
+  fd.append('kind', kind.kind);
+  fd.append('file', file);
+  fd.append('label', $('u-label').value);
+  fd.append('templateId', $('u-template').value);
+  $('u-go').disabled = true;
+  $('u-status').textContent = 'Uploading…';
+  try {
+    await api(BASE + '/upload', { method: 'POST', body: fd });
+    $('u-status').textContent = 'Uploaded. Mark the print area, then switch it on.';
+    $('u-file').value = ''; $('u-label').value = '';
+    await loadPhotos(); loadKinds();
+  } catch (e) { $('u-status').textContent = ''; showErrors($('u-errors'), e); }
+  $('u-go').disabled = false;
+});
+$('g-go').addEventListener('click', async () => {
+  $('g-errors').innerHTML = '';
+  const scene = $('g-scene');
+  $('g-go').disabled = true;
+  try {
+    await api(BASE + '/generate', { method: 'POST', body: JSON.stringify({
+      kind: kind.kind, scene: scene.value, prompt: $('g-prompt').value,
+      label: scene.options[scene.selectedIndex]?.text, templateId: $('g-template').value }) });
+    $('g-status').textContent = 'Generating in the background. It appears below when ready.';
+    await loadPhotos(); loadKinds();
+  } catch (e) { $('g-status').textContent = ''; showErrors($('g-errors'), e); }
+  $('g-go').disabled = !meta.canGenerate;
+});
+
+loadKinds();
+</script>
+</body>
+</html>
