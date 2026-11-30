@@ -52,10 +52,10 @@
 .dass-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700;
   letter-spacing: 0.3px; text-transform: uppercase; white-space: nowrap;
   color: var(--theme-text-muted); background: color-mix(in srgb, var(--theme-text-muted) 12%, transparent); }
-.dass-stage-draft { color: var(--theme-warning); background: color-mix(in srgb, var(--theme-warning) 12%, transparent); }
+.dass-stage-draft { color: color-mix(in srgb, var(--theme-warning) 55%, var(--theme-text-primary)); background: color-mix(in srgb, var(--theme-warning) 12%, transparent); }
 .dass-stage-ready-to-order { color: var(--theme-text-primary); background: color-mix(in srgb, var(--theme-text-primary) 12%, transparent); }
-.dass-stage-ordered, .dass-stage-in-production, .dass-stage-shipped { color: var(--theme-success); background: color-mix(in srgb, var(--theme-success) 12%, transparent); }
-.dass-stage-delivered { color: var(--theme-success); background: color-mix(in srgb, var(--theme-success) 20%, transparent); }
+.dass-stage-ordered, .dass-stage-in-production, .dass-stage-shipped { color: color-mix(in srgb, var(--theme-success) 55%, var(--theme-text-primary)); background: color-mix(in srgb, var(--theme-success) 12%, transparent); }
+.dass-stage-delivered { color: color-mix(in srgb, var(--theme-success) 55%, var(--theme-text-primary)); background: color-mix(in srgb, var(--theme-success) 20%, transparent); }
 
 /* Drawer (rendered inside the host's .gw-panel-body, so everything is scoped to .dass-drawer) */
 .dass-drawer { display: flex; flex-direction: column; gap: 16px; color: var(--theme-text-primary); min-width: 0; }

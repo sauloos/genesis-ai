@@ -45,7 +45,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run axe
         working-directory: tools/a11y
-        run: node axe-widgets.mjs --base http://localhost:18080 --report-only
+        run: node axe-widgets.mjs --base http://localhost:18080
       - uses: actions/upload-artifact@v4
         if: always()
         with:

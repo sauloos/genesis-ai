@@ -29,7 +29,7 @@ export function mount(container, widget, ctx) {
 
   const label = document.createElement('label');
   label.className = 'q-prompt';
-  label.textContent = config.prompt || '';
+  label.textContent = config.prompt || 'Your answer';
   label.htmlFor = inputId;
   container.appendChild(label);
 

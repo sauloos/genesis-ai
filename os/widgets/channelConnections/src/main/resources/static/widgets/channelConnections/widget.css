@@ -15,7 +15,7 @@
 .chcon-name { font-size: 14px; font-weight: 600; color: var(--theme-text-primary); overflow-wrap: anywhere; }
 .chcon-meta { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--theme-text-muted); margin-top: 3px; }
 .chcon-state-on { color: var(--theme-success); }
-.chcon-state-off { color: var(--theme-warning); }
+.chcon-state-off { color: color-mix(in srgb, var(--theme-warning) 55%, var(--theme-text-primary)); }
 .chcon-error { font-size: 12px; color: var(--theme-text-muted); margin-top: 4px; }
 
 .chcon-connect { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
