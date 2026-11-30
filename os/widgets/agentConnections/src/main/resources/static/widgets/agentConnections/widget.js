@@ -7,6 +7,12 @@
  *   DELETE /api/client/connector-keys/{id}   → {id, …}
  */
 
+const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
+
+function api(path, init = {}) {
+  return fetch(path, { credentials: 'same-origin', ...init, headers: { ...HEADERS, ...(init.headers || {}) } });
+}
+
 const MCP_URL  = 'https://www.genesisbrands.ai/mcp/agents';
 const REST_URL = 'https://www.genesisbrands.ai/api/connect/agents';
 
@@ -97,7 +103,7 @@ export function mount(container, widget, ctx = {}) {
       return;
     }
     try {
-      const res = await ctx.session.fetch('/api/client/connector-keys');
+      const res = await api('/api/client/connector-keys');
       if (!res.ok) throw new Error(`Error ${res.status}`);
       keys = await res.json();
       render();
@@ -141,7 +147,7 @@ export function mount(container, widget, ctx = {}) {
       statusEl.textContent = '';
       try {
         if (!simulate) {
-          const res = await ctx.session.fetch(`/api/client/connector-keys/${encodeURIComponent(key.id)}`, { method: 'DELETE' });
+          const res = await api(`/api/client/connector-keys/${encodeURIComponent(key.id)}`, { method: 'DELETE' });
           if (!res.ok) throw new Error(`Error ${res.status}`);
         }
         keys = keys.filter(k => k.id !== key.id);
@@ -179,7 +185,7 @@ export function mount(container, widget, ctx = {}) {
       genBtn.disabled = true;
       statusEl.textContent = '';
       try {
-        const res = await ctx.session.fetch('/api/client/connector-keys', {
+        const res = await api('/api/client/connector-keys', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ label: label || null })

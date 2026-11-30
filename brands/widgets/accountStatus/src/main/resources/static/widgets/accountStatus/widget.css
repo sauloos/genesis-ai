@@ -12,11 +12,12 @@
 .as-tier-none { font-size: 13px; color: var(--theme-text-muted); font-style: italic; }
 .as-upgrade-link {
   margin-left: auto; font-size: 13px; font-weight: 600;
-  color: var(--theme-primary); text-decoration: none;
-  border: 1px solid color-mix(in srgb, var(--theme-primary) 40%, transparent);
-  border-radius: 20px; padding: 5px 16px;
+  color: var(--theme-bg); text-decoration: none;
+  background: var(--theme-primary);
+  border: 1px solid var(--theme-primary);
+  border-radius: 20px; padding: 6px 18px;
 }
-.as-upgrade-link:hover { background: color-mix(in srgb, var(--theme-primary) 10%, transparent); }
+.as-upgrade-link:hover { background: color-mix(in srgb, var(--theme-primary) 85%, var(--theme-text)); }
 
 .as-body { display: flex; flex-direction: column; gap: 18px; }
 .as-loading, .as-empty { font-size: 13px; color: var(--theme-text-muted); margin: 0; padding: 8px 0; }
@@ -29,12 +30,12 @@
 .as-meter-counts.as-exhausted { color: var(--theme-danger); font-weight: 600; }
 
 .as-track {
-  width: 100%; height: 7px; background: var(--theme-border);
+  width: 100%; height: 8px; min-width: 48px; background: var(--theme-border);
   border-radius: 4px; overflow: hidden;
 }
 .as-fill {
   height: 100%; border-radius: 4px;
-  background: var(--theme-primary); transition: width 0.4s ease;
+  min-width: 4px; background: var(--theme-primary); transition: width 0.4s ease;
 }
 .as-fill.as-fill-warn { background: var(--theme-warning); }
 .as-fill.as-fill-exhausted { background: var(--theme-danger); }

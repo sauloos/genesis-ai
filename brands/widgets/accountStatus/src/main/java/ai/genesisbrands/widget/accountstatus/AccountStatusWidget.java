@@ -34,7 +34,7 @@ public class AccountStatusWidget implements WidgetDescriptor {
     public List<WidgetConfigOption> configOptions() {
         return List.of(
             new WidgetConfigOption("heading", "Heading", OptionType.STRING, List.of(), "Your plan"),
-            new WidgetConfigOption("upgradeUrl", "Upgrade URL", OptionType.STRING, List.of(), "/live/upgrade")
+            new WidgetConfigOption("upgradeUrl", "Upgrade URL", OptionType.STRING, List.of(), "/live/subscribe")
         );
     }
 }

@@ -36,6 +36,8 @@ export async function mount(container, widget, ctx = {}) {
   drawer.setAttribute('role', 'dialog');
   drawer.setAttribute('aria-modal', 'true');
   drawer.setAttribute('aria-label', 'Account menu');
+  drawer.setAttribute('tabindex', '-1');
+  drawer.inert = true;
 
   const header = document.createElement('div');
   header.className = 'am-header';
@@ -68,10 +70,10 @@ export async function mount(container, widget, ctx = {}) {
   nav.className = 'am-nav';
 
   const menuItems = [
-    { label: 'Account Settings', href: '/live/account', icon: '⚙' },
-    { label: 'Subscription', href: '/live/account', icon: '★' },
-    { label: 'Connections', href: '/live/account', icon: '⇄' },
-    { label: 'Support', href: 'mailto:support@genesisbrands.ai', icon: '?' },
+    { label: 'Account Settings', href: '/live/account?tab=profile', icon: '⚙' },
+    { label: 'Subscription', href: '/live/account?tab=subscription', icon: '★' },
+    { label: 'Connections', href: '/live/account?tab=connections', icon: '⇄' },
+    { label: 'Support', href: '/live/account?tab=support', icon: '?' },
   ];
 
   menuItems.forEach(({ label, href, icon }) => {
@@ -82,6 +84,12 @@ export async function mount(container, widget, ctx = {}) {
     nav.appendChild(a);
   });
 
+  // The support address is shown as text, not hidden behind a mailto link.
+  const supportEmail = (widget && widget.config && widget.config.supportEmail) || 'support@genesisbrands.ai';
+  const supportNote = document.createElement('p');
+  supportNote.className = 'am-support-note';
+  supportNote.textContent = `Need help? ${supportEmail}`;
+
   // Sign out button
   const signOutBtn = document.createElement('button');
   signOutBtn.type = 'button';
@@ -91,19 +99,21 @@ export async function mount(container, widget, ctx = {}) {
     if (ctx.simulate) return; // never sign anyone out in preview
     signOutBtn.disabled = true;
     try {
-      await fetch('/api/auth/logout', { method: 'POST', headers: HEADERS });
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: HEADERS });
     } catch (_) { /* best-effort */ }
-    window.location.href = '/live/login';
+    window.location.href = '/login';
   };
 
   nav.appendChild(signOutBtn);
   drawer.appendChild(nav);
+  drawer.appendChild(supportNote);
 
   document.body.appendChild(backdrop);
   document.body.appendChild(drawer);
 
   // --- open/close helpers ---
   function openDrawer() {
+    drawer.inert = false;
     drawer.classList.add('am-open');
     backdrop.classList.add('am-open');
     drawer.focus();
@@ -111,6 +121,8 @@ export async function mount(container, widget, ctx = {}) {
   function closeDrawer() {
     drawer.classList.remove('am-open');
     backdrop.classList.remove('am-open');
+    drawer.inert = true;
+    btn.focus();
   }
 
   btn.addEventListener('click', openDrawer);
@@ -124,9 +136,7 @@ export async function mount(container, widget, ctx = {}) {
   if (ctx.simulate) return;
 
   try {
-    const res = await ctx.session
-      ? ctx.session.fetch('/api/client/account/profile')
-      : fetch('/api/client/account/profile', { headers: HEADERS });
+    const res = await fetch('/api/client/account/profile', { credentials: 'same-origin', headers: HEADERS });
     if (res && res.ok) {
       const profile = await res.json();
       const ini = initials(profile.name, profile.email);

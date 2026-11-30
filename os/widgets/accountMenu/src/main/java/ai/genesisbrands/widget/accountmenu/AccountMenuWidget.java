@@ -1,5 +1,7 @@
 package ai.genesisbrands.widget.accountmenu;
 
+import ai.genesisbrands.platform.WidgetConfigOption;
+import ai.genesisbrands.platform.WidgetConfigOption.OptionType;
 import ai.genesisbrands.platform.WidgetDescriptor;
 import org.springframework.stereotype.Component;
 
@@ -21,6 +23,13 @@ public class AccountMenuWidget implements WidgetDescriptor {
     @Override
     public String displayName() {
         return "Account Menu";
+    }
+
+    @Override
+    public List<WidgetConfigOption> configOptions() {
+        return List.of(
+            new WidgetConfigOption("supportEmail", "Support email", OptionType.STRING, List.of(), "support@genesisbrands.ai")
+        );
     }
 
     @Override

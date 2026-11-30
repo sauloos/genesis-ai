@@ -20,7 +20,7 @@ const FAQ = [
   },
   {
     q: 'How do I upgrade my plan?',
-    a: 'Click "Upgrade" on the Subscription tab above, or visit your subscription page. Plan upgrades take effect immediately.',
+    a: 'Click "Upgrade" on your plan card, or visit /live/subscribe. Plan upgrades take effect immediately.',
   },
   {
     q: 'How do I connect my brand to external tools?',
@@ -31,10 +31,8 @@ const FAQ = [
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function apiFetch(ctx, path, init) {
-  if (ctx.session) {
-    return ctx.session.fetch(path, init);
-  }
-  return fetch(path, { ...init, headers: { ...HEADERS, ...(init && init.headers) } });
+  // /api/client/* are plain API routes, not flow-session routes: never go through ctx.session.fetch.
+  return fetch(path, { credentials: 'same-origin', ...init, headers: { ...HEADERS, ...(init && init.headers) } });
 }
 
 function formatDate(iso) {
@@ -233,7 +231,6 @@ function renderSubscription(panel, ctx) {
       <div class="acs-sub-card">
         <div class="acs-sub-plan">
           <span class="acs-plan-chip">${escHtml(sub.packageLabel || 'Free')}</span>
-          <a class="acs-btn-primary acs-upgrade-btn" href="/live/subscribe">Upgrade</a>
         </div>
         ${sub.createdAt ? `<p class="acs-sub-meta">Active since ${formatDate(sub.createdAt)}</p>` : ''}
         ${sub.expiresAt ? `<p class="acs-sub-meta">Renews ${formatDate(sub.expiresAt)}</p>` : ''}
@@ -276,7 +273,23 @@ function renderSubscription(panel, ctx) {
   init();
 }
 
-function renderSupport(panel) {
+function renderConnections(panel, ctx) {
+  panel.innerHTML = '';
+  const types = ['channelConnections', 'agentConnections'];
+  if (typeof ctx.mountWidget !== 'function') {
+    panel.innerHTML = '<p class="acs-loading">Connections are not available here.</p>';
+    return;
+  }
+  types.forEach(type => {
+    const holder = document.createElement('div');
+    holder.className = 'acs-connections-slot';
+    panel.appendChild(holder);
+    Promise.resolve(ctx.mountWidget(type, holder, {})).catch(() => holder.remove());
+  });
+}
+
+function renderSupport(panel, config) {
+  const email = (config && config.supportEmail) || 'support@genesisbrands.ai';
   const faqHtml = FAQ.map(({ q, a }) => `
     <details class="acs-faq-item">
       <summary class="acs-faq-q">${escHtml(q)}</summary>
@@ -287,7 +300,7 @@ function renderSupport(panel) {
   panel.innerHTML = `
     <div class="acs-support-contact">
       <p>Need help? Email us at
-        <a class="acs-support-link" href="mailto:support@genesisbrands.ai">support@genesisbrands.ai</a>.
+        <a class="acs-support-link" href="mailto:${escHtml(email)}">${escHtml(email)}</a>.
         We typically respond within one business day.
       </p>
     </div>
@@ -309,8 +322,10 @@ export function mount(container, widget, ctx = {}) {
     { key: 'profile', label: 'Profile' },
     { key: 'security', label: 'Security' },
     { key: 'subscription', label: 'Subscription' },
+    { key: 'connections', label: 'Connections' },
     { key: 'support', label: 'Support' },
   ];
+  const config = (widget && widget.config) || {};
 
   // Check for email verification outcome in the URL
   let globalBanner = '';
@@ -347,7 +362,8 @@ export function mount(container, widget, ctx = {}) {
     if (key === 'profile') renderProfile(panel, ctx);
     else if (key === 'security') renderSecurity(panel, ctx);
     else if (key === 'subscription') renderSubscription(panel, ctx);
-    else if (key === 'support') renderSupport(panel);
+    else if (key === 'connections') renderConnections(panel, ctx);
+    else if (key === 'support') renderSupport(panel, config);
   }
 
   TABS.forEach(({ key, label }) => {
@@ -362,5 +378,10 @@ export function mount(container, widget, ctx = {}) {
     tablist.appendChild(btn);
   });
 
-  activateTab('profile');
+  let initial = 'profile';
+  try {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (t && TABS.some(x => x.key === t)) initial = t;
+  } catch (_) { /* ignore */ }
+  activateTab(initial);
 }
