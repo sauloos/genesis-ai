@@ -39,7 +39,9 @@ public class LoginWidget implements WidgetDescriptor {
             new WidgetConfigOption("redirectToNextParam", "On success, redirect to ?next= instead of advancing the flow",
                 OptionType.BOOLEAN, List.of(), "false"),
             new WidgetConfigOption("termsUrl", "Terms of service URL (linked under the form)", OptionType.STRING, List.of(), ""),
-            new WidgetConfigOption("privacyUrl", "Privacy policy URL (linked under the form)", OptionType.STRING, List.of(), "")
+            new WidgetConfigOption("privacyUrl", "Privacy policy URL (linked under the form)", OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("showForgotPassword", "Show the \"Forgot password?\" link", OptionType.BOOLEAN,
+                List.of(), "true")
         );
     }
 }

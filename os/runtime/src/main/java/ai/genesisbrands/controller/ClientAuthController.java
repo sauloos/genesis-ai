@@ -11,6 +11,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import ai.genesisbrands.service.PasswordResetService;
+
+import java.util.Map;
 import java.util.Optional;
 
 @RestController
@@ -21,6 +24,7 @@ public class ClientAuthController {
     private static final int COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
     private final ClientAuthService authService;
+    private final PasswordResetService resetService;
 
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@RequestBody AuthRequest req,
@@ -89,6 +93,32 @@ public class ClientAuthController {
             .orElseGet(() -> ResponseEntity.ok(new MeResponse(false, null, null, null)));
     }
 
+    /** Always 202 with the same body, whether or not the account exists. */
+    @PostMapping("/password-reset/request")
+    public ResponseEntity<Map<String, String>> requestPasswordReset(@RequestBody ResetRequest req,
+                                                                    HttpServletRequest http) {
+        String fwd = http.getHeader("X-Forwarded-For");
+        String ip = fwd != null && !fwd.isBlank() ? fwd.split(",")[0].trim() : http.getRemoteAddr();
+        String origin = http.getScheme() + "://" + http.getServerName()
+            + (http.getServerPort() == 80 || http.getServerPort() == 443 ? "" : ":" + http.getServerPort());
+        try {
+            resetService.requestReset(req == null ? null : req.email(), ip, origin);
+        } catch (RuntimeException e) {
+            // Swallowed on purpose: a different answer would reveal whether the account exists.
+        }
+        return ResponseEntity.accepted().body(Map.of("status", "accepted"));
+    }
+
+    @PostMapping("/password-reset/confirm")
+    public ResponseEntity<Map<String, String>> confirmPasswordReset(@RequestBody ResetConfirm req) {
+        try {
+            resetService.confirm(req.token(), req.password());
+            return ResponseEntity.ok(Map.of("status", "ok"));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     private void setSessionCookie(HttpServletResponse res, String token) {
         Cookie c = new Cookie(ClientAuthFilter.SESSION_COOKIE, token);
         c.setMaxAge(COOKIE_MAX_AGE);
@@ -100,6 +130,8 @@ public class ClientAuthController {
 
     /** Anonymous visitors get 200 with authenticated=false, so a plain visit never logs a 401. */
     public record MeResponse(boolean authenticated, String id, String email, String name) {}
+    public record ResetRequest(String email) {}
+    public record ResetConfirm(String token, String password) {}
     public record AuthRequest(String email, String name, String password) {}
     public record GoogleAuthRequest(String idToken) {}
     public record AuthResponse(String id, String email, String name, String error) {}
