@@ -1,0 +1,11 @@
+{
+  "name": "genesis-a11y",
+  "private": true,
+  "type": "module",
+  "description": "axe-core accessibility checks for Genesis widgets",
+  "scripts": { "axe": "node axe-widgets.mjs" },
+  "dependencies": {
+    "@axe-core/playwright": "4.10.2",
+    "playwright": "1.49.1"
+  }
+}

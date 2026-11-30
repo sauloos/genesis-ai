@@ -1,0 +1,53 @@
+name: a11y
+on:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  axe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BASIC_AUTH_USERNAME: a11y-admin
+      BASIC_AUTH_PASSWORD: a11y-dummy-password
+      # Dummy keys only: Spring AI refuses to boot with empty ones; nothing calls the providers.
+      ANTHROPIC_API_KEY: dummy
+      OPENAI_API_KEY: dummy
+      OPENAI_EMBEDDING_API_KEY: dummy
+      OPENAI_IMAGE_API_KEY: dummy
+      A11Y_ADMIN_USER: a11y-admin
+      A11Y_ADMIN_PASSWORD: a11y-dummy-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17' # build.gradle targets Java 17 (the prompt guessed 21; 17 is what the build needs)
+          cache: gradle
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build genesis-os
+        run: ./gradlew :os:app:bootJar -q
+      - name: Start genesis-os (H2, no secrets)
+        run: |
+          mkdir -p "$RUNNER_TEMP/run" && cd "$RUNNER_TEMP/run"
+          nohup java -jar "$GITHUB_WORKSPACE"/os/app/build/libs/os-app-*.jar --server.port=18080 > app.log 2>&1 &
+          for i in $(seq 1 90); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18080/actuator/health || true)
+            [ "$code" = "200" ] && exit 0
+            sleep 2
+          done
+          cat app.log; exit 1
+      - name: Install a11y tooling
+        working-directory: tools/a11y
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Run axe
+        working-directory: tools/a11y
+        run: node axe-widgets.mjs --base http://localhost:18080 --report-only
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a11y-report
+          path: tools/a11y/report.json
