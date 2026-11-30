@@ -43,10 +43,234 @@ function setTitle(ctx, clientName) {
   document.title = pageName && pageName !== clientName ? `${pageName} · ${clientName}` : clientName;
 }
 
+// ---- Command palette (Cmd/Ctrl+K) ----
+const DEFAULT_PLACES = [
+  { label: 'Home', href: '/live/home' },
+  { label: 'Deliverables', href: '/live/deliverables' },
+  { label: 'Inbox', href: '/live/inbox' },
+  { label: 'Your team', href: '/live/team' },
+  { label: 'Settings', href: '/live/settings' },
+];
+const MAX_PER_GROUP = 8;
+let paletteSeq = 0;
+
+// Places come from the links appNav rendered on this page, else the five default app pages.
+function placesFromPage() {
+  const seen = new Set();
+  const out = [];
+  document.querySelectorAll('.app-nav a.an-item').forEach((a) => {
+    const label = (a.textContent || '').trim();
+    const href = a.getAttribute('href');
+    if (label && href && !seen.has(href)) { seen.add(href); out.push({ label, href }); }
+  });
+  return out.length ? out : DEFAULT_PLACES;
+}
+
+const listOf = (body) => (Array.isArray(body) ? body : body && Array.isArray(body.items) ? body.items : []);
+
+async function optional(path) {
+  try { return listOf(await getJson(path)); } catch (_) { return []; }
+}
+
+async function loadSources() {
+  const [work, decisions] = await Promise.all([optional('/api/client/workspace'), optional('/api/client/decisions')]);
+  return {
+    places: placesFromPage().map(p => ({ title: p.label, href: p.href })),
+    files: work.filter(i => i && i.title).map(i => ({ title: String(i.title), href: '/live/deliverables' })),
+    decisions: decisions.filter(d => d && d.title).map(d => ({
+      title: String(d.title), hint: d.summary ? String(d.summary) : '', href: '/live/inbox',
+    })),
+  };
+}
+
+function rank(items, q) {
+  if (!q) return items.slice(0, MAX_PER_GROUP);
+  const scored = [];
+  for (const it of items) {
+    const t = it.title.toLowerCase();
+    const i = t.indexOf(q);
+    if (i < 0) continue;
+    const word = i === 0 || /\s/.test(t[i - 1]);
+    scored.push({ it, score: i === 0 ? 0 : word ? 1 : 2 });
+  }
+  scored.sort((a, b) => a.score - b.score);
+  return scored.slice(0, MAX_PER_GROUP).map(s => s.it);
+}
+
+function mountPalette(container, ctx) {
+  const uid = `ahp${++paletteSeq}`;
+  const mac = /Mac|iPhone|iPad/i.test((navigator && (navigator.platform || navigator.userAgent)) || '');
+
+  const trigger = el('button', 'ah-search');
+  trigger.type = 'button';
+  trigger.setAttribute('aria-label', 'Search');
+  trigger.setAttribute('aria-haspopup', 'dialog');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('ah-search-icon');
+  svg.innerHTML = '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>';
+  const kbd = el('kbd', 'ah-kbd', mac ? '⌘K' : 'Ctrl K');
+  trigger.append(svg, el('span', 'ah-search-label', 'Search'), kbd);
+  container.appendChild(trigger);
+
+  let sources = null;
+  let loading = null;
+  let state = null; // the open palette
+
+  function close() {
+    if (!state) return;
+    const { overlay, returnTo } = state;
+    state = null;
+    overlay.remove();
+    if (returnTo && returnTo.isConnected) returnTo.focus();
+  }
+
+  function go(row) {
+    close();
+    if (row.run) { row.run(); return; }
+    if (ctx.simulate) { try { console.log('[appHeader] palette navigation (simulate):', row.href); } catch (_) { /* ignore */ } return; }
+    window.location.href = row.href;
+  }
+
+  function consultantAvailable() {
+    if (!ctx.bus) return false;
+    const probe = { available: false };
+    ctx.bus.emit('consultant.available', probe);
+    return !!probe.available;
+  }
+
+  function open() {
+    if (state) { state.input.focus(); return; }
+    const overlay = el('div', 'ahp-overlay');
+    const dialog = el('div', 'ahp-dialog');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-label', 'Search and commands');
+    const input = el('input', 'ahp-input');
+    input.type = 'text';
+    input.placeholder = 'Search pages, files and decisions';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-expanded', 'true');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-controls', `${uid}-list`);
+    input.setAttribute('aria-label', 'Search');
+    const list = el('div', 'ahp-list');
+    list.id = `${uid}-list`;
+    list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-label', 'Results');
+    const status = el('div', 'ahp-status');
+    status.setAttribute('role', 'status');
+    dialog.append(input, list, status);
+    overlay.appendChild(dialog);
+    document.body.appendChild(overlay);
+
+    state = { overlay, input, returnTo: document.activeElement instanceof HTMLElement ? document.activeElement : trigger };
+    let rows = [];
+    let active = -1;
+
+    const setActive = (i) => {
+      active = i;
+      rows.forEach((r, n) => {
+        r.node.classList.toggle('ahp-active', n === i);
+        r.node.setAttribute('aria-selected', n === i ? 'true' : 'false');
+      });
+      if (i >= 0) {
+        input.setAttribute('aria-activedescendant', rows[i].node.id);
+        if (rows[i].node.scrollIntoView) rows[i].node.scrollIntoView({ block: 'nearest' });
+      } else input.removeAttribute('aria-activedescendant');
+    };
+
+    function addRow(group, it) {
+      const node = el('div', 'ahp-row');
+      node.id = `${uid}-o${rows.length}`;
+      node.setAttribute('role', 'option');
+      node.setAttribute('aria-selected', 'false');
+      node.appendChild(el('span', 'ahp-row-title', it.title));
+      if (it.hint) node.appendChild(el('span', 'ahp-row-hint', it.hint));
+      const row = { node, it };
+      node.addEventListener('mousemove', () => { const n = rows.indexOf(row); if (n !== active) setActive(n); });
+      node.addEventListener('click', () => go(it));
+      rows.push(row);
+      group.appendChild(node);
+    }
+
+    const render = () => {
+      const q = input.value.trim().toLowerCase();
+      list.textContent = '';
+      rows = [];
+      if (!sources) { status.textContent = 'Loading…'; setActive(-1); return; }
+      const groups = [
+        ['Places', rank(sources.places, q)],
+        ['Files', rank(sources.files, q)],
+        ['Decisions', rank(sources.decisions, q)],
+      ];
+      groups.forEach(([heading, items], gi) => {
+        if (!items.length) return;
+        const g = el('div', 'ahp-group');
+        g.setAttribute('role', 'group');
+        const h = el('div', 'ahp-heading', heading);
+        h.id = `${uid}-h${gi}`;
+        g.setAttribute('aria-labelledby', h.id);
+        g.appendChild(h);
+        for (const it of items) addRow(g, it);
+        list.appendChild(g);
+      });
+      if (q && consultantAvailable()) {
+        const g = el('div', 'ahp-group');
+        g.setAttribute('role', 'group');
+        g.setAttribute('aria-label', 'Consultant');
+        const prompt = input.value.trim();
+        addRow(g, {
+          title: `Ask the Consultant: ${prompt}`,
+          run: () => { if (ctx.bus) ctx.bus.emit('consultant.open', { handled: false, prompt }); },
+        });
+        list.appendChild(g);
+      }
+      status.textContent = rows.length ? '' : 'No matches.';
+      setActive(rows.length ? 0 : -1);
+    };
+
+    overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
+    input.addEventListener('input', render);
+    overlay.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      if (e.key === 'Tab') { e.preventDefault(); input.focus(); return; } // single focus stop: the combobox
+      if (e.key === 'ArrowDown' && rows.length) { e.preventDefault(); setActive((active + 1) % rows.length); }
+      else if (e.key === 'ArrowUp' && rows.length) { e.preventDefault(); setActive((active - 1 + rows.length) % rows.length); }
+      else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); go(rows[active].it); }
+    });
+
+    render();
+    input.focus();
+    if (!sources) {
+      if (!loading) loading = loadSources();
+      loading.then((s) => { sources = s; if (state && state.input === input) render(); });
+    }
+  }
+
+  trigger.addEventListener('click', open);
+
+  // Capture phase on window so Cmd/Ctrl+K here wins over any widget's own document-level
+  // shortcut (consultantDock can be configured with the same key). Only Cmd/Ctrl+K itself is
+  // bound, so it works while typing elsewhere and nothing else is intercepted.
+  const onKey = (e) => {
+    if (!container.isConnected) { window.removeEventListener('keydown', onKey, true); close(); return; }
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || String(e.key).toLowerCase() !== 'k') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (state) close(); else open();
+  };
+  window.addEventListener('keydown', onKey, true);
+}
+
 export async function mount(container, widget, ctx = {}) {
   container.classList.add('app-header');
   const cfg = readConfig(widget);
   const showAsk = truthy(cfg.showAsk, true);
+  const showPalette = truthy(cfg.commandPalette, true);
   const askUrl = typeof cfg.askUrl === 'string' ? cfg.askUrl.trim() : '';
   const fallbackName = (typeof cfg.fallbackName === 'string' && cfg.fallbackName.trim()) || 'Genesis';
 
@@ -81,6 +305,8 @@ export async function mount(container, widget, ctx = {}) {
     // A chat widget that finishes its availability check after this probe announces itself here.
     if (ctx.bus) ctx.bus.on('consultant.ready', (p) => { if (p && p.available) ask.hidden = false; });
   }
+
+  if (showPalette) mountPalette(container, ctx);
 
   if (ctx.simulate) { setTitle(ctx, 'Your business'); return; }
 
