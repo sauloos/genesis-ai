@@ -46,13 +46,16 @@ public class BrandConsultantSubjectProvider implements ConsultantSubjectProvider
     private final QuestionnaireAnswerRepository questionnaireAnswerRepo;
     private final ObjectMapper objectMapper;
     private final PurposePlaybookContextService playbookContext;
+    private final DirectionEntitlements entitlements;
 
     public BrandConsultantSubjectProvider(BrandRepository brandRepo, EngagementRepository engagementRepo,
                                            QuestionnaireResponseRepository questionnaireResponseRepo,
                                            QuestionnaireQuestionRepository questionnaireQuestionRepo,
                                            QuestionnaireAnswerRepository questionnaireAnswerRepo,
                                            ObjectMapper objectMapper,
-                                           PurposePlaybookContextService playbookContext) {
+                                           PurposePlaybookContextService playbookContext,
+                                           DirectionEntitlements entitlements) {
+        this.entitlements = entitlements;
         this.playbookContext = playbookContext;
         this.brandRepo = brandRepo;
         this.engagementRepo = engagementRepo;
@@ -89,8 +92,44 @@ public class BrandConsultantSubjectProvider implements ConsultantSubjectProvider
         return new ConsultantSubject(
             ENGAGEMENT_PREFIX + engagementId,
             brand.name(), brand.industry(), brand.targetAudience(),
-            buildDiscoveryContext(e) + buildBrief(dir)
+            buildDiscoveryContext(e) + buildBrief(dir) + buildAlternates(e, dir)
         );
+    }
+
+    /**
+     * The client's other owned directions, compact and marked secondary: the chosen one is their
+     * brand, these are what they could switch to. Directions outside their package are left out
+     * entirely, so the chat never describes (or offers to change) work they have not bought.
+     */
+    String buildAlternates(Engagement e, DirectionOutput chosen) {
+        List<DirectionOutput> others;
+        try {
+            others = objectMapper.readValue(e.getResultsJson(), EngagementResults.class).directions().stream()
+                .filter(d -> !d.direction().equalsIgnoreCase(chosen.direction()))
+                .filter(d -> entitlements == null || entitlements.owns(e, d.direction()))
+                .toList();
+        } catch (Exception ex) {
+            return "";
+        }
+        if (others.isEmpty()) return "";
+        var sb = new StringBuilder("\n## Other directions in the client's package (secondary)\n")
+            .append("The chosen direction above is their brand; default to it. These alternates are theirs too: ")
+            .append("mention them only when the client asks or a comparison helps. Pass a direction's key to a ")
+            .append("tool only when the client clearly means that direction.\n");
+        for (DirectionOutput d : others) {
+            sb.append("- ").append(d.direction());
+            if (d.copy() != null && d.copy().tagline() != null) sb.append(": tagline \"").append(d.copy().tagline()).append('"');
+            if (d.visualIdentity() != null && d.visualIdentity().colorPalette() != null && !d.visualIdentity().colorPalette().isEmpty()) {
+                sb.append("; palette ").append(d.visualIdentity().colorPalette().stream().limit(4)
+                    .map(c -> c.name() + " " + c.hex()).collect(Collectors.joining(", ")));
+            }
+            if (d.logo() != null && d.logo().conceptDescription() != null) {
+                String concept = d.logo().conceptDescription();
+                sb.append("; logo: ").append(concept.length() > 200 ? concept.substring(0, 200) + "…" : concept);
+            }
+            sb.append("\n");
+        }
+        return sb.toString();
     }
 
     /** The chosen direction's output, or empty while the engagement has no chosen direction. */

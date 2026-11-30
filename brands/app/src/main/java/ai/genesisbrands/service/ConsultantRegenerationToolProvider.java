@@ -29,7 +29,13 @@ public class ConsultantRegenerationToolProvider implements ConsultantToolProvide
 
     private static final String ENGAGEMENT_PREFIX = "engagement:";
 
+    private final DirectionEntitlements entitlements;
+
     private record ToolSpec(String agentId, String toolName, String description) {}
+
+    private static final String DIRECTION_NOTE = " Works on the client's chosen direction unless you pass"
+        + " `direction` (the key of another direction in their package, e.g. ANCHORED); only directions the client owns"
+        + " are accepted.";
 
     private static final List<ToolSpec> TOOL_SPECS = List.of(
         new ToolSpec("copy", "regenerate_copy",
@@ -50,7 +56,9 @@ public class ConsultantRegenerationToolProvider implements ConsultantToolProvide
 
     public ConsultantRegenerationToolProvider(AgentRegenerationService regenerationService,
                                                EngagementRepository engagementRepo,
-                                               AgentCatalogService catalogService) {
+                                               AgentCatalogService catalogService,
+                                               DirectionEntitlements entitlements) {
+        this.entitlements = entitlements;
         this.regenerationService = regenerationService;
         this.engagementRepo = engagementRepo;
         this.catalogService = catalogService;
@@ -70,7 +78,7 @@ public class ConsultantRegenerationToolProvider implements ConsultantToolProvide
             .filter(spec -> catalogService.isAvailableForCustomerTools(spec.agentId()))
             .<ToolCallback>map(spec -> FunctionToolCallback
                 .builder(spec.toolName(), (RegenerateInput input) -> regenerate(engagementId, spec.agentId(), input))
-                .description(spec.description())
+                .description(spec.description() + DIRECTION_NOTE)
                 .inputType(RegenerateInput.class)
                 .build())
             .toList();
@@ -80,9 +88,20 @@ public class ConsultantRegenerationToolProvider implements ConsultantToolProvide
         Engagement engagement = engagementRepo.findById(engagementId)
             .orElseThrow(() -> new NoSuchElementException("Engagement not found: " + engagementId));
         String feedback = input != null ? input.feedback() : null;
+        String asked = input != null && input.direction() != null && !input.direction().isBlank()
+            ? input.direction().trim().toUpperCase() : null;
+        String direction = asked != null ? asked : engagement.getChosenDirection();
+        if (direction == null || direction.isBlank()) {
+            return "The client has not chosen a direction yet. Ask which direction they mean, then pass it as `direction`.";
+        }
+        // Customer tools never act on a direction outside the client's package (same rule as downloads).
+        if (!entitlements.owns(engagement, direction)) {
+            return "The " + direction + " direction is not in this client's package, so it cannot be changed. "
+                + "They can unlock it from their brand kit.";
+        }
 
         AgentRegenerationJob job = regenerationService.requestRegeneration(
-            engagementId, engagement.getChosenDirection(), agentId, feedback, engagement.getClientUserId(),
+            engagementId, direction, agentId, feedback, engagement.getClientUserId(),
             AgentRegenerationService.Origin.CONSULTANT);
 
         return "Started regenerating. Job id: " + job.getId() + ", status: " + job.getStatus()
@@ -90,6 +109,9 @@ public class ConsultantRegenerationToolProvider implements ConsultantToolProvide
     }
 
     /** {@code feedback} is optional — omitted or blank just means "regenerate with no specific
-     *  steering", matching the Live Dashboard's own optional feedback field. */
-    public record RegenerateInput(String feedback) {}
+     *  steering", matching the Live Dashboard's own optional feedback field. {@code direction} is
+     *  optional too: blank means the client's chosen direction. */
+    public record RegenerateInput(String feedback, String direction) {
+        public RegenerateInput(String feedback) { this(feedback, null); }
+    }
 }
