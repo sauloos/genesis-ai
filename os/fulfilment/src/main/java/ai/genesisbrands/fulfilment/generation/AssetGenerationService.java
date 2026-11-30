@@ -63,6 +63,18 @@ public class AssetGenerationService {
     private final ObjectMapper mapper;
     private final String rubricModule;
 
+    /** Tags new rows with the client's active workspace; absent in plain unit tests. */
+    private ai.genesisbrands.fulfilment.WorkspaceScope workspaceScope;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setWorkspaceScope(ai.genesisbrands.fulfilment.WorkspaceScope workspaceScope) {
+        this.workspaceScope = workspaceScope;
+    }
+
+    private String activeWorkspace(String clientRef) {
+        return workspaceScope == null ? null : workspaceScope.activeId(clientRef);
+    }
+
     public AssetGenerationService(GenericSingleShotAgentService model, AgentProperties agentProperties,
                                   ObjectProvider<CoreAgent> agents, AssetKindCatalog kinds,
                                   PrintTemplateRepository templates, DefaultLayoutRenderer renderer,
@@ -345,6 +357,7 @@ public class AssetGenerationService {
         a.setTemplateId(template.getId());
         a.setProducedBy(agentId);
         a.setStage(ClientAsset.STAGE_READY);
+        a.setWorkspaceId(activeWorkspace(client));
         assets.save(a);
         return id;
     }

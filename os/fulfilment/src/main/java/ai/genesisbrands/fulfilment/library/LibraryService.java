@@ -13,6 +13,7 @@ import ai.genesisbrands.fulfilment.PrintOrderRepository;
 import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.service.ClientWorkItem;
+import ai.genesisbrands.fulfilment.WorkspaceScope;
 import ai.genesisbrands.service.ClientWorkspaceProvider;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -22,6 +23,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -134,9 +136,14 @@ public class LibraryService {
         templates.findAll().forEach(t -> tpl.put(t.getId(), t));
         Map<String, Price> prices = new HashMap<>();
 
+        // With several workspaces (brands), only the open one's assets and resources show.
+        List<ClientWorkspaceProvider.Space> spaces = new WorkspaceScope(workspace).spaces(clientRef);
+        String activeSpace = spaces.size() > 1 ? WorkspaceScope.activeId(spaces) : null;
+
         Map<String, ClientAsset> allAssets = new LinkedHashMap<>();
         for (ClientAsset a : assets.findByClientRefOrderByCreatedAtDesc(clientRef)) {
             allAssets.put(a.getId(), a);
+            if (activeSpace != null && !activeSpace.equals(spaceOf(a.getWorkspaceId(), a.getCreatedAt(), spaces))) continue;
             if (ClientAsset.STAGE_ARCHIVED.equals(a.getStage()) && !showAll) { hidden++; continue; }
             PrintTemplate t = a.getTemplateId() == null ? null : tpl.get(a.getTemplateId());
             boolean print = t != null && !t.isDigitalOnly();
@@ -155,6 +162,10 @@ public class LibraryService {
         for (ClientResource r : resources.findByClientRefOrderByCreatedAtDesc(clientRef)) {
             PrintTemplate t = tpl.get(r.getTemplateId());
             ClientAsset base = r.getAssetId() == null ? null : allAssets.get(r.getAssetId());
+            if (activeSpace != null) {
+                String tag = r.getWorkspaceId() != null ? r.getWorkspaceId() : base == null ? null : base.getWorkspaceId();
+                if (!activeSpace.equals(spaceOf(tag, base != null ? base.getCreatedAt() : r.getCreatedAt(), spaces))) continue;
+            }
             String stage = resourceStage(r, orderStage.get(r.getId()));
             String label = (base != null && base.getLabel() != null ? base.getLabel() : "Design")
                 + (t == null ? "" : " · " + t.getName());
@@ -176,6 +187,12 @@ public class LibraryService {
     // ── Merge rules, kept free of storage so they are unit-testable ──
 
     record VariantRef(ClientWorkItem item, ClientWorkItem.Variant variant, boolean oneShown) {}
+
+    /** A row's workspace: its tag when it still names one, else inferred from when it was made. */
+    static String spaceOf(String tag, Instant createdAt, List<ClientWorkspaceProvider.Space> spaces) {
+        if (tag != null && spaces.stream().anyMatch(sp -> sp.id().equals(tag))) return tag;
+        return WorkspaceScope.inferFor(createdAt, spaces);
+    }
 
     record Visible(List<VariantRef> variants, int hidden, List<VariantRef> alternates) {
         Visible(List<VariantRef> variants, int hidden) { this(variants, hidden, List.of()); }

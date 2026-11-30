@@ -56,6 +56,18 @@ public class StarterKitServiceImpl implements StarterKitService {
     private final ObjectProvider<AgentCatalogService> catalog;
     private final ObjectMapper json = new ObjectMapper();
 
+    /** Tags new rows with the client's active workspace; absent in plain unit tests. */
+    private ai.genesisbrands.fulfilment.WorkspaceScope workspaceScope;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setWorkspaceScope(ai.genesisbrands.fulfilment.WorkspaceScope workspaceScope) {
+        this.workspaceScope = workspaceScope;
+    }
+
+    private String activeWorkspace(String clientRef) {
+        return workspaceScope == null ? null : workspaceScope.activeId(clientRef);
+    }
+
     public StarterKitServiceImpl(StarterKitRepository kits, StarterKitItemRepository items,
                                  StarterKitApplicationRepository applications, PrintTemplateRepository templates,
                                  ClientResourceRepository resources, ObjectProvider<StarterKitSelector> selector,
@@ -117,6 +129,7 @@ public class StarterKitServiceImpl implements StarterKitService {
                         r.setClientRef(clientRef);
                         r.setTemplateId(template.getId());
                         r.setOptionsJson(json.writeValueAsString(Map.of("kitItemId", item.getId(), "freeQty", item.getFreeQty())));
+                        r.setWorkspaceId(activeWorkspace(clientRef));
                         r = resources.save(r);
                         app.setResourceId(r.getId());
                         app.setStatus(StarterKitApplication.DONE);

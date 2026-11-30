@@ -128,7 +128,9 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
         List<ClientBrands.Brand> all = brands.brands(clientUserId);
         String active = brands.active(clientUserId).map(ClientBrands.Brand::key).orElse(null);
         return all.stream()
-            .map(b -> new Space(b.key(), b.name(), b.inProgress() ? "Being created" : null, b.key().equals(active)))
+            .map(b -> new Space(b.key(), b.name(), b.inProgress() ? "Being created" : null, b.key().equals(active),
+                b.engagements().stream().map(Engagement::getCreatedAt).filter(java.util.Objects::nonNull)
+                    .min(Instant::compareTo).orElse(null)))
             .toList();
     }
 

@@ -73,6 +73,14 @@ public class ClientAsset {
     @Column(nullable = false, length = 20)
     private String stage = STAGE_DRAFT;
 
+    /**
+     * The client's workspace (for Genesis Brands, the brand) this was made in, from
+     * {@code ClientWorkspaceProvider.spaces}; null when the tenant has none or for rows made
+     * before tagging (the library then infers it from when the row was made).
+     */
+    @Column(name = "workspace_id", length = 200)
+    private String workspaceId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

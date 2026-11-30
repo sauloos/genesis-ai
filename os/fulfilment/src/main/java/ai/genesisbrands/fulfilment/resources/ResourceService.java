@@ -59,6 +59,18 @@ public class ResourceService {
     private final ResourceBrandTokens brand;
     private final ObjectProvider<LayoutRenderer> renderer;
 
+    /** Tags new rows with the client's active workspace; absent in plain unit tests. */
+    private ai.genesisbrands.fulfilment.WorkspaceScope workspaceScope;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setWorkspaceScope(ai.genesisbrands.fulfilment.WorkspaceScope workspaceScope) {
+        this.workspaceScope = workspaceScope;
+    }
+
+    private String activeWorkspace(String clientRef) {
+        return workspaceScope == null ? null : workspaceScope.activeId(clientRef);
+    }
+
     public ResourceService(ClientResourceRepository resources, ClientAssetRepository assets,
                            PrintTemplateRepository templates, ShippingAddressRepository addresses,
                            ClientAssetStore store, PricingService pricing, PrintOrderService orders,
@@ -113,6 +125,7 @@ public class ResourceService {
         r.setTemplateId(t.getId());
         r.setOptionsJson("{}");
         r.setStatus(ClientResource.DRAFT);
+        r.setWorkspaceId(asset.getWorkspaceId() != null ? asset.getWorkspaceId() : activeWorkspace(clientRef));
         return resources.save(r);
     }
 

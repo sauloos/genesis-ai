@@ -35,6 +35,13 @@ public interface ClientWorkspaceProvider {
         return List.of();
     }
 
-    /** One workspace: an id the provider recognises, its name, an optional status line. */
-    record Space(String id, String name, String detail, boolean active) {}
+    /**
+     * One workspace: an id the provider recognises, its name, an optional status line, and when
+     * it started ({@code since}, optional), which places work made before workspaces were tracked.
+     */
+    record Space(String id, String name, String detail, boolean active, java.time.Instant since) {
+        public Space(String id, String name, String detail, boolean active) {
+            this(id, name, detail, active, null);
+        }
+    }
 }
