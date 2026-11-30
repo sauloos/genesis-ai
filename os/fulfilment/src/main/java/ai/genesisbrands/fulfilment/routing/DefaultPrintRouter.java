@@ -48,16 +48,27 @@ public class DefaultPrintRouter implements PrintRouter {
 
     @Override
     public List<PrintPartner> candidates(PrintTemplate template, String country, PartnerOrder sample) {
-        return rank(template, country, routes.findByActiveTrueOrderByPriorityAsc(), sample == null ? null : p -> quote(p, template, sample));
+        Map<String, String> chosen = sample == null || sample.lines().isEmpty() ? Map.of() : sample.lines().get(0).options();
+        return rank(template, country, routes.findByActiveTrueOrderByPriorityAsc(),
+            sample == null ? null : p -> quote(p, template, sample, country), chosen);
     }
 
-    /** Pure ranking: rule order first, then the capability fallback by cost and lead time. */
     List<PrintPartner> rank(PrintTemplate template, String country, List<PartnerRoute> rules,
                             Function<PrintPartner, PartnerQuote> quoter) {
+        return rank(template, country, rules, quoter, Map.of());
+    }
+
+    /**
+     * Pure ranking: rule order first, then the capability fallback by cost and lead time. A partner
+     * whose variants do not include the chosen colour/size for the country is not a candidate.
+     */
+    List<PrintPartner> rank(PrintTemplate template, String country, List<PartnerRoute> rules,
+                            Function<PrintPartner, PartnerQuote> quoter, Map<String, String> chosen) {
         if (template == null || template.isDigitalOnly()) return List.of();
         Map<String, PrintPartner> usable = new LinkedHashMap<>();
         for (PrintPartner p : partners.get()) {
-            String sku = PartnerSkus.skuFor(template, p.partnerId()).orElse(null);
+            String sku = PartnerVariants.resolve(template, p.partnerId(), chosen, country)
+                .map(PartnerVariants.Resolved::sku).orElse(null);
             if (sku != null && p.configured() && p.supports(sku, country)) usable.put(p.partnerId(), p);
         }
         List<PrintPartner> out = new ArrayList<>();
@@ -95,10 +106,11 @@ public class DefaultPrintRouter implements PrintRouter {
         return q == null || q.maxDays() == null ? Integer.MAX_VALUE : q.maxDays();
     }
 
-    private PartnerQuote quote(PrintPartner p, PrintTemplate template, PartnerOrder sample) {
-        String sku = PartnerSkus.skuFor(template, p.partnerId()).orElseThrow();
-        List<PartnerOrderLine> lines = sample.lines().stream()
-            .map(l -> new PartnerOrderLine(l.lineId(), sku, l.quantity(), l.options(), l.printFiles())).toList();
+    private PartnerQuote quote(PrintPartner p, PrintTemplate template, PartnerOrder sample, String country) {
+        List<PartnerOrderLine> lines = sample.lines().stream().map(l -> {
+            PartnerVariants.Resolved r = PartnerVariants.resolve(template, p.partnerId(), l.options(), country).orElseThrow();
+            return new PartnerOrderLine(l.lineId(), r.sku(), l.quantity(), r.options(), l.printFiles());
+        }).toList();
         return p.quote(new PartnerOrder(sample.orderId(), null, lines, sample.shipTo(), sample.currency(), sample.shippingMethod()));
     }
 }

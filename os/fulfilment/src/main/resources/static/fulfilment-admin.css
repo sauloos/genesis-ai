@@ -22,3 +22,14 @@
 .fa-sub-row td { padding-left: 18px; font-size: 11px; border-bottom: none; }
 .fa-link { color: var(--theme-accent); }
 code { font-size: 11px; color: var(--theme-text-primary); word-break: break-all; }
+
+/* Colours from partners (print-templates) */
+.fa-pv-partners { display: grid; gap: 12px; margin-top: 10px; }
+.fa-pv-partner { border: 1px solid var(--theme-divider); border-radius: 10px; padding: 12px 14px; }
+.fa-pv-name { font-weight: 600; color: var(--theme-text-primary); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.fa-pv-cat { min-width: min(100%, 240px); }
+.fa-badge { font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 999px; color: var(--theme-text-muted);
+  background: color-mix(in srgb, var(--theme-text-muted) 12%, transparent); }
+.fa-badge.ok { color: var(--theme-success); background: color-mix(in srgb, var(--theme-success) 14%, transparent); }
+.fa-pv-table input[type=color] { width: 36px; height: 26px; padding: 0; border: 1px solid var(--theme-divider); border-radius: 6px; background: none; cursor: pointer; }
+.fa-pv-table input.pv-label { min-width: 140px; }

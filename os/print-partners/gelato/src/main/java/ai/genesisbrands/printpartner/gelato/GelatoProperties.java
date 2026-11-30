@@ -12,6 +12,8 @@ public class GelatoProperties {
     /** Sandbox places Gelato draft orders: nothing is produced or charged. */
     private boolean sandbox = true;
     private String baseUrl = "https://order.gelatoapis.com";
+    /** Product API host: catalogs, products, colours and sizes. */
+    private String productBaseUrl = "https://product.gelatoapis.com";
     /** Shared secret our webhook URL's custom header carries (configured in Gelato's dashboard). */
     private String webhookSecret = "";
     /** Name of the header carrying the secret. // VERIFY against API docs */
@@ -23,6 +25,8 @@ public class GelatoProperties {
     public void setSandbox(boolean sandbox) { this.sandbox = sandbox; }
     public String getBaseUrl() { return baseUrl; }
     public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
+    public String getProductBaseUrl() { return productBaseUrl; }
+    public void setProductBaseUrl(String productBaseUrl) { this.productBaseUrl = productBaseUrl; }
     public String getWebhookSecret() { return webhookSecret; }
     public void setWebhookSecret(String webhookSecret) { this.webhookSecret = webhookSecret; }
     public String getWebhookHeader() { return webhookHeader; }

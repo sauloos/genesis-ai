@@ -111,6 +111,20 @@ public class CloudprinterPartner implements PrintPartner {
     }
 
     @Override
+    public boolean listsVariants() {
+        return true;
+    }
+
+    /** Cloudprinter selects colour by option on one product, so the catalogue argument is unused. */
+    @Override
+    public java.util.List<ai.genesisbrands.platform.print.PartnerVariant> variants(String sku, String catalogue) {
+        if (sku == null || sku.isBlank()) throw PrintPartnerException.permanent("Set this template's Cloudprinter SKU first.");
+        PartnerHttp.Response r = http.postJson(url("/products/info"), CloudprinterMapping.referenceBody(key(), sku), HEADERS);
+        if (!r.ok()) throw PartnerHttp.failure("Cloudprinter", r);
+        return CloudprinterMapping.parseVariants(sku, CloudprinterMapping.read(r.body()));
+    }
+
+    @Override
     public Optional<PartnerStatus> parseWebhook(Map<String, String> headers, String body) {
         String expected = props.getWebhookSecret();
         if (expected == null || expected.isBlank()) {

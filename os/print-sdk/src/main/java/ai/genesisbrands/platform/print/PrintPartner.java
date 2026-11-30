@@ -1,5 +1,6 @@
 package ai.genesisbrands.platform.print;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -77,6 +78,31 @@ public interface PrintPartner {
      * @throws PrintPartnerException when the call itself fails
      */
     boolean cancel(String partnerRef);
+
+    /** True when this partner can list a product's colours and sizes ({@link #variants}). */
+    default boolean listsVariants() {
+        return false;
+    }
+
+    /**
+     * The sections of the partner's catalogue an admin can pick from when looking up variants, or
+     * empty when the partner needs none. Read-only at the partner; admin pages only.
+     */
+    default List<PartnerCatalogue> catalogues() {
+        return List.of();
+    }
+
+    /**
+     * Every colour and size the partner offers for a product, read live from its catalogue.
+     * Read-only at the partner; called from admin pages, never on a client's request.
+     *
+     * @param sku       the template's SKU at this partner (any one variant of the product)
+     * @param catalogue a {@link PartnerCatalogue#id()} to search, or null to let the partner find it
+     * @throws PrintPartnerException when the partner cannot list variants or the call fails
+     */
+    default List<PartnerVariant> variants(String sku, String catalogue) {
+        throw PrintPartnerException.permanent(displayName() + " cannot list colours and sizes.");
+    }
 
     /**
      * Parses (and verifies the signature of) a webhook the partner sent about one of its orders.

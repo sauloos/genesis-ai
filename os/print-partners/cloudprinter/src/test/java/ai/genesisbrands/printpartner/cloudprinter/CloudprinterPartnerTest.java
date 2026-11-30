@@ -142,4 +142,17 @@ class CloudprinterPartnerTest {
         assertEquals("T9", st.trackingNumber());
         assertThrows(PrintPartnerException.class, () -> p.parseWebhook(Map.of(), body.replace("s3cret", "nope")));
     }
+
+    @Test
+    void productColourOptionsBecomeVariants() throws Exception {
+        JsonNode info = new ObjectMapper().readTree("{\"options\":["
+            + "{\"reference\":\"tshirt_color_black\",\"note\":\"Black\",\"type\":\"tshirt_color\"},"
+            + "{\"reference\":\"print_color_4_0\",\"note\":\"4/0\",\"type\":\"print_color\"},"
+            + "{\"reference\":\"paper_150mcg\",\"note\":\"150gsm\",\"type\":\"paper\"}]}");
+        var v = CloudprinterMapping.parseVariants("tshirt_basic", info);
+        assertEquals(1, v.size());
+        assertEquals("tshirt_basic", v.get(0).sku());
+        assertEquals("Black", v.get(0).colourLabel());
+        assertEquals(Map.of("colour", "tshirt_color_black"), v.get(0).options());
+    }
 }

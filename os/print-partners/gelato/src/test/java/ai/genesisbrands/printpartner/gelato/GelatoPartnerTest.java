@@ -141,4 +141,43 @@ class GelatoPartnerTest {
         assertThrows(PrintPartnerException.class, () -> p.parseWebhook(Map.of("x-webhook-secret", "wrong"), body));
         assertThrows(PrintPartnerException.class, () -> p.parseWebhook(Map.of(), body));
     }
+
+    @Test
+    void variantsFindTheCatalogAndListEveryColourAndSize() {
+        String base = "{\"productUid\":\"apparel_gco_white_gsi_m\",\"attributes\":{\"GarmentCategory\":\"t-shirt\",\"GarmentColor\":\"white\",\"GarmentSize\":\"m\"}}";
+        String catalogs = "{\"data\":[{\"catalogUid\":\"cards\",\"title\":\"Cards\"},{\"catalogUid\":\"t-shirts\",\"title\":\"T-shirts\"}]}";
+        String cards = "{\"productAttributes\":[{\"productAttributeUid\":\"PaperType\",\"values\":[]}]}";
+        String shirts = "{\"productAttributes\":["
+            + "{\"productAttributeUid\":\"GarmentCategory\",\"values\":[{\"productAttributeValueUid\":\"t-shirt\",\"title\":\"T-shirt\"}]},"
+            + "{\"productAttributeUid\":\"GarmentColor\",\"title\":\"Colour\",\"values\":[{\"productAttributeValueUid\":\"white\",\"title\":\"White\"},{\"productAttributeValueUid\":\"heather-navy\",\"title\":\"Heather Navy\"}]},"
+            + "{\"productAttributeUid\":\"GarmentSize\",\"values\":[{\"productAttributeValueUid\":\"m\",\"title\":\"M\"}]}]}";
+        String found = "{\"products\":["
+            + "{\"productUid\":\"apparel_gco_white_gsi_m\",\"attributes\":{\"GarmentCategory\":\"t-shirt\",\"GarmentColor\":\"white\",\"GarmentSize\":\"m\"},\"supportedCountries\":[\"GB\",\"US\"]},"
+            + "{\"productUid\":\"apparel_gco_heather-navy_gsi_m\",\"attributes\":{\"GarmentCategory\":\"t-shirt\",\"GarmentColor\":\"heather-navy\",\"GarmentSize\":\"m\"},\"supportedCountries\":[\"GB\"]},"
+            + "{\"productUid\":\"apparel_gco_white_gsi_m\",\"attributes\":{\"GarmentColor\":\"white\"}}]}";
+        Script s = new Script().reply(200, base).reply(200, catalogs).reply(200, cards).reply(200, shirts).reply(200, found);
+        var variants = new GelatoPartner(props(), s.http()).variants("apparel_gco_white_gsi_m", null);
+
+        assertEquals(2, variants.size());
+        var navy = variants.get(1);
+        assertEquals("apparel_gco_heather-navy_gsi_m", navy.sku());
+        assertEquals("heather-navy", navy.colourKey());
+        assertEquals("Heather Navy", navy.colourLabel());
+        assertEquals("M", navy.sizeLabel());
+        assertEquals(List.of("GB"), navy.countries());
+        PartnerHttp.Request search = s.sent.get(4);
+        assertTrue(search.url().endsWith("/v3/catalogs/t-shirts/products:search"));
+        assertTrue(search.body().contains("GarmentCategory"));
+        assertFalse(search.body().contains("GarmentColor"));
+        assertFalse(search.body().contains("GarmentSize"));
+        assertTrue(s.sent.get(0).url().startsWith("https://product.gelatoapis.com/v3/products/"));
+    }
+
+    @Test
+    void anUnknownCatalogIsAPermanentError() {
+        String base = "{\"attributes\":{\"Foo\":\"bar\"}}";
+        Script s = new Script().reply(200, base).reply(200, "[]");
+        assertFalse(assertThrows(PrintPartnerException.class,
+            () -> new GelatoPartner(props(), s.http()).variants("x", null)).retryable());
+    }
 }

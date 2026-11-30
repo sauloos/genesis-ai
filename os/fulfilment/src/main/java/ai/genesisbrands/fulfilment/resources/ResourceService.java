@@ -16,6 +16,8 @@ import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ShippingAddressRepository;
 import ai.genesisbrands.fulfilment.orders.OrderException;
 import ai.genesisbrands.fulfilment.orders.PrintOrderService;
+import ai.genesisbrands.fulfilment.routing.PartnerVariants;
+import ai.genesisbrands.platform.print.PrintPartner;
 import ai.genesisbrands.fulfilment.templates.TemplateSpecValidator;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -23,6 +25,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -65,6 +68,28 @@ public class ResourceService {
     private final PrintOrderService orders;
     private final ResourceBrandTokens brand;
     private final ObjectProvider<LayoutRenderer> renderer;
+    private ObjectProvider<PrintPartner> partners;
+
+    /** Optional: without partners every listed colour stays on offer. */
+    @Autowired(required = false)
+    void setPartners(ObjectProvider<PrintPartner> partners) {
+        this.partners = partners;
+    }
+
+    /**
+     * The colour keys a configured partner can make for this template, or empty when no partner
+     * has stored colours for it (then every colour in the schema is on offer).
+     */
+    public Optional<Set<String>> offeredColours(PrintTemplate t) {
+        if (partners == null) return Optional.empty();
+        List<String> ids = partners.orderedStream().filter(PrintPartner::configured).map(PrintPartner::partnerId).toList();
+        return PartnerVariants.offeredColours(t, ids);
+    }
+
+    /** What a client may pick for this template: the schema's choices, less colours nobody can make. */
+    public Map<String, Object> choicesFor(PrintTemplate t) {
+        return ClientResourceController.choices(t.getOptionsSchemaJson(), offeredColours(t).orElse(null));
+    }
 
     /** Tags new rows with the client's active workspace; absent in plain unit tests. */
     private ai.genesisbrands.fulfilment.WorkspaceScope workspaceScope;
@@ -188,7 +213,12 @@ public class ResourceService {
         }
         Map<String, Object> in = options == null ? new LinkedHashMap<>() : new LinkedHashMap<>(options);
         PERK_KEYS.forEach(in::remove); // the server set these; a client echoing them back is not an error
-        Map<String, Object> clean = validateOptions(templateOf(r), in);
+        PrintTemplate template = templateOf(r);
+        Map<String, Object> clean = validateOptions(template, in);
+        Object colour = clean.get("colour");
+        if (colour != null && offeredColours(template).map(c -> !c.contains(colour)).orElse(false)) {
+            throw OrderException.invalid("'" + colour + "' is not an available colour.");
+        }
         Map<String, Object> before = optionsOf(r);
         for (String k : PERK_KEYS) if (before.get(k) != null) clean.put(k, before.get(k));
         r.setOptionsJson(write(clean));

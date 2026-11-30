@@ -24,6 +24,7 @@ import java.util.UUID;
  *   <li>{@code optionsSchemaJson}: the client's choices: {@code { sizes[], stocks[], colours[], quantityTiers[] }}.</li>
  *   <li>{@code mockupsJson}: list of {@code { key, imageKey, printArea, transform }} base images for mockups.</li>
  *   <li>{@code partnerSkusJson}: map of partner id to that partner's SKU (admin-only, never sent to clients).</li>
+ *   <li>{@code partnerVariantsJson}: per partner, the SKU and options for each colour and size (admin-only).</li>
  * </ul>
  */
 @Entity
@@ -74,6 +75,10 @@ public class PrintTemplate {
 
     @Column(name = "partner_skus_json", columnDefinition = "TEXT")
     private String partnerSkusJson;
+
+    /** Admin-only: which partner SKU/options make each colour and size; see {@code PartnerVariants}. */
+    @Column(name = "partner_variants_json", columnDefinition = "TEXT")
+    private String partnerVariantsJson;
 
     /**
      * Admin-set unit cost estimate per currency, a JSON map such as {@code {"USD": 4.50, "GBP": 3.60}}

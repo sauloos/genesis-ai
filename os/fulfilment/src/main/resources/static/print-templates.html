@@ -47,6 +47,31 @@
     </div>
     <div class="fa-errors" id="errors" role="alert"></div>
 
+    <div id="colours-block" hidden>
+      <div class="as-card-title" style="margin-top:22px">Colours from partners</div>
+      <div class="fa-help">Ask a print partner which colours and sizes it makes for this template's SKU. Clients can only pick the colours you sell here, and each order goes to a partner that makes the chosen colour.</div>
+      <div id="pv-partners" class="fa-pv-partners"></div>
+      <div id="pv-result" hidden>
+        <div class="fa-row">
+          <span class="fa-saved" id="pv-summary"></span>
+          <button class="as-btn as-btn-sm" id="pv-all" type="button">Sell all</button>
+          <button class="as-btn as-btn-sm" id="pv-none" type="button">Sell none</button>
+        </div>
+        <div class="as-table-wrap"><table class="as-table fa-pv-table">
+          <thead><tr><th>Sell</th><th>Swatch</th><th>Name</th><th>Partner calls it</th><th>Sizes</th><th class="num">Countries</th></tr></thead>
+          <tbody id="pv-rows"></tbody>
+        </table></div>
+        <div class="fa-row">
+          <label class="as-check"><input type="checkbox" id="pv-sizes"> Also replace the template's sizes with this partner's sizes</label>
+        </div>
+        <div class="fa-row">
+          <button class="as-btn as-btn-primary" id="pv-save" type="button">Save colours</button>
+          <span class="fa-saved" id="pv-status" role="status"></span>
+        </div>
+      </div>
+      <div class="fa-errors" id="pv-errors" role="alert"></div>
+    </div>
+
     <div id="mockup-block" hidden>
       <div class="as-card-title" style="margin-top:22px">Mockups</div>
       <div class="fa-thumbs" id="thumbs"></div>
@@ -115,6 +140,11 @@ function select(t) {
   $('status').textContent = '';
   $('delete').hidden = !t;
   $('mockup-block').hidden = !t;
+  $('colours-block').hidden = !t || !!t.digitalOnly;
+  pv = null;
+  $('pv-result').hidden = true;
+  $('pv-errors').innerHTML = '';
+  if (t && !t.digitalOnly) loadPartners();
   renderThumbs();
   renderList();
 }
@@ -207,6 +237,117 @@ $('thumbs').addEventListener('click', async e => {
     current = await api(BASE + '/' + encodeURIComponent(current.id) + '/mockups/' + encodeURIComponent(b.dataset.del), { method: 'DELETE' });
     renderThumbs();
   } catch (err) { $('m-status').textContent = err.message; }
+});
+
+// ------------------------------------------------------------ colours from partners
+let pvInfo = null;  // GET partner-variants
+let pv = null;      // last fetch: {partner, sku, colours, sizes, variants}
+const pvBase = () => BASE + '/' + encodeURIComponent(current.id) + '/partner-variants';
+
+async function loadPartners() {
+  const id = current.id;
+  $('pv-partners').innerHTML = '<span class="fa-saved">Loading partners…</span>';
+  try {
+    const info = await api(pvBase());
+    if (!current || current.id !== id) return;
+    pvInfo = info;
+    renderPartners();
+  } catch (e) { $('pv-partners').innerHTML = `<span class="fa-msg bad">${esc(e.message)}</span>`; }
+}
+
+function renderPartners() {
+  const ps = (pvInfo.partners || []).filter(p => p.listsVariants);
+  if (!ps.length) { $('pv-partners').innerHTML = '<span class="fa-saved">No installed partner can list colours.</span>'; return; }
+  $('pv-partners').innerHTML = ps.map(p => `
+    <div class="fa-pv-partner" data-partner="${esc(p.id)}">
+      <div class="fa-pv-name">${esc(p.name)}
+        <span class="fa-badge ${p.configured ? 'ok' : ''}">${p.configured ? 'Connected' : 'Not connected'}</span>
+        <span class="fa-badge">${p.stored ? p.stored + ' variants saved' : 'No colours saved'}</span></div>
+      <div class="fa-help">${p.sku ? 'SKU <code>' + esc(p.sku) + '</code>' : 'No SKU yet: add one under Partner SKUs and save first.'}</div>
+      <div class="fa-row">
+        ${p.id === 'gelato' ? `<label class="as-field fa-pv-cat"><span class="fa-help">Catalogue</span>
+          <select class="as-select" id="pv-cat-${esc(p.id)}" aria-label="${esc(p.name)} catalogue"><option value="">Find it automatically</option></select></label>
+          <button class="as-btn as-btn-sm" type="button" data-cats="${esc(p.id)}">List catalogues</button>` : ''}
+        <button class="as-btn as-btn-sm" type="button" data-fetch="${esc(p.id)}" ${p.configured && p.sku ? '' : 'disabled'}>Fetch colours</button>
+      </div>
+    </div>`).join('');
+}
+
+$('pv-partners').addEventListener('click', async e => {
+  const cats = e.target.closest('button[data-cats]');
+  const fetchBtn = e.target.closest('button[data-fetch]');
+  $('pv-errors').innerHTML = '';
+  if (cats) {
+    const id = cats.dataset.cats;
+    cats.disabled = true;
+    try {
+      const list = await api(pvBase() + '/catalogues?partner=' + encodeURIComponent(id));
+      const sel = $('pv-cat-' + id);
+      sel.innerHTML = '<option value="">Find it automatically</option>' +
+        list.map(c => `<option value="${esc(c.id)}">${esc(c.title || c.id)}</option>`).join('');
+    } catch (err) { showErrors($('pv-errors'), err); }
+    cats.disabled = false;
+  }
+  if (fetchBtn) {
+    const id = fetchBtn.dataset.fetch;
+    const sel = $('pv-cat-' + id);
+    fetchBtn.disabled = true;
+    fetchBtn.textContent = 'Fetching…';
+    try {
+      pv = await api(pvBase() + '/fetch', { method: 'POST',
+        body: JSON.stringify({ partner: id, catalogue: sel ? sel.value || null : null }) });
+      renderColours();
+    } catch (err) { showErrors($('pv-errors'), err); }
+    fetchBtn.disabled = false;
+    fetchBtn.textContent = 'Fetch colours';
+  }
+});
+
+function renderColours() {
+  const sold = new Map((pvInfo.colours || []).map(c => [c.key, c]));
+  const name = (pvInfo.partners.find(p => p.id === pv.partner) || {}).name || pv.partner;
+  const fetched = new Set(pv.colours.map(c => c.key));
+  const firstTime = sold.size === 0;
+  const rows = pv.colours.map(c => ({ ...c, sell: firstTime || sold.has(c.key), made: true }))
+    .concat([...sold.values()].filter(c => !fetched.has(c.key))
+      .map(c => ({ key: c.key, label: c.label, hex: c.hex, partnerLabel: null, sizes: [], countries: 0, sell: true, made: false })));
+  $('pv-summary').textContent = `${name} makes ${pv.colours.length} colour${pv.colours.length === 1 ? '' : 's'} in ${pv.variants.length} variants for ${pv.sku}.`;
+  $('pv-rows').innerHTML = rows.map((c, i) => `
+    <tr data-key="${esc(c.key)}">
+      <td><input type="checkbox" class="pv-sell" id="pv-sell-${i}" ${c.sell ? 'checked' : ''} aria-label="Sell ${esc(c.label)}"></td>
+      <td><input type="color" class="pv-hex" id="pv-hex-${i}" value="${esc(c.hex || '#888888')}" aria-label="Swatch for ${esc(c.label)}">${c.hex ? '' : '<span class="fa-help"> pick</span>'}</td>
+      <td class="name"><input type="text" class="as-input pv-label" id="pv-label-${i}" value="${esc(c.label)}" aria-label="Name shown to clients"></td>
+      <td>${c.made ? esc(c.partnerLabel) : `<span class="fa-help">Not made by ${esc(name)}</span>`}</td>
+      <td>${esc((c.sizes || []).join(', ')) || '—'}</td>
+      <td class="num">${c.countries || '—'}</td>
+    </tr>`).join('');
+  $('pv-sizes').checked = !(pvInfo.sizes || []).length && pv.sizes.length > 0;
+  $('pv-status').textContent = '';
+  $('pv-result').hidden = false;
+}
+
+$('pv-all').addEventListener('click', () => document.querySelectorAll('#pv-rows .pv-sell').forEach(b => b.checked = true));
+$('pv-none').addEventListener('click', () => document.querySelectorAll('#pv-rows .pv-sell').forEach(b => b.checked = false));
+
+$('pv-save').addEventListener('click', async () => {
+  if (!pv) return;
+  $('pv-errors').innerHTML = '';
+  const colours = [...document.querySelectorAll('#pv-rows tr')]
+    .filter(tr => tr.querySelector('.pv-sell').checked)
+    .map(tr => ({ key: tr.dataset.key, label: tr.querySelector('.pv-label').value.trim(), hex: tr.querySelector('.pv-hex').value }));
+  const body = { partner: pv.partner, variants: pv.variants, colours,
+    sizes: $('pv-sizes').checked ? pv.sizes : null };
+  $('pv-save').disabled = true;
+  try {
+    pvInfo = await api(pvBase(), { method: 'PUT', body: JSON.stringify(body) });
+    renderPartners();
+    $('pv-status').textContent = `Saved ${colours.length} colour${colours.length === 1 ? '' : 's'}`;
+    const id = current.id;
+    all = await api(BASE);
+    const fresh = all.find(t => t.id === id);
+    if (fresh) { current = fresh; $('f-options').value = pretty(fresh.optionsSchema); }
+  } catch (err) { showErrors($('pv-errors'), err); }
+  $('pv-save').disabled = false;
 });
 
 load();

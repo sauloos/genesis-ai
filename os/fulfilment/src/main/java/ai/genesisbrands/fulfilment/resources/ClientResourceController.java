@@ -164,12 +164,17 @@ public class ClientResourceController {
     private ResourceView view(ClientResource r) {
         PrintTemplate t = service.templateOf(r);
         return new ResourceView(r.getId(), r.getAssetId(), r.getTemplateId(), t.getName(), t.getCategory(),
-            service.optionsOf(r), choices(t.getOptionsSchemaJson()), r.getStatus(), r.getProofApprovedAt(),
+            service.optionsOf(r), service.choicesFor(t), r.getStatus(), r.getProofApprovedAt(),
             service.renderingAvailable(), r.getCreatedAt());
     }
 
     /** The choices a client may pick, from the template schema: sizes/stocks/colours as {key,label}, quantityTiers. */
     public static Map<String, Object> choices(String schema) {
+        return choices(schema, null);
+    }
+
+    /** As {@link #choices(String)}, keeping only the colours in {@code colours} when it is not null. */
+    public static Map<String, Object> choices(String schema, java.util.Set<String> colours) {
         Map<String, Object> out = new LinkedHashMap<>();
         if (schema == null || schema.isBlank()) return out;
         try {
@@ -180,6 +185,7 @@ public class ClientResourceController {
                 List<Map<String, String>> items = new ArrayList<>();
                 for (JsonNode o : arr) {
                     String key = o.path("key").asText("");
+                    if (colours != null && list.equals("colours") && !colours.contains(key)) continue;
                     items.add(Map.of("key", key, "label", o.path("label").asText(key)));
                 }
                 out.put(list, items);

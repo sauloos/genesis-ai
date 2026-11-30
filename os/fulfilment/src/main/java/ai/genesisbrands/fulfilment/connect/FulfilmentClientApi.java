@@ -64,7 +64,7 @@ public class FulfilmentClientApi {
             .filter(t -> !t.isDigitalOnly())
             .filter(allowed)
             .map(t -> new TemplateView(t.getId(), t.getName(), t.getCategory(), t.getAssetKind(),
-                ClientResourceController.choices(t.getOptionsSchemaJson()),
+                resources.choicesFor(t),
                 safeFromPrice(t, currency), currency))
             .toList();
     }
@@ -86,7 +86,7 @@ public class FulfilmentClientApi {
     public ClientResourceController.ResourceView resource(ClientResource r) {
         PrintTemplate t = resources.templateOf(r);
         return new ClientResourceController.ResourceView(r.getId(), r.getAssetId(), r.getTemplateId(), t.getName(),
-            t.getCategory(), resources.optionsOf(r), ClientResourceController.choices(t.getOptionsSchemaJson()),
+            t.getCategory(), resources.optionsOf(r), resources.choicesFor(t),
             r.getStatus(), r.getProofApprovedAt(), resources.renderingAvailable(), r.getCreatedAt());
     }
 

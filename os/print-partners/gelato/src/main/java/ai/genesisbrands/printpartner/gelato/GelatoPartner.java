@@ -1,9 +1,11 @@
 package ai.genesisbrands.printpartner.gelato;
 
+import ai.genesisbrands.platform.print.PartnerCatalogue;
 import ai.genesisbrands.platform.print.PartnerHttp;
 import ai.genesisbrands.platform.print.PartnerOrder;
 import ai.genesisbrands.platform.print.PartnerQuote;
 import ai.genesisbrands.platform.print.PartnerStatus;
+import ai.genesisbrands.platform.print.PartnerVariant;
 import ai.genesisbrands.platform.print.PrintPartner;
 import ai.genesisbrands.platform.print.PrintPartnerException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -11,7 +13,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
+import java.net.URLEncoder;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -97,6 +103,76 @@ public class GelatoPartner implements PrintPartner {
         if (r.ok()) return true;
         if (r.status() == 400 || r.status() == 409 || r.status() == 422) return false; // too late to cancel
         throw PartnerHttp.failure("Gelato", r);
+    }
+
+    @Override
+    public boolean listsVariants() {
+        return true;
+    }
+
+    @Override
+    public List<PartnerCatalogue> catalogues() {
+        PartnerHttp.Response r = http.get(productUrl("/v3/catalogs"), headers());
+        if (!r.ok()) throw PartnerHttp.failure("Gelato", r);
+        return GelatoCatalogue.parseCatalogs(GelatoMapping.read(r.body()));
+    }
+
+    /**
+     * Reads the base product, finds its catalog (the given one, or the first whose attributes cover
+     * the product's), then searches that catalog for every product sharing the base's attributes
+     * other than colour and size.
+     */
+    @Override
+    public List<PartnerVariant> variants(String sku, String catalogue) {
+        if (sku == null || sku.isBlank()) throw PrintPartnerException.permanent("Set this template's Gelato SKU first.");
+        PartnerHttp.Response pr = http.get(productUrl("/v3/products/" + enc(sku)), headers());
+        if (!pr.ok()) throw PartnerHttp.failure("Gelato", pr);
+        Map<String, String> base = GelatoCatalogue.attributes(GelatoMapping.read(pr.body()));
+        if (base.isEmpty()) throw PrintPartnerException.permanent("Gelato returned no attributes for " + sku + ".");
+
+        String catalogUid = catalogue;
+        GelatoCatalogue.Attributes cat = null;
+        if (catalogUid != null && !catalogUid.isBlank()) {
+            cat = catalog(catalogUid);
+        } else {
+            for (PartnerCatalogue c : catalogues()) {
+                GelatoCatalogue.Attributes a = catalog(c.id());
+                if (GelatoCatalogue.holds(a, base)) { cat = a; catalogUid = c.id(); break; }
+            }
+            if (cat == null) throw PrintPartnerException.permanent("Could not find the Gelato catalog for " + sku + "; choose one.");
+        }
+        String colourAttr = GelatoCatalogue.colourAttribute(base.keySet());
+        String sizeAttr = GelatoCatalogue.sizeAttribute(base.keySet());
+
+        Map<String, PartnerVariant> out = new LinkedHashMap<>();
+        int limit = 100;
+        for (int page = 0; page < 30; page++) {
+            PartnerHttp.Response r = http.postJson(productUrl("/v3/catalogs/" + enc(catalogUid) + "/products:search"),
+                GelatoCatalogue.searchBody(base, colourAttr, sizeAttr, limit, page * limit), headers());
+            if (!r.ok()) throw PartnerHttp.failure("Gelato", r);
+            List<com.fasterxml.jackson.databind.JsonNode> found = GelatoCatalogue.products(GelatoMapping.read(r.body()));
+            for (var p : found) {
+                PartnerVariant v = GelatoCatalogue.variant(p, cat, colourAttr, sizeAttr);
+                if (!v.sku().isBlank()) out.putIfAbsent(v.sku(), v);
+            }
+            if (found.size() < limit) break;
+        }
+        return new ArrayList<>(out.values());
+    }
+
+    private GelatoCatalogue.Attributes catalog(String uid) {
+        PartnerHttp.Response r = http.get(productUrl("/v3/catalogs/" + enc(uid)), headers());
+        if (!r.ok()) throw PartnerHttp.failure("Gelato", r);
+        return GelatoCatalogue.parseCatalog(GelatoMapping.read(r.body()));
+    }
+
+    private String productUrl(String path) {
+        String base = props.getProductBaseUrl();
+        return (base.endsWith("/") ? base.substring(0, base.length() - 1) : base) + path;
+    }
+
+    private static String enc(String s) {
+        return URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     @Override

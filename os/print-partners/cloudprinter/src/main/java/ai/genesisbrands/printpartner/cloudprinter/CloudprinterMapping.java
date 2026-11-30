@@ -62,6 +62,24 @@ final class CloudprinterMapping {
         return n.toString();
     }
 
+    /**
+     * {@code POST /products/info}: the product's options. Colour choices are options whose type
+     * names a colour; each becomes a variant ordered as the same product plus that option. // VERIFY
+     * against a real apparel product: the documented examples are books.
+     */
+    static java.util.List<ai.genesisbrands.platform.print.PartnerVariant> parseVariants(String sku, JsonNode info) {
+        java.util.List<ai.genesisbrands.platform.print.PartnerVariant> out = new java.util.ArrayList<>();
+        for (JsonNode o : info.path("options")) {
+            String type = o.path("type").asText("").toLowerCase(java.util.Locale.ROOT);
+            String ref = o.path("reference").asText("");
+            if (ref.isBlank() || !(type.contains("colour") || type.contains("color"))) continue;
+            if (type.contains("paper") || type.contains("print")) continue; // print colour modes, not product colours
+            out.add(new ai.genesisbrands.platform.print.PartnerVariant(sku, ref, text(o, "note", ref), null, null,
+                java.util.Map.of("colour", ref), java.util.List.of()));
+        }
+        return out;
+    }
+
     static String shippingLevel(String neutral) {
         return "express".equals(neutral) ? "cp_fast" : "cp_saver"; // VERIFY against API docs
     }

@@ -17,7 +17,7 @@ import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ShippingAddress;
 import ai.genesisbrands.fulfilment.ShippingAddressRepository;
-import ai.genesisbrands.fulfilment.routing.PartnerSkus;
+import ai.genesisbrands.fulfilment.routing.PartnerVariants;
 import ai.genesisbrands.platform.print.PartnerOrder;
 import ai.genesisbrands.platform.print.PartnerOrderLine;
 import ai.genesisbrands.platform.print.PartnerStatus;
@@ -390,10 +390,12 @@ public class PrintOrderService {
 
         PrintPartnerException last = null;
         for (PrintPartner p : candidates) {
-            String sku = PartnerSkus.skuFor(template, p.partnerId()).orElse(null);
-            if (sku == null) continue;
+            PartnerVariants.Resolved variant = PartnerVariants.resolve(template, p.partnerId(), readOptions(line), shipTo.country())
+                .orElse(null);
+            if (variant == null) continue;
+            String sku = variant.sku();
             PartnerOrder po = new PartnerOrder(o.getId(), o.getIdempotencyKey() + ":" + line.getId(),
-                List.of(new PartnerOrderLine(line.getId(), sku, line.getQuantity(), readOptions(line), files)),
+                List.of(new PartnerOrderLine(line.getId(), sku, line.getQuantity(), variant.options(), files)),
                 shipTo, o.getCurrency(), null);
             try {
                 PartnerStatus st = p.submit(po);

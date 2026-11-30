@@ -6,6 +6,7 @@ import ai.genesisbrands.fulfilment.PricingRuleRepository;
 import ai.genesisbrands.fulfilment.PricingService;
 import ai.genesisbrands.fulfilment.PrintRouter;
 import ai.genesisbrands.fulfilment.PrintTemplate;
+import ai.genesisbrands.fulfilment.routing.PartnerVariants;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.platform.print.PartnerOrder;
 import ai.genesisbrands.platform.print.PartnerOrderLine;
@@ -250,11 +251,12 @@ public class PricingServiceImpl implements PricingService {
         PrintRouter r = router.getIfAvailable();
         if (r != null) {
             try {
-                Map<String, String> skus = stringMap(template.getPartnerSkusJson());
+                Map<String, String> chosen = new LinkedHashMap<>();
+                options.forEach((k, v) -> { if (!"rush".equals(k) && v != null) chosen.put(k, String.valueOf(v)); });
                 for (PrintPartner partner : r.candidates(template, country)) {
-                    String sku = skus.get(partner.partnerId());
-                    if (sku == null) continue;
-                    PartnerQuote pq = partner.quote(partnerOrder(resource, sku, quantity, country, currency, options));
+                    PartnerVariants.Resolved variant = PartnerVariants.resolve(template, partner.partnerId(), chosen, country).orElse(null);
+                    if (variant == null) continue;
+                    PartnerQuote pq = partner.quote(partnerOrder(resource, variant.sku(), quantity, country, currency, variant.options()));
                     if (pq == null || !currency.equalsIgnoreCase(pq.currency()) || pq.lines().isEmpty()) continue;
                     BigDecimal lineCost = pq.lines().get(0).lineCost();
                     BigDecimal unit = lineCost.divide(BigDecimal.valueOf(quantity), 4, RoundingMode.HALF_UP);
@@ -272,9 +274,7 @@ public class PricingServiceImpl implements PricingService {
     }
 
     private PartnerOrder partnerOrder(ClientResource resource, String sku, int quantity, String country,
-                                      String currency, Map<String, Object> options) {
-        Map<String, String> opts = new LinkedHashMap<>();
-        options.forEach((k, v) -> { if (!"rush".equals(k) && v != null) opts.put(k, String.valueOf(v)); });
+                                      String currency, Map<String, String> opts) {
         ShipTo to = new ShipTo(null, null, null, null, null, null, null, country, null, null);
         return new PartnerOrder(null, null,
             List.of(new PartnerOrderLine(resource.getId(), sku, quantity, opts, Map.of())), to, currency, null);
@@ -326,12 +326,6 @@ public class PricingServiceImpl implements PricingService {
         } catch (Exception e) {
             return Map.of();
         }
-    }
-
-    private Map<String, String> stringMap(String text) {
-        Map<String, String> out = new LinkedHashMap<>();
-        parseMap(text).forEach((k, v) -> { if (v != null) out.put(k, String.valueOf(v)); });
-        return out;
     }
 
     private static BigDecimal number(Object v, Number fallback) {
