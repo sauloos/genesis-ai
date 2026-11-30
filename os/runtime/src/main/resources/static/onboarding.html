@@ -37,6 +37,7 @@
   .step-detail {
     margin-top: 10px; font-size: 12px; color: var(--theme-text-muted); background: var(--theme-card-bg);
     border: 1px solid var(--theme-card-border); border-radius: 8px; padding: 8px 12px; line-height: 1.6;
+    overflow-wrap: anywhere;
   }
   .step-detail code, .step-desc code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; background: var(--theme-card-bg-hover); padding: 1px 5px; border-radius: 3px; }
   .step-detail strong { color: var(--theme-text-primary); }
@@ -297,21 +298,23 @@ async function checkHealth() {
 // ── Step 2 — Theme configured ──────────────────────────────────
 async function checkTheme() {
   try {
-    const theme = await apiFetch('/api/themes/active');
-    const hasLogo    = theme && (theme.logoUrl || theme.hasLogo || theme.logo);
-    // "default" primary colours in common design systems
-    const DEFAULT_COLORS = new Set(['#000000', '#ffffff', '#0000ff', '#ff0000', null, undefined, '']);
-    const primary = theme && (theme.primaryColor || theme.primary || theme.color);
-    const hasColor = primary && !DEFAULT_COLORS.has(primary.toLowerCase ? primary.toLowerCase() : primary);
+    const themes = await apiFetch('/api/themes');
+    const theme = (themes || []).find(t => t.active) || null;
+    let hasLogo = false;
+    if (theme) {
+      const logo = await fetch('/api/themes/active/logo', { method: 'HEAD', credentials: 'include' }).catch(() => null);
+      hasLogo = !!(logo && logo.ok);
+    }
+    // The palette lives in the theme's CSS; a theme that sets its own primary token counts.
+    const hasColor = !!(theme && /--theme-(primary|accent)\s*:/.test(theme.cssContent || ''));
 
     const ok = !!(hasLogo && hasColor);
-    let detail = '';
+    let detail = theme ? '' : '<span class="as-pill as-pill-warn">⚠ No active theme</span>';
     if (theme) {
       const logoStatus  = hasLogo  ? `<span class="as-pill as-pill-ok">✓ Logo set</span>` : `<span class="as-pill as-pill-warn">⚠ No logo</span>`;
-      const colorStatus = hasColor ? `<span class="as-pill as-pill-ok">✓ Primary colour set</span>` : `<span class="as-pill as-pill-warn">⚠ Using default colour</span>`;
+      const colorStatus = hasColor ? `<span class="as-pill as-pill-ok">✓ Colours set</span>` : `<span class="as-pill as-pill-warn">⚠ Using default colours</span>`;
       const name = theme.name ? ` Active theme: <strong>${escHtml(theme.name)}</strong>&nbsp;&nbsp;` : '';
       detail = `${name}${logoStatus}&nbsp;&nbsp;${colorStatus}`;
-      if (primary) detail += `&nbsp;&nbsp;<code>${escHtml(primary)}</code>`;
     }
     setStatus(2, ok, detail, !ok);
   } catch (e) {
