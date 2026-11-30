@@ -1,0 +1,3 @@
+/* Genesis Brands' Consultant live view: brand-specific styling lives here, loaded by agent-loader.js
+   next to brands-live.js. Tokens only. */
+.cc-view .cc-plans-link { color: var(--av-text-strong); }

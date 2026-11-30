@@ -7,7 +7,9 @@ const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-k
 export async function mount(container, widget, ctx) {
   try {
     const res = await fetch('/api/auth/me', { headers: HEADERS });
-    if (!res.ok) return; // not signed in — render nothing
+    if (!res.ok) return;
+    const me = await res.json().catch(() => ({}));
+    if (me.authenticated === false) return; // not signed in — render nothing
   } catch (e) {
     return;
   }

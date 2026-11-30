@@ -33,7 +33,8 @@ public class ShareController {
 
     @GetMapping(value = "/share/{engagementId}/{direction}", produces = "text/html;charset=UTF-8")
     public ResponseEntity<String> sharePage(@PathVariable String engagementId,
-                                             @PathVariable String direction) {
+                                             @PathVariable String direction,
+                                             jakarta.servlet.http.HttpServletRequest request) {
         Engagement e = engagementRepo.findById(engagementId).orElse(null);
         if (e == null || e.getStatus() != Engagement.Status.DONE) {
             return ResponseEntity.notFound().build();
@@ -52,14 +53,29 @@ public class ShareController {
         String thumbnailUrl = "/api/engagements/" + engagementId
             + "/directions/" + dir.direction().toLowerCase() + "/thumbnail";
 
+        // og:image / twitter:image must be absolute: crawlers do not run scripts or resolve against the page.
+        String origin = origin(request);
         String html = SharePageHtml.render(
             engagementId, dir.direction().toLowerCase(),
-            brandName, tagline, directionLabel, thumbnailUrl
+            brandName, tagline, directionLabel, thumbnailUrl, origin + thumbnailUrl
         );
         return ResponseEntity.ok()
             .header(HttpHeaders.CACHE_CONTROL, "public, max-age=3600")
             .header(HttpHeaders.CONTENT_TYPE, "text/html;charset=UTF-8")
             .body(html);
+    }
+
+    /** Scheme and host as the visitor reached us, honouring the proxy's forwarded headers. */
+    static String origin(jakarta.servlet.http.HttpServletRequest request) {
+        String proto = firstValue(request.getHeader("X-Forwarded-Proto"), request.getScheme());
+        String host = firstValue(request.getHeader("X-Forwarded-Host"), request.getHeader("Host"));
+        if (host == null) host = request.getServerName();
+        return proto + "://" + host;
+    }
+
+    private static String firstValue(String header, String fallback) {
+        if (header == null || header.isBlank()) return fallback;
+        return header.split(",")[0].trim();
     }
 
     private DirectionOutput findDirection(Engagement e, String direction) {

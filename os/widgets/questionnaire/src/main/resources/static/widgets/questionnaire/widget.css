@@ -154,3 +154,8 @@
   .widget-questionnaire { padding: 16px; }
   .widget-questionnaire .q-embed-tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* The host page already draws the card; under 600px a second border and gutter is a card in a card. */
+@media (max-width: 599px) {
+  .widget-questionnaire { border: none; border-radius: 0; padding: 0; }
+}

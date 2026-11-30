@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 public class PageController {
 
     private static final String SLUG_MARKER = "<!--PF_SLUG_INJECT-->";
+    private static final String HEAD_MARKER = "<!--PF_HEAD_INJECT-->";
     private static final String THEME_MARKER = "<!--PF_THEME_INJECT-->";
     private static final String DEFAULT_THEME_STYLES_URL = "/api/themes/active/styles.css";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -34,8 +35,24 @@ public class PageController {
     @Value("${genesis.google-oauth.client-id:}")
     private String googleOauthClientId;
 
-    public PageController(PageFlowRepository pageFlowRepo) {
+    /** The product's display name, used in page titles. A tenant sets genesis.product.name. */
+    @Value("${genesis.product.name:Genesis AI}")
+    private String productName;
+
+    private final ai.genesisbrands.service.ThemeService themeService;
+
+    public PageController(PageFlowRepository pageFlowRepo, ai.genesisbrands.service.ThemeService themeService) {
         this.pageFlowRepo = pageFlowRepo;
+        this.themeService = themeService;
+    }
+
+    static String esc(String s) {
+        return s == null ? "" : s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+    }
+
+    /** "Sign in · Product", or just the product when the page has no name. */
+    static String pageTitle(String pageName, String product) {
+        return pageName == null || pageName.isBlank() ? product : pageName + " \u00b7 " + product;
     }
 
     private static String readClasspathResource(String path) {
@@ -69,8 +86,16 @@ public class PageController {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        String themeStylesUrl = slug == null ? DEFAULT_THEME_STYLES_URL
-            : pageFlowRepo.findLiveByRoute(rootPrefix, slug).map(PageController::themeStylesUrl).orElse(DEFAULT_THEME_STYLES_URL);
+        java.util.Optional<PageFlow> liveFlow = slug == null ? java.util.Optional.empty() : pageFlowRepo.findLiveByRoute(rootPrefix, slug);
+        String themeStylesUrl = liveFlow.map(PageController::themeStylesUrl).orElse(DEFAULT_THEME_STYLES_URL);
+        String title = pageTitle(liveFlow.map(PageFlow::getName).orElse(null), productName);
+        String metaDescription = themeService.getActiveMetaDescription().orElse("");
+        String headTags = "<title>" + esc(title) + "</title>"
+            + "<link rel=\"icon\" href=\"/api/themes/active/favicon\">"
+            + (metaDescription.isEmpty() ? "" : "<meta name=\"description\" content=\"" + esc(metaDescription) + "\">")
+            + "<meta property=\"og:title\" content=\"" + esc(title) + "\">"
+            + (metaDescription.isEmpty() ? "" : "<meta property=\"og:description\" content=\"" + esc(metaDescription) + "\">")
+            ;
         // The client's brand variant goes after the theme CSS, only for a signed-in client and only
         // on flows that use the active theme (a flow's own theme override is left alone).
         boolean activeTheme = themeStylesUrl.equals(DEFAULT_THEME_STYLES_URL);
@@ -80,6 +105,7 @@ public class PageController {
         String html = flowRuntimeTemplate
             .replace(SLUG_MARKER, "<script>window.__PF_SLUG__ = " + slugJson + "; window.__PF_ROOT_PREFIX__ = " + rootPrefixJson
                 + "; window.__PF_GOOGLE_CLIENT_ID__ = " + googleClientIdJson + ";</script>")
+            .replace(HEAD_MARKER + "<title>Genesis AI</title>", headTags)
             .replace(THEME_MARKER, "<link rel=\"stylesheet\" href=\"" + themeStylesUrl + "\">" + brandLink);
         return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(html);
     }

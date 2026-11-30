@@ -23,4 +23,9 @@
   text-transform: uppercase; letter-spacing: 0.5px; color: var(--theme-text-muted);
 }
 .wl-divider::before, .wl-divider::after { content: ''; flex: 1; height: 1px; background: var(--theme-card-border); }
-.wl-google-btn { display: flex; justify-content: center; }
+.wl-google-btn { display: flex; justify-content: center; width: 100%; }
+.wl-form { display: flex; flex-direction: column; }
+.wl-field[hidden] { display: none; }
+.wl-legal { margin-top: 14px; font-size: 12px; line-height: 1.5; color: var(--theme-text-muted); text-align: center; }
+.wl-legal a { color: inherit; text-decoration: underline; }
+.wl-tab:focus-visible, .wl-submit-btn:focus-visible, .wl-field input:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }

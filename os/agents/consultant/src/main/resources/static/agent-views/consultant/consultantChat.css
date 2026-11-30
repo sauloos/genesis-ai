@@ -55,7 +55,9 @@
 .cc-msg-error .cc-msg-bubble { background: var(--av-danger-bg); color: var(--av-danger); }
 
 .cc-composer { flex: 0 0 auto; display: flex; gap: 10px; padding-top: 12px; border-top: 1px solid var(--av-border-subtle); }
-.cc-input { flex: 1 1 auto; border: 1px solid var(--av-border); border-radius: 20px; padding: 10px 16px;
+.cc-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.cc-plans-link { color: inherit; font-weight: 600; text-decoration: underline; }
+.cc-input { flex: 1 1 auto; resize: none; max-height: 160px; line-height: 1.4; border: 1px solid var(--av-border); border-radius: 20px; padding: 10px 16px;
   background: var(--av-input-bg); color: var(--av-text);
   font-size: 13px; font-family: inherit; }
 .cc-input:disabled { background: var(--av-input-disabled-bg); }

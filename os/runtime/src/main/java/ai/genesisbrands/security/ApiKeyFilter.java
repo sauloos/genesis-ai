@@ -50,7 +50,7 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         // shared key, which ships in public JS.
         if (!path.startsWith("/api/") || path.equals("/api/waitlist") || path.startsWith("/api/assets/")
                 || path.startsWith("/api/admin/") || path.equals("/api/themes/active/styles.css")
-                || path.equals("/api/themes/active/logo") || isPaymentWebhook
+                || path.equals("/api/themes/active/logo") || path.equals("/api/themes/active/favicon") || isPaymentWebhook
                 || path.startsWith("/api/connect/") || exemptions.stream().anyMatch(e -> e.exempts(path))) {
             chain.doFilter(req, res);
             return;

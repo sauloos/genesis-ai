@@ -41,6 +41,19 @@ public class Theme {
     @Column(name = "logo_content_type", length = 64)
     private String logoContentType;
 
+    /** Shown as the page's meta description (flow-runtime head). Optional. */
+    @Column(name = "meta_description", columnDefinition = "TEXT")
+    private String metaDescription;
+
+    @Lob
+    @Column(name = "favicon_content")
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private byte[] faviconContent;
+
+    @Column(name = "favicon_content_type", length = 64)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String faviconContentType;
+
     /** BASE (also when null, for rows written before variants existed) or CLIENT. */
     @Enumerated(EnumType.STRING)
     @Column(length = 16)

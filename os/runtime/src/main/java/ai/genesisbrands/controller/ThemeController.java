@@ -72,6 +72,16 @@ public class ThemeController {
             .body(logo.getKey());
     }
 
+    @GetMapping("/active/favicon")
+    @Operation(summary = "Serve the active theme's favicon (falls back to its logo)")
+    public ResponseEntity<byte[]> activeFavicon() {
+        Map.Entry<byte[], String> icon = themeService.getActiveFavicon();
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(icon.getValue()))
+            .cacheControl(org.springframework.http.CacheControl.maxAge(java.time.Duration.ofHours(1)).cachePublic())
+            .body(icon.getKey());
+    }
+
     @PutMapping("/{id}/activate")
     @Operation(summary = "Activate a theme — takes effect on next page load")
     public Theme activate(@PathVariable String id) {

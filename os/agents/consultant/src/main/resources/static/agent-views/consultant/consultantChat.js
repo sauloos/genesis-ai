@@ -59,7 +59,7 @@ async function streamChat(conversationId, message, onToken) {
 
 function appendMessage(list, role, text) {
   const bubble = document.createElement('div');
-  bubble.className = `cc-msg cc-msg-${role}`;
+  bubble.classList.add('cc-msg', `cc-msg-${role}`);
   bubble.innerHTML = `<div class="cc-msg-bubble"></div>`;
   bubble.querySelector('.cc-msg-bubble').textContent = text;
   list.appendChild(bubble);
@@ -78,17 +78,38 @@ function formatDate(iso) {
     d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
+// Reset moment in the client's own day and time. Uses the server's instant when it sends
+// one (resetsAt), else the next Monday 00:00 UTC, which is when weekly rounds roll over.
+export function resetLabelFor(status, now = new Date()) {
+  let at = status && status.resetsAt ? new Date(status.resetsAt) : null;
+  if (!at || Number.isNaN(at.getTime())) {
+    at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    at.setUTCDate(at.getUTCDate() + ((8 - at.getUTCDay()) % 7 || 7));
+  }
+  return new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(at);
+}
+
+function plansLink(url, label) {
+  return `<a class="cc-plans-link" href="${esc(url)}">${esc(label)}</a>`;
+}
+
 const DEFAULT_TEXT = {
   loading: 'Loading your consultant…',
   signIn: 'Sign in to chat with your consultant.',
   notReady: 'Your consultant isn\'t available for this account yet.',
   placeholder: 'Ask your consultant…',
+  label: 'Message to your consultant',
+  logLabel: 'Conversation',
+  limitReached: 'You\'ve used all your weekly consultant rounds.',
+  upgrade: 'See plans',
   empty: 'Ask anything — your consultant knows your account and the knowledge base.',
 };
 
-export async function mountConsultantChat(container, options = {}) {
+export async function mountConsultantChat(container, options = {}, ctx = {}) {
   const text = { ...DEFAULT_TEXT, ...options };
-  container.className = 'av-view cc-view';
+  const quotaStatusUrl = ctx.quotaStatusUrl || options.quotaStatusUrl;
+  const plansUrl = ctx.plansUrl || options.plansUrl || '/live/subscribe';
+  container.classList.add('av-view', 'cc-view');
   container.innerHTML = `<div class="av-value">${esc(text.loading)}</div>`;
 
   // Fetching conversations first both doubles as the auth/brand-readiness gate check
@@ -107,13 +128,15 @@ export async function mountConsultantChat(container, options = {}) {
     return;
   }
 
+  const inputId = `cc-input-${Math.random().toString(36).slice(2, 9)}`;
   container.innerHTML = `
     <div class="cc-quota-bar" hidden></div>
     <div class="cc-tabs"></div>
     <div class="cc-panel cc-panel-conversation">
-      <div class="cc-messages"></div>
+      <div class="cc-messages" role="log" aria-live="polite" aria-relevant="additions text" aria-label="${esc(text.logLabel)}"></div>
       <form class="cc-composer">
-        <input class="cc-input" type="text" placeholder="${esc(text.placeholder)}" autocomplete="off" />
+        <label class="cc-label" for="${inputId}">${esc(text.label)}</label>
+        <textarea class="cc-input" id="${inputId}" rows="1" placeholder="${esc(text.placeholder)}" autocomplete="off"></textarea>
         <button class="cc-send" type="submit">Send</button>
       </form>
     </div>
@@ -146,14 +169,9 @@ export async function mountConsultantChat(container, options = {}) {
     }
     const rem = status.consultantRoundsRemaining ?? 0;
     const total = status.consultantRoundsPerWeek ?? 0;
-    // Reset day is next Monday.
-    const now = new Date();
-    const daysUntilMonday = (8 - now.getDay()) % 7 || 7;
-    const resetDay = new Date(now);
-    resetDay.setDate(now.getDate() + daysUntilMonday);
-    const resetLabel = resetDay.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+    const resetLabel = resetLabelFor(status);
     quotaBar.innerHTML = `
-      <span class="cc-quota-bar-msg">You have <strong>${rem}</strong> of ${total} weekly rounds remaining. Resets ${resetLabel}.</span>
+      <span class="cc-quota-bar-msg">You have <strong>${rem}</strong> of ${total} weekly rounds remaining. Resets ${esc(resetLabel)}. ${plansLink(plansUrl, text.upgrade)}</span>
       <button class="cc-quota-bar-dismiss" type="button" title="Dismiss">×</button>
     `;
     quotaBar.querySelector('.cc-quota-bar-dismiss').onclick = () => {
@@ -163,9 +181,9 @@ export async function mountConsultantChat(container, options = {}) {
     quotaBar.hidden = false;
   }
   async function refreshQuota() {
-    if (!options.quotaStatusUrl) return;
+    if (!quotaStatusUrl) return;
     try {
-      const status = await fetchJson(options.quotaStatusUrl);
+      const status = await fetchJson(quotaStatusUrl);
       updateQuotaBanner(status);
     } catch (_) { /* quota display is best-effort */ }
   }
@@ -317,6 +335,12 @@ export async function mountConsultantChat(container, options = {}) {
   renderEmptyState();
   refreshQuota();
 
+  const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 160) + 'px'; };
+  input.addEventListener('input', grow);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+  });
+
   form.onsubmit = async (e) => {
     e.preventDefault();
     const message = input.value.trim();
@@ -327,6 +351,7 @@ export async function mountConsultantChat(container, options = {}) {
     list.querySelector('.cc-empty')?.remove();
     appendMessage(list, 'user', message);
     input.value = '';
+    grow();
     input.disabled = true;
     sendBtn.disabled = true;
 
@@ -354,7 +379,9 @@ export async function mountConsultantChat(container, options = {}) {
       textEl.textContent = '';
       assistantBubble.classList.add('cc-msg-error');
       if (err.status === 429) {
-        textEl.textContent = "You've used all your weekly consultant rounds. Your quota resets on Monday — upgrade your plan for more.";
+        let status = null;
+        if (quotaStatusUrl) status = await fetchJson(quotaStatusUrl).catch(() => null);
+        textEl.innerHTML = `${esc(text.limitReached)} Your rounds reset ${esc(resetLabelFor(status))}. ${plansLink(plansUrl, text.upgrade)} for more.`;
         refreshQuota();
       } else {
         textEl.textContent = err.message || 'Something went wrong — please try again.';

@@ -73,6 +73,8 @@ springdoc:
 
 genesis:
   environment: ${APP_ENV:dev}
+  product:
+    name: Genesis Brands
   fulfilment:
     generation:
       # Layer 1 rubric appended to every <agent>-evaluator review (an on_demand module).
