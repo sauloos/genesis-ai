@@ -4,286 +4,71 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Genesis AI — Products</title>
+<link rel="stylesheet" href="/admin-shell.css">
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-  :root {
-    --theme-bg-image: url('/bg-earth.jpg');
-    --theme-bg-transform: rotate(180deg);
-    --theme-bg-overlay: rgba(0, 0, 10, 0.75);
-    --theme-body-bg: #0a0b12;
-    --theme-text-primary: #f2f2f2;
-    --theme-text-muted: rgba(255, 255, 255, 0.5);
-    --theme-text-label: rgba(255, 255, 255, 0.4);
-    --theme-card-bg: rgba(255, 255, 255, 0.05);
-    --theme-card-bg-hover: rgba(255, 255, 255, 0.12);
-    --theme-card-border: rgba(255, 255, 255, 0.1);
-    --theme-card-shadow: rgba(0, 0, 0, 0.3);
-    --theme-divider: rgba(255, 255, 255, 0.07);
-    --theme-backdrop: none;
-  }
-
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-         background: var(--theme-body-bg); display: flex; height: 100vh; overflow: hidden; color: var(--theme-text-primary); }
-  body::before {
-    content: ''; position: fixed; inset: 0; z-index: -2;
-    background: var(--theme-bg-image) var(--theme-bg-position, center center) / var(--theme-bg-size, cover) no-repeat;
-    transform: var(--theme-bg-transform, none);
-  }
-  body::after {
-    content: ''; position: fixed; inset: 0; z-index: -1;
-    background: var(--theme-bg-overlay);
-  }
-
-  /* ── Sidebar ── */
-  #sidebar {
-    width: 260px; min-width: 260px; background: #111; display: flex;
-    flex-direction: column; border-right: 1px solid #222;
-  }
-  #sidebar-header { padding: 20px 16px 12px; border-bottom: 1px solid #222; position: relative; }
-  .sidebar-logo {
-    height: 22px; width: auto; aspect-ratio: 805 / 220; display: block; margin-bottom: 4px;
-    background-color: #f2f2f2;
-    -webkit-mask-image: url(/api/themes/active/logo);
-    mask-image: url(/api/themes/active/logo);
-    -webkit-mask-size: contain; mask-size: contain;
-    -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-    -webkit-mask-position: center; mask-position: center;
-  }
-  #sidebar-header p  { color: #666; font-size: 11px; margin-top: 2px; }
-  .mode-badge {
-    display: inline-block; margin-top: 8px; padding: 3px 9px;
-    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
-    color: #6fe0a5; background: rgba(111,224,165,0.12); border: 1px solid rgba(111,224,165,0.3);
-    border-radius: 20px;
-  }
-
-  /* ── Nav menu (hamburger) ── */
-  #nav-toggle {
-    position: absolute; top: 16px; right: 12px; width: 26px; height: 26px;
-    background: none; border: none; color: #888; cursor: pointer;
-    display: flex; align-items: center; justify-content: center; border-radius: 5px;
-    transition: background 0.15s, color 0.15s;
-  }
-  #nav-toggle:hover { background: #1e1e1e; color: #fff; }
-  #nav-menu {
-    display: none; position: absolute; top: 100%; right: 12px; margin-top: 6px;
-    background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 8px;
-    overflow: hidden; z-index: 20; min-width: 150px;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
-  }
-  #nav-menu.open { display: block; }
-  #nav-menu .nav-item {
-    display: block; padding: 9px 14px; font-size: 13px; color: #ccc;
-    text-decoration: none; transition: background 0.15s, color 0.15s;
-  }
-  #nav-menu .nav-item:hover { background: #242424; color: #fff; }
-  #nav-menu .nav-item.active {
-    color: #fff; font-weight: 600; background: #222; pointer-events: none;
-  }
-
-  #new-p-btn {
-    margin: 8px 12px; padding: 10px 14px; background: #1a1a1a; border: 1px solid #333;
-    border-radius: 8px; color: #fff; font-size: 13px; font-weight: 500;
-    cursor: pointer; display: flex; align-items: center; gap: 8px; transition: background 0.15s;
-  }
-  #new-p-btn:hover { background: #222; }
-
-  #p-list { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
-  #p-list::-webkit-scrollbar { width: 4px; }
-  #p-list::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
-
-  .p-item {
-    padding: 9px 10px; border-radius: 7px; cursor: pointer; margin-bottom: 2px;
-    display: flex; align-items: center; justify-content: space-between;
-  }
-  .p-item:hover { background: #1c1c1c; }
-  .p-item.active { background: #222; }
-  .p-meta { flex: 1; min-width: 0; }
-  .p-name { color: #ccc; font-size: 13px; white-space: nowrap; overflow: hidden;
-                  text-overflow: ellipsis; }
+  .p-item .p-meta { flex: 1; min-width: 0; }
+  .p-item .p-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .p-item.active .p-name { color: #fff; }
-  .pill {
-    font-size: 10px; padding: 1px 5px; border-radius: 3px; margin-top: 3px;
-    display: inline-block; font-weight: 500; text-transform: uppercase; letter-spacing: 0.3px;
-  }
-  .pill-onetime   { background: #1a2a3a; color: #6fb8e0; }
-  .pill-recurring { background: #2a1a3a; color: #b06fe0; }
-  .pill-inactive  { background: #262626; color: #666; margin-left: 4px; }
-  .p-delete {
-    opacity: 0; background: none; border: none; color: #666; cursor: pointer;
-    padding: 2px 4px; border-radius: 4px; font-size: 14px; flex-shrink: 0;
-    transition: opacity 0.15s, color 0.15s;
-  }
-  .p-item:hover .p-delete { opacity: 1; }
-  .p-delete:hover { color: #ff6b6b; }
+  .pill { font-size: 10px; padding: 1px 5px; border-radius: 3px; margin-top: 3px; display: inline-block; font-weight: 500; text-transform: uppercase; letter-spacing: 0.3px; }
+  .pill-onetime   { background: color-mix(in srgb, var(--theme-info) 15%, transparent); color: var(--theme-info); }
+  .pill-recurring { background: color-mix(in srgb, var(--theme-violet) 15%, transparent); color: var(--theme-violet); }
+  .pill-inactive  { background: var(--theme-card-bg-hover); color: var(--theme-text-muted); margin-left: 4px; }
+  .p-delete { opacity: 0; background: none; border: none; color: var(--theme-text-muted); cursor: pointer; padding: 2px 4px; border-radius: 4px; font-size: 14px; flex-shrink: 0; transition: opacity 0.15s, color 0.15s; }
+  .p-item:hover .p-delete, .p-item:focus-within .p-delete, .p-delete:focus-visible { opacity: 1; }
+  .p-delete:hover { color: var(--theme-danger); }
+  @media (hover: none) { .p-delete { opacity: 1; } }
 
-  /* ── Main ── */
-  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-
-  #empty {
-    flex: 1; display: flex; flex-direction: column; align-items: center;
-    justify-content: center; gap: 12px; color: var(--theme-text-label);
-  }
-  #empty svg { opacity: 0.25; }
-  #empty h2  { font-size: 18px; font-weight: 600; color: var(--theme-text-muted); }
+  #empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--theme-text-muted); padding: 60px 0; }
+  #empty svg { opacity: 0.35; }
+  #empty h2  { font-size: 18px; font-weight: 600; color: var(--theme-text-primary); }
   #empty p   { font-size: 14px; text-align: center; max-width: 360px; line-height: 1.5; }
 
-  #detail { flex: 1; display: none; flex-direction: column; min-height: 0; overflow-y: auto; }
+  #detail { display: none; flex-direction: column; gap: 16px; }
+  #title-input { width: 100%; font-size: 20px; font-weight: 700; border: none; outline: none; font-family: inherit; color: var(--theme-text-primary); background: transparent; margin-bottom: 6px; }
+  #title-input::placeholder { color: var(--theme-text-muted); font-weight: 400; }
+  #desc-input { width: 100%; font-size: 13px; border: none; outline: none; resize: none; font-family: inherit; color: var(--theme-text-muted); background: transparent; line-height: 1.5; }
+  #desc-input::placeholder { color: var(--theme-text-muted); }
 
-  #detail-header { padding: 20px 28px 12px; border-bottom: 1px solid var(--theme-divider); flex-shrink: 0; }
-  #title-input {
-    width: 100%; font-size: 20px; font-weight: 700; border: none; outline: none;
-    font-family: inherit; color: var(--theme-text-primary); background: transparent; margin-bottom: 6px;
-  }
-  #title-input::placeholder { color: var(--theme-text-label); font-weight: 400; }
-  #desc-input {
-    width: 100%; font-size: 13px; border: none; outline: none; resize: none;
-    font-family: inherit; color: var(--theme-text-muted); background: transparent; line-height: 1.5;
-  }
-  #desc-input::placeholder { color: var(--theme-section-label); }
-
-  /* ── Meta bar ── */
-  #meta-bar {
-    padding: 12px 28px; border-bottom: 1px solid var(--theme-divider); background: var(--theme-card-bg);
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0;
-  }
-  .seg-btn {
-    padding: 5px 12px; border-radius: 6px; border: 1px solid var(--theme-card-border);
-    background: var(--theme-card-bg); font-size: 12px; color: var(--theme-text-muted); cursor: pointer;
-    transition: all 0.15s; font-family: inherit; margin-right: 6px;
-  }
+  #meta-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .seg-btn { padding: 5px 12px; border-radius: 6px; border: 1px solid var(--theme-card-border); background: var(--theme-card-bg); font-size: 12px; color: var(--theme-text-muted); cursor: pointer; transition: all 0.15s; font-family: inherit; margin-right: 6px; }
   .seg-btn.active { background: var(--theme-card-bg-hover); color: var(--theme-text-primary); border-color: var(--theme-btn-border-hover); }
-  #meta-label { font-size: 11px; font-weight: 600; color: var(--theme-text-label); text-transform: uppercase; letter-spacing: 0.4px; margin-right: 4px; }
+  .meta-label { font-size: 11px; font-weight: 600; color: var(--theme-text-muted); text-transform: uppercase; letter-spacing: 0.4px; margin-right: 4px; }
 
-  /* ── Options ── */
-  #options-area { flex: 1; padding: 20px 28px 40px; }
-  #options-header {
-    display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;
-  }
-  #options-header h3 { font-size: 13px; color: var(--theme-section-label); text-transform: uppercase; letter-spacing: 0.5px; }
-  #add-opt-btn {
-    padding: 7px 14px; background: rgba(255,255,255,0.9); border: none; border-radius: 8px;
-    color: #0a0b12; font-size: 12px; font-weight: 600; cursor: pointer; transition: background 0.15s;
-  }
-  #add-opt-btn:hover { background: #fff; }
+  #options-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 8px; }
+  #options-header h3 { font-size: 13px; color: var(--theme-text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
 
-  .oc-item {
-    border: 1px solid var(--theme-card-border); border-radius: 10px; padding: 14px 16px; margin-bottom: 10px;
-    background: var(--theme-card-bg); display: flex; gap: 12px; align-items: flex-start;
-  }
-  .oc-price {
-    width: 64px; flex-shrink: 0; text-align: center; font-size: 15px; font-weight: 700; color: var(--theme-text-primary);
-    background: var(--theme-card-bg-hover); border-radius: 8px; padding: 8px 4px;
-  }
-  .oc-price small { display: block; font-size: 9px; font-weight: 500; color: var(--theme-text-label); text-transform: uppercase; margin-top: 2px; }
+  .oc-item { border: 1px solid var(--theme-card-border); border-radius: 10px; padding: 14px 16px; margin-bottom: 10px; background: var(--theme-card-bg); display: flex; gap: 12px; align-items: flex-start; }
+  .oc-price { width: 64px; flex-shrink: 0; text-align: center; font-size: 15px; font-weight: 700; color: var(--theme-text-primary); background: var(--theme-card-bg-hover); border-radius: 8px; padding: 8px 4px; }
+  .oc-price small { display: block; font-size: 9px; font-weight: 500; color: var(--theme-text-muted); text-transform: uppercase; margin-top: 2px; }
   .oc-body { flex: 1; min-width: 0; }
   .oc-name { font-size: 14px; font-weight: 600; color: var(--theme-text-primary); margin-bottom: 2px; }
   .oc-desc { font-size: 12px; color: var(--theme-text-muted); margin-bottom: 6px; }
   .oc-flags { display: flex; gap: 6px; flex-wrap: wrap; }
-  .oc-flag {
-    font-size: 10px; padding: 1px 6px; border-radius: 3px; background: var(--theme-card-bg-hover); color: var(--theme-text-muted);
-    text-transform: uppercase; letter-spacing: 0.3px; font-weight: 600;
-  }
+  .oc-flag { font-size: 10px; padding: 1px 6px; border-radius: 3px; background: var(--theme-card-bg-hover); color: var(--theme-text-muted); text-transform: uppercase; letter-spacing: 0.3px; font-weight: 600; }
   .oc-actions { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
   .oc-btn-row { display: flex; gap: 4px; }
-  .oc-btn {
-    width: 26px; height: 26px; background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 6px;
-    color: var(--theme-text-muted); cursor: pointer; display: flex; align-items: center; justify-content: center;
-    font-size: 12px; transition: all 0.15s;
-  }
-  .oc-btn:hover { border-color: var(--theme-btn-border-hover); color: var(--theme-btn-color-hover); }
+  .oc-btn { width: 28px; height: 28px; background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 6px; color: var(--theme-text-muted); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 12px; transition: all 0.15s; }
+  .oc-btn:hover { border-color: var(--theme-btn-border-hover); color: var(--theme-text-primary); }
   .oc-btn:disabled { opacity: 0.3; cursor: default; }
-  .oc-btn.danger:hover { color: #e53935; border-color: #e53935; }
+  .oc-btn.danger:hover { color: var(--theme-danger); border-color: var(--theme-danger); }
+  .empty-o { color: var(--theme-text-muted); font-size: 13px; padding: 20px 0; text-align: center; }
 
-  .empty-o { color: var(--theme-text-label); font-size: 13px; padding: 20px 0; text-align: center; }
-
-  /* ── Add/edit option form ── */
-  #o-form {
-    display: none; border: 1px solid var(--theme-card-border); border-radius: 12px; padding: 18px;
-    margin-top: 8px; background: var(--theme-card-bg);
-  }
+  #o-form { display: none; margin-top: 8px; }
   #o-form.visible { display: block; }
-  #o-form h4 { font-size: 12px; color: var(--theme-section-label); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; }
-
+  #o-form h4 { font-size: 12px; color: var(--theme-text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; }
   .form-field { margin-bottom: 12px; }
-  .form-field label { display: block; font-size: 11px; font-weight: 600; color: var(--theme-text-label);
-    text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px; }
-  .form-field input[type=text], .form-field textarea, .form-field input[type=number] {
-    width: 100%; padding: 8px 10px; border: 1px solid var(--theme-card-border); border-radius: 7px;
-    font-size: 13px; font-family: inherit; outline: none; color: var(--theme-text-primary);
-    background: var(--theme-card-bg);
-  }
+  .form-field label { display: block; font-size: 11px; font-weight: 600; color: var(--theme-text-muted); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px; }
+  .form-field input[type=text], .form-field textarea, .form-field input[type=number] { width: 100%; padding: 8px 10px; border: 1px solid var(--theme-card-border); border-radius: 7px; font-size: 13px; font-family: inherit; outline: none; color: var(--theme-text-primary); background: rgba(0,0,0,0.25); }
   .form-field input:focus, .form-field textarea:focus { border-color: var(--theme-btn-border-hover); }
-  .form-row { display: flex; gap: 12px; }
-  .form-row .form-field { flex: 1; }
-
+  .form-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .form-row .form-field { flex: 1; min-width: 140px; }
   .form-actions { display: flex; gap: 8px; margin-top: 16px; }
-  .pbtn {
-    padding: 6px 14px; border-radius: 7px; border: none; font-size: 12px; font-weight: 600;
-    cursor: pointer; transition: background 0.15s; letter-spacing: 0.2px;
-  }
-  .pbtn-primary { background: rgba(255,255,255,0.9); color: #0a0b12; }
-  .pbtn-primary:hover { background: #fff; }
-  .pbtn-ghost { background: var(--theme-card-bg); color: var(--theme-text-muted); border: 1px solid var(--theme-card-border); }
-  .pbtn-ghost:hover { border-color: var(--theme-btn-border-hover); color: var(--theme-btn-color-hover); }
-
-  .hint-text { font-size: 11px; color: var(--theme-text-label); margin-top: 12px; }
 </style>
 <link rel="stylesheet" href="/api/themes/active/styles.css">
 </head>
-<body>
+<body class="admin-shell">
 
-<div id="sidebar">
-  <div id="sidebar-header">
-    <a href="/dashboard"><div class="sidebar-logo" role="img" aria-label="Genesis"></div></a>
-
-    <div class="mode-badge">Products</div>
-    <button id="nav-toggle" onclick="toggleNavMenu(event)" aria-label="Menu">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-        <line x1="2" y1="4" x2="14" y2="4"/><line x1="2" y1="8" x2="14" y2="8"/><line x1="2" y1="12" x2="14" y2="12"/>
-      </svg>
-    </button>
-    <div id="nav-menu">
-      <a href="/dashboard" class="nav-item">Dashboard</a>
-      <a href="/dashboard/console" class="nav-item">Consultant</a>
-      <a href="/dashboard/training" class="nav-item">Training</a>
-      <a href="/dashboard/playground" class="nav-item">Playground</a>
-      <a href="/dashboard/questionnaires" class="nav-item">Questionnaires</a>
-      <a href="/dashboard/products" class="nav-item active">Products</a>
-      <a href="/dashboard/knowledge" class="nav-item">Knowledge</a>
-    </div>
-  </div>
-  <script>
-  (async () => {
-    try {
-      const r = await fetch("/api/admin/nav-extensions", { credentials: "include" });
-      if (!r.ok) return;
-      const items = await r.json();
-      const nav = document.getElementById("nav-menu");
-      if (!nav) return;
-      items.forEach(item => {
-        const a = document.createElement("a");
-        a.href = item.path;
-        a.className = "nav-item";
-        a.textContent = item.label;
-        nav.appendChild(a);
-      });
-    } catch {}
-  })();
-  </script>
-
-  <button id="new-p-btn" onclick="newProduct()">
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-      <path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-    </svg>
-    New product
-  </button>
-  <div id="p-list"></div>
-</div>
-
-<div id="main">
-  <div id="empty">
+<div id="empty">
     <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
       <rect x="6" y="10" width="36" height="28" rx="6" stroke="#999" stroke-width="2"/>
       <path d="M6 18h36" stroke="#999" stroke-width="2"/>
@@ -296,39 +81,49 @@
   </div>
 
   <div id="detail">
-    <div id="detail-header">
+    <div class="as-card" id="detail-header">
       <input id="title-input" type="text" placeholder="Product name…" oninput="debounceSaveMeta()">
       <textarea id="desc-input" rows="1" placeholder="Short description (optional)…" oninput="autoResize(this); debounceSaveMeta()"></textarea>
     </div>
 
-    <div id="meta-bar">
-      <span id="meta-label">Type</span>
+    <div class="as-card" id="meta-bar">
+      <span class="meta-label" id="meta-label">Type</span>
       <button type="button" class="seg-btn" id="type-onetime" onclick="setType('ONE_TIME')">One-time</button>
       <button type="button" class="seg-btn" id="type-recurring" onclick="setType('RECURRING')">Recurring</button>
-      <span id="meta-label" style="margin-left:12px">Active</span>
+      <span class="meta-label" style="margin-left:12px">Active</span>
       <button type="button" class="seg-btn" id="active-yes" onclick="setActive(true)">Yes</button>
       <button type="button" class="seg-btn" id="active-no" onclick="setActive(false)">No</button>
     </div>
 
-    <div id="options-area">
+    <div class="as-card" id="options-area">
       <div id="options-header">
         <h3>Options</h3>
-        <button id="add-opt-btn" onclick="showAddForm()">+ Add option</button>
+        <button class="as-btn as-btn-primary" id="add-opt-btn" onclick="showAddForm()">+ Add option</button>
       </div>
       <div id="oc-list"></div>
 
-      <div id="o-form">
+      <div class="as-card" id="o-form">
         <h4 id="o-form-title">Add an option</h4>
         <div id="o-fields"></div>
         <div class="form-actions">
-          <button class="pbtn pbtn-primary" onclick="saveOption()">Save</button>
-          <button class="pbtn pbtn-ghost" onclick="hideAddForm()">Cancel</button>
+          <button class="as-btn as-btn-primary" onclick="saveOption()">Save</button>
+          <button class="as-btn as-btn-secondary" onclick="hideAddForm()">Cancel</button>
         </div>
       </div>
     </div>
   </div>
-</div>
 
+<div id="toast"></div>
+<script src="/admin-shell.js"></script>
+<script>
+const shell = mountAdminShell({
+  title: 'Products', active: 'products',
+  subtitle: 'One-time packages and subscriptions, with their priced options.',
+  sidebar: el => {
+    el.innerHTML = `<div class="side-section"><button type="button" class="side-btn" id="new-p-btn" onclick="newProduct()">+ New product</button></div><div class="side-list" id="p-list"></div>`;
+  }
+});
+</script>
 <script>
 const API     = '';
 const KEY     = 'genesis-ai-key';
@@ -351,7 +146,8 @@ async function loadProducts() {
   el.innerHTML = '';
   for (const p of list) {
     const div = document.createElement('div');
-    div.className = 'p-item' + (p.id === currentId ? ' active' : '');
+    div.tabIndex = 0;
+    div.className = 'side-item p-item' + (p.id === currentId ? ' active' : '');
     div.dataset.id = p.id;
     div.innerHTML = `
       <div class="p-meta">
@@ -361,6 +157,7 @@ async function loadProducts() {
       </div>
       <button class="p-delete" onclick="deleteProduct(event,'${p.id}')" title="Delete">✕</button>`;
     div.addEventListener('click', () => openProduct(p.id));
+    div.addEventListener('keydown', e => { if (e.target === div && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openProduct(p.id); } });
     el.appendChild(div);
   }
 }
@@ -641,36 +438,7 @@ function esc(s) {
            .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
-function toggleNavMenu(e) {
-  if (e) e.stopPropagation();
-  document.getElementById('nav-menu').classList.toggle('open');
-}
-document.addEventListener('click', (e) => {
-  const menu = document.getElementById('nav-menu');
-  const toggle = document.getElementById('nav-toggle');
-  if (menu && menu.classList.contains('open') && !menu.contains(e.target) && !toggle.contains(e.target)) {
-    menu.classList.remove('open');
-  }
-});
-
 boot();
-</script>
-<script>
-(async () => {
-  try {
-    const r = await fetch("/api/admin/env", { credentials: "include" });
-    if (!r.ok) return;
-    const { env } = await r.json();
-    const col = { PRODUCTION: "#ef4444", QA: "#f59e0b", DEV: "#6b7280" }[env] || "#888";
-    const el = document.createElement("div");
-    el.id = "env-badge";
-    el.style.cssText = "margin-top:auto;padding:10px 16px;border-top:1px solid #222;display:flex;align-items:center;gap:7px;flex-shrink:0";
-    el.innerHTML = `<span style="width:7px;height:7px;border-radius:50%;background:${col};flex-shrink:0"></span>`
-      + `<span style="font-size:10px;font-weight:700;letter-spacing:0.5px;color:${col};text-transform:uppercase">${env}</span>`;
-    const sb = document.getElementById("sidebar");
-    if (sb) sb.appendChild(el);
-  } catch {}
-})();
 </script>
 </body>
 </html>
