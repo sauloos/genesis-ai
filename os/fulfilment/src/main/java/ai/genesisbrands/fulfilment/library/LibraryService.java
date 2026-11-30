@@ -45,7 +45,20 @@ public class LibraryService {
 
     /** The library and what the default view hid. */
     public record Library(List<LibraryEntry> entries, int hiddenCount, boolean showAll, boolean inProgress,
-                          String statusNote) {}
+                          String statusNote, List<Pending> pending) {
+        public Library(List<LibraryEntry> entries, int hiddenCount, boolean showAll, boolean inProgress,
+                       String statusNote) {
+            this(entries, hiddenCount, showAll, inProgress, statusNote, List.of());
+        }
+    }
+
+    /**
+     * A work item that has nothing to download: still being made, or failed. {@code past} marks
+     * one that newer delivered work has replaced (only listed when the client asks for everything).
+     */
+    public record Pending(String id, String title, boolean failed, boolean past, String stage,
+                          ClientWorkItem.Estimate estimate, ClientWorkItem.Failure failure, String statusNote,
+                          java.time.Instant updatedAt) {}
 
     private final ClientAssetRepository assets;
     private final ClientResourceRepository resources;
@@ -78,6 +91,7 @@ public class LibraryService {
         int hidden = 0;
         boolean inProgress = false;
         String note = null;
+        List<Pending> pending = List.of();
 
         ClientWorkspaceProvider provider = workspace.getIfAvailable();
         if (provider != null) {
@@ -89,6 +103,9 @@ public class LibraryService {
             Visible v = visibleVariants(items, showAll);
             hidden += v.hidden;
             for (VariantRef ref : v.variants) out.addAll(deliverableEntries(ref));
+            PendingResult pr = pendingItems(items, showAll);
+            pending = pr.items;
+            hidden += pr.hidden;
         }
 
         Map<String, PrintTemplate> tpl = new HashMap<>();
@@ -107,7 +124,9 @@ public class LibraryService {
                 a.getPreviewKey() == null ? null : BASE + "/assets/" + a.getId() + "/preview", null,
                 assetFormats(a), a.getDerivedFrom(), List.of(),
                 print && !draft ? price(a.getTemplateId(), prices, clientRef) : null,
-                a.getTemplateId(), !draft, false, null, null, List.of(), false));
+                a.getTemplateId(), !draft, false, null, null, List.of(), false,
+                a.getPreviewKey() == null ? null : BASE + "/assets/" + a.getId() + "/preview", a.getUpdatedAt(),
+                formatMeta(assetFormats(a)), null));
         }
 
         Map<String, String> orderStage = orderStages(clientRef);
@@ -124,10 +143,12 @@ public class LibraryService {
                 base == null || base.getPreviewKey() == null ? null : BASE + "/assets/" + base.getId() + "/preview", null,
                 List.of(), r.getAssetId(), List.of(),
                 open ? price(r.getTemplateId(), prices, clientRef) : null,
-                r.getTemplateId(), STAGE_READY.equals(stage), false, null, null, List.of(), false));
+                r.getTemplateId(), STAGE_READY.equals(stage), false, null, null, List.of(), false,
+                base == null || base.getPreviewKey() == null ? null : BASE + "/assets/" + base.getId() + "/preview",
+                r.getUpdatedAt(), Map.of(), null));
         }
 
-        return new Library(link(out), hidden, showAll, inProgress, note);
+        return new Library(link(out), hidden, showAll, inProgress, note, pending);
     }
 
     // ── Merge rules, kept free of storage so they are unit-testable ──
@@ -159,6 +180,33 @@ public class LibraryService {
         return new Visible(shown, hidden);
     }
 
+    record PendingResult(List<Pending> items, int hidden) {}
+
+    /**
+     * Items with nothing to download (in progress or failed). One that is newer than the newest
+     * delivered work shows; once newer delivered work exists it is past, so it is hidden (and
+     * counted) unless {@code showAll}. {@code items} arrive newest first.
+     */
+    static PendingResult pendingItems(List<ClientWorkItem> items, boolean showAll) {
+        int delivered = -1;
+        for (int i = 0; i < items.size(); i++) {
+            if (!items.get(i).variants().isEmpty()) { delivered = i; break; }
+        }
+        List<Pending> out = new ArrayList<>();
+        int hidden = 0;
+        for (int i = 0; i < items.size(); i++) {
+            ClientWorkItem w = items.get(i);
+            if (!w.variants().isEmpty()) continue;
+            boolean failed = w.failure() != null;
+            if (!failed && !w.inProgress() && w.statusNote() == null) continue;
+            boolean past = delivered >= 0 && i > delivered;
+            if (past && !showAll) { hidden++; continue; }
+            out.add(new Pending(w.id(), w.title(), failed, past, w.stage(), w.estimate(), w.failure(),
+                w.statusNote(), w.updatedAt()));
+        }
+        return new PendingResult(out, hidden);
+    }
+
     static List<LibraryEntry> deliverableEntries(VariantRef ref) {
         ClientWorkItem w = ref.item;
         ClientWorkItem.Variant v = ref.variant;
@@ -172,7 +220,8 @@ public class LibraryService {
         if (v.locked()) {
             out.add(new LibraryEntry(w.id() + ":" + v.key(), "deliverable", dir + " direction", "locked", STAGE_DESIGN,
                 GROUP_DESIGN, v.decision() == null ? null : v.decision().previewUrl(), null, List.of(), null, List.of(),
-                null, null, false, true, w.id(), v.key(), versions, v.chosen()));
+                null, null, false, true, w.id(), v.key(), versions, v.chosen(),
+                v.decision() == null ? null : v.decision().previewUrl(), w.updatedAt(), Map.of(), v.offer()));
             return out;
         }
         int i = 0;
@@ -188,10 +237,19 @@ public class LibraryService {
             boolean ready = w.unlocked() && a.ready() && !formats.isEmpty();
             out.add(new LibraryEntry(id, "deliverable", label, a.kind(), STAGE_DESIGN, GROUP_DESIGN, a.previewUrl(),
                 a.inlineSvg(), w.unlocked() ? formats : List.of(), a.derivedFrom(), List.of(), null, null, ready,
-                !w.unlocked(), w.id(), v.key(), versions, v.chosen()));
+                !w.unlocked(), w.id(), v.key(), versions, v.chosen(),
+                a.thumbnailUrl() != null ? a.thumbnailUrl() : a.previewUrl(), a.updatedAt(), a.meta(), null));
             i++;
         }
         return out;
+    }
+
+    /** {"format": "PDF, PNG"} from the stored formats; empty when there are none. */
+    static Map<String, String> formatMeta(List<Format> formats) {
+        if (formats == null || formats.isEmpty()) return Map.of();
+        String names = formats.stream().map(f -> f.key().replaceAll("^print-", "").toUpperCase())
+            .distinct().collect(java.util.stream.Collectors.joining(", "));
+        return Map.of("format", names);
     }
 
     static String resourceStage(ClientResource r, String orderLineStatus) {

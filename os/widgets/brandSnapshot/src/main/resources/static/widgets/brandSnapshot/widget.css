@@ -1,0 +1,45 @@
+/* Brand snapshot. Theme tokens only (WidgetCssTokensTest); tints are color-mix() over a token. */
+.bsnap-panel { background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 14px;
+  padding: 24px 26px; box-sizing: border-box; max-width: 100%; min-width: 0; color: var(--theme-text-primary); }
+.bsnap-heading { margin: 0 0 16px; font-size: 10px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
+  color: var(--theme-text-label, var(--theme-text-muted)); }
+.bsnap-sub { margin: 22px 0 10px; font-size: 10px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
+  color: var(--theme-text-label, var(--theme-text-muted)); }
+.bsnap-empty { margin: 0; padding: 8px 0; font-size: 13px; color: var(--theme-text-muted); }
+.bsnap-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.bsnap-top { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
+.bsnap-logo { flex: 0 0 140px; height: 100px; display: flex; align-items: center; justify-content: center;
+  background: var(--theme-preview-bg); border: 1px solid var(--theme-card-border); border-radius: 12px; overflow: hidden; }
+.bsnap-logo img { width: 100%; height: 100%; object-fit: contain; padding: 8px; box-sizing: border-box; }
+.bsnap-logo-name { font-size: 14px; font-weight: 700; padding: 8px; text-align: center; overflow-wrap: anywhere; }
+.bsnap-words { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.bsnap-name { font-size: 20px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.bsnap-tagline { font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+
+.bsnap-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.bsnap-row + .bsnap-row { border-top: 1px solid var(--theme-card-border); }
+.bsnap-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bsnap-label { font-size: 11px; font-weight: 600; color: var(--theme-text-muted); }
+.bsnap-value { font-size: 14px; overflow-wrap: anywhere; }
+.bsnap-font { display: flex; flex-direction: column; gap: 2px; }
+.bsnap-font-sample { font-size: 16px; line-height: 1.4; color: var(--theme-text-muted); overflow-wrap: anywhere; }
+
+.bsnap-swatches { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.bsnap-swatch { display: flex; align-items: center; gap: 12px; padding: 8px; min-width: 0;
+  border: 1px solid var(--theme-card-border); border-radius: 10px; }
+.bsnap-chip { flex: 0 0 40px; height: 40px; border-radius: 8px; border: 1px solid var(--theme-card-border); }
+.bsnap-swatch-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bsnap-swatch-name { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.bsnap-swatch-hex { font-size: 12px; color: var(--theme-text-muted); font-variant-numeric: tabular-nums; }
+
+.bsnap-copy { flex: 0 0 auto; min-height: 44px; min-width: 64px; padding: 6px 12px; border-radius: 10px; font: inherit;
+  font-size: 12px; font-weight: 600; cursor: pointer; color: var(--theme-text-primary); background: none;
+  border: 1px solid var(--theme-btn-border, var(--theme-card-border)); }
+.bsnap-copy:hover { border-color: var(--theme-text-primary); }
+.bsnap-copy:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .bsnap-panel { padding: 16px; }
+  .bsnap-logo { flex-basis: 100%; }
+}

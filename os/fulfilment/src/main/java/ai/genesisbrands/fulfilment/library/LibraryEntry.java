@@ -1,7 +1,11 @@
 package ai.genesisbrands.fulfilment.library;
 
+import ai.genesisbrands.service.ClientWorkItem;
+
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /**
  * One card in the client's brand kit: a deliverable the tenant provides, a stored asset or a
@@ -26,6 +30,11 @@ import java.util.List;
  * @param direction   the variant key it belongs to (deliverables only), or null
  * @param versions    archived version numbers of that variant, newest first
  * @param chosen      the client's chosen variant
+ * @param thumbnailUrl a real preview image for the gallery tile, or null (the tile then uses
+ *                    {@code previewUrl}, {@code inlineSvg} or a kind icon)
+ * @param updatedAt   when it last changed, or null
+ * @param meta        small facts to show (format, pages, size); empty when none
+ * @param offer       for a locked deliverable: price and link to unlock it, or null
  */
 public record LibraryEntry(
     String id,
@@ -46,8 +55,25 @@ public record LibraryEntry(
     String workItemId,
     String direction,
     List<Integer> versions,
-    boolean chosen
+    boolean chosen,
+    String thumbnailUrl,
+    Instant updatedAt,
+    Map<String, String> meta,
+    ClientWorkItem.Offer offer
 ) {
+    public LibraryEntry {
+        meta = meta == null ? Map.of() : Map.copyOf(meta);
+    }
+
+    /** The shape before thumbnails, dates and offers; those stay empty. */
+    public LibraryEntry(String id, String source, String label, String kind, String stage, String group,
+                        String previewUrl, String inlineSvg, List<Format> formats, String derivedFrom,
+                        List<String> children, Price fromPrice, String templateId, boolean ready, boolean locked,
+                        String workItemId, String direction, List<Integer> versions, boolean chosen) {
+        this(id, source, label, kind, stage, group, previewUrl, inlineSvg, formats, derivedFrom, children,
+            fromPrice, templateId, ready, locked, workItemId, direction, versions, chosen, null, null, Map.of(), null);
+    }
+
     public static final String STAGE_DESIGN = "Design";
     public static final String STAGE_DRAFT = "Draft";
     public static final String STAGE_READY = "Ready to order";
@@ -67,6 +93,7 @@ public record LibraryEntry(
 
     public LibraryEntry withChildren(List<String> kids) {
         return new LibraryEntry(id, source, label, kind, stage, group, previewUrl, inlineSvg, formats,
-            derivedFrom, kids, fromPrice, templateId, ready, locked, workItemId, direction, versions, chosen);
+            derivedFrom, kids, fromPrice, templateId, ready, locked, workItemId, direction, versions, chosen,
+            thumbnailUrl, updatedAt, meta, offer);
     }
 }

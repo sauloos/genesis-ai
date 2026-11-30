@@ -60,7 +60,7 @@ function deriveStep(items) {
 const SPINNER = `<svg class="jp-spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>`;
 
 /** Render the step list into container for the given 1-based active step. */
-function render(container, activeStep) {
+function render(container, activeStep, stageText) {
   const ol = document.createElement('ol');
   ol.className = 'jp-steps';
   ol.setAttribute('aria-label', 'Brand journey progress');
@@ -95,7 +95,7 @@ function render(container, activeStep) {
 
     const descEl = document.createElement('span');
     descEl.className = 'jp-desc';
-    descEl.textContent = step.description;
+    descEl.textContent = active && stageText ? stageText : step.description;
 
     textEl.appendChild(labelEl);
     textEl.appendChild(descEl);
@@ -147,7 +147,8 @@ export function mount(container, widget, ctx = {}) {
         container.hidden = true;
         return;
       }
-      render(container, step);
+      const first = items && items[0];
+      render(container, step, first && first.inProgress && first.stage ? first.stage : null);
     })
     .catch(() => {
       container.innerHTML = '<p class="jp-empty">Could not load your journey progress right now.</p>';

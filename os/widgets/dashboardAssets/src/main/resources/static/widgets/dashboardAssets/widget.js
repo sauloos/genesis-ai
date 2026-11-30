@@ -68,8 +68,8 @@ function paintPreview(thumb, entry, simulate) {
   thumb.innerHTML = isImage ? IMG_ICON : DOC_ICON;
   if (entry.inlineSvg) {
     thumb.innerHTML = entry.inlineSvg;
-  } else if (entry.previewUrl && !simulate) {
-    fetchBlobUrl(entry.previewUrl).then(url => {
+  } else if ((entry.thumbnailUrl || entry.previewUrl) && !simulate) {
+    fetchBlobUrl(entry.thumbnailUrl || entry.previewUrl).then(url => {
       if (!url || !thumb.isConnected) return;
       const img = document.createElement('img');
       img.alt = '';
@@ -130,7 +130,17 @@ function sampleLibrary() {
     e({ id: 's-banner', source: 'resource', label: 'Roll-up banner', kind: 'rollup-banner', stage: 'Shipped', group: 'print', inlineSvg: sampleSvg('banner'), templateId: 't-banner' }),
     e({ id: 's-card2', source: 'resource', label: 'Business card (500)', kind: 'business-card', stage: 'Delivered', group: 'print', inlineSvg: sampleSvg('card'), templateId: 't-card' }),
   ];
-  return { entries, hiddenCount: 0, showAll: false, inProgress: false, statusNote: null };
+  const day = n => new Date(Date.now() - n * 864e5).toISOString();
+  entries.forEach((x, i) => { x.updatedAt = day(i + 1); x.thumbnailUrl = null; });
+  entries.push(e({ id: 's-locked', source: 'deliverable', label: 'Disruptive direction', kind: 'locked', stage: 'Design', group: 'design',
+    inlineSvg: sampleSvg('book'), ready: false, locked: true, workItemId: 'w', direction: 'DISRUPTIVE',
+    offer: { priceLabel: '$49', priceCents: 4900, currency: 'usd', url: '#' } }));
+  const pending = [
+    { id: 'p1', title: 'Your brand', failed: false, past: false, stage: 'Drawing your logo', estimate: { minMinutes: 5, maxMinutes: 10 }, failure: null, statusNote: null },
+    { id: 'p2', title: 'Your brand', failed: true, past: false, stage: null, estimate: null, statusNote: null,
+      failure: { message: "We've been told and will look into it. You can try again.", retryable: false, retryUrl: null, supportUrl: null } },
+  ];
+  return { entries, hiddenCount: 0, showAll: false, inProgress: false, statusNote: null, pending };
 }
 
 // ── The asset drawer ────────────────────────────────────────────────────────────────────
@@ -262,12 +272,28 @@ function lockedBlock(state, entry) {
   });
   actions.appendChild(look);
   if (state.upgradeUrl) {
-    const unlock = el('a', 'dass-btn dass-btn-primary', `Unlock ${entry.label.replace(/ direction$/, '')}`);
-    unlock.href = `${state.upgradeUrl}${state.upgradeUrl.includes('?') ? '&' : '?'}item=${encodeURIComponent(entry.workItemId)}&direction=${encodeURIComponent(entry.direction)}`;
-    actions.appendChild(unlock);
+    actions.appendChild(unlockLink(state, entry));
+  } else if (entry.offer && entry.offer.url) {
+    actions.appendChild(unlockLink(state, entry));
   }
   box.appendChild(actions);
   return box;
+}
+
+/** The unlock link of a locked direction: "Unlock for $49" to the offer's url when there is one. */
+function unlockLink(state, entry, cls) {
+  const offer = entry.offer && entry.offer.url ? entry.offer : null;
+  const name = entry.label.replace(/ direction$/, '');
+  const a = el('a', cls || 'dass-btn dass-btn-primary',
+    offer && offer.priceLabel ? `Unlock for ${offer.priceLabel}` : `Unlock ${name}`);
+  if (offer) {
+    a.href = offer.url;
+  } else {
+    const base = state.upgradeUrl || '/live/upgrade';
+    a.href = `${base}${base.includes('?') ? '&' : '?'}item=${encodeURIComponent(entry.workItemId)}&direction=${encodeURIComponent(entry.direction)}`;
+  }
+  a.setAttribute('aria-label', `${a.textContent} (${name})`);
+  return a;
 }
 
 function versionsBlock(state, entry) {
@@ -367,8 +393,165 @@ function buildCard(state, entry) {
   row.appendChild(el('span', 'dass-pill dass-stage-' + slug(entry.stage), entry.locked ? 'Locked' : entry.stage));
   if (state.showPrices && entry.fromPrice) row.appendChild(el('span', 'dass-price', `from ${money(entry.fromPrice)}`));
   body.appendChild(row);
+  const when = updatedLabel(entry.updatedAt);
+  if (when) body.appendChild(el('div', 'dass-card-date', when));
   card.appendChild(body);
-  card.addEventListener('click', () => openDrawer(state, entry));
+  card.addEventListener('click', () => {
+    if (!entry.locked && hasImage(entry)) openLightbox(state, entry, card);
+    else openDrawer(state, entry);
+  });
+  if (!entry.locked) return card;
+  // A locked direction shows its price on the button: the card and the button are siblings
+  // (a link cannot sit inside a button).
+  const wrap = el('div', 'dass-card-wrap');
+  wrap.appendChild(card);
+  wrap.appendChild(unlockLink(state, entry, 'dass-btn dass-btn-primary dass-card-unlock'));
+  return wrap;
+}
+
+function hasImage(entry) {
+  return !!(entry.inlineSvg || entry.thumbnailUrl || entry.previewUrl);
+}
+
+/** "Updated 12 Nov", or '' when there is no date. */
+function updatedLabel(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `Updated ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
+}
+
+// -- Lightbox ---------------------------------------------------------------------------
+// A modal viewer over the visible entries that have a picture: Escape closes and focus goes
+// back to the tile, the arrow keys move between items, Download sits inside.
+function openLightbox(state, entry, opener) {
+  const items = (state.shown || []).filter(e => !e.locked && hasImage(e));
+  let index = Math.max(0, items.findIndex(e => e.id === entry.id));
+  if (!items.length) { openDrawer(state, entry); return; }
+
+  const overlay = el('div', 'dass-lb');
+  const dialog = el('div', 'dass-lb-dialog');
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  dialog.tabIndex = -1;
+  const title = el('h2', 'dass-lb-title');
+  title.id = `dass-lb-${Math.random().toString(36).slice(2, 8)}`;
+  dialog.setAttribute('aria-labelledby', title.id);
+  const stageBox = el('div', 'dass-lb-stage');
+  const meta = el('p', 'dass-lb-meta');
+  const live = el('p', 'dass-lb-live');
+  live.setAttribute('role', 'status');
+  const actions = el('div', 'dass-actions');
+  const prev = button('Previous', 'dass-btn', () => go(-1));
+  const next = button('Next', 'dass-btn', () => go(1));
+  const download = button('Download', 'dass-btn dass-btn-primary');
+  const details = button('Details', 'dass-btn', () => { const e = items[index]; close(); openDrawer(state, e); });
+  const closeBtn = button('Close', 'dass-btn', () => close());
+  actions.append(prev, next, download, details, closeBtn);
+  dialog.append(title, stageBox, meta, actions, live);
+  overlay.appendChild(dialog);
+
+  function show() {
+    const e = items[index];
+    title.textContent = e.label;
+    stageBox.innerHTML = '';
+    const pic = el('div', 'dass-lb-pic');
+    paintPreview(pic, e, state.simulate);
+    stageBox.appendChild(pic);
+    const bits = [e.stage, updatedLabel(e.updatedAt)];
+    if (e.meta) Object.keys(e.meta).forEach(k => bits.push(e.meta[k]));
+    meta.textContent = bits.filter(Boolean).join(' \u00b7 ');
+    const fmt = e.ready && e.formats && e.formats[0];
+    download.hidden = !fmt;
+    download.onclick = () => {
+      if (!fmt) return;
+      if (state.simulate) { live.textContent = 'Downloads are off in preview'; return; }
+      const ext = String(fmt.key).replace(/^print-/, '');
+      startDownload(fmt.url, `${slug(e.label)}.${/^[a-z0-9]{2,5}$/.test(ext) ? ext : 'bin'}`);
+    };
+    prev.hidden = next.hidden = items.length < 2;
+    live.textContent = `${e.label}, ${index + 1} of ${items.length}`;
+  }
+  function go(step) { index = (index + step + items.length) % items.length; show(); }
+
+  function onKey(ev) {
+    if (ev.key === 'Escape') { ev.preventDefault(); close(); return; }
+    if (ev.key === 'ArrowRight') { ev.preventDefault(); go(1); return; }
+    if (ev.key === 'ArrowLeft') { ev.preventDefault(); go(-1); return; }
+    if (ev.key !== 'Tab') return;
+    const focusable = Array.from(dialog.querySelectorAll('button:not([hidden])')).filter(b => !b.disabled);
+    if (!focusable.length) return;
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+    else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+  }
+  function close() {
+    document.removeEventListener('keydown', onKey, true);
+    overlay.remove();
+    if (opener && opener.isConnected) opener.focus();
+  }
+  overlay.addEventListener('click', ev => { if (ev.target === overlay) close(); });
+  document.addEventListener('keydown', onKey, true);
+  show();
+  document.body.appendChild(overlay);
+  dialog.focus();
+}
+
+// -- Work in progress and failures -------------------------------------------------------
+
+function range(est) {
+  if (!est || est.minMinutes == null || est.maxMinutes == null) return '';
+  return est.minMinutes === est.maxMinutes ? `Usually ${est.minMinutes} minutes`
+    : `Usually ${est.minMinutes}\u2013${est.maxMinutes} minutes`;
+}
+
+function supportHref(state, failure) {
+  if (failure && failure.supportUrl) return failure.supportUrl;
+  if (state.supportUrl) return state.supportUrl;
+  if (state.supportEmail) return `mailto:${state.supportEmail}`;
+  return null;
+}
+
+function buildPending(state, p) {
+  const card = el('div', 'dass-pending-card' + (p.failed ? ' dass-pending-failed' : ''));
+  card.setAttribute('role', p.failed ? 'alert' : 'group');
+  card.appendChild(el('div', 'dass-pending-title', p.title || 'Your brand'));
+  if (!p.failed) {
+    card.appendChild(el('div', 'dass-pending-stage', p.stage || p.statusNote || 'Getting started'));
+    const est = range(p.estimate);
+    if (est) card.appendChild(el('div', 'dass-pending-est', est));
+    const bar = el('div', 'dass-progress');
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', p.stage || 'Progress');
+    bar.appendChild(el('div', 'dass-progress-bar'));
+    card.appendChild(bar);
+    return card;
+  }
+  const f = p.failure || {};
+  card.appendChild(el('div', 'dass-pending-stage', f.message || "We've been told and will look into it. You can try again."));
+  const row = el('div', 'dass-actions');
+  if (f.retryable && f.retryUrl) {
+    const retry = button('Try again', 'dass-btn dass-btn-primary', async () => {
+      if (state.simulate) { retry.textContent = 'Retry is off in preview'; return; }
+      retry.disabled = true;
+      try {
+        const res = await fetch(f.retryUrl, { method: 'POST', headers: HEADERS });
+        if (!res.ok) throw new Error(String(res.status));
+        load(state, false);
+      } catch (_) {
+        retry.disabled = false;
+        retry.textContent = 'Could not retry. Try again';
+      }
+    });
+    row.appendChild(retry);
+  }
+  const href = supportHref(state, f);
+  if (href) {
+    const a = el('a', 'dass-btn', 'Contact support');
+    a.href = href;
+    row.appendChild(a);
+  }
+  if (row.children.length) card.appendChild(row);
   return card;
 }
 
@@ -402,14 +585,28 @@ function renderView(state) {
   const grid = root.querySelector('.dass-grid');
   grid.innerHTML = '';
   const shown = scoped.filter(e => !state.stage || e.stage === state.stage);
+  state.shown = shown;
   shown.forEach(e => grid.appendChild(buildCard(state, e)));
 
+  const pend = root.querySelector('.dass-pending');
+  pend.innerHTML = '';
+  const pending = state.data.pending || [];
+  const current = pending.filter(p => !p.past);
+  const past = pending.filter(p => p.past);
+  current.forEach(p => pend.appendChild(buildPending(state, p)));
+  if (past.length) {
+    pend.appendChild(el('h3', 'dass-section-title', 'Past engagements'));
+    past.forEach(p => pend.appendChild(buildPending(state, p)));
+  }
+  pend.hidden = !pending.length;
+
   const note = root.querySelector('.dass-note');
-  note.textContent = state.data.statusNote && !state.data.entries.length ? state.data.statusNote : '';
+  note.textContent = state.data.statusNote && !state.data.entries.length && !(state.data.pending || []).length
+    ? state.data.statusNote : '';
   note.hidden = !note.textContent;
 
   const empty = root.querySelector('.dass-empty');
-  empty.hidden = shown.length > 0 || !!note.textContent;
+  empty.hidden = shown.length > 0 || !!note.textContent || (state.data.pending || []).length > 0;
   if (!state.data.entries.length) empty.textContent = 'No brand assets yet. Complete a brand journey to see your designs here.';
   else if (!shown.length) empty.textContent = 'Nothing here yet.';
 
@@ -457,6 +654,8 @@ export async function mount(container, widget, ctx) {
     filter: defaultFilter, stage: null, cleanups: [], drawerCleanups: [], pollTimer: null,
     upgradeUrl: typeof cfg.upgradeUrl === 'string' ? cfg.upgradeUrl.trim() : '/live/upgrade',
     showPrices: cfg.showPrices !== false && cfg.showPrices !== 'false',
+    supportEmail: typeof cfg.supportEmail === 'string' ? cfg.supportEmail.trim() : '',
+    supportUrl: typeof cfg.supportUrl === 'string' ? cfg.supportUrl.trim() : '',
   };
 
   container.classList.add('dass-panel');
@@ -491,7 +690,9 @@ export async function mount(container, widget, ctx) {
   const note = el('div', 'dass-note');
   note.hidden = true;
   const empty = el('div', 'dass-empty', 'Loading…');
-  container.append(error, note, empty, el('div', 'dass-grid'));
+  const pendingBox = el('div', 'dass-pending');
+  pendingBox.hidden = true;
+  container.append(error, note, pendingBox, empty, el('div', 'dass-grid'));
 
   await load(state, false);
 

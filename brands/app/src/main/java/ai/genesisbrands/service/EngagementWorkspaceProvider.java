@@ -3,6 +3,8 @@ package ai.genesisbrands.service;
 import ai.genesisbrands.agent.logo.LogoOutput;
 import ai.genesisbrands.model.Engagement;
 import ai.genesisbrands.model.EngagementDirectionVersion;
+import ai.genesisbrands.model.ProductOption;
+import ai.genesisbrands.repository.ProductOptionRepository;
 import ai.genesisbrands.repository.EngagementDirectionVersionRepository;
 import ai.genesisbrands.repository.EngagementRepository;
 import ai.genesisbrands.service.EngagementOrchestratorService.DirectionOutput;
@@ -14,8 +16,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -38,6 +42,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
     private final EngagementDirectionVersionRepository versionRepo;
     private final ObjectMapper objectMapper;
     private final DirectionEntitlements entitlements;
+    private final ProductOptionRepository productOptions;
 
     // Plain-words lines under each direction's name; tenant wording, so they are config.
     @Value("${genesis.brands.directions.descriptor.anchored:Builds on who you are today}")
@@ -47,15 +52,58 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
     @Value("${genesis.brands.directions.descriptor.disruptive:The boldest move in your category}")
     private String disruptiveDescriptor;
 
+    // Where a locked direction is bought; the item and direction are appended as query parameters.
+    @Value("${genesis.brands.directions.upgrade-url:/live/upgrade}")
+    private String upgradeUrl;
+
+    static final String STAGE_READING = "Reading your answers";
+    static final String STAGE_SHAPING = "Shaping your three directions";
+    static final String STAGE_COPY = "Writing your copy";
+    static final String STAGE_LOGO = "Drawing your logo";
+    static final String STAGE_BOOK = "Building your brand book";
+    static final String FAILURE_MESSAGE =
+        "We couldn't finish your brand this time. We've been told and will look into it. You can try again.";
+
+    /** After the directions are shaped the pipeline saves nothing until it ends, so the stage follows the clock. */
+    static final Duration COPY_UNTIL = Duration.ofMinutes(6);
+    static final Duration LOGO_UNTIL = Duration.ofMinutes(12);
+
+    /** The stage a running engagement is in, from what it has saved so far and how long ago. */
+    static String stageOf(Engagement e, Instant now) {
+        if (e.getPurposePlaybookJson() == null && e.getBriefsJson() == null) return STAGE_READING;
+        if (e.getBriefsJson() == null) return STAGE_SHAPING;
+        Instant since = e.getUpdatedAt() == null ? now : e.getUpdatedAt();
+        Duration spent = Duration.between(since, now);
+        if (spent.compareTo(COPY_UNTIL) < 0) return STAGE_COPY;
+        if (spent.compareTo(LOGO_UNTIL) < 0) return STAGE_LOGO;
+        return STAGE_BOOK;
+    }
+
+    /** Rough time left in the whole job from each stage; a range, never a promise. */
+    static ClientWorkItem.Estimate estimateOf(String stage) {
+        return switch (stage) {
+            case STAGE_READING -> new ClientWorkItem.Estimate(15, 25);
+            case STAGE_SHAPING -> new ClientWorkItem.Estimate(10, 20);
+            case STAGE_COPY -> new ClientWorkItem.Estimate(8, 15);
+            case STAGE_LOGO -> new ClientWorkItem.Estimate(5, 10);
+            default -> new ClientWorkItem.Estimate(2, 5);
+        };
+    }
+
     @Override
     public List<ClientWorkItem> listMine(String clientUserId) {
         List<ClientWorkItem> items = engagementRepo.findAllByClientUserIdOrderByCreatedAtDesc(clientUserId).stream()
             .map(e -> switch (e.getStatus()) {
                 case DONE -> toWorkItem(e);
+                // No customer retry exists (a re-run is an admin action), so a failure is never retryable here.
                 case FAILED -> new ClientWorkItem(e.getId(), "Your brand", false, List.of(), false,
-                    "Something went wrong creating your brand. Please contact us and we'll sort it out.", false, null);
-                default -> new ClientWorkItem(e.getId(), "Your brand", false, List.of(), true,
-                    "Genesis AI is creating your brand. This usually takes a few minutes.", false, null);
+                    FAILURE_MESSAGE, null, null,
+                    new ClientWorkItem.Failure(FAILURE_MESSAGE, false, null, null), e.getUpdatedAt());
+                default -> {
+                    String stage = stageOf(e, Instant.now());
+                    yield new ClientWorkItem(e.getId(), "Your brand", false, List.of(), true,
+                        "Genesis AI is creating your brand.", stage, estimateOf(stage), null, e.getUpdatedAt());
+                }
             })
             .filter(w -> !w.variants().isEmpty() || w.statusNote() != null)
             .toList();
@@ -68,7 +116,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
         List<ClientWorkItem> out = new java.util.ArrayList<>(items);
         ClientWorkItem c = out.get(currentIdx);
         out.set(currentIdx, new ClientWorkItem(c.id(), c.title(), c.unlocked(), c.variants(), c.inProgress(),
-            c.statusNote(), true, c.completedAt()));
+            c.statusNote(), true, c.completedAt(), c.stage(), c.estimate(), c.failure(), c.updatedAt()));
         return out;
     }
 
@@ -118,23 +166,23 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
         List<ClientWorkItem.Variant> variants = dirs.stream()
             .filter(dir -> dir.pdfBlobPath() != null || dir.logo() != null)
             .map(dir -> toVariant(e.getId(), e.getChosenDirection(), dir, true, true,
-                entitlements.owns(e, dir.direction())))
+                entitlements.owns(e, dir.direction()), e.getUpdatedAt()))
             .toList();
 
         return new ClientWorkItem(e.getId(), title, unlocked, variants, false, null, false,
-            e.getUpdatedAt());
+            e.getUpdatedAt(), null, null, null, e.getUpdatedAt());
     }
 
     private ClientWorkItem.Variant toVariant(String engagementId, String chosenDirection,
                                               DirectionOutput dir, boolean isCurrent, boolean withDecision,
-                                              boolean owned) {
+                                              boolean owned, Instant updatedAt) {
         boolean chosen = dir.direction().equalsIgnoreCase(chosenDirection);
         List<ClientWorkItem.Asset> assets = new java.util.ArrayList<>();
 
         if (owned) {
-            ClientWorkItem.Asset pdf = buildPdfAsset(engagementId, dir, isCurrent);
+            ClientWorkItem.Asset pdf = buildPdfAsset(engagementId, dir, isCurrent, updatedAt);
             if (pdf != null) assets.add(pdf);
-            ClientWorkItem.Asset logo = buildLogoAsset(engagementId, dir, isCurrent);
+            ClientWorkItem.Asset logo = buildLogoAsset(engagementId, dir, isCurrent, updatedAt);
             if (logo != null) assets.add(logo);
         }
 
@@ -146,7 +194,35 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
             : List.of();
 
         ClientWorkItem.Decision decision = withDecision ? decisionOf(engagementId, dir) : null;
-        return new ClientWorkItem.Variant(dir.direction(), chosen, assets, versions, decision, !owned);
+        ClientWorkItem.Offer offer = owned ? null : offerFor(engagementId, dir.direction());
+        return new ClientWorkItem.Variant(dir.direction(), chosen, assets, versions, decision, !owned, offer);
+    }
+
+    /**
+     * The price and link to unlock a locked direction: the active product option whose grant key
+     * is the all-directions package. Null when the catalogue has none, so the widget keeps its
+     * own unlock link. The price is that option's own price (no upgrade discount is applied).
+     */
+    ClientWorkItem.Offer offerFor(String engagementId, String direction) {
+        ProductOption option = productOptions.findByGrantKey(DirectionEntitlements.MEDIUM).stream()
+            .filter(ProductOption::isActive).findFirst().orElse(null);
+        if (option == null || option.getPriceCents() <= 0 || upgradeUrl == null || upgradeUrl.isBlank()) return null;
+        String url = upgradeUrl + (upgradeUrl.contains("?") ? "&" : "?")
+            + "item=" + java.net.URLEncoder.encode(engagementId, java.nio.charset.StandardCharsets.UTF_8)
+            + "&direction=" + java.net.URLEncoder.encode(direction, java.nio.charset.StandardCharsets.UTF_8);
+        return new ClientWorkItem.Offer(priceLabel(option.getPriceCents(), option.getCurrency()),
+            option.getPriceCents(), option.getCurrency(), url);
+    }
+
+    static String priceLabel(long cents, String currency) {
+        java.text.NumberFormat fmt = java.text.NumberFormat.getCurrencyInstance(java.util.Locale.US);
+        try {
+            fmt.setCurrency(java.util.Currency.getInstance(currency == null ? "USD" : currency.toUpperCase()));
+        } catch (IllegalArgumentException ex) {
+            // unknown code: keep dollars
+        }
+        fmt.setMinimumFractionDigits(cents % 100 == 0 ? 0 : 2);
+        return fmt.format(cents / 100.0);
     }
 
     /** What the chooser shows for one direction: the brief's own words, palette and type. */
@@ -191,16 +267,20 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
             : items.stream().map(EngagementWorkspaceProvider::clean).filter(java.util.Objects::nonNull).limit(3).toList();
     }
 
-    private ClientWorkItem.Asset buildPdfAsset(String engagementId, DirectionOutput dir, boolean isCurrent) {
+    private ClientWorkItem.Asset buildPdfAsset(String engagementId, DirectionOutput dir, boolean isCurrent,
+                                               Instant updatedAt) {
         boolean ready = dir.pdfBlobPath() != null;
         if (!ready) return null;
         String label = capitalize(dir.direction()) + " Brand Book";
         String downloadUrl = isCurrent ? "/api/engagements/" + engagementId + "/pdf/" + dir.direction() : null;
         String previewUrl = isCurrent ? "/api/engagements/" + engagementId + "/preview/" + dir.direction() : null;
-        return new ClientWorkItem.Asset("document", label, true, previewUrl, downloadUrl, null);
+        // The preview route serves the brand book's cover (its first page), so it is the thumbnail too.
+        return new ClientWorkItem.Asset("document", label, true, previewUrl, downloadUrl, null, null, List.of(), null,
+            previewUrl, updatedAt, Map.of("format", "PDF"));
     }
 
-    private ClientWorkItem.Asset buildLogoAsset(String engagementId, DirectionOutput dir, boolean isCurrent) {
+    private ClientWorkItem.Asset buildLogoAsset(String engagementId, DirectionOutput dir, boolean isCurrent,
+                                                Instant updatedAt) {
         LogoOutput logo = dir.logo();
         if (logo == null) return null;
         String label = capitalize(dir.direction()) + " Logo";
@@ -208,13 +288,16 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
         String downloadUrl = (isCurrent && hasZip) ? "/api/engagements/" + engagementId + "/logos/" + dir.direction() : null;
         String previewUrl = isCurrent && logo.imageUrl() != null ? logo.imageUrl() : null;
         String inlineSvg = isCurrent && logo.method() == LogoOutput.Method.SVG_CONCEPT ? logo.svgMarkup() : null;
-        return new ClientWorkItem.Asset("image", label, true, previewUrl, downloadUrl, inlineSvg);
+        // The logo PNG itself is the thumbnail; an SVG logo has no image URL and renders from inlineSvg.
+        Map<String, String> meta = hasZip ? Map.of("format", inlineSvg != null ? "SVG, PNG" : "PNG") : Map.of();
+        return new ClientWorkItem.Asset("image", label, true, previewUrl, downloadUrl, inlineSvg, null, List.of(), null,
+            previewUrl, updatedAt, meta);
     }
 
     private Optional<ClientWorkItem.Variant> parseArchivedVariant(EngagementDirectionVersion version) {
         try {
             DirectionOutput dir = objectMapper.readValue(version.getDirectionOutputJson(), DirectionOutput.class);
-            return Optional.of(toVariant(version.getEngagementId(), null, dir, false, false, true));
+            return Optional.of(toVariant(version.getEngagementId(), null, dir, false, false, true, version.getCreatedAt()));
         } catch (Exception ex) {
             return Optional.empty();
         }

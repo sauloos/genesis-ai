@@ -39,6 +39,10 @@ public class DashboardAssetsWidget implements WidgetDescriptor {
             new WidgetConfigOption("defaultFilter", "Filter to start on", OptionType.SELECT,
                 List.of("all", "designs", "print"), "all"),
             new WidgetConfigOption("showPrices", "Show \"from\" prices on print items", OptionType.BOOLEAN,
-                List.of(), "true"));
+                List.of(), "true"),
+            new WidgetConfigOption("supportEmail", "Support email (failed items link to it)", OptionType.STRING,
+                List.of(), ""),
+            new WidgetConfigOption("supportUrl", "Support page (used instead of the email when set)",
+                OptionType.STRING, List.of(), ""));
     }
 }
