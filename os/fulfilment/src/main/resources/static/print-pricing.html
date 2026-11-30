@@ -4,70 +4,64 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Genesis — Print pricing</title>
+<link rel="stylesheet" href="/admin-shell.css">
 <link rel="stylesheet" href="/fulfilment-admin.css">
 <link rel="stylesheet" href="/api/themes/active/styles.css">
 </head>
-<body>
-<header><a href="/dashboard" class="back-btn">← Dashboard</a></header>
-<div class="hero">
-  <div class="hero-logo" role="img" aria-label="Genesis"></div>
-  <div class="hero-label">Print and merch</div>
-  <h1>Print pricing</h1>
-  <p class="hero-sub">price = cost × (1 + markup), tier discount on the product only, plus shipping and handling, never below cost plus the minimum margin.</p>
+<body class="admin-shell">
+<div class="as-card">
+  <div class="as-card-title">Category rules</div>
+  <div class="as-table-wrap"><table class="as-table">
+    <thead><tr><th>Category</th><th class="num">Markup %</th><th>Handling (JSON)</th><th>Min margin (JSON)</th>
+      <th class="num">Rush %</th><th>Volume tiers (JSON)</th><th>Active</th><th></th></tr></thead>
+    <tbody id="cat-rows"></tbody>
+  </table></div>
+  <div class="fa-help">Handling and minimum margin are per currency, e.g. {"USD": 3, "GBP": 3}. Volume tiers: [{"minQty": 50, "discountPercent": 10}]. The key * is the fallback for categories with no rule.</div>
+  <div class="fa-row"><input type="text" id="cat-new" class="as-input" placeholder="New category key" aria-label="New category key" style="width:200px">
+    <button class="as-btn" id="cat-add">Add category</button><span class="fa-saved" id="cat-status"></span></div>
+  <div class="fa-errors" id="cat-errors" role="alert"></div>
 </div>
 
-<div class="main">
-  <div class="panel">
-    <div class="panel-title">Category rules</div>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Category</th><th class="num">Markup %</th><th>Handling (JSON)</th><th>Min margin (JSON)</th>
-        <th class="num">Rush %</th><th>Volume tiers (JSON)</th><th>Active</th><th></th></tr></thead>
-      <tbody id="cat-rows"></tbody>
-    </table></div>
-    <div class="help">Handling and minimum margin are per currency, e.g. {"USD": 3, "GBP": 3}. Volume tiers: [{"minQty": 50, "discountPercent": 10}]. The key * is the fallback for categories with no rule.</div>
-    <div class="row"><input type="text" id="cat-new" placeholder="New category key" aria-label="New category key" style="width:200px;font:inherit;font-size:13px;padding:6px 9px;border-radius:8px;border:1px solid var(--theme-card-border);background:var(--theme-env-badge-bg);color:var(--theme-text-primary)">
-      <button class="btn" id="cat-add">Add category</button><span class="saved" id="cat-status"></span></div>
-    <div class="errors" id="cat-errors" role="alert"></div>
-  </div>
-
-  <div class="panel">
-    <div class="panel-title">Subscription tier discounts</div>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Tier key</th><th class="num">Discount %</th><th>Active</th><th></th></tr></thead>
-      <tbody id="tier-rows"></tbody>
-    </table></div>
-    <div class="row"><input type="text" id="tier-new" placeholder="New tier key (e.g. growth)" aria-label="New tier key" style="width:200px;font:inherit;font-size:13px;padding:6px 9px;border-radius:8px;border:1px solid var(--theme-card-border);background:var(--theme-env-badge-bg);color:var(--theme-text-primary)">
-      <button class="btn" id="tier-add">Add tier</button><span class="saved" id="tier-status"></span></div>
-    <div class="errors" id="tier-errors" role="alert"></div>
-  </div>
-
-  <div class="panel">
-    <div class="panel-title">General settings</div>
-    <div class="fields" style="grid-template-columns:1fr">
-      <div class="field"><label class="cap" for="settings">Settings (JSON)</label>
-        <textarea class="code" id="settings" spellcheck="false"></textarea>
-        <div class="help">defaultCurrency, currencyByCountry {"GB": "GBP"}, quoteTtlMinutes, estimatedShipping {"USD": 6, "GBP": 5} (used when no partner quote)</div></div>
-    </div>
-    <div class="row"><button class="btn" id="settings-save">Save settings</button><span class="saved" id="settings-status"></span></div>
-    <div class="errors" id="settings-errors" role="alert"></div>
-  </div>
-
-  <div class="panel">
-    <div class="panel-title">Price preview (admin only, shows cost and margin)</div>
-    <div class="fields">
-      <div class="field"><label class="cap" for="p-template">Template</label><select id="p-template"></select></div>
-      <div class="field"><label class="cap" for="p-qty">Quantity</label><input type="number" id="p-qty" min="1" value="1"></div>
-      <div class="field"><label class="cap" for="p-country">Country (ISO)</label><input type="text" id="p-country" value="US"></div>
-      <div class="field"><label class="cap" for="p-tier">Tier key (optional)</label><input type="text" id="p-tier"></div>
-    </div>
-    <div class="row"><label class="switch"><input type="checkbox" id="p-rush"> Rush</label><button class="btn" id="p-run">Preview</button></div>
-    <div class="errors" id="p-errors" role="alert"></div>
-    <div class="table-wrap" id="p-result" style="margin-top:12px"></div>
-  </div>
+<div class="as-card">
+  <div class="as-card-title">Subscription tier discounts</div>
+  <div class="as-table-wrap"><table class="as-table">
+    <thead><tr><th>Tier key</th><th class="num">Discount %</th><th>Active</th><th></th></tr></thead>
+    <tbody id="tier-rows"></tbody>
+  </table></div>
+  <div class="fa-row"><input type="text" id="tier-new" class="as-input" placeholder="New tier key (e.g. growth)" aria-label="New tier key" style="width:200px">
+    <button class="as-btn" id="tier-add">Add tier</button><span class="fa-saved" id="tier-status"></span></div>
+  <div class="fa-errors" id="tier-errors" role="alert"></div>
 </div>
 
+<div class="as-card">
+  <div class="as-card-title">General settings</div>
+  <div class="fa-fields one">
+    <div class="as-field"><label for="settings">Settings (JSON)</label>
+      <textarea class="fa-code" id="settings" spellcheck="false"></textarea>
+      <div class="fa-help">defaultCurrency, currencyByCountry {"GB": "GBP"}, quoteTtlMinutes, estimatedShipping {"USD": 6, "GBP": 5} (used when no partner quote)</div></div>
+  </div>
+  <div class="fa-row"><button class="as-btn as-btn-primary" id="settings-save">Save settings</button><span class="fa-saved" id="settings-status"></span></div>
+  <div class="fa-errors" id="settings-errors" role="alert"></div>
+</div>
+
+<div class="as-card">
+  <div class="as-card-title">Price preview (admin only, shows cost and margin)</div>
+  <div class="fa-fields">
+    <div class="as-field"><label for="p-template">Template</label><select id="p-template"></select></div>
+    <div class="as-field"><label for="p-qty">Quantity</label><input type="number" id="p-qty" min="1" value="1"></div>
+    <div class="as-field"><label for="p-country">Country (ISO)</label><input type="text" id="p-country" value="US"></div>
+    <div class="as-field"><label for="p-tier">Tier key (optional)</label><input type="text" id="p-tier"></div>
+  </div>
+  <div class="fa-row"><label class="as-check"><input type="checkbox" id="p-rush"> Rush</label><button class="as-btn as-btn-primary" id="p-run">Preview</button></div>
+  <div class="fa-errors" id="p-errors" role="alert"></div>
+  <div class="as-table-wrap" id="p-result" style="margin-top:12px"></div>
+</div>
+
+<div id="toast"></div>
+<script src="/admin-shell.js"></script>
 <script src="/fulfilment-admin.js"></script>
 <script>
+mountAdminShell({ title: 'Print pricing', active: '/dashboard/print-pricing', subtitle: 'price = cost × (1 + markup), tier discount on the product only, plus shipping and handling, never below cost plus the minimum margin.' });
 const { esc, api, pretty, parseJson, showErrors } = FA;
 const $ = id => document.getElementById(id);
 const BASE = '/api/admin/fulfilment/pricing';
@@ -77,7 +71,7 @@ const num = v => (v === '' || v == null ? null : Number(v));
 const ruleUrl = r => `${BASE}/rules/${encodeURIComponent(r.scope)}/${encodeURIComponent(r.scopeKey)}`;
 
 async function load() {
-  try { rules = await api(BASE + '/rules'); } catch (e) { $('cat-rows').innerHTML = `<tr><td colspan="8" class="empty">${esc(e.message)}</td></tr>`; return; }
+  try { rules = await api(BASE + '/rules'); } catch (e) { $('cat-rows').innerHTML = `<tr><td colspan="8" class="as-empty">${esc(e.message)}</td></tr>`; return; }
   renderCategories();
   renderTiers();
   const s = rules.find(r => r.scope === 'SETTINGS' && r.scopeKey === 'general');
@@ -87,28 +81,28 @@ async function load() {
 function catRow(r) {
   return `<tr data-key="${esc(r.scopeKey)}">
     <td class="name">${esc(r.scopeKey)}</td>
-    <td class="num"><input type="number" step="0.1" data-f="markupPercent" value="${esc(r.markupPercent ?? '')}" style="width:70px"></td>
-    <td><input type="text" data-f="handlingFees" value="${esc(r.handlingFees ? JSON.stringify(r.handlingFees) : '')}" style="width:140px"></td>
-    <td><input type="text" data-f="minMargin" value="${esc(r.minMargin ? JSON.stringify(r.minMargin) : '')}" style="width:140px"></td>
-    <td class="num"><input type="number" step="0.1" data-f="rushPercent" value="${esc(r.rushPercent ?? '')}" style="width:60px"></td>
-    <td><input type="text" data-f="volumeTiers" value="${esc(r.volumeTiers ? JSON.stringify(r.volumeTiers) : '')}" style="width:200px"></td>
+    <td class="num"><input type="number" step="0.1" data-f="markupPercent" value="${esc(r.markupPercent ?? '')}" class="as-input" style="width:62px"></td>
+    <td><input type="text" data-f="handlingFees" value="${esc(r.handlingFees ? JSON.stringify(r.handlingFees) : '')}" class="as-input" style="width:105px"></td>
+    <td><input type="text" data-f="minMargin" value="${esc(r.minMargin ? JSON.stringify(r.minMargin) : '')}" class="as-input" style="width:105px"></td>
+    <td class="num"><input type="number" step="0.1" data-f="rushPercent" value="${esc(r.rushPercent ?? '')}" class="as-input" style="width:55px"></td>
+    <td><input type="text" data-f="volumeTiers" value="${esc(r.volumeTiers ? JSON.stringify(r.volumeTiers) : '')}" class="as-input" style="width:150px"></td>
     <td><input type="checkbox" data-f="active" ${r.active === false ? '' : 'checked'} aria-label="Active"></td>
-    <td><button class="btn small" data-act="save">Save</button> <button class="btn small danger" data-act="del">Delete</button></td></tr>`;
+    <td><button class="as-btn as-btn-sm" data-act="save">Save</button> <button class="as-btn as-btn-sm as-btn-danger" data-act="del">Delete</button></td></tr>`;
 }
 
 function renderCategories() {
   const rows = rules.filter(r => r.scope === 'CATEGORY');
-  $('cat-rows').innerHTML = rows.length ? rows.map(catRow).join('') : '<tr><td colspan="8" class="empty">No category rules yet</td></tr>';
+  $('cat-rows').innerHTML = rows.length ? rows.map(catRow).join('') : '<tr><td colspan="8" class="as-empty">No category rules yet</td></tr>';
 }
 
 function renderTiers() {
   const rows = rules.filter(r => r.scope === 'TIER');
   $('tier-rows').innerHTML = rows.length ? rows.map(r => `<tr data-key="${esc(r.scopeKey)}">
     <td class="name">${esc(r.scopeKey)}</td>
-    <td class="num"><input type="number" step="0.1" data-f="discountPercent" value="${esc(r.discountPercent ?? '')}" style="width:70px"></td>
+    <td class="num"><input type="number" step="0.1" data-f="discountPercent" value="${esc(r.discountPercent ?? '')}" class="as-input" style="width:62px"></td>
     <td><input type="checkbox" data-f="active" ${r.active === false ? '' : 'checked'} aria-label="Active"></td>
-    <td><button class="btn small" data-act="save">Save</button> <button class="btn small danger" data-act="del">Delete</button></td></tr>`).join('')
-    : '<tr><td colspan="4" class="empty">No tier discounts yet</td></tr>';
+    <td><button class="as-btn as-btn-sm" data-act="save">Save</button> <button class="as-btn as-btn-sm as-btn-danger" data-act="del">Delete</button></td></tr>`).join('')
+    : '<tr><td colspan="4" class="as-empty">No tier discounts yet</td></tr>';
 }
 
 function readRow(tr, scope) {
@@ -187,7 +181,7 @@ $('p-run').addEventListener('click', async () => {
     const rows = [['Currency', r.currency], ['Unit cost (estimate)', r.unitCost], ['Unit price', r.unitPrice], ['Line total', r.lineTotal],
       ['Shipping and handling', r.shippingAndHandling], ['Gross margin', r.grossMargin],
       ['Margin floor applied', r.floorApplied ? 'yes' : 'no'], ['Category rule found', r.ruleFound ? 'yes' : 'no (cost only)']];
-    $('p-result').innerHTML = '<table><tbody>' + rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="name">${esc(v)}</td></tr>`).join('') + '</tbody></table>';
+    $('p-result').innerHTML = '<table class="as-table"><tbody>' + rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="name">${esc(v)}</td></tr>`).join('') + '</tbody></table>';
   } catch (err) { showErrors($('p-errors'), err); }
 });
 
