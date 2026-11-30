@@ -50,7 +50,20 @@ export async function mount(container, widget, ctx = {}) {
 
   let available = !!ctx.simulate;
 
-  function open() {
+  // Puts the palette's typed question into the chat input once the live view has rendered it.
+  function prefill(root, prompt) {
+    if (!prompt) return;
+    let tries = 0;
+    const t = setInterval(() => {
+      const input = root.querySelector('textarea, input[type="text"]');
+      if (input || ++tries > 40) {
+        clearInterval(t);
+        if (input) { input.value = prompt; input.dispatchEvent(new Event('input', { bubbles: true })); input.focus(); }
+      }
+    }, 100);
+  }
+
+  function open(prompt = '') {
     if (!ctx.panel) return false;
     if (ctx.panel.isOpen && ctx.panel.isOpen()) ctx.panel.close();
     ctx.panel.open({
@@ -63,6 +76,7 @@ export async function mount(container, widget, ctx = {}) {
           .then(({ mountAgentLiveView }) => mountAgentLiveView(AGENT_ID, inner,
             { agentId: AGENT_ID, engagementId: '', direction: '' },
             { simulate: false, onClose: () => ctx.panel.close() }))
+          .then(() => prefill(inner, prompt))
           .catch(() => { inner.textContent = 'Your consultant could not load. Please try again.'; });
       },
     });
@@ -71,7 +85,7 @@ export async function mount(container, widget, ctx = {}) {
 
   if (ctx.bus) {
     ctx.bus.on('consultant.available', (p) => { if (p && available) p.available = true; });
-    ctx.bus.on('consultant.open', (p) => { if (p && available && open()) p.handled = true; });
+    ctx.bus.on('consultant.open', (p) => { if (p && available && open(typeof p.prompt === 'string' ? p.prompt.trim() : '')) p.handled = true; });
   }
 
   if (!ctx.simulate) available = await consultantAvailable();
