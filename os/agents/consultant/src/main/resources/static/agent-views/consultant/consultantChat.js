@@ -57,6 +57,100 @@ async function streamChat(conversationId, message, onToken, assetRef) {
   }
 }
 
+const ACTIONS_URL = '/api/client/consultant/actions';
+
+async function postAction(id, verb) {
+  const res = await fetch(`${ACTIONS_URL}/${encodeURIComponent(id)}/${verb}`, { method: 'POST', headers: HEADERS });
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+// A card for an action the Consultant proposed (e.g. a regeneration). Only the client's click
+// runs it; the server re-checks ownership and quota on confirm and runs it once.
+function buildActionCard(action) {
+  const card = document.createElement('div');
+  card.className = 'cc-action';
+  card.dataset.actionId = action.id;
+  card.setAttribute('role', 'group');
+  const title = document.createElement('p');
+  title.className = 'cc-action-title';
+  title.textContent = action.title || 'Confirm this?';
+  card.setAttribute('aria-label', title.textContent);
+  card.appendChild(title);
+  if (action.detail) {
+    const detail = document.createElement('p');
+    detail.className = 'cc-action-detail';
+    detail.textContent = action.detail;
+    card.appendChild(detail);
+  }
+  if (action.cost) {
+    const cost = document.createElement('p');
+    cost.className = 'cc-action-cost';
+    cost.textContent = action.cost;
+    card.appendChild(cost);
+  }
+  const row = document.createElement('div');
+  row.className = 'cc-action-row';
+  const status = document.createElement('p');
+  status.className = 'cc-action-status';
+  status.setAttribute('role', 'status');
+  const settle = (message, failed) => {
+    row.remove();
+    status.textContent = message;
+    card.classList.toggle('cc-action-failed', !!failed);
+    card.classList.add('cc-action-done');
+  };
+  const answer = async (verb, btn) => {
+    row.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    btn.textContent = verb === 'confirm' ? 'Starting…' : 'Closing…';
+    try {
+      const result = await postAction(action.id, verb);
+      if (verb === 'decline') settle('Okay, nothing was changed.');
+      else settle(result.resultMessage || 'Started.', result.status === 'FAILED');
+    } catch (err) {
+      settle(err.status === 409 ? 'This request was already answered or has expired. Ask again if you still want it.'
+        : 'That did not work. Please try again.', true);
+    }
+  };
+  if (action.blockedReason) {
+    const reason = document.createElement('p');
+    reason.className = 'cc-action-blocked';
+    reason.textContent = action.blockedReason;
+    card.appendChild(reason);
+    if (action.actionUrl) {
+      const link = document.createElement('a');
+      link.className = 'cc-action-btn cc-action-primary';
+      link.href = action.actionUrl;
+      link.textContent = action.actionLabel || 'See plans';
+      row.appendChild(link);
+    }
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.className = 'cc-action-btn';
+    dismiss.textContent = 'Dismiss';
+    dismiss.onclick = () => answer('decline', dismiss);
+    row.appendChild(dismiss);
+  } else {
+    const confirm = document.createElement('button');
+    confirm.type = 'button';
+    confirm.className = 'cc-action-btn cc-action-primary';
+    confirm.textContent = 'Confirm';
+    confirm.onclick = () => answer('confirm', confirm);
+    const decline = document.createElement('button');
+    decline.type = 'button';
+    decline.className = 'cc-action-btn';
+    decline.textContent = 'Not now';
+    decline.onclick = () => answer('decline', decline);
+    row.append(confirm, decline);
+  }
+  card.append(row, status);
+  return card;
+}
+
 function appendMessage(list, role, text) {
   const bubble = document.createElement('div');
   bubble.classList.add('cc-msg', `cc-msg-${role}`);
@@ -188,6 +282,19 @@ export async function mountConsultantChat(container, options = {}, ctx = {}) {
   }
   renderAbout();
 
+  // Open action cards go at the end of the conversation the client is looking at.
+  async function showActionCards() {
+    let actions;
+    try { actions = await fetchJson(ACTIONS_URL); } catch (_) { return; }
+    if (!Array.isArray(actions)) return;
+    actions.forEach(a => {
+      if (!a || !a.id || list.querySelector(`[data-action-id="${CSS.escape(a.id)}"]`)) return;
+      list.querySelector('.cc-empty')?.remove();
+      list.appendChild(buildActionCard(a));
+    });
+    list.scrollTop = list.scrollHeight;
+  }
+
   // Quota soft-warning banner — only active when the host passes quotaStatusUrl.
   let quotaDismissed = false;
   function updateQuotaBanner(status) {
@@ -276,6 +383,7 @@ export async function mountConsultantChat(container, options = {}, ctx = {}) {
         renderEmptyState();
       } else {
         messages.forEach(m => appendMessage(list, m.role === 'user' ? 'user' : 'assistant', m.content));
+        showActionCards();
       }
     } catch (err) {
       if (panelConversationId !== conversationId) return;
@@ -404,6 +512,7 @@ export async function mountConsultantChat(container, options = {}, ctx = {}) {
         renderTabs();
       }
       refreshQuota();
+      showActionCards();
     } catch (err) {
       textEl.textContent = '';
       assistantBubble.classList.add('cc-msg-error');

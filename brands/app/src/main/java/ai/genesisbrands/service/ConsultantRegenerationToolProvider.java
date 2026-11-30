@@ -4,10 +4,12 @@ import ai.genesisbrands.model.AgentRegenerationJob;
 import ai.genesisbrands.model.Engagement;
 import ai.genesisbrands.repository.EngagementRepository;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.ai.tool.function.FunctionToolCallback;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 
 /**
@@ -23,6 +25,11 @@ import java.util.NoSuchElementException;
  * {@link BrandConsultantSubjectProvider} resolves and {@code ClientConsultantController} is
  * the only ever caller to construct — so the engagement it names is already known to belong
  * to the authenticated client by the time a tool executes.
+ * <p>
+ * A regeneration spends one of the client's improvement runs, so when the core
+ * {@link ConsultantActions} is present the tools only propose it: the chat shows a confirm card
+ * with the cost, and {@link RegenerationActionHandler} starts the job when the client presses
+ * Confirm. Without it (a deployment with no action store) the tools start the job directly.
  */
 @Component
 public class ConsultantRegenerationToolProvider implements ConsultantToolProvider {
@@ -53,11 +60,17 @@ public class ConsultantRegenerationToolProvider implements ConsultantToolProvide
     private final AgentRegenerationService regenerationService;
     private final EngagementRepository engagementRepo;
     private final AgentCatalogService catalogService;
+    private final ObjectProvider<ConsultantActions> actions;
+    private final AbilityEntitlements abilities;
 
     public ConsultantRegenerationToolProvider(AgentRegenerationService regenerationService,
                                                EngagementRepository engagementRepo,
                                                AgentCatalogService catalogService,
-                                               DirectionEntitlements entitlements) {
+                                               DirectionEntitlements entitlements,
+                                               ObjectProvider<ConsultantActions> actions,
+                                               AbilityEntitlements abilities) {
+        this.actions = actions;
+        this.abilities = abilities;
         this.entitlements = entitlements;
         this.regenerationService = regenerationService;
         this.engagementRepo = engagementRepo;
@@ -77,14 +90,15 @@ public class ConsultantRegenerationToolProvider implements ConsultantToolProvide
         return TOOL_SPECS.stream()
             .filter(spec -> catalogService.isAvailableForCustomerTools(spec.agentId()))
             .<ToolCallback>map(spec -> FunctionToolCallback
-                .builder(spec.toolName(), (RegenerateInput input) -> regenerate(engagementId, spec.agentId(), input))
+                .builder(spec.toolName(), (RegenerateInput input) -> regenerate(engagementId, spec, input))
                 .description(spec.description() + DIRECTION_NOTE)
                 .inputType(RegenerateInput.class)
                 .build())
             .toList();
     }
 
-    private String regenerate(String engagementId, String agentId, RegenerateInput input) {
+    private String regenerate(String engagementId, ToolSpec spec, RegenerateInput input) {
+        String agentId = spec.agentId();
         Engagement engagement = engagementRepo.findById(engagementId)
             .orElseThrow(() -> new NoSuchElementException("Engagement not found: " + engagementId));
         String feedback = input != null ? input.feedback() : null;
@@ -100,12 +114,39 @@ public class ConsultantRegenerationToolProvider implements ConsultantToolProvide
                 + "They can unlock it from their brand kit.";
         }
 
+        ConsultantActions store = actions == null ? null : actions.getIfAvailable();
+        String clientUserId = engagement.getClientUserId();
+        if (store != null && clientUserId != null) {
+            String[] cost = RegenerationActionHandler.cost(abilities, clientUserId);
+            String thing = RegenerationActionHandler.thing(agentId);
+            String detail = "A new draft of your " + thing + " for the " + label(direction) + " direction"
+                + (feedback != null && !feedback.isBlank() ? ", following: \u201c" + feedback.trim() + "\u201d" : "")
+                + ". Nothing changes until you approve the draft.";
+            Map<String, String> params = new java.util.TreeMap<>();
+            params.put("engagementId", engagementId);
+            params.put("direction", direction);
+            params.put("agentId", agentId);
+            if (feedback != null && !feedback.isBlank()) params.put("feedback", feedback.trim());
+            store.propose(clientUserId, new ConsultantActions.Proposal(RegenerationActionHandler.TYPE,
+                "Regenerate your " + thing + "?", detail, cost[0], cost[1],
+                cost[1] != null ? "/live/subscribe" : null, cost[1] != null ? "See plans" : null, params));
+            return cost[1] != null
+                ? "Proposed, but the client cannot run it right now: " + cost[1] + " A card in the chat says so and links to their plans. Do not retry."
+                : "A confirmation card is now shown under your reply with the cost (" + cost[0] + "). Nothing has started: "
+                    + "tell the client in one short sentence to press Confirm on the card if they want it. Do not call this tool again for the same request.";
+        }
+
         AgentRegenerationJob job = regenerationService.requestRegeneration(
             engagementId, direction, agentId, feedback, engagement.getClientUserId(),
             AgentRegenerationService.Origin.CONSULTANT);
 
         return "Started regenerating. Job id: " + job.getId() + ", status: " + job.getStatus()
             + ". This only produces a draft — nothing changes until the client reviews and approves it from their Inbox.";
+    }
+
+    private static String label(String direction) {
+        String d = direction.toLowerCase();
+        return Character.toUpperCase(d.charAt(0)) + d.substring(1);
     }
 
     /** {@code feedback} is optional — omitted or blank just means "regenerate with no specific

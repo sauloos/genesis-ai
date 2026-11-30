@@ -108,6 +108,11 @@ public class AbilityEntitlements {
 
     // ── Quota status ──────────────────────────────────────────────────────────
 
+    /** Whether quotas are enforced at all ({@code genesis.quotas.enforce}); off means nothing is counted against the client. */
+    public boolean isEnforced() {
+        return enforce;
+    }
+
     public QuotaStatus quotaStatus(String clientUserId) {
         Optional<SubscriptionTier> tier = effectiveTier(clientUserId);
         if (tier.isEmpty()) {

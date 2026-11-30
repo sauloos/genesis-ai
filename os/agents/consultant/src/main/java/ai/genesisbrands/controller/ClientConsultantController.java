@@ -6,6 +6,7 @@ import ai.genesisbrands.model.ConversationMessage;
 import ai.genesisbrands.security.ClientAuthHelper;
 import ai.genesisbrands.service.AgentCatalogService;
 import ai.genesisbrands.service.ClientOwnSubjectResolver;
+import ai.genesisbrands.service.ConsultantActions;
 import ai.genesisbrands.service.ConsultantAssetContextProvider;
 import ai.genesisbrands.service.ConsultantQuotaGuard;
 import ai.genesisbrands.service.ConsultantService;
@@ -48,6 +49,34 @@ public class ClientConsultantController {
     private final AgentCatalogService catalogService;
     @Nullable private final ConsultantQuotaGuard quotaGuard;
     @Nullable private final List<ConsultantAssetContextProvider> assetContextProviders;
+    @Nullable private final ConsultantActions actions;
+
+    /** Open action cards (e.g. a regeneration the Consultant proposed) waiting for the client. */
+    @GetMapping("/actions")
+    public List<ConsultantActions.Card> actions(HttpServletRequest req) {
+        ClientUser client = signedIn(req);
+        return actions == null ? List.of() : actions.pending(client.getId());
+    }
+
+    /** The client presses Confirm: runs the proposed action once. */
+    @PostMapping("/actions/{id}/confirm")
+    public ConsultantActions.Card confirmAction(@PathVariable String id, HttpServletRequest req) {
+        ClientUser client = signedIn(req);
+        if (actions == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return actions.confirm(client.getId(), id);
+    }
+
+    @PostMapping("/actions/{id}/decline")
+    public ConsultantActions.Card declineAction(@PathVariable String id, HttpServletRequest req) {
+        ClientUser client = signedIn(req);
+        if (actions == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return actions.decline(client.getId(), id);
+    }
+
+    private ClientUser signedIn(HttpServletRequest req) {
+        return clientAuthHelper.resolve(req)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
+    }
 
     @PostMapping(
         value = "/chat",
