@@ -177,7 +177,9 @@ def text(placeholder, max_length=None):
 
 
 def choices(options):
-    return {"options": options}
+    # The stored value stays as written (conditions and agents read it); the label shown
+    # to the client is in sentence case.
+    return {"options": [{"value": o, "label": o[:1].upper() + o[1:]} for o in options]}
 
 
 def slider(low, high, spectrum=None):
@@ -195,9 +197,9 @@ QUESTIONS = []
 
 QUESTIONS += [
     q("SHORT_TEXT", "What's the business called?", "setup.businessName", "setup", "s-who",
-      config=text("Cre8ion")),
+      config=text("e.g. Willow & Rye")),
     q("SHORT_TEXT", "And who are we talking to — your name and role?",
-      "setup.respondent", "setup", "s-who", config=text("Darrell, founder")),
+      "setup.respondent", "setup", "s-who", config=text("e.g. Sam, founder")),
     q("LONG_TEXT", "Why is the business called that? What should the name make people think of?",
       "setup.nameMeaning", "setup", "s-name", voice=True,
       help="The real reason, even if it's simple. We build the logo on what the name means "
@@ -224,7 +226,7 @@ QUESTIONS += [
       config=choices(["yes", "no", "not sure"])),
 
     q("SHORT_TEXT", "Which sector are you in?", "setup.sector", "setup", "s-shape",
-      config=text("Childcare franchising")),
+      config=text("e.g. Independent bakery")),
     q("SINGLE_SELECT", "Where are you up to?", "setup.stage", "setup", "s-shape",
       config=choices(["pre-launch", "trading under a year", "one to three years",
                       "three to ten years", "ten years or more"])),
@@ -396,17 +398,17 @@ QUESTIONS += [
 QUESTIONS += [
     q("SHORT_TEXT", "Our…", "best.ladder.offer", "best", "t-ladder",
       help="One sentence, six blanks. Don't polish it — we'll do that.",
-      config=text("franchise")),
+      config=text("e.g. bakery")),
     q("SHORT_TEXT", "…solves…", "best.ladder.problem", "best", "t-ladder",
-      config=text("the lack of quality activity-based childcare")),
+      config=text("e.g. the lack of good bread nearby")),
     q("SHORT_TEXT", "…for…", "best.ladder.audience", "best", "t-ladder",
-      config=text("ambitious entrepreneurs")),
+      config=text("e.g. busy local families")),
     q("SHORT_TEXT", "…using…", "best.ladder.method", "best", "t-ladder",
-      config=text("a scalable turnkey model")),
+      config=text("e.g. slow-fermented loaves baked daily")),
     q("SHORT_TEXT", "…which gets them…", "best.ladder.result", "best", "t-ladder",
-      config=text("a business of their own that pays")),
+      config=text("e.g. a loaf they look forward to")),
     q("SHORT_TEXT", "…in…", "best.ladder.timeframe", "best", "t-ladder",
-      config=text("as little as 30 days")),
+      config=text("e.g. every morning by 7am")),
 
     q("SHORT_TEXT", "Finish this: we're the only ones who…", "best.usp", "best", "t-usp"),
     q("SINGLE_SELECT", "In your brand's story, who's the hero — you, or the customer?",

@@ -179,7 +179,9 @@ def text(placeholder, max_length=None):
 
 
 def choices(options):
-    return {"options": options}
+    # The stored value stays as written (conditions and agents read it); the label shown
+    # to the client is in sentence case.
+    return {"options": [{"value": o, "label": o[:1].upper() + o[1:]} for o in options]}
 
 
 def slider(low, high, spectrum=None):
@@ -203,7 +205,7 @@ QUESTIONS = []
 QUESTIONS += [
     q("SHORT_TEXT", "What's the business called?",
       "setup.businessName", "setup", "s-name",
-      config=text("Cre8ion")),
+      config=text("e.g. Willow & Rye")),
 
     q("SHORT_TEXT", "In one sentence, as you'd say it to a stranger — what do you do?",
       "setup.oneLiner", "setup", "s-name",
@@ -212,7 +214,7 @@ QUESTIONS += [
 
     q("SHORT_TEXT", "Which sector are you in?",
       "setup.sector", "setup", "s-shape",
-      config=text("Childcare franchising")),
+      config=text("e.g. Independent bakery")),
 
     q("SINGLE_SELECT", "Where are you up to?",
       "setup.stage", "setup", "s-shape",
@@ -310,22 +312,22 @@ QUESTIONS += [
     q("SHORT_TEXT", "Our…",
       "best.ladder.offer", "best", "d-ladder",
       help="One sentence, six blanks. Don't polish it — we'll do that.",
-      config=text("franchise")),
+      config=text("e.g. bakery")),
     q("SHORT_TEXT", "…solves…",
       "best.ladder.problem", "best", "d-ladder",
-      config=text("the lack of quality activity-based childcare")),
+      config=text("e.g. the lack of good bread nearby")),
     q("SHORT_TEXT", "…for…",
       "best.ladder.audience", "best", "d-ladder",
-      config=text("ambitious entrepreneurs")),
+      config=text("e.g. busy local families")),
     q("SHORT_TEXT", "…using…",
       "best.ladder.method", "best", "d-ladder",
-      config=text("a scalable turnkey model")),
+      config=text("e.g. slow-fermented loaves baked daily")),
     q("SHORT_TEXT", "…which gets them…",
       "best.ladder.result", "best", "d-ladder",
-      config=text("a business of their own that pays")),
+      config=text("e.g. a loaf they look forward to")),
     q("SHORT_TEXT", "…in…",
       "best.ladder.timeframe", "best", "d-ladder",
-      config=text("as little as 30 days")),
+      config=text("e.g. every morning by 7am")),
 
     q("SHORT_TEXT", "Finish this: we're the only ones who…",
       "best.usp", "best", "d-usp"),
