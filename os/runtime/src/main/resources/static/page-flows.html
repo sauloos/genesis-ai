@@ -6,92 +6,27 @@
 <title>Genesis AI — Page Flows</title>
 <script src="https://cdn.jsdelivr.net/npm/drawflow@0.0.60/dist/drawflow.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/drawflow@0.0.60/dist/drawflow.min.css">
+<link rel="stylesheet" href="/admin-shell.css">
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  /* ── Shell fit: the canvas editor fills the whole main area, no page padding or title row ── */
+  #main { display: flex; flex-direction: column; overflow: hidden; }
+  #admin-content.as-page { width: 100%; flex: 1; min-height: 0; max-width: none; padding: 0; gap: 0; }
+  .as-page-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #pf-root { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+  @media (max-width: 760px) { #main { overflow: visible; } #pf-root { height: calc(100vh - 56px); min-height: 560px; } }
 
-  :root {
-    --theme-bg-image: url('/bg-earth.jpg');
-    --theme-bg-transform: rotate(180deg);
-    --theme-bg-overlay: rgba(0, 0, 10, 0.75);
-    --theme-body-bg: #0a0b12;
-    --theme-text-primary: #f2f2f2;
-    --theme-text-muted: rgba(255, 255, 255, 0.5);
-    --theme-text-label: rgba(255, 255, 255, 0.4);
-    --theme-card-bg: rgba(255, 255, 255, 0.05);
-    --theme-card-bg-hover: rgba(255, 255, 255, 0.12);
-    --theme-card-border: rgba(255, 255, 255, 0.1);
-    --theme-divider: rgba(255, 255, 255, 0.07);
-  }
-
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-         background: var(--theme-body-bg); display: flex; height: 100vh; overflow: hidden; color: var(--theme-text-primary); }
-  body::before {
-    content: ''; position: fixed; inset: 0; z-index: -2;
-    background: var(--theme-bg-image) var(--theme-bg-position, center center) / var(--theme-bg-size, cover) no-repeat;
-    transform: var(--theme-bg-transform, none);
-  }
-  body::after { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--theme-bg-overlay); }
-
-  /* ── Sidebar ── */
-  #sidebar { width: 260px; min-width: 260px; background: #111; display: flex; flex-direction: column; border-right: 1px solid #222; }
-  #sidebar-header { padding: 20px 16px 12px; border-bottom: 1px solid #222; position: relative; }
-  .sidebar-logo {
-    height: 22px; width: auto; aspect-ratio: 805 / 220; display: block; margin-bottom: 4px;
-    background-color: #f2f2f2;
-    -webkit-mask-image: url(/api/themes/active/logo); mask-image: url(/api/themes/active/logo);
-    -webkit-mask-size: contain; mask-size: contain;
-    -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-    -webkit-mask-position: center; mask-position: center;
-  }
-  .mode-badge {
-    display: inline-block; margin-top: 8px; padding: 3px 9px;
-    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
-    color: #6fe0a5; background: rgba(111,224,165,0.12); border: 1px solid rgba(111,224,165,0.3); border-radius: 20px;
-  }
-
-  #nav-toggle {
-    position: absolute; top: 16px; right: 12px; width: 26px; height: 26px;
-    background: none; border: none; color: #888; cursor: pointer;
-    display: flex; align-items: center; justify-content: center; border-radius: 5px;
-    transition: background 0.15s, color 0.15s;
-  }
-  #nav-toggle:hover { background: #1e1e1e; color: #fff; }
-  #nav-menu {
-    display: none; position: absolute; top: 100%; right: 12px; margin-top: 6px;
-    background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 8px;
-    overflow: hidden; z-index: 20; min-width: 150px; box-shadow: 0 8px 24px rgba(0,0,0,0.35);
-  }
-  #nav-menu.open { display: block; }
-  #nav-menu .nav-item { display: block; padding: 9px 14px; font-size: 13px; color: #ccc; text-decoration: none; transition: background 0.15s, color 0.15s; }
-  #nav-menu .nav-item:hover { background: #242424; color: #fff; }
-  #nav-menu .nav-item.active { color: #fff; font-weight: 600; background: #222; pointer-events: none; }
-
-  #new-flow-btn {
-    margin: 8px 12px; padding: 10px 14px; background: #1a1a1a; border: 1px solid #333;
-    border-radius: 8px; color: #fff; font-size: 13px; font-weight: 500;
-    cursor: pointer; display: flex; align-items: center; gap: 8px; transition: background 0.15s;
-  }
-  #new-flow-btn:hover { background: #222; }
-
-  #flow-list { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
-  .flow-item { padding: 9px 10px; border-radius: 7px; cursor: pointer; margin-bottom: 2px; display: flex; align-items: center; justify-content: space-between; }
-  .flow-item:hover { background: #1c1c1c; }
-  .flow-item.active { background: #222; }
-  .flow-meta { flex: 1; min-width: 0; }
-  .flow-name { color: #ccc; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .flow-item.active .flow-name { color: #fff; }
-  .flow-slug { font-size: 10px; color: #666; margin-top: 2px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-  .live-pill {
+  /* ── Sidebar flow list (shell .side-* classes plus the bits they lack) ── */
+  .side-item .side-sub { margin-top: 2px; }
+  .side-item .live-pill {
     font-size: 9px; font-weight: 700; padding: 1px 6px; border-radius: 3px; margin-top: 3px;
     display: inline-block; text-transform: uppercase; letter-spacing: 0.3px;
-    background: rgba(111,224,165,0.15); color: #6fe0a5;
+    background: color-mix(in srgb, var(--theme-accent) 15%, transparent); color: var(--theme-accent);
   }
-  .flow-delete { opacity: 0; background: none; border: none; color: #666; cursor: pointer; padding: 2px 4px; border-radius: 4px; font-size: 14px; flex-shrink: 0; transition: opacity 0.15s, color 0.15s; }
-  .flow-item:hover .flow-delete { opacity: 1; }
-  .flow-delete:hover { color: #ff6b6b; }
+  .flow-delete { opacity: 0; background: none; border: none; color: var(--theme-text-muted); cursor: pointer; padding: 2px 4px; border-radius: 4px; font-size: 14px; flex-shrink: 0; transition: opacity 0.15s, color 0.15s; }
+  .side-item:hover .flow-delete, .side-item:focus-within .flow-delete { opacity: 1; }
+  .flow-delete:hover { color: var(--theme-danger); }
+  @media (max-width: 760px) { .flow-delete { opacity: 1; } }
 
-  /* ── Main ── */
-  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
 
   #empty {
     flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -221,68 +156,12 @@
   }
   #widget-config-panel.visible { display: flex; }
 
-  #toast {
-    position: fixed; bottom: 24px; right: 24px; background: rgba(30,30,40,0.95);
-    border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 10px 18px; font-size: 13px;
-    color: #f2f2f2; backdrop-filter: blur(12px); opacity: 0; transform: translateY(8px);
-    transition: opacity 0.2s, transform 0.2s; pointer-events: none; z-index: 200;
-  }
-  #toast.show { opacity: 1; transform: translateY(0); }
 </style>
 <link rel="stylesheet" href="/api/themes/active/styles.css">
 </head>
-<body>
+<body class="admin-shell">
 
-<div id="sidebar">
-  <div id="sidebar-header">
-    <a href="/dashboard"><div class="sidebar-logo" role="img" aria-label="Genesis"></div></a>
-    <div class="mode-badge">Page Flows</div>
-    <button id="nav-toggle" onclick="toggleNavMenu(event)" aria-label="Menu">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-        <line x1="2" y1="4" x2="14" y2="4"/><line x1="2" y1="8" x2="14" y2="8"/><line x1="2" y1="12" x2="14" y2="12"/>
-      </svg>
-    </button>
-    <div id="nav-menu">
-      <a href="/dashboard" class="nav-item">Dashboard</a>
-      <a href="/dashboard/console" class="nav-item">Consultant</a>
-      <a href="/dashboard/training" class="nav-item">Training</a>
-      <a href="/dashboard/playground" class="nav-item">Playground</a>
-      <a href="/dashboard/agents" class="nav-item">Agents</a>
-      <a href="/dashboard/questionnaires" class="nav-item">Questionnaires</a>
-      <a href="/dashboard/products" class="nav-item">Products</a>
-      <a href="/dashboard/knowledge" class="nav-item">Knowledge</a>
-      <a href="/dashboard/page-flows" class="nav-item active">Page Flows</a>
-    </div>
-  </div>
-  <script>
-  (async () => {
-    try {
-      const r = await fetch("/api/admin/nav-extensions", { credentials: "include" });
-      if (!r.ok) return;
-      const items = await r.json();
-      const nav = document.getElementById("nav-menu");
-      if (!nav) return;
-      items.forEach(item => {
-        const a = document.createElement("a");
-        a.href = item.path;
-        a.className = "nav-item";
-        a.textContent = item.label;
-        nav.appendChild(a);
-      });
-    } catch {}
-  })();
-  </script>
-
-  <button id="new-flow-btn" onclick="newFlow()">
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-      <path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-    </svg>
-    New page flow
-  </button>
-  <div id="flow-list"></div>
-</div>
-
-<div id="main">
+<div id="pf-root">
   <div id="empty">
     <h2>Build a page flow</h2>
     <p>Create a page flow, add pages, and connect next / previous / error arrows to assemble the visitor journey.</p>
@@ -384,7 +263,16 @@
 
 <div id="toast"></div>
 
+<script src="/admin-shell.js"></script>
 <script>
+const shell = mountAdminShell({
+  title: 'Page Flows', active: 'page-flows', width: 'full',
+  sidebar: el => {
+    el.innerHTML = '<div class="side-section"><button type="button" class="side-btn" id="new-flow-btn" onclick="newFlow()">'
+      + '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> New page flow</button></div>'
+      + '<div class="side-list" id="flow-list" role="list"></div>';
+  }
+});
 let API_KEY = '';
 let flows = [];
 let currentFlow = null;
@@ -427,19 +315,7 @@ async function apiFetch(path, opts = {}) {
   return r.status === 204 ? null : r.json();
 }
 
-function toast(msg, ok = true) {
-  const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.style.borderColor = ok ? 'rgba(111,224,165,0.35)' : 'rgba(239,68,68,0.35)';
-  el.classList.add('show');
-  setTimeout(() => el.classList.remove('show'), 3000);
-}
-
-function toggleNavMenu(e) {
-  e.stopPropagation();
-  document.getElementById('nav-menu').classList.toggle('open');
-}
-document.addEventListener('click', () => document.getElementById('nav-menu').classList.remove('open'));
+function toast(msg, ok = true) { shell.toast(msg, ok); }
 
 // ── Boot ─────────────────────────────────────────────────────────────────
 async function boot() {
@@ -678,14 +554,16 @@ function renderFlowList() {
   el.innerHTML = '';
   for (const f of flows) {
     const div = document.createElement('div');
-    div.className = 'flow-item' + (currentFlow && f.id === currentFlow.id ? ' active' : '');
+    div.className = 'side-item' + (currentFlow && f.id === currentFlow.id ? ' active' : '');
+    div.setAttribute('role', 'listitem'); div.tabIndex = 0;
     div.innerHTML = `
-      <div class="flow-meta">
-        <div class="flow-name">${esc(f.name)}</div>
-        <div class="flow-slug">${esc(f.livePath)}</div>
+      <div class="flow-meta" style="flex:1;min-width:0">
+        <div class="side-name">${esc(f.name)}</div>
+        <span class="side-sub">${esc(f.livePath)}</span>
         ${f.live ? '<span class="live-pill">Live</span>' : ''}
       </div>
-      <button class="flow-delete" onclick="deleteFlow(event,'${f.id}')" title="Delete">✕</button>`;
+      <button class="flow-delete" onclick="deleteFlow(event,'${f.id}')" title="Delete" aria-label="Delete ${esc(f.name)}">✕</button>`;
+    div.addEventListener('keydown', e => { if (e.target === div && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openFlow(f.id); } });
     div.addEventListener('click', () => openFlow(f.id));
     el.appendChild(div);
   }
