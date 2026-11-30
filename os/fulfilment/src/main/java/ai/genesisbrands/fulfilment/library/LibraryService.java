@@ -302,7 +302,10 @@ public class LibraryService {
                 formats.add(new Format("image".equals(a.kind()) ? "zip" : "pdf",
                     "image".equals(a.kind()) ? "application/zip" : "application/pdf", a.downloadUrl()));
             }
-            String label = ref.oneShown ? a.label() : dir + " · " + a.label();
+            // "Anchored Brand Book" already names its direction; only a bare label gets the prefix.
+            boolean named = dir != null && a.label() != null
+                && a.label().toLowerCase(java.util.Locale.ROOT).startsWith(dir.toLowerCase(java.util.Locale.ROOT));
+            String label = ref.oneShown || named ? a.label() : dir + " · " + a.label();
             boolean ready = w.unlocked() && a.ready() && !formats.isEmpty();
             out.add(new LibraryEntry(id, "deliverable", label, a.kind(), STAGE_DESIGN, GROUP_DESIGN, a.previewUrl(),
                 a.inlineSvg(), w.unlocked() ? formats : List.of(), a.derivedFrom(), List.of(), null, null, ready,
