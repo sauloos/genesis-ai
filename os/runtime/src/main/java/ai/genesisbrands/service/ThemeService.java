@@ -119,12 +119,26 @@ public class ThemeService {
         return filename.endsWith(".svg") ? "image/svg+xml" : filename.endsWith(".ico") ? "image/x-icon" : "image/png";
     }
 
-    /** The active theme's favicon; falls back to its logo, then the platform default. */
+    /**
+     * The active theme's favicon; falls back to the platform's square mark, and only then to the
+     * logo. A logo is usually a wordmark, which a browser squashes into an unreadable tab icon.
+     */
     public Map.Entry<byte[], String> getActiveFavicon() {
         return themeRepository.findByActiveTrue()
             .filter(t -> t.getFaviconContent() != null)
             .map(t -> (Map.Entry<byte[], String>) new AbstractMap.SimpleEntry<>(t.getFaviconContent(), t.getFaviconContentType()))
+            .or(this::loadDefaultFavicon)
             .orElseGet(this::getActiveLogo);
+    }
+
+    private Optional<Map.Entry<byte[], String>> loadDefaultFavicon() {
+        ClassPathResource res = new ClassPathResource("static/favicon.svg");
+        if (!res.exists()) return Optional.empty();
+        try {
+            return Optional.of(new AbstractMap.SimpleEntry<>(res.getInputStream().readAllBytes(), "image/svg+xml"));
+        } catch (IOException e) {
+            return Optional.empty();
+        }
     }
 
     /** The active theme's meta description, if it supplies one. */

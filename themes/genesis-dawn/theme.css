@@ -1,0 +1,89 @@
+/* Genesis Dawn — first light over a deep ink sky. The ground is night, the accent is the horizon. */
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Hanken+Grotesk:wght@400;500;600;700&display=swap');
+
+:root {
+  --theme-has-bg-image: 1;
+  /* Horizon glow rising from below, a cool high-altitude haze top right, night sky underneath. */
+  --theme-bg-image:
+    radial-gradient(130% 55% at 50% 118%, rgba(245, 162, 107, 0.34) 0%, rgba(214, 98, 122, 0.16) 38%, rgba(11, 13, 26, 0) 72%),
+    radial-gradient(70% 45% at 88% -8%, rgba(126, 118, 230, 0.16) 0%, rgba(11, 13, 26, 0) 65%),
+    linear-gradient(180deg, #0b0d1a 0%, #10132a 58%, #19152e 100%);
+  --theme-bg-position: center bottom;
+  --theme-bg-size: cover;
+  --theme-bg-transform: none;
+  --theme-bg-overlay: rgba(8, 9, 20, 0.18);
+  --theme-body-bg: #0d1022;
+
+  --theme-text-primary: #f6efe4;
+  --theme-text-muted: rgba(246, 239, 228, 0.7);
+  --theme-text-label: rgba(246, 239, 228, 0.66);
+  --theme-section-label: rgba(247, 210, 139, 0.8);
+
+  --theme-card-bg: rgba(246, 239, 228, 0.05);
+  --theme-card-bg-hover: rgba(246, 239, 228, 0.085);
+  --theme-card-border: rgba(246, 239, 228, 0.11);
+  --theme-card-icon-bg: rgba(245, 178, 107, 0.13);
+  --theme-card-icon-border: rgba(245, 178, 107, 0.28);
+  --theme-card-shadow: rgba(3, 4, 12, 0.5);
+
+  --theme-divider: rgba(246, 239, 228, 0.09);
+  --theme-backdrop: blur(10px) saturate(130%);
+
+  --theme-btn-color: #f5b26b;
+  --theme-btn-border: rgba(245, 178, 107, 0.42);
+  --theme-btn-color-hover: #ffd29a;
+  --theme-btn-border-hover: rgba(255, 210, 154, 0.75);
+
+  --theme-env-badge-bg: rgba(11, 13, 26, 0.7);
+  --theme-env-badge-border: rgba(245, 178, 107, 0.24);
+
+  --theme-link-color: #f5b26b;
+  --theme-link-border: rgba(245, 178, 107, 0.35);
+  --theme-link-color-hover: #ffd29a;
+  --theme-link-border-hover: rgba(255, 210, 154, 0.65);
+
+  --theme-go-color: #f5b26b;
+
+  --theme-danger: #ff8f8a;
+  --theme-warning: #f7c96b;
+  --theme-success: #7fd9a8;
+}
+
+/* Type: a high-contrast display serif used with restraint, a warm grotesk for everything read. */
+body {
+  font-family: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-feature-settings: 'ss01', 'cv11';
+}
+
+h1, h2, h3 {
+  font-family: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.012em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+h4 {
+  font-family: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* Emphasis inside a heading turns to dawn light. */
+h1 em, h2 em, h3 em {
+  font-style: italic;
+  color: var(--theme-btn-color-hover);
+}
+
+::selection {
+  background: rgba(245, 178, 107, 0.32);
+  color: var(--theme-text-primary);
+}
+
+/* Tokens v2: opaque surfaces (sticky headers and bars sit over scrolling content) and the focus ring. */
+:root {
+  --theme-surface-1: var(--theme-body-bg);
+  --theme-surface-2: color-mix(in srgb, var(--theme-text-primary) 5%, var(--theme-body-bg));
+  --theme-surface-3: color-mix(in srgb, var(--theme-text-primary) 9%, var(--theme-body-bg));
+  --theme-focus-ring: 2px solid var(--theme-btn-color-hover);
+}

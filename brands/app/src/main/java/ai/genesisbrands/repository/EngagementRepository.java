@@ -15,6 +15,7 @@ import java.util.Optional;
 
 public interface EngagementRepository extends JpaRepository<Engagement, String> {
     List<Engagement> findAllByOrderByCreatedAtDesc();
+    long countByStatus(Engagement.Status status);
     List<Engagement> findAllBySourceOrderByCreatedAtDesc(Engagement.Source source);
     List<Engagement> findAllByClientUserIdOrderByCreatedAtDesc(String clientUserId);
     Optional<Engagement> findFirstByStatusOrderByCreatedAtDesc(Engagement.Status status);

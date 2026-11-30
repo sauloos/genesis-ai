@@ -114,7 +114,7 @@
 
 /* Work in progress and failures */
 .dass-pending { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
-.dass-pending[hidden] { display: none; }
+.dass-pending[hidden], .dass-chips[hidden], .dass-filters[hidden] { display: none; }
 .dass-pending-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 12px;
   border: 1px solid var(--theme-card-border); background: var(--theme-card-bg); }
 .dass-pending-failed { border-color: var(--theme-danger); background: color-mix(in srgb, var(--theme-danger) 6%, var(--theme-card-bg)); }

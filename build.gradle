@@ -55,7 +55,7 @@ configure(themeProjects) {
         archiveFileName = "${project.name}.zip"
         destinationDirectory = layout.buildDirectory.dir('distributions')
         from(projectDir) {
-            include 'theme.json', 'theme.css', 'logo.png', 'logo.svg'
+            include 'theme.json', 'theme.css', 'logo.png', 'logo.svg', 'favicon.svg', 'favicon.png', 'favicon.ico'
         }
     }
     tasks.named('assemble') { dependsOn 'themeZip' }
@@ -78,7 +78,7 @@ ext.bundleThemes = { Project target, List<String> themeNames ->
         dependsOn themeNames.collect { ":themes:${it}:themeZip" }
         themeNames.each { name ->
             from(rootProject.file("themes/${name}")) {
-                include 'theme.json', 'theme.css', 'logo.png', 'logo.svg'
+                include 'theme.json', 'theme.css', 'logo.png', 'logo.svg', 'favicon.svg', 'favicon.png', 'favicon.ico'
                 into "themes/${name}"
             }
         }

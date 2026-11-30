@@ -61,6 +61,25 @@ public class AdminEngagementController {
 
     public record RerunRequest(String questionnaireResponseId) {}
 
+    /** How many engagements exist, in total and per status (the admin dashboard's stat tile). */
+    public record EngagementCounts(long total, java.util.Map<String, Long> byStatus) {}
+
+    @GetMapping
+    @Operation(summary = "Count engagements, in total and per status")
+    public EngagementCounts counts(HttpServletRequest req) {
+        if (!adminAuth.isAdminRequest(req) && !adminSession.hasValidSession(req)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Admin credentials required");
+        }
+        java.util.Map<String, Long> byStatus = new java.util.TreeMap<>();
+        long total = 0;
+        for (Engagement.Status s : Engagement.Status.values()) {
+            long n = engagementRepo.countByStatus(s);
+            if (n > 0) byStatus.put(s.name(), n);
+            total += n;
+        }
+        return new EngagementCounts(total, byStatus);
+    }
+
     /**
      * Runs the whole pipeline again for an existing engagement, in place: same id, same owner,
      * same flow-session pointer, so the client's results page and dashboard pick up the new

@@ -570,17 +570,28 @@ function renderView(state) {
   const counts = {};
   scoped.forEach(e => { counts[e.stage] = (counts[e.stage] || 0) + 1; });
 
+  // Stage chips only help when the items are in more than one stage; the Designs / Print
+  // switch only when the library holds both. One filter row, never two saying the same thing.
+  const stages = STAGES.filter(s => counts[s]);
+  if (state.stage && !counts[state.stage]) state.stage = null;
   const chips = root.querySelector('.dass-chips');
   chips.innerHTML = '';
-  const all = button(`All ${scoped.length}`, 'dass-chip', () => { state.stage = null; renderView(state); });
-  all.setAttribute('aria-pressed', String(!state.stage));
-  chips.appendChild(all);
-  STAGES.filter(s => counts[s]).forEach(s => {
-    const c = button(`${s} ${counts[s]}`, 'dass-chip', () => { state.stage = state.stage === s ? null : s; renderView(state); });
-    c.setAttribute('aria-pressed', String(state.stage === s));
-    chips.appendChild(c);
-  });
+  chips.hidden = stages.length < 2;
+  if (!chips.hidden) {
+    const all = button(`All ${scoped.length}`, 'dass-chip', () => { state.stage = null; renderView(state); });
+    all.setAttribute('aria-pressed', String(!state.stage));
+    chips.appendChild(all);
+    stages.forEach(s => {
+      const c = button(`${s} ${counts[s]}`, 'dass-chip', () => { state.stage = state.stage === s ? null : s; renderView(state); });
+      c.setAttribute('aria-pressed', String(state.stage === s));
+      chips.appendChild(c);
+    });
+  }
 
+  const groups = new Set(state.data.entries.map(e => e.group));
+  const filters = root.querySelector('.dass-filters');
+  filters.hidden = !(groups.has('design') && groups.has('print'));
+  if (filters.hidden && state.filter !== 'all') { state.filter = 'all'; renderView(state); return; }
   root.querySelectorAll('.dass-filter').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.key === state.filter)));
 
   const grid = root.querySelector('.dass-grid');
@@ -606,7 +617,7 @@ function renderView(state) {
     ? state.data.statusNote : '';
   note.hidden = !note.textContent;
 
-  const empty = root.querySelector('.dass-empty');
+  const empty = state.emptyBox;
   empty.hidden = shown.length > 0 || !!note.textContent || (state.data.pending || []).length > 0;
   if (!state.data.entries.length) renderEmpty(empty, 'No brand assets yet. Complete a brand journey to see your designs here.');
   else if (!shown.length) renderEmpty(empty, 'Nothing here yet.');
@@ -631,13 +642,13 @@ async function load(state, fromPoll) {
     data.entries = data.entries || [];
     if (fromPoll && !data.inProgress) clearPreviewCache();
     state.data = data;
-    state.root.querySelector('.dass-error').hidden = true;
+    state.errorBox.hidden = true;
     renderView(state);
     if (data.inProgress) {
       state.pollTimer = setTimeout(() => { if (state.root.isConnected) load(state, true); }, POLL_MS);
     }
   } catch (_) {
-    const err = state.root.querySelector('.dass-error');
+    const err = state.errorBox;
     err.hidden = false;
     renderError(err, 'Could not load your brand kit right now.', () => load(state, false));
     if (!state.data) state.data = { entries: [], hiddenCount: 0, showAll: false };
@@ -691,6 +702,10 @@ export async function mount(container, widget, ctx) {
   note.hidden = true;
   const empty = el('div', 'dass-empty');
   renderLoading(empty);
+  // Kept by reference: the error box also carries .dass-empty, so a query would find it first
+  // and leave the loading placeholder on screen after the library loaded.
+  state.emptyBox = empty;
+  state.errorBox = error;
   const pendingBox = el('div', 'dass-pending');
   pendingBox.hidden = true;
   container.append(error, note, pendingBox, empty, el('div', 'dass-grid'));
