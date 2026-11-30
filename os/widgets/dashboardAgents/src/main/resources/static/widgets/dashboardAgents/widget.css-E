@@ -1,0 +1,72 @@
+@import url('/agent-views/_shared/tokens.css');
+
+.da-panel { background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 14px; padding: 24px 26px; }
+.da-panel-label { font-size: 10px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
+  color: var(--theme-text-label, var(--theme-text-muted)); margin-bottom: 16px; }
+.da-card { border: 1px solid var(--theme-card-border); border-radius: 12px; padding: 16px 18px; margin-bottom: 12px;
+  opacity: 0.55; }
+.da-card:last-child { margin-bottom: 0; }
+.da-card.clickable { opacity: 1; cursor: pointer; transition: background .15s, transform .15s; }
+.da-card.clickable:hover { background: var(--theme-card-bg-hover, var(--theme-card-bg)); transform: translateY(-1px); }
+.da-name { font-size: 14px; font-weight: 700; color: var(--theme-text-primary); }
+.da-desc { font-size: 12px; color: var(--theme-text-muted); margin-top: 4px; line-height: 1.4; }
+.da-badge { display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: 0.4px;
+  text-transform: uppercase; background: color-mix(in srgb, var(--theme-text-muted) 15%, transparent);
+  color: var(--theme-text-muted); padding: 2px 8px; border-radius: 20px; margin-top: 8px; }
+.da-badge.live { background: color-mix(in srgb, var(--theme-success) 15%, transparent); color: var(--theme-success); }
+.da-empty { font-size: 13px; color: var(--theme-text-muted); padding: 16px 0; }
+
+/* The dialog hosts agent views that style themselves only through --av-* (agent-views/_shared/
+   tokens.css, whose light defaults suit a light page). Map them to the active theme here so the
+   dialog and everything mounted in it follow the theme, light or dark. */
+.da-dialog-backdrop {
+  --av-surface: var(--theme-body-bg);
+  --av-surface-subtle: color-mix(in srgb, var(--theme-text-primary) 5%, var(--theme-body-bg));
+  --av-surface-hover: color-mix(in srgb, var(--theme-text-primary) 9%, var(--theme-body-bg));
+  --av-text: var(--theme-text-primary);
+  --av-text-strong: var(--theme-text-primary);
+  --av-text-muted: var(--theme-text-muted);
+  --av-text-label: var(--theme-text-label);
+  --av-text-faint: color-mix(in srgb, var(--theme-text-primary) 30%, transparent);
+  --av-border: color-mix(in srgb, var(--theme-text-primary) 18%, transparent);
+  --av-border-subtle: color-mix(in srgb, var(--theme-text-primary) 10%, transparent);
+  --av-input-bg: color-mix(in srgb, var(--theme-text-primary) 6%, var(--theme-body-bg));
+  --av-input-disabled-bg: color-mix(in srgb, var(--theme-text-primary) 3%, var(--theme-body-bg));
+  --av-accent: var(--theme-text-primary);
+  --av-accent-text: var(--theme-body-bg);
+  --av-bubble-bg: color-mix(in srgb, var(--theme-text-primary) 10%, var(--theme-body-bg));
+  --av-bubble-text: var(--theme-text-primary);
+  --av-success: var(--theme-success);
+  --av-success-text: var(--theme-body-bg);
+  --av-success-bg: color-mix(in srgb, var(--theme-success) 14%, var(--theme-body-bg));
+  --av-success-border: color-mix(in srgb, var(--theme-success) 40%, transparent);
+  --av-warning: var(--theme-warning);
+  --av-warning-bg: color-mix(in srgb, var(--theme-warning) 14%, var(--theme-body-bg));
+  --av-warning-border: color-mix(in srgb, var(--theme-warning) 40%, transparent);
+  --av-danger: var(--theme-danger);
+  --av-danger-bg: color-mix(in srgb, var(--theme-danger) 14%, var(--theme-body-bg));
+  --av-backdrop: color-mix(in srgb, var(--theme-body-bg) 70%, transparent);
+  --av-shadow: color-mix(in srgb, var(--theme-text-primary) 14%, transparent);
+}
+
+/* ── Agent dialog shell (chrome only — content is the mounted agent view module) ──
+   Fixed footprint shared by every agent (same width/height regardless of content),
+   with the body as the only scrollable region so the header stays put. */
+.da-dialog-backdrop { display: none; position: fixed; inset: 0; background: var(--av-backdrop);
+  z-index: 300; align-items: center; justify-content: center; padding: 24px; }
+.da-dialog-backdrop.open { display: flex; }
+.da-dialog { background: var(--av-surface); color: var(--av-text); border: 1px solid var(--av-shadow); border-radius: 16px;
+  width: min(840px, 94vw); height: min(82vh, 800px); display: flex; flex-direction: column;
+  overflow: hidden; box-shadow: 0 24px 70px var(--av-shadow); }
+.da-dialog-header { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+  padding: 18px 24px; border-bottom: 1px solid var(--av-border-subtle); background: var(--av-surface); }
+.da-dialog-title { font-size: 16px; font-weight: 700; color: var(--av-text-strong); }
+.da-dialog-close { background: none; border: none; font-size: 22px; line-height: 1; color: var(--av-text-label);
+  cursor: pointer; padding: 4px; }
+.da-dialog-close:hover { color: var(--av-text); }
+.da-dialog-body { flex: 1 1 auto; overflow-y: auto; padding: 24px 28px; }
+
+@media (max-width: 640px) {
+  .da-dialog-backdrop { padding: 0; }
+  .da-dialog { width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; border: none; }
+}
