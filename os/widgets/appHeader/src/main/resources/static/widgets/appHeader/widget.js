@@ -294,7 +294,7 @@ async function loadSpaces(ctx) {
 
 function mountSwitcher(home, name, spaces, cfg, ctx) {
   const uid = `ahs${++switchSeq}`;
-  const newUrl = typeof cfg.newSpaceUrl === 'string' ? cfg.newSpaceUrl.trim() : '/get-started';
+  const newUrl = typeof cfg.newSpaceUrl === 'string' ? cfg.newSpaceUrl.trim() : '/live/get-started';
   const newLabel = (typeof cfg.newSpaceLabel === 'string' && cfg.newSpaceLabel.trim()) || 'Start a new brand';
   const safeNew = /^\/(?!\/)[^\s\\]*$/.test(newUrl) ? newUrl : '';
   if (spaces.length < 2 && !safeNew) return;

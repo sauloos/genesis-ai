@@ -42,7 +42,7 @@ public class AppHeaderWidget implements WidgetDescriptor {
             new WidgetConfigOption("switcher", "Let a client with several brands switch between them from the name",
                 OptionType.BOOLEAN, null, "true"),
             new WidgetConfigOption("newSpaceUrl", "Where \"Start a new brand\" goes (a path; empty hides it)",
-                OptionType.STRING, null, "/get-started"),
+                OptionType.STRING, null, "/live/get-started"),
             new WidgetConfigOption("newSpaceLabel", "Label for starting a new brand", OptionType.STRING, null, "Start a new brand")
         );
     }
