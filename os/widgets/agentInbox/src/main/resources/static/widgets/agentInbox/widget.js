@@ -179,6 +179,26 @@ export function mount(container, widget, ctx = {}) {
   panel.appendChild(list);
   container.appendChild(panel);
 
+  // Decisions API: standing items plus regeneration drafts in one list. null until probed;
+  // false when the endpoint is absent (404), in which case only the standing inbox is used.
+  let decisionsApi = null;
+  const DECISIONS = '/api/client/decisions';
+  const pendingSends = new Map(); // decisionKey -> { send, timer, item }
+
+  async function getJson(url) {
+    const res = await fetch(url, { credentials: 'include', headers: HEADERS });
+    if (!res.ok) { const e = new Error(res.status === 401 ? 'Please sign in again.' : `Something went wrong (${res.status}).`); e.status = res.status; throw e; }
+    return res.json();
+  }
+
+  // A decision becomes the row shape the renderers already know. A standing decision carries
+  // its whole inbox item as payload; anything else is shown from its generic preview.
+  function fromDecision(d) {
+    if (d.kind === 'standing' && d.payload) return { ...d.payload, decisionId: d.id };
+    return { id: d.id, decisionId: d.id, kind: 'DECISION', agentName: d.agentName || d.agentId, title: d.title, summary: d.summary,
+      status: 'PENDING', createdAt: d.createdAt, preview: d.preview, actions: d.actions, openUrl: d.openUrl };
+  }
+
   async function load() {
     tabButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.key === filter)));
     if (simulate) {
@@ -188,6 +208,27 @@ export function mount(container, widget, ctx = {}) {
       return;
     }
     try {
+      if (decisionsApi !== false) {
+        try {
+          const decisions = await getJson(DECISIONS);
+          decisionsApi = true;
+          pending = decisions.length;
+          const waiting = decisions.map(fromDecision);
+          if (filter === 'PENDING') {
+            items = waiting;
+          } else {
+            const history = await getJson(`${BASE}/inbox?status=ALL&limit=30`);
+            items = [...waiting.filter(w => w.kind === 'DECISION'), ...history]
+              .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+          }
+          items = items.filter(i => !pendingSends.has(i.id));
+          render();
+          return;
+        } catch (err) {
+          if (err.status !== 404) throw err;
+          decisionsApi = false;
+        }
+      }
       const [rows, count] = await Promise.all([call(`/inbox?status=${filter}&limit=30`), call('/inbox/count')]);
       items = rows;
       pending = count.pending;
@@ -196,6 +237,71 @@ export function mount(container, widget, ctx = {}) {
       list.replaceChildren(el('div', 'ainb-empty', err.message));
     }
   }
+
+  // Sends a decision. Standing items keep their own endpoint when the decisions API is absent.
+  function decisionRequest(item, decision, feedback, keepalive) {
+    const url = decisionsApi && item.decisionId
+      ? `${DECISIONS}/${encodeURIComponent(item.decisionId)}/${decision}`
+      : `${BASE}/inbox/${encodeURIComponent(item.id)}/${decision}`;
+    return fetch(url, { method: 'POST', credentials: 'include', headers: HEADERS, keepalive: !!keepalive,
+      body: JSON.stringify({ feedback }) });
+  }
+
+  // Undo toast: the decision is sent when the toast closes, or at once if the page is left.
+  const toasts = el('div', 'ainb-toasts');
+  toasts.setAttribute('role', 'status');
+  panel.appendChild(toasts);
+
+  function decideWithUndo(item, decision, feedback) {
+    const toast = el('div', 'ainb-toast');
+    toast.appendChild(el('span', null, decision === 'approve' ? 'Approved.' : 'Rejected.'));
+    const undo = el('button', 'ainb-btn ainb-btn-small', 'Undo');
+    undo.type = 'button';
+    toast.appendChild(undo);
+    toasts.appendChild(toast);
+    const entry = { item, sent: false };
+    entry.send = async keepalive => {
+      if (entry.sent) return;
+      entry.sent = true;
+      clearTimeout(entry.timer);
+      toast.remove();
+      try {
+        const r = await decisionRequest(item, decision, feedback, keepalive);
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || `Something went wrong (${r.status}).`);
+      } catch (err) {
+        pendingSends.delete(item.id);
+        toasts.appendChild(el('div', 'ainb-toast ainb-error', `Could not save your decision on "${item.title}": ${err.message}`));
+      }
+      pendingSends.delete(item.id);
+      if (ctx.bus) ctx.bus.emit('decisions.changed', { id: item.decisionId || item.id, decision });
+      load();
+    };
+    entry.timer = setTimeout(() => entry.send(false), 5000);
+    undo.addEventListener('click', () => {
+      clearTimeout(entry.timer);
+      entry.sent = true;
+      toast.remove();
+      pendingSends.delete(item.id);
+      load();
+    });
+    pendingSends.set(item.id, entry);
+    items = items.filter(i => i.id !== item.id);
+    pending = Math.max(0, pending - 1);
+    openId = null;
+    render();
+  }
+
+  const flush = () => pendingSends.forEach(e => e.send(true));
+  window.addEventListener('pagehide', flush);
+  const offChanged = ctx.bus ? ctx.bus.on('decisions.changed', () => { if (container.isConnected) load(); }) : null;
+  const guard = new MutationObserver(() => {
+    if (container.isConnected) return;
+    window.removeEventListener('pagehide', flush);
+    if (offChanged) offChanged();
+    flush();
+    guard.disconnect();
+  });
+  guard.observe(document.body, { childList: true, subtree: true });
 
   function render() {
     tabButtons[0].textContent = pending ? `Waiting (${pending})` : 'Waiting';
@@ -234,7 +340,8 @@ export function mount(container, widget, ctx = {}) {
     const brief = !post && item.kind === 'REPORT' && item.payload && item.payload.brief;
     const pack = item.kind === 'ASSET' && item.payload && Array.isArray(item.payload.assets) && item.payload.assets.length;
     const lead = item.kind === 'PROPOSAL' && item.payload && item.payload.qualification && item.payload.reply;
-    if (post) detail.appendChild(renderPost(item));
+    if (item.kind === 'DECISION') detail.appendChild(renderPreview(item));
+    else if (post) detail.appendChild(renderPost(item));
     else if (lead) detail.appendChild(renderProposal(item.payload));
     else if (card) detail.appendChild(renderScorecard(card, item.body));
     else if (brief) detail.appendChild(renderBrief(brief, item.body));
@@ -254,25 +361,19 @@ export function mount(container, widget, ctx = {}) {
     label.htmlFor = note.id;
     const error = el('div', 'ainb-error');
     const actions = el('div', 'ainb-actions');
-    for (const [decision, text] of [['approve', 'Approve'], ['reject', 'Reject']]) {
+    const labels = item.actions || {};
+    for (const [decision, text] of [['approve', labels.approve || 'Approve'], ['reject', labels.reject || 'Reject']]) {
       const b = el('button', `ainb-btn ainb-btn-${decision}`, text);
       b.type = 'button';
-      b.addEventListener('click', async () => {
-        actions.querySelectorAll('button').forEach(x => { x.disabled = true; });
-        try {
-          if (simulate) {
-            Object.assign(SAMPLE.find(s => s.id === item.id), { status: decision === 'approve' ? 'APPROVED' : 'REJECTED', feedback: note.value.trim() || null });
-          } else {
-            await fetch(`${BASE}/inbox/${encodeURIComponent(item.id)}/${decision}`, {
-              method: 'POST', credentials: 'include', headers: HEADERS, body: JSON.stringify({ feedback: note.value.trim() || null })
-            }).then(async r => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || `Something went wrong (${r.status}).`); });
-          }
+      b.addEventListener('click', () => {
+        const feedback = note.value.trim() || null;
+        if (simulate) {
+          Object.assign(SAMPLE.find(s => s.id === item.id), { status: decision === 'approve' ? 'APPROVED' : 'REJECTED', feedback });
           openId = null;
-          await load();
-        } catch (err) {
-          error.textContent = err.message;
-          actions.querySelectorAll('button').forEach(x => { x.disabled = false; });
+          load();
+          return;
         }
+        decideWithUndo(item, decision, feedback);
       });
       actions.appendChild(b);
     }
@@ -282,6 +383,33 @@ export function mount(container, widget, ctx = {}) {
 
   // A drafted social post: when and what, its images, then one tab per channel with copyable text.
   // A REPORT that scores something: the score, each area's score, then the fixes ranked.
+  // A decision from a module the widget knows nothing about: shown from its generic preview.
+  function renderPreview(item) {
+    const p = item.preview || {};
+    const wrap = el('div', 'ainb-preview');
+    if (p.imageUrl && (p.type === 'image' || p.type === 'asset')) {
+      const img = el('img', 'ainb-preview-img');
+      img.src = p.imageUrl;
+      img.alt = item.title || '';
+      wrap.appendChild(img);
+    }
+    if (p.type === 'html' && p.html) {
+      const frame = el('iframe', 'ainb-preview-html');
+      frame.setAttribute('sandbox', '');
+      frame.srcdoc = p.html;
+      frame.title = item.title || 'Preview';
+      wrap.appendChild(frame);
+    } else if (p.text) {
+      wrap.appendChild(el('div', 'ainb-body', p.text));
+    }
+    if (item.openUrl) {
+      const a = el('a', 'ainb-btn ainb-btn-small', 'Open');
+      a.href = item.openUrl;
+      wrap.appendChild(a);
+    }
+    return wrap;
+  }
+
   function renderScorecard(card, body) {
     const wrap = el('div', 'ainb-card');
     if (typeof card.score === 'number') {

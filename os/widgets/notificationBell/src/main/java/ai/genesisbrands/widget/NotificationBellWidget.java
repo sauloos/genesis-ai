@@ -1,7 +1,10 @@
 package ai.genesisbrands.widget;
 
 import ai.genesisbrands.platform.WidgetDescriptor;
+import ai.genesisbrands.platform.WidgetConfigOption;
 import org.springframework.stereotype.Component;
+
+import java.util.List;
 
 /**
  * A floating notification bell for signed-in clients. Polls {@code /api/client/workspace}
@@ -24,5 +27,11 @@ public class NotificationBellWidget implements WidgetDescriptor {
     @Override
     public String description() {
         return "Floating bell that badges when engagements complete or workspace items change.";
+    }
+
+    @Override
+    public List<WidgetConfigOption> configOptions() {
+        return List.of(new WidgetConfigOption("inboxUrl", "Inbox page", WidgetConfigOption.OptionType.STRING,
+            List.of(), "/live/dashboard?inbox=1"));
     }
 }

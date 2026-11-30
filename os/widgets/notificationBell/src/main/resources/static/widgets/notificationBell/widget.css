@@ -172,3 +172,5 @@
 @media (max-width: 400px) {
   .nb-panel { width: calc(100vw - 32px); }
 }
+
+a.nb-item { color: inherit; text-decoration: none; }
