@@ -93,7 +93,7 @@ public class FulfilmentClientApi {
     public ClientResourceController.QuoteView quote(Quote q, String resourceId) {
         var line = q.lines().stream().filter(l -> resourceId.equals(l.resourceId())).findFirst().orElse(q.lines().get(0));
         return new ClientResourceController.QuoteView(q.id(), q.expiresAt(), q.shipping(), q.tax(), q.total(),
-            q.currency(), line.unitPrice(), line.lineTotal(), line.quantity());
+            q.currency(), line.unitPrice(), line.lineTotal(), line.quantity(), line.freeUnits(), null, null);
     }
 
     public ClientOrderController.OrderView order(PrintOrder o) {

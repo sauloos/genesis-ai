@@ -32,9 +32,14 @@ public interface PricingService {
      * @param resourceId the {@link ClientResource#getId()}
      * @param quantity   units ordered
      * @param unitPrice  the client's unit price
-     * @param lineTotal  {@code unitPrice × quantity}, after volume and tier discounts
+     * @param lineTotal  {@code unitPrice × (quantity − freeUnits)}, after volume and tier discounts
+     * @param freeUnits  units given free by a kit perk (first order of a kit item only)
      */
-    record QuoteLine(String resourceId, int quantity, BigDecimal unitPrice, BigDecimal lineTotal) {}
+    record QuoteLine(String resourceId, int quantity, BigDecimal unitPrice, BigDecimal lineTotal, int freeUnits) {
+        public QuoteLine(String resourceId, int quantity, BigDecimal unitPrice, BigDecimal lineTotal) {
+            this(resourceId, quantity, unitPrice, lineTotal, 0);
+        }
+    }
 
     /**
      * Prices one resource.

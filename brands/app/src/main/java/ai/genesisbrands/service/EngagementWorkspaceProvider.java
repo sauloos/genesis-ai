@@ -36,6 +36,14 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, ClientVariantChooser {
 
+    /** Pre-designs the client's kit once a direction is chosen (optional; absent in plain unit tests). */
+    private ai.genesisbrands.service.StarterKitDelivery kitDelivery;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setKitDelivery(ai.genesisbrands.service.StarterKitDelivery kitDelivery) {
+        this.kitDelivery = kitDelivery;
+    }
+
     private static final Pattern HEX = Pattern.compile("#[0-9a-fA-F]{6}");
 
     private final EngagementRepository engagementRepo;
@@ -176,7 +184,9 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
         entitlements.requireMayChoose(e, chosen.direction());
         e.setChosenDirection(chosen.direction().toUpperCase());
         e.setUpdatedAt(Instant.now());
-        return toWorkItem(engagementRepo.save(e));
+        Engagement saved = engagementRepo.save(e);
+        if (kitDelivery != null) kitDelivery.deliverForClient(saved.getClientUserId());
+        return toWorkItem(saved);
     }
 
     private ClientWorkItem toWorkItem(Engagement e) {

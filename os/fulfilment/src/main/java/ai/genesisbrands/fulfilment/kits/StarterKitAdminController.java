@@ -26,7 +26,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -54,7 +57,14 @@ public class StarterKitAdminController {
 
     /** A kit with its items. */
     public record KitBody(String id, String name, String description, Boolean active, List<String> packageCodes,
-                          List<ItemBody> items) {}
+                          List<ItemBody> items, PrintCredit printCredit) {}
+
+    /**
+     * Print credit a client holding one of the kit's codes receives. {@code amount} 0 turns it off;
+     * {@code cadence} is ONCE or MONTHLY; {@code expiresMonths} 0 means it never expires (for
+     * MONTHLY, 1 = that month only).
+     */
+    public record PrintCredit(BigDecimal amount, String currency, String cadence, Integer expiresMonths) {}
 
     /** A kit item; {@code templateName} and {@code category} are filled on read. */
     public record ItemBody(String id, String templateId, String templateName, String category, String agentId,
@@ -181,6 +191,21 @@ public class StarterKitAdminController {
             if (codes.stream().anyMatch(c -> !c.matches("[A-Za-z0-9._-]{1,80}"))) throw bad("Package codes use letters, digits, . _ -");
             k.setPackageCodesJson(write(codes));
         }
+        PrintCredit pc = b.printCredit();
+        if (pc != null) {
+            BigDecimal amount = pc.amount() == null ? BigDecimal.ZERO : pc.amount();
+            if (amount.signum() < 0 || amount.compareTo(new BigDecimal("100000")) > 0) throw bad("Print credit must be between 0 and 100000");
+            String cur = pc.currency() == null || pc.currency().isBlank() ? "USD" : pc.currency().trim().toUpperCase(Locale.ROOT);
+            if (!cur.matches("[A-Z]{3}")) throw bad("Currency is a 3-letter code such as USD");
+            String cadence = pc.cadence() == null || pc.cadence().isBlank() ? StarterKit.CADENCE_ONCE : pc.cadence().trim().toUpperCase(Locale.ROOT);
+            if (!StarterKit.CADENCE_ONCE.equals(cadence) && !StarterKit.CADENCE_MONTHLY.equals(cadence)) throw bad("Cadence is ONCE or MONTHLY");
+            int months = pc.expiresMonths() == null ? 0 : pc.expiresMonths();
+            if (months < 0 || months > 120) throw bad("Expiry is 0 to 120 months");
+            k.setPrintCreditAmount(amount.setScale(2, RoundingMode.HALF_UP));
+            k.setPrintCreditCurrency(cur);
+            k.setPrintCreditCadence(cadence);
+            k.setPrintCreditExpiresMonths(months);
+        }
     }
 
     private void applyItem(StarterKitItem item, ItemBody b) {
@@ -209,7 +234,11 @@ public class StarterKitAdminController {
 
     private KitBody toBody(StarterKit k) {
         return new KitBody(k.getId(), k.getName(), k.getDescription(), k.isActive(), strings(k.getPackageCodesJson()),
-            items.findByKitIdOrderBySortOrderAsc(k.getId()).stream().map(this::toItem).collect(Collectors.toCollection(ArrayList::new)));
+            items.findByKitIdOrderBySortOrderAsc(k.getId()).stream().map(this::toItem).collect(Collectors.toCollection(ArrayList::new)),
+            new PrintCredit(k.getPrintCreditAmount() == null ? BigDecimal.ZERO : k.getPrintCreditAmount(),
+                k.getPrintCreditCurrency() == null ? "USD" : k.getPrintCreditCurrency(),
+                k.getPrintCreditCadence() == null ? StarterKit.CADENCE_ONCE : k.getPrintCreditCadence(),
+                k.getPrintCreditExpiresMonths() == null ? 0 : k.getPrintCreditExpiresMonths()));
     }
 
     private ItemBody toItem(StarterKitItem i) {

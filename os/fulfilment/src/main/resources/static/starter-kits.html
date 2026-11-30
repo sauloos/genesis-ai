@@ -14,8 +14,18 @@
   <div id="kit" hidden>
     <div class="fa-fields">
       <div class="as-field"><label for="k-name">Name</label><input type="text" id="k-name"></div>
-      <div class="as-field"><label for="k-codes">Package codes (comma separated)</label><input type="text" id="k-codes" placeholder="package.basic"></div>
+      <div class="as-field"><label for="k-codes">Codes (comma separated)</label><input type="text" id="k-codes" placeholder="package.basic, plan.pro">
+        <div class="fa-help">A package (package.*) pre-designs its items once the client picks a direction. A subscription (plan.*) does the same for subscribers.</div></div>
       <div class="as-field"><label for="k-desc">Description</label><input type="text" id="k-desc"></div>
+    </div>
+    <div class="as-card-title" style="margin-top:14px">Print credit</div>
+    <div class="fa-fields">
+      <div class="as-field"><label for="k-credit">Amount (0 = off)</label><input type="number" id="k-credit" min="0" step="0.01" value="0"></div>
+      <div class="as-field"><label for="k-credit-cur">Currency</label><input type="text" id="k-credit-cur" maxlength="3" value="USD"></div>
+      <div class="as-field"><label for="k-credit-cadence">Given</label>
+        <select id="k-credit-cadence"><option value="ONCE">Once</option><option value="MONTHLY">Every month while held</option></select></div>
+      <div class="as-field"><label for="k-credit-exp">Expires after (months, 0 = never)</label><input type="number" id="k-credit-exp" min="0" max="120" value="0">
+        <div class="fa-help">Monthly credit: 1 = that month only, 3 = rolls over two more months.</div></div>
     </div>
     <div class="fa-row"><label class="as-check"><input type="checkbox" id="k-active"> Active</label>
       <button class="as-btn as-btn-primary" id="k-save">Save kit</button>
@@ -58,7 +68,7 @@
 <script>
 mountAdminShell({
   title: 'Starter kits', active: '/dashboard/starter-kits',
-  subtitle: 'What each package includes: digital assets and print drafts, with free-quantity perks.',
+  subtitle: 'What each package or subscription includes: pre-designed assets and print drafts, free quantities and print credit.',
   sidebar: el => {
     el.innerHTML = `<div class="side-section"><button type="button" class="side-btn" id="new">+ New kit</button></div><div class="side-list" id="list"></div>`;
   }
@@ -93,6 +103,11 @@ function select(k) {
   $('k-codes').value = (k?.packageCodes || []).join(', ');
   $('k-desc').value = k?.description || '';
   $('k-active').checked = k ? !!k.active : true;
+  const pc = (k && k.printCredit) || {};
+  $('k-credit').value = pc.amount ?? 0;
+  $('k-credit-cur').value = pc.currency || 'USD';
+  $('k-credit-cadence').value = pc.cadence || 'ONCE';
+  $('k-credit-exp').value = pc.expiresMonths ?? 0;
   $('k-del').hidden = !k;
   $('items-block').hidden = !k;
   $('k-errors').innerHTML = '';
@@ -108,7 +123,7 @@ function renderItems() {
     <td class="name">${esc(i.templateName)}<div class="fa-help">${esc(i.category || '')}</div></td>
     <td><span class="as-pill ${i.kind === 'DIGITAL' ? 'as-pill-ok' : 'as-pill-warn'}">${esc(i.kind)}</span></td>
     <td>${esc(i.agentId || 'default')}</td>
-    <td class="num">${i.kind === 'DRAFT' ? esc(i.freeQty) : ''}</td>
+    <td class="num">${i.kind === 'DRAFT' ? `<input type="number" class="as-input" min="0" style="width:84px" data-qty="${esc(i.id)}" value="${esc(i.freeQty ?? 0)}" aria-label="Free quantity for ${esc(i.templateName)}">` : ''}</td>
     <td>${esc((i.sectorTags || []).join(', ') || 'all')}</td>
     <td class="num">${esc(i.sortOrder)}</td>
     <td><button class="as-btn as-btn-sm as-btn-danger" data-del="${esc(i.id)}">Remove</button></td></tr>`).join('')
@@ -120,10 +135,24 @@ $('list').addEventListener('click', e => {
   if (b) select(kits.find(k => k.id === b.dataset.id));
 });
 $('new').addEventListener('click', () => select(null));
+$('items').addEventListener('change', async e => {
+  const input = e.target.closest('input[data-qty]');
+  if (!input) return;
+  $('i-errors').innerHTML = '';
+  try {
+    const saved = await api(kitUrl('/items/' + encodeURIComponent(input.dataset.qty)),
+      { method: 'PUT', body: JSON.stringify({ freeQty: Math.max(0, Number(input.value) || 0) }) });
+    current = saved;
+    kits = kits.map(k => k.id === saved.id ? saved : k);
+    $('i-status').textContent = 'Free quantity saved';
+  } catch (err) { showErrors($('i-errors'), err); }
+});
 
 $('k-save').addEventListener('click', async () => {
   $('k-errors').innerHTML = '';
-  const b = { name: $('k-name').value.trim(), description: $('k-desc').value, active: $('k-active').checked, packageCodes: csv($('k-codes').value) };
+  const b = { name: $('k-name').value.trim(), description: $('k-desc').value, active: $('k-active').checked, packageCodes: csv($('k-codes').value),
+    printCredit: { amount: Number($('k-credit').value) || 0, currency: $('k-credit-cur').value.trim() || 'USD',
+      cadence: $('k-credit-cadence').value, expiresMonths: Number($('k-credit-exp').value) || 0 } };
   try {
     const saved = current && current.id
       ? await api(kitUrl(), { method: 'PUT', body: JSON.stringify(b) })

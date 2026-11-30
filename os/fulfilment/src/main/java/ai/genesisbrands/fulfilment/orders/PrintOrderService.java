@@ -1,5 +1,8 @@
 package ai.genesisbrands.fulfilment.orders;
 
+import ai.genesisbrands.fulfilment.credit.PrintCreditService;
+import org.springframework.beans.factory.annotation.Autowired;
+
 import ai.genesisbrands.fulfilment.ClientResource;
 import ai.genesisbrands.fulfilment.ClientResourceRepository;
 import ai.genesisbrands.fulfilment.PricingService;
@@ -94,6 +97,14 @@ public class PrintOrderService {
         this.maxAttempts = maxAttempts;
     }
 
+    private PrintCreditService credit;
+
+    /** Optional: print credit pays for an order before the card does. */
+    @Autowired(required = false)
+    public void setCredit(PrintCreditService credit) {
+        this.credit = credit;
+    }
+
     // ---------------------------------------------------------------- place
 
     /**
@@ -181,11 +192,20 @@ public class PrintOrderService {
             saved.add(lines.save(line));
         }
 
+        BigDecimal fromCredit = credit == null ? BigDecimal.ZERO
+            : credit.spend(clientRef, order.getCurrency(), order.getTotal(), order.getId());
+        order.setCreditApplied(fromCredit.signum() > 0 ? fromCredit : null);
+        BigDecimal due = order.getTotal().subtract(fromCredit);
         try {
-            var charge = payments.charge(clientRef, cents(order.getTotal()), order.getCurrency(),
-                idempotencyKey, "Print order " + order.getId());
-            order.setPaymentRef(charge.ref());
+            if (due.signum() > 0) {
+                var charge = payments.charge(clientRef, cents(due), order.getCurrency(),
+                    idempotencyKey, "Print order " + order.getId());
+                order.setPaymentRef(charge.ref());
+            } else {
+                order.setPaymentRef(PrintOrder.CREDIT_ONLY_PAYMENT);
+            }
         } catch (RuntimeException e) {
+            if (fromCredit.signum() > 0) credit.giveBack(order.getId());
             lines.deleteAll(saved);
             orders.delete(order);
             throw e;
@@ -268,7 +288,8 @@ public class PrintOrderService {
         o.setStatus(PrintOrder.CANCELLED);
         o.setCancelledAt(Instant.now());
         o = orders.save(o);
-        if (o.getPaymentRef() != null) {
+        if (credit != null) credit.giveBack(o.getId());
+        if (o.getPaymentRef() != null && !PrintOrder.CREDIT_ONLY_PAYMENT.equals(o.getPaymentRef())) {
             try {
                 payments.refund(o.getPaymentRef(), reason);
             } catch (RuntimeException e) {

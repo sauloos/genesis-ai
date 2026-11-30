@@ -9,5 +9,6 @@ import java.util.Optional;
 public interface PrintOrderLineRepository extends JpaRepository<PrintOrderLine, String> {
 
     List<PrintOrderLine> findByOrderId(String orderId);
+    List<PrintOrderLine> findByResourceId(String resourceId);
     Optional<PrintOrderLine> findByPartnerIdAndPartnerRef(String partnerId, String partnerRef);
 }

@@ -73,6 +73,13 @@ public class PrintOrder {
     @Column(precision = 12, scale = 2)
     private BigDecimal total;
 
+    /** Print credit used toward {@link #total}; the card is charged the rest. Null means none. */
+    @Column(name = "credit_applied", precision = 12, scale = 2)
+    private BigDecimal creditApplied;
+
+    /** {@link #paymentRef} of an order paid entirely with print credit: there is nothing to charge or refund. */
+    public static final String CREDIT_ONLY_PAYMENT = "print-credit";
+
     @Column(name = "shipping_address_id", length = 36)
     private String shippingAddressId;
 

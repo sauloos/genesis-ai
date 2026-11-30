@@ -39,6 +39,28 @@ public class StarterKit {
     @Column(name = "package_codes_json", columnDefinition = "TEXT")
     private String packageCodesJson;
 
+    /**
+     * Print credit the holder of one of the codes gets, in {@link #printCreditCurrency}; null or 0
+     * means none. {@link #printCreditCadence} is {@code ONCE} (one grant per client) or
+     * {@code MONTHLY} (one grant per calendar month while a code is active).
+     * {@link #printCreditExpiresMonths} is how long a grant can be spent: 0 or null never expires;
+     * for MONTHLY, 1 = that month only, 3 = it rolls over for two more months.
+     */
+    @Column(name = "print_credit_amount", precision = 10, scale = 2)
+    private java.math.BigDecimal printCreditAmount;
+
+    @Column(name = "print_credit_currency", length = 3)
+    private String printCreditCurrency;
+
+    @Column(name = "print_credit_cadence", length = 10)
+    private String printCreditCadence;
+
+    @Column(name = "print_credit_expires_months")
+    private Integer printCreditExpiresMonths;
+
+    public static final String CADENCE_ONCE = "ONCE";
+    public static final String CADENCE_MONTHLY = "MONTHLY";
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

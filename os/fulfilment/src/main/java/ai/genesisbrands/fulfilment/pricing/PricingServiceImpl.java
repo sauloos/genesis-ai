@@ -113,7 +113,15 @@ public class PricingServiceImpl implements PricingService {
             rule == null ? null : perCurrency(rule.getMinMarginJson(), currency, null, null),
             rule == null ? null : rule.getMinGrossMarginPercent()));
 
-        BigDecimal taxable = r.lineTotal().add(r.shippingAndHandling());
+        // A kit perk: the first order of a kit item gets freeQty units free (shipping is still charged).
+        int free = Math.min(quantity, freeUnitsFor(resource, options));
+        BigDecimal lineTotal = r.lineTotal();
+        if (free > 0) {
+            lineTotal = lineTotal.subtract(r.unitPrice().multiply(BigDecimal.valueOf(free)))
+                .max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        }
+
+        BigDecimal taxable = lineTotal.add(r.shippingAndHandling());
         BigDecimal taxAmount = tax.getIfAvailable(() -> TaxCalculator.NONE).tax(currency, ctry, taxable)
             .setScale(2, RoundingMode.HALF_UP);
         BigDecimal total = taxable.add(taxAmount);
@@ -128,7 +136,8 @@ public class PricingServiceImpl implements PricingService {
         row.setCountry(ctry.isEmpty() ? null : ctry);
         row.setCurrency(currency);
         row.setUnitPrice(r.unitPrice());
-        row.setLineTotal(r.lineTotal());
+        row.setLineTotal(lineTotal);
+        row.setFreeUnits(free);
         row.setShipping(r.shippingAndHandling());
         row.setTax(taxAmount);
         row.setTotal(total);
@@ -140,8 +149,31 @@ public class PricingServiceImpl implements PricingService {
         quotes.save(row);
 
         return new Quote(row.getId(), row.getExpiresAt(),
-            List.of(new QuoteLine(resource.getId(), quantity, r.unitPrice(), r.lineTotal())),
+            List.of(new QuoteLine(resource.getId(), quantity, r.unitPrice(), lineTotal, free)),
             r.shippingAndHandling(), taxAmount, total, currency);
+    }
+
+    /** Past order lines, to give a kit perk on the first order only; absent in plain unit tests. */
+    private ai.genesisbrands.fulfilment.PrintOrderLineRepository orderLines;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setOrderLines(ai.genesisbrands.fulfilment.PrintOrderLineRepository orderLines) {
+        this.orderLines = orderLines;
+    }
+
+    /**
+     * The free units a resource's kit perk still gives: its {@code freeQty} option when no order
+     * for it is live or done (a cancelled order gives the perk back), else 0.
+     */
+    int freeUnitsFor(ClientResource resource, Map<String, Object> options) {
+        int freeQty = number(options.get("freeQty"), 0).intValue();
+        if (freeQty <= 0 || options.get("kitItemId") == null) return 0;
+        if (orderLines != null && resource.getId() != null) {
+            boolean used = orderLines.findByResourceId(resource.getId()).stream()
+                .anyMatch(l -> !ai.genesisbrands.fulfilment.PrintOrder.CANCELLED.equals(l.getStatus()));
+            if (used) return 0;
+        }
+        return freeQty;
     }
 
     /** Rebuilds a persisted quote for an order. Partner cost and identity are not part of the result. */
@@ -149,7 +181,8 @@ public class PricingServiceImpl implements PricingService {
     public Optional<Quote> findQuote(String quoteId) {
         if (quoteId == null || quoteId.isBlank()) return Optional.empty();
         return quotes.findById(quoteId).map(q -> new Quote(q.getId(), q.getExpiresAt(),
-            List.of(new QuoteLine(q.getResourceId(), q.getQuantity(), q.getUnitPrice(), q.getLineTotal())),
+            List.of(new QuoteLine(q.getResourceId(), q.getQuantity(), q.getUnitPrice(), q.getLineTotal(),
+                q.getFreeUnits() == null ? 0 : q.getFreeUnits())),
             q.getShipping(), q.getTax(), q.getTotal(), q.getCurrency()));
     }
 

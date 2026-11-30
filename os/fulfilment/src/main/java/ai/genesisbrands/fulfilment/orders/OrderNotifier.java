@@ -77,6 +77,9 @@ public class OrderNotifier {
             m.setSubject(subject);
             StringBuilder body = new StringBuilder("Hello,\n\n").append(text);
             body.append("\nOrder total: ").append(order.getTotal()).append(' ').append(order.getCurrency()).append('\n');
+            if (order.getCreditApplied() != null && order.getCreditApplied().signum() > 0) {
+                body.append("Paid from your print credit: ").append(order.getCreditApplied()).append(' ').append(order.getCurrency()).append('\n');
+            }
             if (!ordersUrl.isBlank()) body.append("\nSee your orders: ").append(ordersUrl).append('\n');
             m.setText(body.toString());
             sender.send(m);

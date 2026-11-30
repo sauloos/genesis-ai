@@ -5,12 +5,14 @@ import ai.genesisbrands.fulfilment.LayoutRenderer.Format;
 import ai.genesisbrands.fulfilment.PricingService.Quote;
 import ai.genesisbrands.fulfilment.PrintOrder;
 import ai.genesisbrands.fulfilment.PrintTemplate;
+import ai.genesisbrands.fulfilment.credit.PrintCreditService;
 import ai.genesisbrands.fulfilment.orders.OrderException;
 import ai.genesisbrands.model.ClientUser;
 import ai.genesisbrands.security.ClientAuthHelper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -48,9 +50,13 @@ public class ClientResourceController {
     private final ResourceService service;
     private final ClientAuthHelper clientAuth;
 
-    public ClientResourceController(ResourceService service, ClientAuthHelper clientAuth) {
+    private final ObjectProvider<PrintCreditService> credit;
+
+    public ClientResourceController(ResourceService service, ClientAuthHelper clientAuth,
+                                    ObjectProvider<PrintCreditService> credit) {
         this.service = service;
         this.clientAuth = clientAuth;
+        this.credit = credit;
     }
 
     public record ResourceView(String id, String assetId, String templateId, String templateName, String category,
@@ -64,9 +70,22 @@ public class ClientResourceController {
     public record OrderBody(String quoteId, String shippingAddressId, String idempotencyKey) {}
 
     public record QuoteView(String id, Instant expiresAt, BigDecimal shipping, BigDecimal tax, BigDecimal total,
-                            String currency, BigDecimal unitPrice, BigDecimal lineTotal, int quantity) {}
+                            String currency, BigDecimal unitPrice, BigDecimal lineTotal, int quantity,
+                            int freeUnits, BigDecimal credit, BigDecimal due) {}
 
-    public record OrderView(String orderId, String status, String currency, BigDecimal total, Instant holdUntil) {}
+    public record OrderView(String orderId, String status, String currency, BigDecimal total, Instant holdUntil,
+                            BigDecimal creditApplied) {}
+
+    public record DesignBody(String templateId) {}
+
+    /** Credit in one currency; {@code expiresAt} is when the soonest part of it lapses (null = never). */
+    public record CreditView(BigDecimal amount, String currency, Instant expiresAt) {}
+
+    /**
+     * What designing and printing cost the client right now: designs left this month (null when
+     * unlimited) and their print credit.
+     */
+    public record AllowanceView(Long designsRemaining, Integer designsPerMonth, boolean enforced, List<CreditView> credit) {}
 
     @GetMapping
     public List<ResourceView> list(HttpServletRequest req) {
@@ -76,6 +95,23 @@ public class ClientResourceController {
     @PostMapping
     public ResourceView create(@RequestBody CreateBody body, HttpServletRequest req) {
         return view(service.create(clientId(req), body.assetId(), body.templateId()));
+    }
+
+    /** Designs a catalogue product in the client's brand, using one design from the monthly allowance. */
+    @PostMapping("/design")
+    public ResourceView design(@RequestBody DesignBody body, HttpServletRequest req) {
+        return view(service.createFromTemplate(clientId(req), body == null ? null : body.templateId()));
+    }
+
+    @GetMapping("/allowance")
+    public AllowanceView allowance(HttpServletRequest req) {
+        String client = clientId(req);
+        var a = service.allowance(client);
+        PrintCreditService c = credit.getIfAvailable();
+        List<CreditView> credits = c == null ? List.of()
+            : c.balances(client).stream().map(b -> new CreditView(b.amount(), b.currency(), b.nextExpiry())).toList();
+        return a.map(x -> new AllowanceView(x.remaining(), x.perMonth(), x.enforced(), credits))
+            .orElseGet(() -> new AllowanceView(null, null, false, credits));
     }
 
     @GetMapping("/{id}")
@@ -104,8 +140,12 @@ public class ClientResourceController {
     public QuoteView quote(@PathVariable String id, @RequestBody(required = false) QuoteBody body, HttpServletRequest req) {
         Quote q = service.quote(clientId(req), id, body == null ? null : body.quantity(), body == null ? null : body.country());
         var line = q.lines().stream().filter(l -> id.equals(l.resourceId())).findFirst().orElse(q.lines().get(0));
+        String client = clientId(req);
+        PrintCreditService c = credit.getIfAvailable();
+        BigDecimal available = c == null ? BigDecimal.ZERO : c.balance(client, q.currency()).amount();
+        BigDecimal applied = available.min(q.total()).max(BigDecimal.ZERO);
         return new QuoteView(q.id(), q.expiresAt(), q.shipping(), q.tax(), q.total(), q.currency(),
-            line.unitPrice(), line.lineTotal(), line.quantity());
+            line.unitPrice(), line.lineTotal(), line.quantity(), line.freeUnits(), applied, q.total().subtract(applied));
     }
 
     @PostMapping("/{id}/approve-proof")
@@ -116,7 +156,7 @@ public class ClientResourceController {
     @PostMapping("/{id}/order")
     public OrderView order(@PathVariable String id, @RequestBody OrderBody body, HttpServletRequest req) {
         PrintOrder o = service.order(clientId(req), id, body.quoteId(), body.shippingAddressId(), body.idempotencyKey());
-        return new OrderView(o.getId(), o.getStatus(), o.getCurrency(), o.getTotal(), o.getHoldUntil());
+        return new OrderView(o.getId(), o.getStatus(), o.getCurrency(), o.getTotal(), o.getHoldUntil(), o.getCreditApplied());
     }
 
     // ------------------------------------------------------------ helpers

@@ -58,6 +58,10 @@ public class PrintQuote {
     @Column(precision = 14, scale = 2)
     private BigDecimal total;
 
+    /** Units given free by a kit perk (first order of a kit item); {@code lineTotal} already excludes them. */
+    @Column(name = "free_units")
+    private Integer freeUnits;
+
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 

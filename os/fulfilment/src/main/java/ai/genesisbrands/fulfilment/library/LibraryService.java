@@ -174,8 +174,9 @@ public class LibraryService {
                 if (!activeSpace.equals(spaceOf(tag, base != null ? base.getCreatedAt() : r.getCreatedAt(), spaces))) continue;
             }
             String stage = resourceStage(r, orderStage.get(r.getId()));
-            String label = (base != null && base.getLabel() != null ? base.getLabel() : "Design")
-                + (t == null ? "" : " · " + t.getName());
+            String label = base != null && base.getLabel() != null
+                ? base.getLabel() + (t == null ? "" : " · " + t.getName())
+                : t == null ? "Design" : t.getName();
             boolean open = STAGE_DRAFT.equals(stage) || STAGE_READY.equals(stage);
             out.add(new LibraryEntry(r.getId(), "resource", label,
                 t == null ? "resource" : orDefault(t.getAssetKind(), t.getCategory()),

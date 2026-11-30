@@ -5,6 +5,7 @@ import ai.genesisbrands.fulfilment.ClientAssetRepository;
 import ai.genesisbrands.fulfilment.ClientAssetStore;
 import ai.genesisbrands.fulfilment.ClientResource;
 import ai.genesisbrands.fulfilment.ClientResourceRepository;
+import ai.genesisbrands.fulfilment.DesignAllowance;
 import ai.genesisbrands.fulfilment.LayoutRenderer;
 import ai.genesisbrands.fulfilment.LayoutRenderer.Format;
 import ai.genesisbrands.fulfilment.PricingService;
@@ -29,6 +30,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -46,8 +48,13 @@ public class ResourceService {
     private static final ObjectMapper JSON = new ObjectMapper();
     /** Option keys the client may set. */
     private static final Set<String> KNOWN = Set.of("size", "stock", "colour", "quantity", "rush");
+    /** Option keys a starter kit sets on a resource it pre-designs; kept across option changes. */
+    private static final List<String> PERK_KEYS = List.of("kitItemId", "freeQty");
     static final String PROOF_PNG = "proof-png";
     static final String PROOF_PDF = "proof-pdf";
+    /** Print-quality file of a resource with no source asset, rendered when its proof is approved. */
+    public static final String PRINT_PDF = "print-pdf";
+    public static final String PRINT_PNG = "print-png";
 
     private final ClientResourceRepository resources;
     private final ClientAssetRepository assets;
@@ -65,6 +72,13 @@ public class ResourceService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setWorkspaceScope(ai.genesisbrands.fulfilment.WorkspaceScope workspaceScope) {
         this.workspaceScope = workspaceScope;
+    }
+
+    private DesignAllowance designAllowance;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDesignAllowance(DesignAllowance designAllowance) {
+        this.designAllowance = designAllowance;
     }
 
     private String activeWorkspace(String clientRef) {
@@ -129,12 +143,54 @@ public class ResourceService {
         return resources.save(r);
     }
 
+    /** What designing one more product costs the client: their monthly design quota. Empty = unlimited. */
+    public Optional<DesignAllowance.Allowance> allowance(String clientRef) {
+        DesignAllowance a = designAllowance;
+        if (a == null) return Optional.empty();
+        try {
+            return a.allowance(clientRef);
+        } catch (RuntimeException e) {
+            log.warn("Could not read a design allowance: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Designs a product from the catalogue for the client: a new resource on {@code templateId},
+     * dressed in the client's brand, using one design from their monthly allowance. Refused with
+     * 429 when the allowance is spent.
+     */
+    public ClientResource createFromTemplate(String clientRef, String templateId) {
+        if (templateId == null || templateId.isBlank()) throw OrderException.invalid("Choose a product to design.");
+        PrintTemplate t = templates.findById(templateId).filter(PrintTemplate::isActive)
+            .orElseThrow(() -> OrderException.notFound("Template not found."));
+        if (t.isDigitalOnly()) throw OrderException.invalid("That template is digital only and cannot be printed.");
+        if (designAllowance != null) {
+            try {
+                designAllowance.consume(clientRef);
+            } catch (IllegalStateException e) {
+                throw new OrderException(429, e.getMessage());
+            }
+        }
+        ClientResource r = new ClientResource();
+        r.setClientRef(clientRef);
+        r.setTemplateId(t.getId());
+        r.setOptionsJson("{}");
+        r.setStatus(ClientResource.DRAFT);
+        r.setWorkspaceId(activeWorkspace(clientRef));
+        return resources.save(r);
+    }
+
     public ClientResource setOptions(String clientRef, String id, Map<String, Object> options) {
         ClientResource r = get(clientRef, id);
         if (ClientResource.ORDERED.equals(r.getStatus())) {
             throw OrderException.conflict("This item has been ordered and can no longer be changed.");
         }
-        Map<String, Object> clean = validateOptions(templateOf(r), options);
+        Map<String, Object> in = options == null ? new LinkedHashMap<>() : new LinkedHashMap<>(options);
+        PERK_KEYS.forEach(in::remove); // the server set these; a client echoing them back is not an error
+        Map<String, Object> clean = validateOptions(templateOf(r), in);
+        Map<String, Object> before = optionsOf(r);
+        for (String k : PERK_KEYS) if (before.get(k) != null) clean.put(k, before.get(k));
         r.setOptionsJson(write(clean));
         r.setStatus(ClientResource.DRAFT);
         r.setProofApprovedAt(null);
@@ -240,9 +296,30 @@ public class ResourceService {
         if (!ClientResource.PROOF_READY.equals(r.getStatus())) {
             throw OrderException.conflict("Look at the proof before approving it.");
         }
+        // A design made from the template alone (a kit draft, "Design it") has no asset to print
+        // from: the print file is rendered now, without proof marks, from what was approved.
+        if (r.getAssetId() == null) renderPrintFile(clientRef, r);
         r.setStatus(ClientResource.APPROVED);
         r.setProofApprovedAt(Instant.now());
         return resources.save(r);
+    }
+
+    private void renderPrintFile(String clientRef, ClientResource r) {
+        LayoutRenderer rr = renderer.getIfAvailable();
+        if (rr == null) throw new OrderException(503, "Rendering is not available right now.");
+        PrintTemplate t = templateOf(r);
+        boolean raster = false;
+        try {
+            if (t.getPrintSpecJson() != null) raster = ai.genesisbrands.fulfilment.render.PrintSpec.parse(t.getPrintSpecJson(), JSON).rasterPrintFile();
+        } catch (IllegalArgumentException ignored) { /* PDF */ }
+        Format f = raster ? Format.PNG : Format.PDF;
+        try {
+            var out = rr.render(new LayoutRenderer.RenderRequest(t, brand.forClient(clientRef), optionsOf(r), f, false));
+            store.put(clientRef, r.getId(), raster ? PRINT_PNG : PRINT_PDF, out.bytes());
+        } catch (Exception e) {
+            log.warn("Print file render failed for resource {}: {}", r.getId(), e.getMessage());
+            throw new OrderException(502, "The print file could not be made. Please try again.");
+        }
     }
 
     // ------------------------------------------------------------ quote and order
@@ -291,7 +368,7 @@ public class ResourceService {
     }
 
     private void dropProofs(String clientRef, String id) {
-        for (String f : List.of(PROOF_PNG, PROOF_PDF)) {
+        for (String f : List.of(PROOF_PNG, PROOF_PDF, PRINT_PDF, PRINT_PNG)) {
             try {
                 store.delete(clientRef, ClientAssetStore.keyFor(clientRef, id, f));
             } catch (Exception ignored) { /* nothing stored */ }

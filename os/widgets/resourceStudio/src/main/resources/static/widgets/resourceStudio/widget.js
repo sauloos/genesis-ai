@@ -253,6 +253,9 @@ export async function mount(container, widget, ctx) {
   }
 
   // ── 3. price ───────────────────────────────────────────────────────────────
+  /** What the client pays by card: the total less any print credit (older servers send no `due`). */
+  const dueOf = q => (q && q.due != null ? Number(q.due) : Number(q && q.total) || 0);
+
   async function fetchQuote() {
     const my = gen;
     priceHost.innerHTML = '';
@@ -260,7 +263,9 @@ export async function mount(container, widget, ctx) {
     try {
       if (simulate) {
         const q = Number(st.res.options.quantity || 25);
-        st.quote = { id: 'sim-quote', total: 8 + q * 0.5, currency: 'USD', expiresAt: new Date(Date.now() + 30 * 60000).toISOString(), quantity: q };
+        const total = 8 + q * 0.5;
+        st.quote = { id: 'sim-quote', total, currency: 'USD', expiresAt: new Date(Date.now() + 30 * 60000).toISOString(), quantity: q,
+          freeUnits: 0, credit: Math.min(5, total), due: Math.max(0, total - 5) };
       } else {
         st.quote = await json('/' + encodeURIComponent(st.res.id) + '/quote', { method: 'POST', body: JSON.stringify({ country: st.country || undefined }) });
       }
@@ -286,8 +291,16 @@ export async function mount(container, widget, ctx) {
       return;
     }
     if (!st.quote) { priceHost.appendChild(el('p', 'rs-note', 'Your price appears once the proof is ready.')); return; }
-    priceHost.appendChild(el('div', 'rs-price', money(st.quote.total, st.quote.currency)));
-    priceHost.appendChild(el('p', 'rs-note', `${st.quote.quantity} ${st.quote.quantity === 1 ? 'item' : 'items'}, shipping and tax included. This price is held for 30 minutes.`));
+    const q = st.quote;
+    const credit = Number(q.credit) || 0;
+    priceHost.appendChild(el('div', 'rs-price', money(dueOf(q), q.currency)));
+    if (q.freeUnits > 0) {
+      priceHost.appendChild(el('p', 'rs-perk', `${q.freeUnits} of these ${q.freeUnits === 1 ? 'is' : 'are'} included free with your plan.`));
+    }
+    if (credit > 0) {
+      priceHost.appendChild(el('p', 'rs-perk', `${money(credit, q.currency)} paid from your print credit (total ${money(q.total, q.currency)}).`));
+    }
+    priceHost.appendChild(el('p', 'rs-note', `${q.quantity} ${q.quantity === 1 ? 'item' : 'items'}, shipping and tax included. This price is held for 30 minutes.`));
   }
 
   // ── 4. approve ─────────────────────────────────────────────────────────────
@@ -359,7 +372,8 @@ export async function mount(container, widget, ctx) {
     if (!st.addressId && !simulate) missing.push('a shipping address');
     const err = el('p', 'rs-error');
     err.setAttribute('role', 'alert');
-    const btn = el('button', 'rs-btn rs-btn-primary', st.quote ? `Order for ${money(st.quote.total, st.quote.currency)}` : 'Order');
+    const btn = el('button', 'rs-btn rs-btn-primary', !st.quote ? 'Order'
+      : dueOf(st.quote) > 0 ? `Order for ${money(dueOf(st.quote), st.quote.currency)}` : 'Order with print credit');
     btn.type = 'button';
     btn.disabled = missing.length > 0;
     if (missing.length) orderHost.appendChild(el('p', 'rs-note', 'Still needed: ' + missing.join(', ') + '.'));

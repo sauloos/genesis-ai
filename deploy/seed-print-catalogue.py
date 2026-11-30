@@ -1,4 +1,5 @@
-"""Seeds the starting print catalogue: print templates, pricing rules and the two starter kits.
+"""Seeds the starting print catalogue: print templates, pricing rules, the two package kits and the
+subscription print-credit kits.
 
 Everything here is starting data only. Once seeded, admins own it in the admin pages
 (/dashboard/print-templates, /dashboard/print-pricing, /dashboard/starter-kits). Nothing in the
@@ -11,7 +12,9 @@ Without --live it is a dry run: it reads what exists and prints what it would cr
 nothing. With --live it writes.
 
 Idempotent. Templates and kits are matched by name, and kit items by template + kind + sector tags,
-so a second run creates nothing new. Pricing rules and settings are only created when missing, so
+so a second run creates nothing new. A --live run DOES reset each seeded kit's print credit and each
+seeded item's free quantity to the values below when they differ (it prints every change first; do a
+dry run to see them). Pricing rules and settings are only created when missing, so
 they never overwrite what an admin changed. Costs are estimates used when no print partner quote is
 available; replace them with partner costs in the template admin.
 """
@@ -213,7 +216,7 @@ LAUNCH = [
     ('Invoice template', 'DIGITAL', 0, []),
     ('Quote template', 'DIGITAL', 0, []),
     ('Business card', 'DRAFT', 100, []),
-    ('Die-cut stickers', 'DRAFT', 0, []),
+    ('Die-cut stickers', 'DRAFT', 25, []),
     ('T-shirt', 'DRAFT', 0, []),
     ('Tote bag', 'DRAFT', 0, []),
     ('Ceramic mug', 'DRAFT', 0, []),
@@ -223,9 +226,11 @@ LAUNCH = [
     ('Appointment card', 'DRAFT', 0, ['services']),
     ('Hoodie', 'DRAFT', 0, ['tech']),
 ]
+# Professional: the Launch kit with the standard card swapped for premium, more stickers, a printed book.
+COMPLETE_FREE = {'Business card': 0, 'Die-cut stickers': 50}
 COMPLETE_EXTRAS = [
     ('Hardcover brand book', 'DRAFT', 1, []),
-    ('Premium business card', 'DRAFT', 250, []),
+    ('Premium business card', 'DRAFT', 100, []),
     ('Flyer A5', 'DRAFT', 0, []),
     ('Poster A3', 'DRAFT', 0, []),
     ('Baseball cap', 'DRAFT', 0, []),
@@ -233,11 +238,26 @@ COMPLETE_EXTRAS = [
     ('Framed brand print', 'DRAFT', 0, []),
     ('Window decal', 'DRAFT', 0, ['cafe', 'retail', 'services']),
 ]
+COMPLETE = [(n, k, COMPLETE_FREE.get(n, f), t) for (n, k, f, t) in LAUNCH] + COMPLETE_EXTRAS
+
+
+def credit(amount, cadence='MONTHLY', months=3):
+    return {'amount': amount, 'currency': 'USD', 'cadence': cadence, 'expiresMonths': months}
+
+
+# Packages carry no print credit (their gift is the free quantities above); subscriptions do, monthly,
+# each month's credit spendable for 3 months. All of it is editable on /dashboard/starter-kits.
 KITS = [
     {'name': 'Launch kit', 'description': 'Digital essentials and first print drafts for the Essential package.',
-     'packageCodes': ['package.basic'], 'items': LAUNCH},
+     'packageCodes': ['package.basic'], 'items': LAUNCH, 'printCredit': credit(0, 'ONCE', 0)},
     {'name': 'Complete kit', 'description': 'Everything in the Launch kit plus extra print drafts and a printed brand book.',
-     'packageCodes': ['package.medium'], 'items': LAUNCH + COMPLETE_EXTRAS},
+     'packageCodes': ['package.medium'], 'items': COMPLETE, 'printCredit': credit(0, 'ONCE', 0)},
+    {'name': 'Starter plan credit', 'description': 'Monthly print credit for Starter subscribers.',
+     'packageCodes': ['plan.starter'], 'items': [], 'printCredit': credit(5)},
+    {'name': 'Growth plan credit', 'description': 'Monthly print credit for Growth subscribers.',
+     'packageCodes': ['plan.growth'], 'items': [], 'printCredit': credit(10)},
+    {'name': 'Pro plan credit', 'description': 'Monthly print credit for Pro subscribers.',
+     'packageCodes': ['plan.pro'], 'items': [], 'printCredit': credit(20)},
 ]
 
 
@@ -283,11 +303,24 @@ def main():
             print(f'  kit      + {kit["name"]} ({", ".join(kit["packageCodes"])})')
             if LIVE:
                 have = call('POST', f'{API}/kits', {'name': kit['name'], 'description': kit['description'],
-                                                     'packageCodes': kit['packageCodes'], 'active': True})
-        have_items = {(i['templateName'], i['kind'], tuple(sorted(i.get('sectorTags') or [])))
+                                                     'packageCodes': kit['packageCodes'], 'active': True,
+                                                     'printCredit': kit['printCredit']})
+        else:
+            pc, want = have.get('printCredit') or {}, kit['printCredit']
+            if (float(pc.get('amount') or 0), pc.get('cadence'), pc.get('expiresMonths')) != \
+                    (float(want['amount']), want['cadence'], want['expiresMonths']):
+                print(f'  kit      ~ {kit["name"]} print credit {want["amount"]} {want["currency"]} {want["cadence"]}')
+                if LIVE:
+                    call('PUT', f'{API}/kits/{have["id"]}', {'printCredit': want})
+        have_items = {(i['templateName'], i['kind'], tuple(sorted(i.get('sectorTags') or []))): i
                       for i in (have or {}).get('items', [])}
         for order, (name, kind, free, tags) in enumerate(kit['items'], start=1):
-            if (name, kind, tuple(sorted(tags))) in have_items:
+            item = have_items.get((name, kind, tuple(sorted(tags))))
+            if item is not None:
+                if kind == 'DRAFT' and (item.get('freeQty') or 0) != free:
+                    print(f'  item     ~ {kit["name"]}: {name} free {item.get("freeQty") or 0} -> {free}')
+                    if LIVE:
+                        call('PUT', f'{API}/kits/{have["id"]}/items/{item["id"]}', {'freeQty': free})
                 continue
             print(f'  item     + {kit["name"]}: {kind:7} {name}{" " + str(tags) if tags else ""}')
             if LIVE:

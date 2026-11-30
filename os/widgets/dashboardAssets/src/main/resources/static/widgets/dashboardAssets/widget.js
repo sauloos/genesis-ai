@@ -816,6 +816,117 @@ function renderAlternates(state) {
   box.appendChild(list);
 }
 
+// ── All products: catalogue items not designed yet, each designable from the monthly allowance ──
+
+const MODES = [
+  { key: 'ready', label: 'Ready designs' },
+  { key: 'all', label: 'All products' },
+];
+
+function sampleProducts() {
+  return {
+    templates: [
+      { id: 't-sticker', name: 'Round sticker', category: 'Stickers', digitalOnly: false, size: '50 × 50 mm', previewUrl: null, fromPrice: { amount: 0.9, currency: 'USD' } },
+      { id: 't-tote', name: 'Tote bag', category: 'Merch', digitalOnly: false, size: null, previewUrl: null, fromPrice: { amount: 16, currency: 'USD' } },
+      { id: 't-poster', name: 'A2 poster', category: 'Posters', digitalOnly: false, size: '420 × 594 mm', previewUrl: null, fromPrice: { amount: 12, currency: 'USD' } },
+    ],
+    allowance: { designsRemaining: 4, designsPerMonth: 5, enforced: true, credit: [{ amount: 20, currency: 'USD', expiresAt: null }] },
+  };
+}
+
+async function loadProducts(state) {
+  if (state.simulate) { state.products = sampleProducts(); return; }
+  const [templates, allowance] = await Promise.all([
+    fetch('/api/client/templates', { headers: HEADERS }).then(r => (r.ok ? r.json() : [])).catch(() => []),
+    fetch('/api/client/resources/allowance', { headers: HEADERS }).then(r => (r.ok ? r.json() : null)).catch(() => null),
+  ]);
+  state.products = { templates: Array.isArray(templates) ? templates : [], allowance };
+}
+
+function allowanceText(a) {
+  if (!a) return '';
+  const parts = [];
+  if (a.designsPerMonth != null && a.designsRemaining != null) {
+    parts.push(a.designsRemaining > 0
+      ? `Designing a product uses 1 of your ${a.designsRemaining} designs left this month (of ${a.designsPerMonth}).`
+      : `You have used all ${a.designsPerMonth} designs for this month.`);
+  }
+  (a.credit || []).forEach(c => {
+    const exp = c.expiresAt ? ` until ${new Date(c.expiresAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : '';
+    parts.push(`Print credit: ${money({ amount: c.amount, currency: c.currency })}${exp}.`);
+  });
+  return parts.join(' ');
+}
+
+function renderProducts(state) {
+  const box = state.productsBox;
+  box.innerHTML = '';
+  box.hidden = state.mode !== 'all' || state.filter === 'designs' || !state.products;
+  if (box.hidden) return;
+  const have = new Set((state.data.entries || []).map(e => e.templateId).filter(Boolean));
+  const list = state.products.templates.filter(t => !t.digitalOnly && !have.has(t.id));
+  box.appendChild(el('h3', 'dass-section-title', 'More products to design'));
+  const a = state.products.allowance;
+  const line = allowanceText(a);
+  if (line) box.appendChild(el('p', 'dass-muted', line));
+  const msg = el('p', 'dass-muted dass-product-msg');
+  msg.setAttribute('role', 'status');
+  box.appendChild(msg);
+  if (!list.length) {
+    box.appendChild(el('p', 'dass-muted', 'Every product in the catalogue is already in your kit.'));
+    return;
+  }
+  const outOfDesigns = !!(a && a.enforced && a.designsRemaining != null && a.designsRemaining <= 0);
+  const grid = el('div', 'dass-grid');
+  list.forEach(t => {
+    const card = el('div', 'dass-card dass-product');
+    const thumb = el('div', 'dass-thumb');
+    if (t.previewUrl && !state.simulate) {
+      fetchBlobUrl(t.previewUrl).then(url => {
+        if (!url) { thumb.innerHTML = IMG_ICON; return; }
+        const img = document.createElement('img');
+        img.src = url; img.alt = '';
+        thumb.innerHTML = ''; thumb.appendChild(img);
+      });
+    } else thumb.innerHTML = IMG_ICON;
+    card.appendChild(thumb);
+    const body = el('div', 'dass-card-body');
+    body.appendChild(el('div', 'dass-card-label', t.name));
+    const row = el('div', 'dass-card-row');
+    row.appendChild(el('span', 'dass-pill', t.size || t.category || 'Product'));
+    if (state.showPrices && t.fromPrice) row.appendChild(el('span', 'dass-price', `from ${money(t.fromPrice)}`));
+    body.appendChild(row);
+    const go = button('Design it', 'dass-btn dass-btn-primary', async () => {
+      if (state.simulate) { msg.textContent = `Preview: ${t.name} would be designed in your brand.`; return; }
+      go.disabled = true;
+      msg.textContent = `Designing your ${t.name.toLowerCase()}…`;
+      try {
+        const res = await fetch('/api/client/resources/design', { method: 'POST', headers: HEADERS, body: JSON.stringify({ templateId: t.id }) });
+        if (!res.ok) {
+          let text = '';
+          try { text = (await res.json()).message || ''; } catch (_) { /* no body */ }
+          msg.textContent = res.status === 429
+            ? (text || 'You have used this month\'s designs. More become available next month.')
+            : 'Could not design that product right now. Try again in a moment.';
+          go.disabled = false;
+          return;
+        }
+        if (state.ctx.bus) state.ctx.bus.emit('resource.updated', { templateId: t.id });
+        else await load(state, false);
+      } catch (_) {
+        msg.textContent = 'Could not design that product right now. Try again in a moment.';
+        go.disabled = false;
+      }
+    });
+    go.disabled = outOfDesigns;
+    go.setAttribute('aria-label', `Design a ${t.name}`);
+    body.appendChild(go);
+    card.appendChild(body);
+    grid.appendChild(card);
+  });
+  box.appendChild(grid);
+}
+
 function visible(state) {
   return state.data.entries.filter(e => {
     if (state.filter === 'designs' && e.group !== 'design') return false;
@@ -882,7 +993,8 @@ function renderView(state) {
   if (!state.data.entries.length) renderEmpty(empty, 'No brand assets yet. Complete a brand journey to see your designs here.');
   else if (!shown.length) renderEmpty(empty, 'Nothing here yet.');
 
-
+  if (state.modes) state.modes.querySelectorAll('.dass-filter').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+  renderProducts(state);
   renderAlternates(state);
 }
 
@@ -891,12 +1003,15 @@ async function load(state, fromPoll) {
   if (!fromPoll) clearPreviewCache();
   if (state.simulate) {
     state.data = sampleLibrary();
+    if (state.mode === 'all') await loadProducts(state);
     renderView(state);
     return;
   }
   try {
     // Fresh read each time: this widget reloads right after other widgets change the library.
+    const productsReady = state.mode === 'all' && !fromPoll ? loadProducts(state) : Promise.resolve();
     const data = await getJson(`/api/client/library${state.showAll ? '?showAll=true' : ''}`, { maxAgeMs: 0 });
+    await productsReady;
     data.entries = data.entries || [];
     if (fromPoll && !data.inProgress) clearPreviewCache();
     state.data = data;
@@ -925,6 +1040,8 @@ export async function mount(container, widget, ctx) {
     showPrices: cfg.showPrices !== false && cfg.showPrices !== 'false',
     supportEmail: typeof cfg.supportEmail === 'string' ? cfg.supportEmail.trim() : '',
     supportUrl: typeof cfg.supportUrl === 'string' ? cfg.supportUrl.trim() : '',
+    showAllProducts: cfg.showAllProducts !== false && cfg.showAllProducts !== 'false',
+    mode: 'ready', products: null,
   };
 
   container.classList.add('dass-panel');
@@ -942,6 +1059,28 @@ export async function mount(container, widget, ctx) {
   });
   // Earlier runs are not offered to clients (only the newest run of a brand shows).
   bar.append(filters);
+  // Ready designs = what the kit already holds; All products adds the catalogue to design from.
+  if (state.showAllProducts) {
+    const modes = el('div', 'dass-filters dass-modes');
+    modes.setAttribute('role', 'group');
+    modes.setAttribute('aria-label', 'Products');
+    MODES.forEach(m => {
+      const b = button(m.label, 'dass-filter', async () => {
+        if (state.mode === m.key) return;
+        state.mode = m.key;
+        if (m.key === 'all' && !state.products) {
+          b.disabled = true;
+          await loadProducts(state);
+          b.disabled = false;
+        }
+        renderView(state);
+      });
+      b.dataset.mode = m.key;
+      modes.appendChild(b);
+    });
+    state.modes = modes;
+    bar.append(modes);
+  }
   container.appendChild(bar);
 
   const chips = el('div', 'dass-chips');
@@ -964,7 +1103,10 @@ export async function mount(container, widget, ctx) {
   const altBox = el('section', 'dass-alternates');
   altBox.hidden = true;
   state.altBox = altBox;
-  container.append(error, note, pendingBox, empty, el('div', 'dass-grid'), altBox);
+  const productsBox = el('section', 'dass-products');
+  productsBox.hidden = true;
+  state.productsBox = productsBox;
+  container.append(error, note, pendingBox, empty, el('div', 'dass-grid'), productsBox, altBox);
   // A switch made from the shelf reloads the page; offer Undo on the way back.
   if (!state.simulate) loadSwitch().then(m => m && m.showPendingUndo && m.showPendingUndo());
 

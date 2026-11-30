@@ -26,6 +26,7 @@
 .rs-proof-sample { padding: 48px 24px; font-size: 13px; color: var(--theme-text-muted); }
 .rs-price { font-size: 26px; font-weight: 700; }
 .rs-note { margin: 6px 0 0; font-size: 13px; color: var(--theme-text-muted); }
+.rs-perk { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--theme-success); }
 .rs-error { margin: 6px 0; font-size: 13px; color: var(--theme-danger); }
 .rs-error:empty { display: none; }
 .rs-success { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--theme-success); }

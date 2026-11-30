@@ -38,6 +38,7 @@ class StarterKitDeliveryTest {
         Engagement e = new Engagement();
         e.setStatus(s);
         e.setPaymentStatus(p);
+        e.setChosenDirection("EVOLVED");
         return e;
     }
 
@@ -82,6 +83,22 @@ class StarterKitDeliveryTest {
         assertTrue(delivery.deliverForClient("c1").isEmpty());
         assertTrue(delivery.deliverForClient("c1").isEmpty());
         verify(trigger, times(2)).packageGranted("c1", "package.basic"); // core dedupes per client/kit/item
+    }
+
+    @Test
+    void waitsForAChosenDirectionThenFiresPackageAndPlanKits() {
+        Engagement e = eng(Engagement.Status.DONE, Engagement.PaymentStatus.PAID);
+        e.setChosenDirection(null);
+        when(engagements.findAllByClientUserIdOrderByCreatedAtDesc("c1")).thenReturn(List.of(e));
+        when(grants.findAllByClientUserIdOrderByGrantedAtDesc("c1")).thenReturn(List.of(
+            grant("plan.pro", null), grant("package.basic", null), grant("plan.pro", null)));
+        assertTrue(delivery.deliverForClient("c1").isEmpty());
+        verify(trigger, never()).packageGranted(any(), any());
+
+        e.setChosenDirection("ANCHORED");
+        assertEquals(Optional.of("package.basic"), delivery.deliverForClient("c1"));
+        verify(trigger).packageGranted("c1", "package.basic");
+        verify(trigger).packageGranted("c1", "plan.pro"); // distinct
     }
 
     @Test

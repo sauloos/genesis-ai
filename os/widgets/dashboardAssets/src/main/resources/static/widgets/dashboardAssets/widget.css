@@ -195,3 +195,11 @@
 .dass-alt-file:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; border-radius: 8px; }
 .dass-alternates .dass-alt-toggle { align-self: flex-start; }
 .dass-alt-thumb.dass-thumb-art svg, .dass-alt-thumb.dass-thumb-art img { max-width: 80%; max-height: 80%; object-fit: contain; }
+
+/* All products: catalogue items to design */
+.dass-products { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
+.dass-products[hidden] { display: none; }
+.dass-product { cursor: default; }
+.dass-product:hover { transform: none; border-color: var(--theme-card-border); }
+.dass-product .dass-btn { min-height: 40px; padding: 8px 12px; font-size: 13px; }
+.dass-product-msg:empty { display: none; }

@@ -3,6 +3,7 @@ package ai.genesisbrands.fulfilment.render;
 import ai.genesisbrands.fulfilment.ClientAsset;
 import ai.genesisbrands.fulfilment.ClientAssetRepository;
 import ai.genesisbrands.fulfilment.ClientAssetStore;
+import ai.genesisbrands.fulfilment.resources.ResourceService;
 import ai.genesisbrands.fulfilment.ClientResource;
 import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.orders.PrintFileLinks;
@@ -59,10 +60,7 @@ public class SignedPrintFileLinks implements PrintFileLinks {
             log.warn("Print-file links are off: set a signing key and genesis.fulfilment.public-base-url");
             return Map.of();
         }
-        if (resource == null || resource.getAssetId() == null) return Map.of();
-        Optional<ClientAsset> asset = assets.findById(resource.getAssetId())
-            .filter(a -> a.getClientRef() != null && a.getClientRef().equals(resource.getClientRef()));
-        if (asset.isEmpty()) return Map.of();
+        if (resource == null) return Map.of();
 
         PrintSpec spec = null;
         try {
@@ -71,7 +69,15 @@ public class SignedPrintFileLinks implements PrintFileLinks {
             log.warn("Template {} has an unreadable print spec: {}", template.getId(), e.getMessage());
         }
         boolean raster = spec != null && spec.rasterPrintFile();
-        Optional<ClientAssetStore.StoredFormat> file = pick(formats(asset.get()), raster);
+        Optional<ClientAssetStore.StoredFormat> file;
+        if (resource.getAssetId() == null) {
+            file = renderedPrintFile(resource, raster);
+        } else {
+            Optional<ClientAsset> asset = assets.findById(resource.getAssetId())
+                .filter(a -> a.getClientRef() != null && a.getClientRef().equals(resource.getClientRef()));
+            if (asset.isEmpty()) return Map.of();
+            file = pick(formats(asset.get()), raster);
+        }
         if (file.isEmpty()) return Map.of();
 
         String area = spec != null && !spec.printAreas().isEmpty() && spec.printAreas().get(0).key() != null
@@ -82,6 +88,28 @@ public class SignedPrintFileLinks implements PrintFileLinks {
         Map<String, String> out = new LinkedHashMap<>();
         out.put(area, baseUrl + ROUTE + token + ext);
         return out;
+    }
+
+    /** The print file rendered when the proof of an asset-less resource was approved. */
+    private Optional<ClientAssetStore.StoredFormat> renderedPrintFile(ClientResource resource, boolean raster) {
+        if (store == null || resource.getClientRef() == null) return Optional.empty();
+        String fmt = raster ? ResourceService.PRINT_PNG : ResourceService.PRINT_PDF;
+        String key = ClientAssetStore.keyFor(resource.getClientRef(), resource.getId(), fmt);
+        try {
+            byte[] bytes = store.get(resource.getClientRef(), key);
+            if (bytes == null || bytes.length == 0) return Optional.empty();
+        } catch (Exception e) {
+            log.warn("Resource {} has no rendered print file: {}", resource.getId(), e.getMessage());
+            return Optional.empty();
+        }
+        return Optional.of(new ClientAssetStore.StoredFormat(fmt, raster ? "image/png" : "application/pdf", key));
+    }
+
+    private ClientAssetStore store;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setStore(ClientAssetStore store) {
+        this.store = store;
     }
 
     static Optional<ClientAssetStore.StoredFormat> pick(List<ClientAssetStore.StoredFormat> formats, boolean raster) {
