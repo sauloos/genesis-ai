@@ -2,6 +2,9 @@
 // resources arrive merged from GET /api/client/library (os/fulfilment). Cards open an asset
 // drawer through ctx.panel; "Use it on…" mounts the template gallery (dashboardCatalog) in the
 // drawer, and a picked template opens resourceStudio if that module exists.
+import { getJson } from '../client-data.js';
+import { renderLoading, renderEmpty, renderError } from '../states.js';
+
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 
 const STAGES = ['Design', 'Draft', 'Ready to order', 'Ordered', 'In production', 'Shipped', 'Delivered'];
@@ -310,9 +313,7 @@ function versionsBlock(state, entry) {
     if (state.simulate) { out.appendChild(el('p', 'dass-muted', 'Earlier versions are read-only; downloads are for the current version.')); return; }
     select.disabled = true;
     try {
-      const res = await fetch(`/api/client/workspace/${encodeURIComponent(entry.workItemId)}/variants/${encodeURIComponent(entry.direction)}/versions/${select.value}`, { headers: HEADERS });
-      if (!res.ok) throw new Error(String(res.status));
-      const snap = await res.json();
+      const snap = await getJson(`/api/client/workspace/${encodeURIComponent(entry.workItemId)}/variants/${encodeURIComponent(entry.direction)}/versions/${select.value}`);
       out.appendChild(el('p', 'dass-muted', `Viewing version ${select.value}. Read-only; downloads are for the current version.`));
       const list = el('ul', 'dass-kids');
       (snap.assets || []).forEach(a => {
@@ -607,8 +608,8 @@ function renderView(state) {
 
   const empty = root.querySelector('.dass-empty');
   empty.hidden = shown.length > 0 || !!note.textContent || (state.data.pending || []).length > 0;
-  if (!state.data.entries.length) empty.textContent = 'No brand assets yet. Complete a brand journey to see your designs here.';
-  else if (!shown.length) empty.textContent = 'Nothing here yet.';
+  if (!state.data.entries.length) renderEmpty(empty, 'No brand assets yet. Complete a brand journey to see your designs here.');
+  else if (!shown.length) renderEmpty(empty, 'Nothing here yet.');
 
   const earlier = root.querySelector('.dass-earlier');
   earlier.hidden = !(state.data.hiddenCount > 0 || state.data.showAll);
@@ -625,9 +626,8 @@ async function load(state, fromPoll) {
     return;
   }
   try {
-    const res = await fetch(`/api/client/library${state.showAll ? '?showAll=true' : ''}`, { headers: HEADERS });
-    if (!res.ok) throw new Error(String(res.status));
-    const data = await res.json();
+    // Fresh read each time: this widget reloads right after other widgets change the library.
+    const data = await getJson(`/api/client/library${state.showAll ? '?showAll=true' : ''}`, { maxAgeMs: 0 });
     data.entries = data.entries || [];
     if (fromPoll && !data.inProgress) clearPreviewCache();
     state.data = data;
@@ -639,7 +639,7 @@ async function load(state, fromPoll) {
   } catch (_) {
     const err = state.root.querySelector('.dass-error');
     err.hidden = false;
-    err.textContent = 'Could not load your brand kit right now.';
+    renderError(err, 'Could not load your brand kit right now.', () => load(state, false));
     if (!state.data) state.data = { entries: [], hiddenCount: 0, showAll: false };
     renderView(state);
   }
@@ -689,7 +689,8 @@ export async function mount(container, widget, ctx) {
   error.hidden = true;
   const note = el('div', 'dass-note');
   note.hidden = true;
-  const empty = el('div', 'dass-empty', 'Loading…');
+  const empty = el('div', 'dass-empty');
+  renderLoading(empty);
   const pendingBox = el('div', 'dass-pending');
   pendingBox.hidden = true;
   container.append(error, note, pendingBox, empty, el('div', 'dass-grid'));

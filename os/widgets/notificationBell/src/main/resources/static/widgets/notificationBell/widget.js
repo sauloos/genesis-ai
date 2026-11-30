@@ -1,10 +1,7 @@
 const POLL_MS = 60000;
-const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
+import { getJson, bindBus } from '../client-data.js';
+import { renderEmpty } from '../states.js';
 
-// /api/client/* are plain API routes (not flow-session routes), so never ctx.session.fetch.
-function api(path) {
-  return fetch(path, { credentials: 'same-origin', headers: HEADERS, cache: 'no-store' });
-}
 const DEFAULT_INBOX_URL = '/live/dashboard?inbox=1';
 
 // Fake items shown in admin simulate preview.
@@ -195,7 +192,7 @@ export function mount(container, widget, ctx = {}) {
 
   function renderList() {
     if (!items.length && !decisions.length && !pendingApprovals) {
-      list.replaceChildren(el('div', 'nb-empty', 'Nothing yet. Notifications about your brand appear here.'));
+      renderEmpty(list, 'Nothing yet. Notifications about your brand appear here.');
       return;
     }
     const decisionRows = decisions.slice(0, 5).map(d => {
@@ -277,9 +274,7 @@ export function mount(container, widget, ctx = {}) {
   async function loadPendingApprovals() {
     // os/standing is optional: a 404 (or any failure) means zero.
     try {
-      const res = await api('/api/client/standing/inbox/count');
-      if (!res.ok) return 0;
-      const data = await res.json();
+      const data = await getJson('/api/client/standing/inbox/count');
       return Number(data && data.pending) || 0;
     } catch (_) {
       return 0;
@@ -291,14 +286,16 @@ export function mount(container, widget, ctx = {}) {
   async function loadDecisions() {
     if (!decisionsApi) return;
     try {
-      const opts = { credentials: 'include', headers: HEADERS };
-      const countRes = await fetch('/api/client/decisions/count', opts);
-      if (countRes.status === 404) { decisionsApi = false; return; }
-      if (!countRes.ok) return;
-      decisionCount = (await countRes.json()).pending || 0;
+      let count;
+      try {
+        count = await getJson('/api/client/decisions/count');
+      } catch (err) {
+        if (err.notAvailable) decisionsApi = false;
+        return;
+      }
+      decisionCount = (count && count.pending) || 0;
       if (decisionCount > 0) {
-        const listRes = await fetch('/api/client/decisions', opts);
-        decisions = listRes.ok ? await listRes.json() : [];
+        decisions = await getJson('/api/client/decisions').catch(() => []);
       } else {
         decisions = [];
       }
@@ -319,10 +316,11 @@ export function mount(container, widget, ctx = {}) {
     updateBadge();
     if (open) renderList();
     try {
-      const [res, pending] = await Promise.all([api('/api/client/workspace'), decisionsApi ? Promise.resolve(0) : loadPendingApprovals()]);
+      const [workItems, pending] = await Promise.all([
+        getJson('/api/client/workspace').catch(() => null),
+        decisionsApi ? Promise.resolve(0) : loadPendingApprovals()]);
       pendingApprovals = pending;
-      if (!res.ok) { updateBadge(); if (open) renderList(); return; }
-      const workItems = await res.json();
+      if (!workItems) { updateBadge(); if (open) renderList(); return; }
       processWorkspaceItems(workItems);
       updateBadge();
       if (open) renderList();
@@ -340,6 +338,7 @@ export function mount(container, widget, ctx = {}) {
     if (open) renderList(); // panel was just opened
   }, { capture: true });
 
+  const offBus = bindBus(ctx.bus);
   const offChanged = ctx.bus ? ctx.bus.on('decisions.changed', () => { if (container.isConnected) load(); }) : null;
 
   // --- Background poll ---
@@ -356,6 +355,7 @@ export function mount(container, widget, ctx = {}) {
     if (!container.isConnected) {
       backdrop.remove();
       if (offChanged) offChanged();
+      offBus();
       observer.disconnect();
     }
   });

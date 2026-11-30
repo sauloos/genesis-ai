@@ -1,5 +1,8 @@
 // Brand snapshot: the client's logo, tagline, colours and fonts at a glance, each value with a
 // copy button. Reads GET /api/client/brand-snapshot (this module's own controller).
+import { getJson } from '../client-data.js';
+import { renderLoading, renderEmpty, renderError } from '../states.js';
+
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 
 const SAMPLE = {
@@ -88,7 +91,7 @@ export async function mount(container, widget, ctx) {
   function render(brand) {
     body.innerHTML = '';
     if (!brand || (!brand.name && !brand.tagline && !(brand.palette || []).length)) {
-      body.appendChild(el('p', 'bsnap-empty', "Your brand appears here once it's delivered."));
+      renderEmpty(body, "Your brand appears here once it's delivered.");
       return;
     }
 
@@ -160,18 +163,14 @@ export async function mount(container, widget, ctx) {
 
   if (ctx.simulate) { render(SAMPLE); return; }
 
-  body.appendChild(el('p', 'bsnap-empty', 'Loading…'));
-  try {
-    const res = await fetch('/api/client/brand-snapshot', { headers: HEADERS, cache: 'no-store' });
-    if (res.status === 401) {
-      body.innerHTML = '';
-      body.appendChild(el('p', 'bsnap-empty', 'Sign in to see your brand.'));
-      return;
+  async function load() {
+    renderLoading(body);
+    try {
+      render(await getJson('/api/client/brand-snapshot'));
+    } catch (err) {
+      if (err.status === 401) { renderEmpty(body, 'Sign in to see your brand.'); return; }
+      renderError(body, 'Could not load your brand right now.', load);
     }
-    if (!res.ok) throw new Error(String(res.status));
-    render(await res.json());
-  } catch (_) {
-    body.innerHTML = '';
-    body.appendChild(el('p', 'bsnap-empty', 'Could not load your brand right now.'));
   }
+  await load();
 }

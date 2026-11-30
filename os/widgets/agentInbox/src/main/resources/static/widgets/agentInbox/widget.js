@@ -1,3 +1,6 @@
+import { getJson, bindBus } from '../client-data.js';
+import { renderEmpty, renderError } from '../states.js';
+
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 const BASE = '/api/client/standing';
 const POLL_MS = 30000;
@@ -122,16 +125,6 @@ function el(tag, cls, text) {
   return node;
 }
 
-async function call(path, init = {}) {
-  const res = await fetch(BASE + path, { credentials: 'include', headers: HEADERS, ...init });
-  if (!res.ok) {
-    let message = res.status === 401 ? 'Please sign in again.' : `Something went wrong (${res.status}).`;
-    try { message = (await res.json()).message || message; } catch (_) {}
-    throw new Error(message);
-  }
-  return res.json();
-}
-
 function when(iso) {
   return new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
@@ -185,11 +178,8 @@ export function mount(container, widget, ctx = {}) {
   const DECISIONS = '/api/client/decisions';
   const pendingSends = new Map(); // decisionKey -> { send, timer, item }
 
-  async function getJson(url) {
-    const res = await fetch(url, { credentials: 'include', headers: HEADERS });
-    if (!res.ok) { const e = new Error(res.status === 401 ? 'Please sign in again.' : `Something went wrong (${res.status}).`); e.status = res.status; throw e; }
-    return res.json();
-  }
+  // Reads here own the mutations, so they skip the shared cache (in-flight requests still merge).
+  const read = (url) => getJson(url, { maxAgeMs: 0 });
 
   // A decision becomes the row shape the renderers already know. A standing decision carries
   // its whole inbox item as payload; anything else is shown from its generic preview.
@@ -210,14 +200,14 @@ export function mount(container, widget, ctx = {}) {
     try {
       if (decisionsApi !== false) {
         try {
-          const decisions = await getJson(DECISIONS);
+          const decisions = await read(DECISIONS);
           decisionsApi = true;
           pending = decisions.length;
           const waiting = decisions.map(fromDecision);
           if (filter === 'PENDING') {
             items = waiting;
           } else {
-            const history = await getJson(`${BASE}/inbox?status=ALL&limit=30`);
+            const history = await read(`${BASE}/inbox?status=ALL&limit=30`);
             items = [...waiting.filter(w => w.kind === 'DECISION'), ...history]
               .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
           }
@@ -229,12 +219,12 @@ export function mount(container, widget, ctx = {}) {
           decisionsApi = false;
         }
       }
-      const [rows, count] = await Promise.all([call(`/inbox?status=${filter}&limit=30`), call('/inbox/count')]);
+      const [rows, count] = await Promise.all([read(`${BASE}/inbox?status=${filter}&limit=30`), read(`${BASE}/inbox/count`)]);
       items = rows;
       pending = count.pending;
       render();
     } catch (err) {
-      list.replaceChildren(el('div', 'ainb-empty', err.message));
+      renderError(list, err.message, load);
     }
   }
 
@@ -293,11 +283,13 @@ export function mount(container, widget, ctx = {}) {
 
   const flush = () => pendingSends.forEach(e => e.send(true));
   window.addEventListener('pagehide', flush);
+  const offBus = bindBus(ctx.bus);
   const offChanged = ctx.bus ? ctx.bus.on('decisions.changed', () => { if (container.isConnected) load(); }) : null;
   const guard = new MutationObserver(() => {
     if (container.isConnected) return;
     window.removeEventListener('pagehide', flush);
     if (offChanged) offChanged();
+    offBus();
     flush();
     guard.disconnect();
   });
@@ -306,9 +298,9 @@ export function mount(container, widget, ctx = {}) {
   function render() {
     tabButtons[0].textContent = pending ? `Waiting (${pending})` : 'Waiting';
     if (!items.length) {
-      list.replaceChildren(el('div', 'ainb-empty', filter === 'PENDING'
+      renderEmpty(list, filter === 'PENDING'
         ? 'Nothing is waiting for you. New results from your agents arrive here.'
-        : 'Nothing here yet. Set up an agent and its results arrive here.'));
+        : 'Nothing here yet. Set up an agent and its results arrive here.');
       return;
     }
     list.replaceChildren(...items.map(renderItem));
@@ -754,10 +746,13 @@ export function mount(container, widget, ctx = {}) {
       if (simulate) {
         options = SAMPLE_PUBLISH;
       } else {
-        const res = await fetch(BASE + path, { credentials: 'include', headers: HEADERS });
-        if (res.status === 404) { section.remove(); return; }
-        if (!res.ok) { body.replaceChildren(el('div', 'ainb-error', `Publishing options could not be loaded (${res.status}).`)); return; }
-        options = await res.json();
+        try {
+          options = await getJson(BASE + path, { maxAgeMs: 0 });
+        } catch (err) {
+          if (err.notAvailable) { section.remove(); return; }
+          body.replaceChildren(el('div', 'ainb-error', `Publishing options could not be loaded (${err.status}).`));
+          return;
+        }
       }
       if (!options.ready) { section.remove(); return; }
       draw(options);
@@ -928,7 +923,7 @@ export function mount(container, widget, ctx = {}) {
       if (!container.isConnected) { clearInterval(timer); return; }
       if (document.hidden || openId) return;
       try {
-        const { pending: now } = await call('/inbox/count');
+        const { pending: now } = await getJson(`${BASE}/inbox/count`, { maxAgeMs: 0 });
         if (now !== pending) load();
       } catch (_) { /* keep the list as it is */ }
     }, POLL_MS);

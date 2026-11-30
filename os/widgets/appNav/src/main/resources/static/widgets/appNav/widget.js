@@ -1,6 +1,6 @@
 // App navigation: real links; the current one is marked. Side list on desktop, bottom tab bar on
 // phones (the host's APP_SHELL nav slot moves; the CSS here adapts to the viewport width).
-const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
+import { getJson, bindBus } from '../client-data.js';
 
 const DEFAULT_ITEMS = [
   { label: 'Home', href: '/live/home', icon: 'home' },
@@ -53,16 +53,15 @@ function isCurrent(href) {
   } catch (_) { return false; }
 }
 
-async function fetchCount(ctx) {
-  const credentials = ctx.simulate ? 'include' : 'same-origin';
+async function fetchCount() {
   for (const path of ['/api/client/decisions/count', '/api/client/standing/inbox/count']) {
     try {
-      const res = await fetch(path, { headers: HEADERS, credentials });
-      if (res.status === 404) continue;
-      if (!res.ok) return 0;
-      const body = await res.json();
-      return Number(body.pending ?? body.count ?? 0) || 0;
-    } catch (_) { return 0; }
+      const body = await getJson(path);
+      return Number((body && (body.pending ?? body.count)) ?? 0) || 0;
+    } catch (err) {
+      if (err.notAvailable) continue;
+      return 0;
+    }
   }
   return 0;
 }
@@ -98,7 +97,7 @@ export function mount(container, widget, ctx = {}) {
     if (!badges.length) return;
     let n = 0;
     if (ctx.simulate) n = 3;
-    else n = await fetchCount(ctx);
+    else n = await fetchCount();
     for (const b of badges) {
       b.node.hidden = n <= 0;
       b.node.textContent = n > 99 ? '99+' : String(n);
@@ -107,6 +106,7 @@ export function mount(container, widget, ctx = {}) {
   }
 
   refresh();
+  bindBus(ctx.bus);
   if (ctx.bus) ctx.bus.on('decisions.changed', refresh);
   if (!ctx.simulate && badges.length) {
     const timer = setInterval(() => {
