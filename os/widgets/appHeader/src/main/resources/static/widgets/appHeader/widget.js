@@ -77,6 +77,8 @@ export async function mount(container, widget, ctx = {}) {
     }
     ask.hidden = !available;
     container.appendChild(ask);
+    // A chat widget that finishes its availability check after this probe announces itself here.
+    if (ctx.bus) ctx.bus.on('consultant.ready', (p) => { if (p && p.available) ask.hidden = false; });
   }
 
   if (ctx.simulate) { setTitle(ctx, 'Your business'); return; }

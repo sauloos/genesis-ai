@@ -1,7 +1,7 @@
 """Seeds the five APP_SHELL client pages: /live/home, /live/deliverables, /live/inbox, /live/team,
 /live/settings, and makes /live/dashboard forward to /live/home.
 
-Every page uses layoutKey APP_SHELL. Header: appHeader, notificationBell, accountMenu. Nav: appNav
+Every page uses layoutKey APP_SHELL. Header: appHeader, consultantDock, notificationBell, accountMenu. Nav: appNav
 (defaults match os/widgets/appNav). Main widgets differ per page (see build_plan).
 
 Usage:
@@ -14,7 +14,7 @@ finished (start page, live) when that was never done.
 Dashboard redirect: a `redirect` widget (targetUrl /live/home) is added to the main slot of the
 /live/dashboard start page. Its pages and widgets stay, so removing that one widget restores the
 old dashboard. With other widgets on the page the redirect waits about 1.5s (redirect widget rule).
-The consultant has no page or widget type yet, so appHeader's askUrl is empty.
+consultantDock answers appHeader's Ask button and opens the chat in a drawer, so askUrl stays empty.
 """
 import json
 import os
@@ -23,9 +23,10 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 
 LAYOUT = 'APP_SHELL'
-ASK_URL = ''  # no consultant page or widget exists yet
+ASK_URL = ''  # the consultantDock widget handles Ask
 HEADER = [
     ('header', 'appHeader', 'App header', {'showAsk': True, 'askUrl': ASK_URL}),
+    ('header', 'consultantDock', 'Consultant dock', {}),
     ('header', 'notificationBell', 'Notifications', {'placement': 'inline', 'inboxUrl': '/live/inbox'}),
     ('header', 'accountMenu', 'Account menu', {'placement': 'inline'}),
     ('nav', 'appNav', 'Navigation', {}),
