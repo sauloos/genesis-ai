@@ -67,6 +67,7 @@ dependencies {
     implementation project(':os:widgets:agentInbox')
     implementation project(':os:widgets:appHeader')
     implementation project(':os:widgets:appNav')
+    implementation project(':os:widgets:nextSteps')
     implementation project(':os:widgets:agentConnections')
     implementation project(':os:widgets:notificationBell')
     implementation project(':os:widgets:dashboardCatalog')
