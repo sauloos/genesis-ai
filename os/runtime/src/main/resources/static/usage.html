@@ -4,182 +4,78 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Genesis — Usage</title>
+<link rel="stylesheet" href="/admin-shell.css">
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-  :root {
-    --theme-bg-image: url('/bg-earth.jpg');
-    --theme-bg-transform: rotate(180deg);
-    --theme-bg-overlay: rgba(0, 0, 10, 0.52);
-    --theme-body-bg: #000010;
-    --theme-text-primary: #f2f2f2;
-    --theme-text-muted: rgba(255, 255, 255, 0.52);
-    --theme-text-label: rgba(255, 255, 255, 0.38);
-    --theme-card-bg: rgba(255, 255, 255, 0.07);
-    --theme-card-bg-hover: rgba(255, 255, 255, 0.12);
-    --theme-card-border: rgba(255, 255, 255, 0.10);
-    --theme-backdrop: blur(12px);
-    --theme-btn-color: rgba(255, 255, 255, 0.4);
-    --theme-btn-border: rgba(255, 255, 255, 0.12);
-    --theme-btn-color-hover: rgba(255, 255, 255, 0.75);
-    --theme-btn-border-hover: rgba(255, 255, 255, 0.3);
-    --theme-env-badge-bg: rgba(0, 0, 0, 0.4);
-    --theme-env-badge-border: rgba(255, 255, 255, 0.08);
-    --usage-bar: #6fe0a5;
-  }
-
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
-    min-height: 100vh;
-    color: var(--theme-text-primary);
-    background: var(--theme-body-bg);
-    position: relative;
-    overflow-x: hidden;
-  }
-  body::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    background: var(--theme-bg-image) var(--theme-bg-position, center center) / var(--theme-bg-size, cover) no-repeat;
-    transform: var(--theme-bg-transform, none);
-    z-index: -2;
-  }
-  body::after {
-    content: '';
-    position: fixed;
-    inset: 0;
-    background: var(--theme-bg-overlay);
-    z-index: -1;
-  }
-
-  header { display: flex; align-items: center; justify-content: space-between; padding: 24px 40px 0; }
-  .back-btn {
-    font-size: 12px; color: var(--theme-btn-color); background: none;
-    border: 1px solid var(--theme-btn-border); border-radius: 6px; padding: 5px 12px;
-    cursor: pointer; text-decoration: none; transition: color 0.15s, border-color 0.15s;
-  }
-  .back-btn:hover { color: var(--theme-btn-color-hover); border-color: var(--theme-btn-border-hover); }
-
-  .hero { text-align: center; padding: 36px 24px 28px; }
-  .hero-logo {
-    height: 52px; width: auto; aspect-ratio: 805 / 220; display: block; margin: 0 auto 20px;
-    background-color: var(--theme-text-primary, currentColor);
-    -webkit-mask-image: url(/api/themes/active/logo); mask-image: url(/api/themes/active/logo);
-    -webkit-mask-size: contain; mask-size: contain;
-    -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-    -webkit-mask-position: center; mask-position: center;
-  }
-  .hero-label { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--theme-text-label); margin-bottom: 10px; }
-  .hero h1 { font-size: clamp(20px, 3vw, 28px); font-weight: 600; letter-spacing: -0.3px; }
-  .hero-sub { font-size: 14px; color: var(--theme-text-muted); margin-top: 8px; }
-
-  .main { max-width: 1000px; margin: 0 auto; padding: 0 24px 80px; display: flex; flex-direction: column; gap: 16px; }
-
-  .window { display: flex; gap: 6px; justify-content: center; }
-  .window button {
-    font-size: 12px; color: var(--theme-btn-color); background: none;
-    border: 1px solid var(--theme-btn-border); border-radius: 6px; padding: 5px 12px; cursor: pointer;
-  }
-  .window button[aria-pressed="true"] { color: var(--theme-text-primary); border-color: var(--theme-btn-border-hover); background: var(--theme-card-bg); }
-  .window button:focus-visible { outline: 2px solid var(--usage-bar); outline-offset: 2px; }
-
-  .panel {
-    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 16px;
-    backdrop-filter: var(--theme-backdrop); -webkit-backdrop-filter: var(--theme-backdrop);
-    padding: 20px 22px;
-  }
-  .panel-title { font-size: 10px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--theme-text-label); margin-bottom: 14px; }
-
   .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 18px; }
   .total-value { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.4px; }
   .total-label { font-size: 12px; color: var(--theme-text-muted); margin-top: 2px; }
-
   .chart { display: flex; align-items: flex-end; gap: 3px; height: 120px; }
-  .chart-bar { flex: 1; min-width: 2px; background: var(--usage-bar); opacity: 0.75; border-radius: 3px 3px 0 0; }
+  .chart-bar { flex: 1; min-width: 2px; background: var(--theme-accent); opacity: 0.75; border-radius: 3px 3px 0 0; }
   .chart-bar:hover { opacity: 1; }
-  .chart-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--theme-text-label); margin-top: 6px; font-variant-numeric: tabular-nums; }
-
-  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
-
+  .chart-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--theme-text-muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
   .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th { text-align: left; font-weight: 600; color: var(--theme-text-label); padding: 0 8px 8px 0; white-space: nowrap; }
+  th { text-align: left; font-weight: 600; color: var(--theme-text-muted); padding: 0 8px 8px 0; white-space: nowrap; }
   td { padding: 7px 8px 7px 0; border-top: 1px solid var(--theme-card-border); color: var(--theme-text-muted); vertical-align: top; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   td.name { color: var(--theme-text-primary); word-break: break-word; }
-  td.none { color: var(--theme-text-label); font-style: italic; }
+  td.none { font-style: italic; }
   td.nowrap { white-space: nowrap; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
-
   .empty { text-align: center; padding: 24px; color: var(--theme-text-muted); font-size: 13px; }
-
-  #env-badge {
-    position: fixed; bottom: 20px; left: 24px; display: flex; align-items: center; gap: 7px;
-    background: var(--theme-env-badge-bg); border: 1px solid var(--theme-env-badge-border);
-    border-radius: 20px; padding: 5px 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-  }
-
-  @media (max-width: 480px) {
-    header { padding: 20px 16px 0; }
-    .hero { padding: 28px 16px 20px; }
-    .main { padding: 0 16px 60px; }
-  }
 </style>
 <link rel="stylesheet" href="/api/themes/active/styles.css">
 </head>
-<body>
+<body class="admin-shell">
 
-<header>
-  <a href="/dashboard" class="back-btn">← Dashboard</a>
-</header>
+<section class="as-card">
+  <div class="totals" id="totals"><div class="empty">Loading usage…</div></div>
+</section>
 
-<div class="hero">
-  <div class="hero-logo" role="img" aria-label="Genesis"></div>
-  <div class="hero-label">Brain Engine</div>
-  <h1>Usage</h1>
-  <p class="hero-sub">Model spend at provider list prices, by client, agent and model.</p>
-</div>
+<section class="as-card">
+  <div class="as-card-title">Spend per day (UTC)</div>
+  <div class="chart" id="chart"></div>
+  <div class="chart-axis" id="chartAxis"></div>
+</section>
 
-<div class="main">
-  <div class="window" role="group" aria-label="Time window">
-    <button type="button" id="win-7" data-days="7">7 days</button>
-    <button type="button" id="win-30" data-days="30" aria-pressed="true">30 days</button>
-    <button type="button" id="win-90" data-days="90">90 days</button>
-  </div>
-
-  <section class="panel">
-    <div class="totals" id="totals"><div class="empty">Loading usage…</div></div>
+<div class="as-grid">
+  <section class="as-card">
+    <div class="as-card-title">By client</div>
+    <div class="table-wrap" id="byClient"></div>
   </section>
-
-  <section class="panel">
-    <div class="panel-title">Spend per day (UTC)</div>
-    <div class="chart" id="chart"></div>
-    <div class="chart-axis" id="chartAxis"></div>
-  </section>
-
-  <div class="grid-2">
-    <section class="panel">
-      <div class="panel-title">By client</div>
-      <div class="table-wrap" id="byClient"></div>
-    </section>
-    <section class="panel">
-      <div class="panel-title">By agent</div>
-      <div class="table-wrap" id="byAgent"></div>
-    </section>
-  </div>
-
-  <section class="panel">
-    <div class="panel-title">By model</div>
-    <div class="table-wrap" id="byModel"></div>
-  </section>
-
-  <section class="panel">
-    <div class="panel-title">Recent calls</div>
-    <div class="table-wrap" id="events"></div>
+  <section class="as-card">
+    <div class="as-card-title">By agent</div>
+    <div class="table-wrap" id="byAgent"></div>
   </section>
 </div>
 
+<section class="as-card">
+  <div class="as-card-title">By model</div>
+  <div class="table-wrap" id="byModel"></div>
+</section>
+
+<section class="as-card">
+  <div class="as-card-title">Recent calls</div>
+  <div class="table-wrap" id="events"></div>
+</section>
+
+<div id="toast"></div>
+<script src="/admin-shell.js"></script>
 <script>
+mountAdminShell({
+  title: 'Usage', active: 'usage',
+  subtitle: 'Model spend at provider list prices, by client, agent and model.',
+  sidebar: el => {
+    el.innerHTML = `<div class="side-section">
+      <div class="side-title" id="window-label">Time window</div>
+      <div class="side-group window" role="group" aria-labelledby="window-label">
+        <button type="button" id="win-7" data-days="7" aria-pressed="false">7 days</button>
+        <button type="button" id="win-30" data-days="30" aria-pressed="true">30 days</button>
+        <button type="button" id="win-90" data-days="90" aria-pressed="false">90 days</button>
+      </div></div>`;
+  }
+});
+
 let days = 30;
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -277,19 +173,6 @@ document.querySelectorAll('.window button').forEach(btn => btn.addEventListener(
 
 load();
 
-(async () => {
-  try {
-    const r = await fetch("/api/admin/env", { credentials: "include" });
-    if (!r.ok) return;
-    const { env } = await r.json();
-    const col = { PRODUCTION: "#ef4444", QA: "#f59e0b", DEV: "#6b7280" }[env] || "#888";
-    const el = document.createElement("div");
-    el.id = "env-badge";
-    el.innerHTML = `<span style="width:7px;height:7px;border-radius:50%;background:${col};flex-shrink:0;display:inline-block"></span>`
-      + `<span style="font-size:10px;font-weight:700;letter-spacing:0.5px;color:${col};text-transform:uppercase">${env}</span>`;
-    document.body.appendChild(el);
-  } catch {}
-})();
 </script>
 </body>
 </html>
