@@ -218,7 +218,7 @@ public class ThemeService {
         if (theme.isClientVariant()) {
             throw new IllegalStateException("A client theme variant can never be activated globally");
         }
-        themeRepository.deactivateAll();
+        themeRepository.deactivateAllExcept(id);
         theme.setActive(true);
         return themeRepository.save(theme);
     }
