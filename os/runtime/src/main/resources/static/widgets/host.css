@@ -72,3 +72,34 @@
 @keyframes gw-panel-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes gw-panel-slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes gw-panel-rise { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Shared widget states (states.js): loading skeleton, empty, error with retry. Tokens only. */
+.w-state {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  padding: 12px 0; font-size: var(--theme-text-sm, 14px); color: var(--theme-text-muted);
+}
+.w-state-empty { color: var(--theme-text-muted); }
+.w-state-error { flex-direction: row; flex-wrap: wrap; align-items: center; color: var(--theme-danger); }
+.w-state-skeleton { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.w-state-bar {
+  display: block; height: 12px; width: 100%; border-radius: 6px;
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--theme-text-muted) 14%, transparent) 25%,
+    color-mix(in srgb, var(--theme-text-muted) 28%, transparent) 50%,
+    color-mix(in srgb, var(--theme-text-muted) 14%, transparent) 75%);
+  background-size: 200% 100%;
+  animation: w-state-shimmer 1.4s linear infinite;
+}
+.w-state-bar-short { width: 60%; }
+.w-state-retry {
+  padding: 6px 12px; border-radius: 8px; cursor: pointer; font: inherit;
+  border: 1px solid var(--theme-card-border); background: transparent; color: var(--theme-text-primary);
+}
+.w-state-retry:hover { border-color: var(--theme-text-primary); }
+.w-state-retry:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
+
+@keyframes w-state-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .w-state-bar { animation: none; background: color-mix(in srgb, var(--theme-text-muted) 18%, transparent); }
+}

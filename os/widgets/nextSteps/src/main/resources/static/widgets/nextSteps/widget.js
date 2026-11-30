@@ -1,5 +1,6 @@
 // Next steps: the few things the client should do next. Reads GET /api/client/next-steps.
-const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
+import { getJson, bindBus } from '../client-data.js';
+import { renderLoading, renderEmpty, renderError } from '../states.js';
 
 const SAMPLE = [
   { id: 's1', title: 'Choose your direction', body: 'Your brand is ready. Pick the option that feels right.', ctaLabel: 'See your directions', ctaUrl: '#', kind: 'brand' },
@@ -35,7 +36,7 @@ export async function mount(container, widget, ctx) {
   function render(steps) {
     body.innerHTML = '';
     if (!steps || !steps.length) {
-      body.appendChild(el('p', 'nsteps-empty', "You're all caught up."));
+      renderEmpty(body, "You're all caught up.");
       return;
     }
     const list = el('ol', 'nsteps-list');
@@ -61,20 +62,15 @@ export async function mount(container, widget, ctx) {
 
   async function load() {
     try {
-      const res = await fetch(`/api/client/next-steps?limit=${limit}`, { headers: HEADERS, cache: 'no-store' });
-      if (res.status === 401) {
-        body.innerHTML = '';
-        body.appendChild(el('p', 'nsteps-empty', 'Sign in to see your next steps.'));
-        return;
-      }
-      if (!res.ok) throw new Error(String(res.status));
-      render(await res.json());
-    } catch (_) {
-      if (!body.firstChild) body.appendChild(el('p', 'nsteps-empty', 'Could not load your next steps right now.'));
+      render(await getJson(`/api/client/next-steps?limit=${limit}`));
+    } catch (err) {
+      if (err.status === 401) { renderEmpty(body, 'Sign in to see your next steps.'); return; }
+      if (!body.querySelector('.nsteps-list, .w-state-empty')) renderError(body, 'Could not load your next steps right now.', () => { renderLoading(body); load(); });
     }
   }
 
-  body.appendChild(el('p', 'nsteps-empty', 'Loading…'));
+  renderLoading(body);
+  bindBus(ctx.bus);
   if (ctx.bus) ctx.bus.on('decisions.changed', () => { if (container.isConnected) load(); });
   await load();
 }

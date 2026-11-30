@@ -10,7 +10,8 @@
  *  5  Delivered   — item present, inProgress === false, unlocked === true (all assets ready)
  */
 
-const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
+import { getJson } from '../client-data.js';
+import { renderLoading, renderEmpty, renderError } from '../states.js';
 
 const STEPS = [
   {
@@ -125,32 +126,24 @@ export function mount(container, widget, ctx = {}) {
     return;
   }
 
-  // Loading skeleton
-  container.innerHTML = '<div class="jp-loading" aria-live="polite" aria-busy="true"><span class="jp-loading-text">Loading your journey…</span></div>';
-
   const hideWhenDelivered = !!(widget && widget.config && (widget.config.hideWhenDelivered === true || widget.config.hideWhenDelivered === 'true'));
-  const fetcher = (path) => fetch(path, { credentials: 'same-origin', headers: HEADERS, cache: 'no-store' });
 
-  fetcher('/api/client/workspace')
-    .then(async res => {
-      if (!res.ok) {
-        if (res.status === 401) {
-          container.innerHTML = '<p class="jp-empty">Sign in to see your journey progress.</p>';
+  function load() {
+    renderLoading(container, 'Loading your journey…');
+    getJson('/api/client/workspace')
+      .then(items => {
+        const step = deriveStep(items);
+        if (hideWhenDelivered && step === STEPS.length) {
+          container.innerHTML = '';
+          container.hidden = true;
           return;
         }
-        throw new Error(`HTTP ${res.status}`);
-      }
-      const items = await res.json();
-      const step = deriveStep(items);
-      if (hideWhenDelivered && step === STEPS.length) {
-        container.innerHTML = '';
-        container.hidden = true;
-        return;
-      }
-      const first = items && items[0];
-      render(container, step, first && first.inProgress && first.stage ? first.stage : null);
-    })
-    .catch(() => {
-      container.innerHTML = '<p class="jp-empty">Could not load your journey progress right now.</p>';
-    });
+        const first = items && items[0];
+        render(container, step, first && first.inProgress && first.stage ? first.stage : null);
+      }, err => {
+        if (err.status === 401) { renderEmpty(container, 'Sign in to see your journey progress.'); return; }
+        renderError(container, 'Could not load your journey progress right now.', load);
+      });
+  }
+  load();
 }

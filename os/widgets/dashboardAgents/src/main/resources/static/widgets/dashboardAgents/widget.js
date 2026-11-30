@@ -1,3 +1,6 @@
+import { getJson } from '../client-data.js';
+import { renderLoading, renderEmpty, renderError } from '../states.js';
+
 const HEADERS = { 'X-Api-Key': 'genesis-ai-key' };
 
 function esc(s) {
@@ -15,9 +18,7 @@ function esc(s) {
  * directly — this widget is core and must not know what a "work item" is made of.
  */
 async function resolveTarget() {
-  const res = await fetch('/api/client/workspace', { headers: HEADERS });
-  if (!res.ok) throw new Error(String(res.status));
-  const items = await res.json();
+  const items = await getJson('/api/client/workspace');
   // The provider flags the newest delivered item `current`; regeneration targets that one.
   // A provider that does not set it falls back to the first (newest) eligible item.
   const eligible = items.filter(i => i.unlocked && (i.variants || []).some(v => v.chosen));
@@ -84,10 +85,13 @@ export async function mount(container, widget, ctx) {
   container.classList.add('da-panel');
   container.innerHTML = `
     <div class="da-panel-label">Brand Agents</div>
-    <div class="da-list"><div class="da-empty">Loading…</div></div>
+    <div class="da-list"></div>
   `;
   const listEl = container.querySelector('.da-list');
+  load();
 
+  async function load() {
+  renderLoading(listEl);
   try {
     const [agentsRes, target] = await Promise.all([
       fetch('/api/agents/live-view', { headers: HEADERS }),
@@ -98,7 +102,7 @@ export async function mount(container, widget, ctx) {
     // has nothing to open here.
     const agents = (await agentsRes.json()).filter(a => a.hasLiveView);
     if (agents.length === 0) {
-      listEl.innerHTML = '<div class="da-empty">No agents available yet.</div>';
+      renderEmpty(listEl, 'No agents available yet.');
       return;
     }
 
@@ -123,6 +127,7 @@ export async function mount(container, widget, ctx) {
       listEl.appendChild(card);
     });
   } catch (err) {
-    listEl.innerHTML = '<div class="da-empty">Could not load agents right now.</div>';
+    renderError(listEl, 'Could not load agents right now.', load);
+  }
   }
 }

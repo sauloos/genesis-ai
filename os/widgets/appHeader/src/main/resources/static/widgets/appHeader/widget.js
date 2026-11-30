@@ -2,6 +2,8 @@
 // Ask emits 'consultant.open' on the page bus ({ handled } is set true by any listener). If no
 // listener handled it, the button goes to config.askUrl. With no askUrl the button shows only when a
 // listener answers the 'consultant.available' probe ({ available } set true), so it never dead-ends.
+import { getJson } from '../client-data.js';
+
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 
 function el(tag, cls, text) {
@@ -19,10 +21,9 @@ function readConfig(widget) {
 
 const truthy = (v, dflt) => (v === undefined || v === null || v === '' ? dflt : !(v === false || v === 'false'));
 
-async function loadBrand(ctx) {
+async function loadBrand() {
   try {
-    const res = await fetch('/api/client/brand', { headers: HEADERS, credentials: ctx.simulate ? 'include' : 'same-origin' });
-    return res.ok ? await res.json() : {};
+    return (await getJson('/api/client/brand')) || {};
   } catch (_) { return {}; }
 }
 
@@ -83,7 +84,7 @@ export async function mount(container, widget, ctx = {}) {
 
   if (ctx.simulate) { setTitle(ctx, 'Your business'); return; }
 
-  const brand = await loadBrand(ctx);
+  const brand = await loadBrand();
   const shown = (brand && brand.name) || fallbackName;
   name.textContent = shown;
   setTitle(ctx, shown);
