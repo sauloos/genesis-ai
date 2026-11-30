@@ -63,8 +63,38 @@ def call(method, path, body=None):
 
 
 flows = call('GET', '/api/admin/page-flows')
-if any(f['slug'] == SLUG for f in flows):
-    print(f'A "{SLUG}" flow already exists — nothing to do.')
+existing_flow = next((f for f in flows if f['slug'] == SLUG), None)
+if existing_flow is not None:
+    # Repair a half-made flow: choose → payment, payment ends the flow, the end returns to the
+    # dashboard, the chooser is the start page and the flow is live.
+    d = call('GET', f'/api/admin/page-flows/{existing_flow["id"]}')
+    f = d['flow']
+    by_name = {p['name']: p['id'] for p in d['pages']}
+    choose_id, pay_id = by_name.get('Choose your plan'), by_name.get('Payment')
+    if not choose_id or not pay_id:
+        print(f'A "{SLUG}" flow exists without the expected pages — fix it in the admin.')
+        sys.exit(1)
+    have = {(t['sourcePageId'], t['outcomeKey']) for t in d['transitions']}
+    todo = []
+    if (choose_id, 'next') not in have:
+        todo.append(('PUT', f'/api/admin/pages/{choose_id}/transitions',
+                     {'outcomeKey': 'next', 'targetKind': 'PAGE', 'targetPageId': pay_id}))
+    if (pay_id, 'next') not in have:
+        todo.append(('PUT', f'/api/admin/pages/{pay_id}/transitions',
+                     {'outcomeKey': 'next', 'targetKind': 'FLOW_END', 'targetPageId': None}))
+    dash = next((x for x in flows if x['slug'] == 'dashboard'), None)
+    if dash and not f.get('endAction'):
+        todo.append(('PUT', f'/api/admin/page-flows/{f["id"]}/end',
+                     {'endAction': 'REDIRECT_FLOW', 'endPageId': None, 'endTargetFlowId': dash['id']}))
+    if f.get('startPageId') != choose_id:
+        todo.append(('PUT', f'/api/admin/page-flows/{f["id"]}/start', {'startPageId': choose_id}))
+    if not f.get('live'):
+        todo.append(('PUT', f'/api/admin/page-flows/{f["id"]}/live', None))
+    for method, path, body in todo:
+        if '--live' in FLAGS:
+            call(method, path, body)
+        print(('  ' if '--live' in FLAGS else '  DRY RUN: would ') + f'{method} {path}')
+    print('Nothing to repair.' if not todo else f'Repaired /live/{SLUG}.')
     sys.exit(0)
 
 if '--live' not in FLAGS:

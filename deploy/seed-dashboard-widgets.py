@@ -57,6 +57,12 @@ for slot, order, wtype, label, cfg in WIDGETS:
     added.append(wtype)
     print(f'  Added {wtype} to {slot} (order {order})')
 
+# The account menu carries Sign out, so a lone logout widget on the dashboard is removed.
+for w in call('GET', f'/api/admin/pages/{page_id}/widgets'):
+    if w['widgetType'] == 'logout':
+        call('DELETE', f'/api/admin/pages/{page_id}/widgets/{w["id"]}')
+        print('  Removed the lone logout widget (Sign out lives in the account menu)')
+
 if not added:
     print('All standing widgets already present — nothing to do.')
 else:
