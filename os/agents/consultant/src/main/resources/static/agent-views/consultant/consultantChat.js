@@ -26,11 +26,11 @@ function fetchMessages(conversationId) {
   return fetchJson(`/api/client/consultant/conversations/${encodeURIComponent(conversationId)}/messages`);
 }
 
-async function streamChat(conversationId, message, onToken) {
+async function streamChat(conversationId, message, onToken, assetRef) {
   const res = await fetch('/api/client/consultant/chat', {
     method: 'POST',
     headers: { ...HEADERS, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ conversationId, message }),
+    body: JSON.stringify(assetRef ? { conversationId, message, assetRef } : { conversationId, message }),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
@@ -134,6 +134,7 @@ export async function mountConsultantChat(container, options = {}, ctx = {}) {
     <div class="cc-tabs"></div>
     <div class="cc-panel cc-panel-conversation">
       <div class="cc-messages" role="log" aria-live="polite" aria-relevant="additions text" aria-label="${esc(text.logLabel)}"></div>
+      <div class="cc-about" hidden></div>
       <form class="cc-composer">
         <label class="cc-label" for="${inputId}">${esc(text.label)}</label>
         <textarea class="cc-input" id="${inputId}" rows="1" placeholder="${esc(text.placeholder)}" autocomplete="off"></textarea>
@@ -158,6 +159,34 @@ export async function mountConsultantChat(container, options = {}, ctx = {}) {
   const sendBtn = container.querySelector('.cc-send');
   const historyList = container.querySelector('.cc-history-list');
   const newChatBtn = container.querySelector('.cc-new-chat');
+
+  // "Talking about": a brand-kit item the host opened the chat for (ctx.asset = {id, label}).
+  // Its id rides along with every message until the client removes the chip; the server
+  // resolves it against the client's own library, so only the opaque id is sent.
+  const aboutEl = container.querySelector('.cc-about');
+  let about = ctx.asset && ctx.asset.id ? { id: String(ctx.asset.id), label: String(ctx.asset.label || 'this item') } : null;
+  function renderAbout() {
+    aboutEl.replaceChildren();
+    aboutEl.hidden = !about;
+    if (!about) return;
+    const chip = document.createElement('span');
+    chip.className = 'cc-about-chip';
+    const lead = document.createElement('span');
+    lead.className = 'cc-about-lead';
+    lead.textContent = 'Talking about:';
+    const name = document.createElement('span');
+    name.className = 'cc-about-name';
+    name.textContent = about.label;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'cc-about-remove';
+    remove.setAttribute('aria-label', `Stop talking about ${about.label}`);
+    remove.textContent = '×';
+    remove.onclick = () => { about = null; renderAbout(); input.focus(); };
+    chip.append(lead, ' ', name, remove);
+    aboutEl.appendChild(chip);
+  }
+  renderAbout();
 
   // Quota soft-warning banner — only active when the host passes quotaStatusUrl.
   let quotaDismissed = false;
@@ -363,7 +392,7 @@ export async function mountConsultantChat(container, options = {}, ctx = {}) {
         full += token;
         textEl.textContent = full;
         list.scrollTop = list.scrollHeight;
-      });
+      }, about && about.id);
       if (!full) assistantBubble.remove();
       // Refresh the conversation list in the background so History reflects this
       // conversation's new/updated title and timestamp next time it's opened.

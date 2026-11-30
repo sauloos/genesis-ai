@@ -64,3 +64,20 @@
 .cc-send { background: var(--av-accent); color: var(--av-accent-text); border: none; border-radius: 20px; padding: 10px 20px;
   font-size: 13px; font-weight: 600; cursor: pointer; }
 .cc-send:disabled { opacity: 0.5; cursor: default; }
+
+/* "Talking about" chip: the brand-kit item this chat was opened for. */
+.cc-about { flex: 0 0 auto; padding-top: 10px; }
+.cc-about-chip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 4px 4px 4px 12px;
+  border-radius: 999px; font-size: 13px; color: var(--av-text);
+  background: color-mix(in srgb, var(--av-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--av-accent) 30%, transparent);
+}
+.cc-about-lead { color: var(--av-text-muted); }
+.cc-about-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cc-about-remove {
+  flex: 0 0 auto; width: 28px; height: 28px; border: none; border-radius: 50%; cursor: pointer;
+  background: none; color: var(--av-text-muted); font-size: 18px; line-height: 1;
+}
+.cc-about-remove:hover { background: color-mix(in srgb, var(--av-accent) 18%, transparent); color: var(--av-text); }
+.cc-about-remove:focus-visible { outline: 2px solid var(--av-accent); outline-offset: 1px; }

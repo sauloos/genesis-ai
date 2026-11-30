@@ -152,6 +152,30 @@ function sampleLibrary() {
 
 // ── The asset drawer ────────────────────────────────────────────────────────────────────
 
+// -- Refine with Consultant ---------------------------------------------------------------
+// Asks the page's Consultant (the consultantDock widget, over the bus) whether it is open to
+// this client, and opens it about one item: only the entry id and label travel, and the server
+// resolves the id against the client's own library.
+
+function consultantOnPage(state) {
+  if (!state.ctx.bus) return false;
+  const probe = { available: false };
+  state.ctx.bus.emit('consultant.available', probe);
+  return !!probe.available;
+}
+
+function refineButton(state, entryFn, beforeOpen) {
+  const b = button('Refine with Consultant', 'dass-btn dass-btn-refine', () => {
+    const e = entryFn();
+    if (!e) return;
+    if (beforeOpen) beforeOpen();
+    const req = { handled: false, prompt: '', asset: { id: e.id, label: e.label } };
+    state.ctx.bus.emit('consultant.open', req);
+  });
+  b.hidden = !consultantOnPage(state);
+  return b;
+}
+
 function openDrawer(state, entry) {
   const { ctx, simulate } = state;
   const trail = [];
@@ -203,6 +227,12 @@ function openDrawer(state, entry) {
         row.appendChild(b);
       });
       sec.appendChild(row);
+    }
+
+    if (!current.locked && consultantOnPage(state)) {
+      const row = el('div', 'dass-actions');
+      row.appendChild(refineButton(state, () => current));
+      section(root, 'Want changes?').appendChild(row);
     }
 
     // Versions of a deliverable direction
@@ -453,6 +483,7 @@ function openLightbox(state, entry, opener) {
   next.setAttribute('aria-label', 'Next');
   const download = button('Download', 'dass-btn dass-btn-primary');
   const details = button('Details', 'dass-btn', () => { const e = items[index]; close(); openDrawer(state, e); });
+  const refine = refineButton(state, () => items[index], () => close());
   const closeBtn = button('×', 'dass-btn dass-lb-close', () => close());
   closeBtn.setAttribute('aria-label', 'Close');
   const head = el('div', 'dass-lb-head');
@@ -460,7 +491,7 @@ function openLightbox(state, entry, opener) {
   const navGroup = el('div', 'dass-lb-group');
   navGroup.append(prev, next);
   const mainGroup = el('div', 'dass-lb-group');
-  mainGroup.append(details, download);
+  mainGroup.append(refine, details, download);
   actions.append(navGroup, mainGroup);
   dialog.append(head, stageBox, meta, actions, live);
   overlay.appendChild(dialog);

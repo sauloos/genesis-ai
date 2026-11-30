@@ -77,9 +77,11 @@ public class ConsultantServiceConfiguration {
         ClientAuthHelper clientAuthHelper,
         ClientOwnSubjectResolver subjectResolver,
         AgentCatalogService catalogService,
-        ObjectProvider<ConsultantQuotaGuard> quotaGuard
+        ObjectProvider<ConsultantQuotaGuard> quotaGuard,
+        ObjectProvider<ai.genesisbrands.service.ConsultantAssetContextProvider> assetContext
     ) {
-        return new ClientConsultantController(consultantService, clientAuthHelper, subjectResolver, catalogService, quotaGuard.getIfAvailable());
+        return new ClientConsultantController(consultantService, clientAuthHelper, subjectResolver, catalogService,
+            quotaGuard.getIfAvailable(), assetContext.orderedStream().toList());
     }
 
     @Bean

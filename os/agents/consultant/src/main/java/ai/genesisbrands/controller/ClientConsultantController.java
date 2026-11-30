@@ -6,6 +6,7 @@ import ai.genesisbrands.model.ConversationMessage;
 import ai.genesisbrands.security.ClientAuthHelper;
 import ai.genesisbrands.service.AgentCatalogService;
 import ai.genesisbrands.service.ClientOwnSubjectResolver;
+import ai.genesisbrands.service.ConsultantAssetContextProvider;
 import ai.genesisbrands.service.ConsultantQuotaGuard;
 import ai.genesisbrands.service.ConsultantService;
 import ai.genesisbrands.service.ConversationSummary;
@@ -21,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Customer-facing Consultant chat: the logged-in client's own consultant, grounded in the
@@ -45,6 +47,7 @@ public class ClientConsultantController {
     private final ClientOwnSubjectResolver subjectResolver;
     private final AgentCatalogService catalogService;
     @Nullable private final ConsultantQuotaGuard quotaGuard;
+    @Nullable private final List<ConsultantAssetContextProvider> assetContextProviders;
 
     @PostMapping(
         value = "/chat",
@@ -57,7 +60,31 @@ public class ClientConsultantController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
         if (quotaGuard != null) quotaGuard.requireRound(client.getId());
         String subjectId = resolveSubjectId(client);
-        return consultant.chat(subjectId, req.conversationId(), req.message(), null, List.of(), ConversationMessage.Source.CUSTOMER, client.getId());
+        String assetContext = assetContext(client.getId(), req.assetRef());
+        return consultant.chat(subjectId, req.conversationId(), req.message(), assetContext, List.of(), ConversationMessage.Source.CUSTOMER, client.getId());
+    }
+
+    /**
+     * The brand-kit item the client is asking about, resolved against their own library (never
+     * trusted from the request beyond its opaque id). Null when there is no ref or no such item,
+     * and the chat then carries on without it.
+     */
+    private String assetContext(String clientUserId, String assetRef) {
+        if (assetRef == null || assetRef.isBlank() || assetRef.length() > 200 || assetContextProviders == null) return null;
+        for (ConsultantAssetContextProvider p : assetContextProviders) {
+            Optional<ConsultantAssetContextProvider.AssetContext> found;
+            try {
+                found = p.describe(clientUserId, assetRef.trim());
+            } catch (RuntimeException e) {
+                continue;
+            }
+            if (found.isPresent()) {
+                return "The client is asking about this item from their brand kit (\"" + found.get().label() + "\"). "
+                    + "Answer about it, and when they want changes, refine it rather than starting over.\n\n"
+                    + found.get().text();
+            }
+        }
+        return null;
     }
 
     // conversationId is client-supplied (frontend generates it via crypto.randomUUID() for a
@@ -93,5 +120,8 @@ public class ClientConsultantController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "No consultant subject is available for this account yet"));
     }
 
-    public record ChatRequest(String conversationId, String message) {}
+    /** {@code assetRef} is optional: the opaque id of a brand-kit item this turn is about. */
+    public record ChatRequest(String conversationId, String message, String assetRef) {
+        public ChatRequest(String conversationId, String message) { this(conversationId, message, null); }
+    }
 }

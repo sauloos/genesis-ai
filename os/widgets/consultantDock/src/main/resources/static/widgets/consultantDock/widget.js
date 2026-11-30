@@ -63,7 +63,8 @@ export async function mount(container, widget, ctx = {}) {
     }, 100);
   }
 
-  function open(prompt = '') {
+  // asset: {id, label} of a brand-kit item ("Refine with Consultant"); the chat shows it as a chip.
+  function open(prompt = '', asset = null) {
     if (!ctx.panel) return false;
     if (ctx.panel.isOpen && ctx.panel.isOpen()) ctx.panel.close();
     ctx.panel.open({
@@ -75,7 +76,7 @@ export async function mount(container, widget, ctx = {}) {
         import('/widgets/agent-loader.js')
           .then(({ mountAgentLiveView }) => mountAgentLiveView(AGENT_ID, inner,
             { agentId: AGENT_ID, engagementId: '', direction: '' },
-            { simulate: false, onClose: () => ctx.panel.close() }))
+            { simulate: false, onClose: () => ctx.panel.close(), ...(asset ? { asset } : {}) }))
           .then(() => prefill(inner, prompt))
           .catch(() => { inner.textContent = 'Your consultant could not load. Please try again.'; });
       },
@@ -85,7 +86,11 @@ export async function mount(container, widget, ctx = {}) {
 
   if (ctx.bus) {
     ctx.bus.on('consultant.available', (p) => { if (p && available) p.available = true; });
-    ctx.bus.on('consultant.open', (p) => { if (p && available && open(typeof p.prompt === 'string' ? p.prompt.trim() : '')) p.handled = true; });
+    ctx.bus.on('consultant.open', (p) => {
+      if (!p || !available) return;
+      const asset = p.asset && p.asset.id ? { id: String(p.asset.id), label: String(p.asset.label || '') } : null;
+      if (open(typeof p.prompt === 'string' ? p.prompt.trim() : '', asset)) p.handled = true;
+    });
   }
 
   if (!ctx.simulate) available = await consultantAvailable();
