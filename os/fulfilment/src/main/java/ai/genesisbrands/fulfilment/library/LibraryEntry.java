@@ -62,11 +62,28 @@ public record LibraryEntry(
     Instant updatedAt,
     Map<String, String> meta,
     ClientWorkItem.Offer offer,
-    List<String> mockups
+    List<String> mockups,
+    List<Colour> mockupColours
 ) {
     public LibraryEntry {
         meta = meta == null ? Map.of() : Map.copyOf(meta);
         mockups = mockups == null ? List.of() : List.copyOf(mockups);
+        mockupColours = mockupColours == null ? List.of() : List.copyOf(mockupColours);
+    }
+
+    /** A colour the product is sold in: adding {@code ?colour=key} to a mockup URL shows it in that colour. */
+    public record Colour(String key, String label, String hex) {}
+
+    /** The shape before mockup colours; they stay empty. */
+    public LibraryEntry(String id, String source, String label, String kind, String stage, String group,
+                        String previewUrl, String inlineSvg, List<Format> formats, String derivedFrom,
+                        List<String> children, Price fromPrice, String templateId, boolean ready, boolean locked,
+                        String workItemId, String direction, List<Integer> versions, boolean chosen,
+                        String thumbnailUrl, Instant updatedAt, Map<String, String> meta, ClientWorkItem.Offer offer,
+                        List<String> mockups) {
+        this(id, source, label, kind, stage, group, previewUrl, inlineSvg, formats, derivedFrom, children,
+            fromPrice, templateId, ready, locked, workItemId, direction, versions, chosen, thumbnailUrl, updatedAt,
+            meta, offer, mockups, List.of());
     }
 
     /** The shape before mockups; they stay empty. */
@@ -109,14 +126,19 @@ public record LibraryEntry(
     public LibraryEntry withChildren(List<String> kids) {
         return new LibraryEntry(id, source, label, kind, stage, group, previewUrl, inlineSvg, formats,
             derivedFrom, kids, fromPrice, templateId, ready, locked, workItemId, direction, versions, chosen,
-            thumbnailUrl, updatedAt, meta, offer, mockups);
+            thumbnailUrl, updatedAt, meta, offer, mockups, mockupColours);
     }
 
     /** The same entry with product mockups; the tile then shows the first one. */
     public LibraryEntry withMockups(List<String> urls) {
+        return withMockups(urls, List.of());
+    }
+
+    /** As {@link #withMockups(List)}, with the colours the mockups can be shown in. */
+    public LibraryEntry withMockups(List<String> urls, List<Colour> colours) {
         if (urls == null || urls.isEmpty()) return this;
         return new LibraryEntry(id, source, label, kind, stage, group, previewUrl, inlineSvg, formats,
             derivedFrom, children, fromPrice, templateId, ready, locked, workItemId, direction, versions, chosen,
-            urls.get(0), updatedAt, meta, offer, urls);
+            urls.get(0), updatedAt, meta, offer, urls, colours);
     }
 }

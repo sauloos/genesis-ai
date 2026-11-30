@@ -14,4 +14,6 @@ public interface ProductPhotoRepository extends JpaRepository<ProductPhoto, Stri
     List<ProductPhoto> findByAssetKindAndTemplateIdIsNullAndActiveTrueOrderBySortOrderAscCreatedAtAsc(String assetKind);
 
     List<ProductPhoto> findByStatus(String status);
+
+    List<ProductPhoto> findByMaskStatus(String maskStatus);
 }

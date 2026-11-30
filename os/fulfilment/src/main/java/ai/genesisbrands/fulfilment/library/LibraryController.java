@@ -5,7 +5,9 @@ import ai.genesisbrands.fulfilment.ClientAssetStore;
 import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ProductPhoto;
+import ai.genesisbrands.fulfilment.photos.MockupColours;
 import ai.genesisbrands.fulfilment.photos.ProductPhotoService;
+import ai.genesisbrands.fulfilment.resources.ResourceService;
 import ai.genesisbrands.fulfilment.render.ProductSketch;
 import ai.genesisbrands.model.ClientUser;
 import ai.genesisbrands.security.ClientAuthHelper;
@@ -59,6 +61,7 @@ public class LibraryController {
     private final ClientAuthHelper clientAuth;
     private final ObjectMapper json;
     private final ProductPhotoService photos;
+    private final ResourceService resources;
 
     @GetMapping("/library")
     public LibraryService.Library mine(@RequestParam(defaultValue = "false") boolean showAll, HttpServletRequest req) {
@@ -69,7 +72,10 @@ public class LibraryController {
             lib.statusNote(), lib.pending(), lib.alternates());
     }
 
-    /** A design for a printable product shows on that product's photos. */
+    /**
+     * A design for a printable product shows on that product's photos; when a photo has a product
+     * mask, the entry also lists the colours the product is sold in, to show it in each.
+     */
     private LibraryEntry withMockups(LibraryEntry e, Map<String, List<ProductPhoto>> byTemplate) {
         if (e.templateId() == null || e.previewUrl() == null) return e;
         var m = ASSET_PREVIEW.matcher(e.previewUrl());
@@ -78,14 +84,27 @@ public class LibraryController {
             id -> templates.findById(id).map(photos::forTemplate).orElse(List.of()));
         if (ps.isEmpty()) return e;
         String assetId = m.group(1);
+        List<LibraryEntry.Colour> colours = List.of();
+        if (ps.stream().anyMatch(ProductPhotoService::recolourable)) {
+            colours = swatches(e.templateId()).stream()
+                .map(s -> new LibraryEntry.Colour(s.key(), s.label(), s.hex())).toList();
+        }
         return e.withMockups(ps.stream().map(p -> "/api/client/library/assets/" + assetId + "/mockups/"
-            + e.templateId() + "/" + p.getId() + "?v=" + p.version()).toList());
+            + e.templateId() + "/" + p.getId() + "?v=" + p.version()).toList(), colours.size() > 1 ? colours : List.of());
+    }
+
+    private List<MockupColours.Swatch> swatches(String templateId) {
+        return templates.findById(templateId)
+            .map(t -> MockupColours.of(t.getOptionsSchemaJson(), resources.offeredColours(t)))
+            .orElse(List.of());
     }
 
     /** The client's design composited onto one of its product's photos; cached per photo version. */
     @GetMapping("/library/assets/{assetId}/mockups/{templateId}/{photoId}")
     public ResponseEntity<byte[]> designMockup(@PathVariable String assetId, @PathVariable String templateId,
-                                               @PathVariable String photoId, HttpServletRequest req) throws IOException {
+                                               @PathVariable String photoId,
+                                               @RequestParam(required = false) String colour,
+                                               HttpServletRequest req) throws IOException {
         String clientRef = clientId(req);
         ClientAsset a = owned(clientRef, assetId);
         if (a.getPreviewKey() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No preview");
@@ -94,13 +113,17 @@ public class LibraryController {
         ProductPhoto p = photos.find(photoId).filter(x -> photos.belongsTo(x, t))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such photo"));
         long designVersion = a.getUpdatedAt() == null ? 0 : a.getUpdatedAt().toEpochMilli();
-        String formatKey = "mockup-" + p.getId() + "-" + p.version() + "-" + designVersion;
+        // Only a colour the product is sold in, and only on a photo that can be recoloured.
+        String hex = ProductPhotoService.recolourable(p) && colour != null
+            ? MockupColours.find(swatches(t.getId()), colour).map(MockupColours.Swatch::hex).orElse(null) : null;
+        String formatKey = "mockup-" + p.getId() + "-" + p.version() + "-" + designVersion
+            + (hex == null ? "" : "-" + hex.substring(1));
         String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
         byte[] jpg;
         try {
             jpg = store.get(clientRef, key);
         } catch (IOException | RuntimeException miss) {
-            jpg = photos.composite(p, store.get(clientRef, a.getPreviewKey()));
+            jpg = photos.composite(p, store.get(clientRef, a.getPreviewKey()), hex);
             try {
                 store.put(clientRef, a.getId(), formatKey, jpg);
             } catch (IOException ignored) {

@@ -28,6 +28,15 @@
   .pp-prompt { font-size: 11px; color: var(--theme-text-muted); margin-top: 6px; white-space: pre-wrap; }
   .pp-count { font-variant-numeric: tabular-nums; }
   .pp-off .pp-stage { opacity: 0.8; }
+  .pp-maskstage { cursor: crosshair; }
+  .pp-maskfill { position: absolute; inset: 0; pointer-events: none;
+    background: color-mix(in srgb, var(--theme-accent) 55%, transparent);
+    -webkit-mask-size: 100% 100%; mask-size: 100% 100%; mask-mode: luminance; }
+  .pp-masktools { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 8px; }
+  .pp-masktools .as-field { margin: 0; }
+  .pp-masktools input[type=range] { width: 140px; }
+  .pp-previewbar[hidden] { display: none; }
+  .pp-previewbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; color: var(--theme-text-muted); }
 </style>
 </head>
 <body class="admin-shell">
@@ -126,7 +135,7 @@ async function loadPhotos() {
   catch (e) { $('photos').innerHTML = `<div class="as-empty">${esc(e.message)}</div>`; return; }
   renderPhotos();
   clearTimeout(poll);
-  if (photos.some(p => p.status === 'GENERATING')) poll = setTimeout(async () => { await loadPhotos(); await loadKinds(); }, 6000);
+  if (photos.some(p => p.status === 'GENERATING' || p.maskStatus === 'GENERATING')) poll = setTimeout(async () => { await loadPhotos(); await loadKinds(); }, 6000);
 }
 
 function renderPhotos() {
@@ -176,7 +185,7 @@ function photoCard(p) {
 
   const tabs = document.createElement('div');
   tabs.className = 'pp-tabs';
-  tabs.innerHTML = '<button class="as-btn as-btn-sm" data-v="edit">Print area</button><button class="as-btn as-btn-sm" data-v="preview">Preview with a sample design</button>';
+  tabs.innerHTML = '<button class="as-btn as-btn-sm" data-v="edit">Print area</button><button class="as-btn as-btn-sm" data-v="mask">Product colour</button><button class="as-btn as-btn-sm" data-v="preview">Preview with a sample design</button>';
   const stage = document.createElement('div');
   stage.className = 'pp-stage';
   const img = document.createElement('img');
@@ -188,22 +197,114 @@ function photoCard(p) {
   stage.append(img, svg);
   const previewImg = document.createElement('img');
   previewImg.alt = 'Preview with a sample design';
-  previewImg.hidden = true;
   previewImg.style.width = '100%';
   previewImg.style.borderRadius = '8px';
-  left.append(tabs, stage, previewImg);
+  const tid0 = `p-${p.id.slice(0, 8)}`;
+  // Preview, optionally in another product colour (only when the photo has a product mask).
+  const previewBox = document.createElement('div');
+  previewBox.hidden = true;
+  const previewBar = document.createElement('div');
+  previewBar.className = 'pp-previewbar';
+  previewBar.innerHTML = `<label class="as-check"><input type="checkbox" id="${tid0}-pc"> In another colour</label>
+    <input type="color" id="${tid0}-pcv" value="#1d2a44" aria-label="Preview colour">`;
+  previewBox.append(previewBar, previewImg);
+  const previewColour = () => {
+    const on = previewBar.querySelector(`#${tid0}-pc`).checked;
+    return on ? previewBar.querySelector(`#${tid0}-pcv`).value : null;
+  };
+  previewBar.addEventListener('change', () => setView('preview'));
+
+  // Product mask: where the product is, so it can be shown in every colour it is sold in.
+  const maskBox = document.createElement('div');
+  maskBox.hidden = true;
+  const maskStage = document.createElement('div');
+  maskStage.className = 'pp-stage pp-maskstage';
+  const maskImg = document.createElement('img');
+  maskImg.alt = (p.label || 'Product photo') + ', click the product to select it';
+  maskImg.src = p.imageUrl;
+  const maskFill = document.createElement('div');
+  maskFill.className = 'pp-maskfill';
+  maskStage.append(maskImg, maskFill);
+  const maskTools = document.createElement('div');
+  maskTools.className = 'pp-masktools';
+  maskTools.innerHTML = `
+    <div class="as-field"><label for="${tid0}-tol">Tolerance <span data-out="tol">12</span></label>
+      <input type="range" id="${tid0}-tol" min="2" max="40" step="1" value="12"></div>
+    <label class="as-check"><input type="checkbox" id="${tid0}-add"> Add to the selection</label>
+    <button class="as-btn as-btn-sm" data-act="find" ${meta.canGenerate ? '' : 'disabled'}>Find the product with AI</button>
+    <label class="as-btn as-btn-sm" for="${tid0}-mfile">Upload a mask</label>
+    <input type="file" id="${tid0}-mfile" accept="image/png,image/jpeg" hidden>
+    <button class="as-btn as-btn-sm as-btn-danger" data-act="clear">Clear</button>`;
+  const maskMsg = document.createElement('div');
+  maskMsg.className = 'fa-help';
+  maskMsg.setAttribute('role', 'status');
+  const maskErr = document.createElement('div');
+  maskErr.className = 'fa-errors';
+  maskErr.setAttribute('role', 'alert');
+  maskBox.append(maskStage, maskTools, maskMsg, maskErr);
+  left.append(tabs, stage, maskBox, previewBox);
+
+  function paintMask() {
+    const url = p.maskUrl;
+    maskFill.style.webkitMaskImage = maskFill.style.maskImage = url ? `url("${url}")` : 'none';
+    maskFill.hidden = !url;
+    if (p.maskStatus === 'GENERATING') maskMsg.textContent = 'Finding the product… this takes about a minute.';
+    else if (p.maskStatus === 'FAILED') maskMsg.textContent = 'Finding the product failed: ' + (p.error || 'unknown error') + '. Try again, or click the product.';
+    else maskMsg.textContent = url
+      ? 'Tinted: the product. Clients can see it in each colour it is sold in. Click to select again, or tick "Add to the selection" to add a part (a strap, a peak).'
+      : 'Click the product to select it (free), or let the image model find it (one image edit, about the cost of one photo). Without a selection the photo only shows as photographed.';
+  }
+  async function maskCall(path, init, busy) {
+    maskErr.innerHTML = '';
+    maskMsg.textContent = busy;
+    try {
+      Object.assign(p, await api(`${BASE}/${encodeURIComponent(p.id)}/mask${path}`, init));
+      paintMask();
+      if (p.maskStatus === 'GENERATING') loadPhotos();
+    } catch (e) { paintMask(); showErrors(maskErr, e); }
+  }
+  maskTools.querySelector(`#${tid0}-tol`).addEventListener('input', e => {
+    maskTools.querySelector('[data-out=tol]').textContent = e.target.value;
+  });
+  maskStage.addEventListener('click', ev => {
+    const r = maskImg.getBoundingClientRect();
+    const x = Math.round((ev.clientX - r.left) / r.width * W), y = Math.round((ev.clientY - r.top) / r.height * H);
+    maskCall('/point', { method: 'POST', body: JSON.stringify({ x: clamp(x, 0, W - 1), y: clamp(y, 0, H - 1),
+      tolerance: Number(maskTools.querySelector(`#${tid0}-tol`).value),
+      add: maskTools.querySelector(`#${tid0}-add`).checked }) }, 'Selecting…');
+  });
+  maskTools.querySelector('[data-act=find]').onclick = () => maskCall('/find', { method: 'POST' }, 'Asking the image model…');
+  maskTools.querySelector('[data-act=clear]').onclick = () => {
+    if (confirm('Clear the product selection? Clients then see this photo only as photographed.')) maskCall('', { method: 'DELETE' }, 'Clearing…');
+  };
+  maskTools.querySelector(`#${tid0}-mfile`).onchange = e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const fd = new FormData();
+    fd.append('file', f);
+    e.target.value = '';
+    maskCall('/upload', { method: 'POST', body: fd }, 'Uploading…');
+  };
   const help = document.createElement('div');
   help.className = 'fa-help';
   left.appendChild(help);
 
+  let currentView = 'edit';
   function setView(v) {
+    currentView = v;
     tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
     stage.hidden = v !== 'edit';
-    previewImg.hidden = v !== 'preview';
-    if (v === 'preview') previewImg.src = `${BASE}/${encodeURIComponent(p.id)}/preview?t=${Date.now()}`;
+    maskBox.hidden = v !== 'mask';
+    previewBox.hidden = v !== 'preview';
+    previewBar.hidden = !p.maskUrl;
+    if (v === 'mask') paintMask();
+    if (v === 'preview') {
+      const c = p.maskUrl ? previewColour() : null;
+      previewImg.src = `${BASE}/${encodeURIComponent(p.id)}/preview?t=${Date.now()}${c ? '&colour=' + encodeURIComponent(c) : ''}`;
+    }
   }
   tabs.onclick = e => { const b = e.target.closest('button[data-v]'); if (b) setView(b.dataset.v); };
-  setView('edit');
+  setView(p.maskStatus === 'GENERATING' || p.maskStatus === 'FAILED' ? 'mask' : 'edit');
 
   const handleR = Math.max(W, H) / 90;
   function draw() {
@@ -374,7 +475,7 @@ function photoCard(p) {
       Object.assign(p, saved);
       status.textContent = 'Saved';
       card.classList.toggle('pp-off', !saved.active);
-      if (!previewImg.hidden) setView('preview');
+      if (currentView === 'preview') setView('preview');
       loadKinds();
     } catch (e) { status.textContent = ''; showErrors(errors, e); }
   };

@@ -61,6 +61,18 @@ public class ProductPhoto {
     private Integer width;
     private Integer height;
 
+    /**
+     * Where the product is in the photo: a grey PNG in blob storage (255 on the product). With it,
+     * the photo is recoloured into each colour the product is sold in instead of needing a photo per
+     * colour. Null: the photo only shows as photographed.
+     */
+    @Column(name = "mask_key", length = 300)
+    private String maskKey;
+
+    /** Null, or {@link #GENERATING} / {@link #FAILED} while the image model finds the product. */
+    @Column(name = "mask_status", length = 20)
+    private String maskStatus;
+
     @Column(name = "print_area_json", columnDefinition = "TEXT")
     private String printAreaJson;
 

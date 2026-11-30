@@ -559,7 +559,13 @@ function openLightbox(state, entry, opener, list) {
   views.setAttribute('role', 'group');
   views.setAttribute('aria-label', 'View');
   stageBox.after(views);
+  // Colours the product is sold in: the photos are recoloured server-side (?colour=key).
+  const colours = el('div', 'dass-lb-colours');
+  colours.setAttribute('role', 'group');
+  colours.setAttribute('aria-label', 'Product colour');
+  views.after(colours);
   let view = 0;
+  let colour = null;
 
   // A product design shows on its product's photos first; "Design" is the flat artwork.
   function paintView(e) {
@@ -567,7 +573,11 @@ function openLightbox(state, entry, opener, list) {
     stageBox.innerHTML = '';
     const pic = el('div', 'dass-lb-pic');
     const flat = view >= shots.length;
-    paintPreview(pic, flat ? Object.assign({}, e, { thumbnailUrl: null }) : Object.assign({}, e, { thumbnailUrl: shots[view] }), state.simulate);
+    const swatches = e.mockupColours || [];
+    const shot = flat ? null : withColour(shots[view], colour);
+    // paintPreview recognises a photo by its URL being one of the entry's mockups.
+    const shown = Object.assign({}, e, { thumbnailUrl: shot, mockups: shot ? shots.concat(shot) : shots });
+    paintPreview(pic, shown, state.simulate);
     stageBox.appendChild(pic);
     views.innerHTML = '';
     views.hidden = !shots.length;
@@ -577,12 +587,40 @@ function openLightbox(state, entry, opener, list) {
       b.setAttribute('aria-pressed', String(i === Math.min(view, shots.length)));
       views.appendChild(b);
     });
+    colours.innerHTML = '';
+    colours.hidden = flat || swatches.length < 2;
+    if (!colours.hidden) {
+      const name = el('span', 'dass-lb-colour-name');
+      const current = swatches.find(c => c.key === colour);
+      name.textContent = current ? current.label : 'As photographed';
+      swatches.forEach(c => {
+        const b = button('', 'dass-lb-swatch', () => {
+          colour = colour === c.key ? null : c.key;
+          paintView(e);
+          const again = colours.querySelector(`[data-key="${CSS.escape(c.key)}"]`);
+          if (again) again.focus();
+        });
+        b.dataset.key = c.key;
+        b.style.setProperty('--dass-swatch', c.hex);
+        b.title = c.label;
+        b.setAttribute('aria-label', c.label);
+        b.setAttribute('aria-pressed', String(c.key === colour));
+        colours.appendChild(b);
+      });
+      colours.appendChild(name);
+    }
+  }
+
+  function withColour(url, key) {
+    if (!url || !key) return url;
+    return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'colour=' + encodeURIComponent(key);
   }
 
   function show() {
     const e = items[index];
     title.textContent = e.label;
     view = 0;
+    colour = null;
     paintView(e);
     const bits = [e.stage, updatedLabel(e.updatedAt)];
     if (e.meta) Object.keys(e.meta).forEach(k => bits.push(e.meta[k]));

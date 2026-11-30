@@ -156,6 +156,14 @@
 .dass-lb-view[aria-pressed="true"] { background: color-mix(in srgb, var(--theme-text-primary) 10%, transparent);
   color: var(--theme-text-primary); border-color: color-mix(in srgb, var(--theme-text-primary) 40%, transparent); }
 .dass-lb-view:focus-visible, .dass-dot:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
+.dass-lb-colours { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dass-lb-colours[hidden] { display: none; }
+.dass-lb-swatch { width: 24px; height: 24px; padding: 0; border-radius: 50%; cursor: pointer;
+  background: var(--dass-swatch, var(--theme-card-bg));
+  border: 1px solid color-mix(in srgb, var(--theme-text-primary) 25%, transparent); }
+.dass-lb-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--theme-card-bg), 0 0 0 4px var(--theme-text-primary); }
+.dass-lb-swatch:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 3px; }
+.dass-lb-colour-name { font-size: 12px; color: var(--theme-text-muted); margin-left: 4px; }
 .dass-dots { display: flex; justify-content: center; gap: 2px; padding: 4px 0 0; }
 .dass-dot { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; }

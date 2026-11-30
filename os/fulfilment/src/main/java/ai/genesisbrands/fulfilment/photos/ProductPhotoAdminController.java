@@ -54,8 +54,11 @@ import java.util.TreeMap;
  *   <li>{@code POST /generate} {@code {kind, scene?, prompt?, label?, templateId?}}: 202; the photo
  *       is drawn in the background and starts inactive.</li>
  *   <li>{@code PUT /{id}}: label, templateId, printArea, transform, sortOrder, active.</li>
- *   <li>{@code DELETE /{id}}, {@code GET /{id}/image}, {@code GET /{id}/preview} (a sample design
- *       composited onto the photo).</li>
+ *   <li>{@code DELETE /{id}}, {@code GET /{id}/image}, {@code GET /{id}/preview?colour=} (a sample
+ *       design composited onto the photo, the product recoloured when it has a mask).</li>
+ *   <li>Product mask: {@code GET /{id}/mask}, {@code POST /{id}/mask/find} (image model, 202),
+ *       {@code POST /{id}/mask/point {x, y, tolerance, add}} (free), {@code POST /{id}/mask/upload},
+ *       {@code DELETE /{id}/mask}.</li>
  * </ul>
  */
 @RestController
@@ -67,7 +70,10 @@ public class ProductPhotoAdminController {
 
     public record PhotoBody(String id, String assetKind, String templateId, String label, Integer width, Integer height,
                             JsonNode printArea, JsonNode transform, int sortOrder, boolean active, String source,
-                            String prompt, String status, String error, String imageUrl, long version) {}
+                            String prompt, String status, String error, String imageUrl, long version,
+                            String maskUrl, String maskStatus) {}
+
+    public record PointBody(Integer x, Integer y, Double tolerance, Boolean add) {}
 
     public record KindSummary(String kind, String label, int shared, int sharedActive, int generating,
                               List<Map<String, Object>> templates, boolean knownPrompts) {}
@@ -253,6 +259,7 @@ public class ProductPhotoAdminController {
         admin.require(req);
         photos.findById(id).ifPresent(p -> {
             if (p.getImageKey() != null) blobs.delete(p.getImageKey());
+            if (p.getMaskKey() != null) blobs.delete(p.getMaskKey());
             photos.delete(p);
         });
         return ResponseEntity.noContent().build();
@@ -267,15 +274,92 @@ public class ProductPhotoAdminController {
             .cacheControl(CacheControl.noCache()).body(service.image(p));
     }
 
+    /** The sample design on the photo; {@code colour} (hex) recolours the product when it has a mask. */
     @GetMapping("/{id}/preview")
-    public ResponseEntity<byte[]> preview(@PathVariable String id, HttpServletRequest req) throws IOException {
+    public ResponseEntity<byte[]> preview(@PathVariable String id, @RequestParam(required = false) String colour,
+                                          HttpServletRequest req) throws IOException {
         admin.require(req);
         ProductPhoto p = photos.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (p.getImageKey() == null || p.getPrintAreaJson() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         MockupCompositor.Area a = service.area(p);
         double ratio = a.w() > 0 && a.h() > 0 ? a.w() / a.h() : 1;
         return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).cacheControl(CacheControl.noCache())
-            .body(service.composite(p, sampleDesign(ratio)));
+            .body(service.composite(p, sampleDesign(ratio), colour));
+    }
+
+    // ── Product mask: where the product is, so it can be shown in every colour it is sold in ──
+
+    @GetMapping("/{id}/mask")
+    public ResponseEntity<byte[]> mask(@PathVariable String id, HttpServletRequest req) throws IOException {
+        admin.require(req);
+        ProductPhoto p = ready(id);
+        if (!ProductPhotoService.recolourable(p)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).cacheControl(CacheControl.noCache())
+            .body(MockupCompositor.encode(service.mask(p), "png"));
+    }
+
+    /** The image model finds the product (one image edit, in the background): 202. */
+    @PostMapping("/{id}/mask/find")
+    public ResponseEntity<PhotoBody> findProduct(@PathVariable String id, HttpServletRequest req) {
+        admin.require(req);
+        ProductPhoto p = ready(id);
+        if (!service.canGenerate()) throw bad("No image model is configured on this server.");
+        if (ProductPhoto.GENERATING.equals(p.getMaskStatus())) throw bad("The product is already being found in this photo.");
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(toBody(service.maskWithModel(p)));
+    }
+
+    /** Selects the product from a clicked point (free); {@code add} extends the current selection. */
+    @PostMapping("/{id}/mask/point")
+    public PhotoBody maskPoint(@PathVariable String id, @RequestBody PointBody body, HttpServletRequest req) throws IOException {
+        admin.require(req);
+        ProductPhoto p = ready(id);
+        if (body == null || body.x() == null || body.y() == null) throw bad("Click on the product in the photo.");
+        if (p.getWidth() != null && p.getHeight() != null
+            && (body.x() < 0 || body.y() < 0 || body.x() >= p.getWidth() || body.y() >= p.getHeight())) {
+            throw bad("That point is outside the photo.");
+        }
+        double tol = body.tolerance() == null ? 12 : body.tolerance();
+        try {
+            return toBody(service.maskFromPoint(p, body.x(), body.y(), tol, Boolean.TRUE.equals(body.add())));
+        } catch (IllegalArgumentException e) {
+            throw bad(e.getMessage());
+        }
+    }
+
+    /** A mask made elsewhere: white (or opaque) on the product, black (or clear) elsewhere. */
+    @PostMapping("/{id}/mask/upload")
+    public PhotoBody maskUpload(@PathVariable String id, @RequestParam MultipartFile file, HttpServletRequest req) throws IOException {
+        admin.require(req);
+        ProductPhoto p = ready(id);
+        if (file.isEmpty() || file.getSize() > MAX_BYTES) throw bad("Upload a PNG mask under 15 MB.");
+        BufferedImage img;
+        try {
+            img = MockupCompositor.read(file.getBytes());
+        } catch (IllegalArgumentException e) {
+            throw bad("That file is not a readable PNG or JPEG.");
+        }
+        int w = p.getWidth() == null ? img.getWidth() : p.getWidth();
+        int h = p.getHeight() == null ? img.getHeight() : p.getHeight();
+        if (Math.abs((double) img.getWidth() / img.getHeight() - (double) w / h) > 0.02) {
+            throw bad("The mask must have the photo's proportions (" + w + "×" + h + ").");
+        }
+        try {
+            return toBody(service.saveMask(p, ai.genesisbrands.fulfilment.render.ProductMask.normalise(img, w, h)));
+        } catch (IllegalArgumentException e) {
+            throw bad(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/{id}/mask")
+    public PhotoBody clearMask(@PathVariable String id, HttpServletRequest req) {
+        admin.require(req);
+        return toBody(service.clearMask(ready(id)));
+    }
+
+    private ProductPhoto ready(String id) {
+        ProductPhoto p = photos.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (!ProductPhoto.READY.equals(p.getStatus()) || p.getImageKey() == null) throw bad("This photo is not ready yet.");
+        return p;
     }
 
     /** A recognisable sample design at the area's aspect ratio: a coloured panel, a mark and a word. */
@@ -350,7 +434,9 @@ public class ProductPhotoAdminController {
             parse(p.getPrintAreaJson()), parse(p.getTransformJson()), p.getSortOrder(), p.isActive(), p.getSource(),
             p.getPrompt(), p.getStatus(), p.getError(),
             p.getImageKey() == null ? null : "/api/admin/fulfilment/product-photos/" + p.getId() + "/image?v=" + p.version(),
-            p.version());
+            p.version(),
+            ProductPhotoService.recolourable(p) ? "/api/admin/fulfilment/product-photos/" + p.getId() + "/mask?v=" + p.version() : null,
+            p.getMaskStatus());
     }
 
     private JsonNode parse(String s) {

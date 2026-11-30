@@ -4,6 +4,7 @@ import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.ProductPhoto;
 import ai.genesisbrands.fulfilment.ProductPhotoRepository;
 import ai.genesisbrands.fulfilment.render.MockupCompositor;
+import ai.genesisbrands.fulfilment.render.ProductMask;
 import ai.genesisbrands.platform.OpenAiImageClient;
 import ai.genesisbrands.service.BlobStorageService;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -14,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
+import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.time.Duration;
@@ -53,11 +55,15 @@ public class ProductPhotoService {
         return t;
     });
 
-    /** Decoded base photos, by key and version: decoding a 2-megapixel JPEG costs more than compositing. */
+    /**
+     * Decoded base photos, masks and recoloured photos, by key and version: decoding a 2-megapixel
+     * JPEG costs more than compositing. Finished mockups are cached per client asset, so this only
+     * serves the first view of each.
+     */
     private final Map<String, BufferedImage> decoded = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, BufferedImage> e) {
-            return size() > 8;
+            return size() > 12;
         }
     };
 
@@ -113,10 +119,40 @@ public class ProductPhotoService {
 
     /** The design composited onto the photo, as a JPEG. */
     public byte[] composite(ProductPhoto p, byte[] designPng) throws IOException {
-        BufferedImage base = base(p);
+        return composite(p, designPng, null);
+    }
+
+    /**
+     * The design composited onto the photo with the product in {@code colour} (a hex such as
+     * {@code #1d2a44}); null, or a photo without a mask, shows it as photographed. On a dark product a
+     * multiplied design would vanish, so it is laid on normally there.
+     */
+    public byte[] composite(ProductPhoto p, byte[] designPng, String colour) throws IOException {
+        Color c = recolourable(p) ? parseHex(colour) : null;
+        BufferedImage base = c == null ? base(p) : recoloured(p, c);
         BufferedImage design = MockupCompositor.read(designPng);
-        BufferedImage out = MockupCompositor.composite(base, design, area(p), transform(p));
+        MockupCompositor.Transform tr = transform(p);
+        if (c != null && "multiply".equalsIgnoreCase(tr.blend()) && ProductMask.luminance(c) < DARK) {
+            tr = new MockupCompositor.Transform(tr.fit(), tr.rotate(), tr.opacity(), "normal");
+        }
+        BufferedImage out = MockupCompositor.composite(base, design, area(p), tr);
         return MockupCompositor.encode(out, "jpg");
+    }
+
+    /** Below this relative luminance a product counts as dark: a multiplied design would not show. */
+    static final double DARK = 0.18;
+
+    public static boolean recolourable(ProductPhoto p) {
+        return p.getMaskKey() != null && !p.getMaskKey().isBlank();
+    }
+
+    /** {@code #rrggbb} (or {@code rrggbb}) as a colour; null when it is not one. */
+    public static Color parseHex(String hex) {
+        if (hex == null) return null;
+        String h = hex.trim();
+        if (h.startsWith("#")) h = h.substring(1);
+        if (!h.matches("[0-9a-fA-F]{6}")) return null;
+        return new Color(Integer.parseInt(h, 16));
     }
 
     private BufferedImage base(ProductPhoto p) throws IOException {
@@ -130,6 +166,121 @@ public class ProductPhotoService {
             decoded.put(key, img);
         }
         return img;
+    }
+
+    private BufferedImage recoloured(ProductPhoto p, Color c) throws IOException {
+        String key = p.getId() + ":" + p.version() + ":" + Integer.toHexString(c.getRGB());
+        synchronized (decoded) {
+            BufferedImage hit = decoded.get(key);
+            if (hit != null) return hit;
+        }
+        BufferedImage img = ProductMask.recolour(base(p), mask(p), c);
+        synchronized (decoded) {
+            decoded.put(key, img);
+        }
+        return img;
+    }
+
+    /** The photo's product mask as a grey image the photo's size. */
+    public BufferedImage mask(ProductPhoto p) throws IOException {
+        String key = p.getId() + ":" + p.version() + ":mask";
+        synchronized (decoded) {
+            BufferedImage hit = decoded.get(key);
+            if (hit != null) return hit;
+        }
+        BufferedImage base = base(p);
+        BufferedImage m = ProductMask.normalise(MockupCompositor.read(blobs.download(p.getMaskKey())),
+            base.getWidth(), base.getHeight());
+        synchronized (decoded) {
+            decoded.put(key, m);
+        }
+        return m;
+    }
+
+    // ── Masks ──
+
+    /** Stores {@code mask} (the photo's size) as the photo's product mask, replacing any before. */
+    public ProductPhoto saveMask(ProductPhoto p, BufferedImage mask) throws IOException {
+        double cover = ProductMask.coverage(mask);
+        if (cover < 0.01) throw new IllegalArgumentException("That selection is almost empty. Click on the product itself.");
+        if (cover > 0.97) throw new IllegalArgumentException("That selection covers the whole photo. Lower the tolerance and try again.");
+        String key = storageKey(p.getAssetKind(), p.getId() + "-mask-" + System.currentTimeMillis(), "png");
+        blobs.upload(key, MockupCompositor.encode(mask, "png"));
+        String old = p.getMaskKey();
+        p.setMaskKey(key);
+        p.setMaskStatus(null);
+        ProductPhoto saved = photos.save(p);
+        if (old != null) deleteQuietly(old);
+        return saved;
+    }
+
+    /** Selects the product by growing from a point; {@code add} merges it into the current mask. */
+    public ProductPhoto maskFromPoint(ProductPhoto p, int x, int y, double tolerance, boolean add) throws IOException {
+        BufferedImage base = base(p);
+        BufferedImage m = ProductMask.fromPoint(base, x, y, tolerance);
+        if (add && recolourable(p)) m = ProductMask.union(mask(p), m);
+        return saveMask(p, m);
+    }
+
+    public ProductPhoto clearMask(ProductPhoto p) {
+        String old = p.getMaskKey();
+        p.setMaskKey(null);
+        p.setMaskStatus(null);
+        ProductPhoto saved = photos.save(p);
+        if (old != null) deleteQuietly(old);
+        return saved;
+    }
+
+    /**
+     * Asks the image model to repaint the product magenta, in the background; the mask is where the
+     * copy turned magenta. One image edit: roughly the cost of one generated photo.
+     */
+    public ProductPhoto maskWithModel(ProductPhoto p) {
+        OpenAiImageClient client = images.getIfAvailable();
+        if (client == null) throw new IllegalStateException("No image model is configured");
+        p.setMaskStatus(ProductPhoto.GENERATING);
+        p.setError(null);
+        ProductPhoto saved = photos.save(p);
+        String id = saved.getId();
+        generator.submit(() -> findProduct(client, id));
+        return saved;
+    }
+
+    static final String MASK_PROMPT = "Repaint ONLY the product (the garment, cap, mug, bag or other item being sold) "
+        + "in one flat, solid, pure magenta colour (#FF00FF) with no shading, texture, print or highlights. "
+        + "Keep everything else exactly as it is: the background, the person, hands, props, shadows and framing. "
+        + "Do not move, resize or crop anything.";
+
+    private void findProduct(OpenAiImageClient client, String id) {
+        ProductPhoto p = photos.findById(id).orElse(null);
+        if (p == null) return;
+        try {
+            BufferedImage base = base(p);
+            String size = base.getWidth() > base.getHeight() * 1.2 ? "1536x1024"
+                : base.getHeight() > base.getWidth() * 1.2 ? "1024x1536" : "1024x1024";
+            byte[] marked = client.edit(MockupCompositor.encode(base, "png"),
+                new OpenAiImageClient.Request(MASK_PROMPT, 1, "medium", size, "opaque")).get(0);
+            BufferedImage mask = ProductMask.fromMarkedCopy(base, MockupCompositor.read(marked));
+            ProductPhoto fresh = photos.findById(id).orElse(null);
+            if (fresh == null) return;
+            saveMask(fresh, mask);
+        } catch (Exception e) {
+            log.warn("Finding the product in photo {} failed: {}", id, e.toString());
+            photos.findById(id).ifPresent(f -> {
+                f.setMaskStatus(ProductPhoto.FAILED);
+                String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+                f.setError(msg.length() > 480 ? msg.substring(0, 480) + "…" : msg);
+                photos.save(f);
+            });
+        }
+    }
+
+    private void deleteQuietly(String key) {
+        try {
+            blobs.delete(key);
+        } catch (RuntimeException e) {
+            log.debug("Could not delete old mask {}: {}", key, e.toString());
+        }
     }
 
     public MockupCompositor.Area area(ProductPhoto p) {
@@ -214,6 +365,13 @@ public class ProductPhotoService {
             if (p.getCreatedAt() != null && p.getCreatedAt().isBefore(cutoff)) {
                 p.setStatus(ProductPhoto.FAILED);
                 p.setError("Generation was interrupted. Try again.");
+                photos.save(p);
+            }
+        }
+        for (ProductPhoto p : photos.findByMaskStatus(ProductPhoto.GENERATING)) {
+            if (p.getUpdatedAt() != null && p.getUpdatedAt().isBefore(cutoff)) {
+                p.setMaskStatus(ProductPhoto.FAILED);
+                p.setError("Finding the product was interrupted. Try again.");
                 photos.save(p);
             }
         }
