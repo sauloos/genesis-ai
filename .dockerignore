@@ -40,3 +40,6 @@ knowledge/layer2/chunks/
 docs/
 deploy/
 .claude/
+
+# Claude Code agent worktrees and local settings: never part of an image
+.claude/

@@ -138,7 +138,9 @@ public class PublicFlowRuntimeService {
     private PageRenderView renderCurrentPage(FlowSession session) {
         Page page = pageRepo.findById(session.getCurrentPageId())
             .orElseThrow(() -> new NoSuchElementException("Page not found: " + session.getCurrentPageId()));
-        if (page.isRequiresAuth() && session.getClientUserId() == null) {
+        // A simulated session only comes from the admin Simulate endpoint and its widgets take no
+        // real actions, so it previews sign-in pages without a client.
+        if (page.isRequiresAuth() && session.getClientUserId() == null && !session.isSimulated()) {
             throw new AuthRequiredException("Page requires authentication: " + page.getId());
         }
         List<PageWidget> widgets = pageWidgetRepo.findByPageIdOrderByOrderInSlotAsc(page.getId());

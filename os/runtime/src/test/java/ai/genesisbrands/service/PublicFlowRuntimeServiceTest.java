@@ -193,6 +193,22 @@ class PublicFlowRuntimeServiceTest {
     }
 
     @Test
+    void startSimulated_authPage_rendersWithoutAClient() {
+        PageFlow f = flow("f1", "home");
+        when(pageFlowRepo.findById("f1")).thenReturn(Optional.of(f));
+        FlowSession s = session("tok", "f1", "p1", false);
+        s.setSimulated(true);
+        when(flowSessionService.start("f1", true)).thenReturn(s);
+        Page p = page("p1", "f1");
+        p.setRequiresAuth(true);
+        when(pageRepo.findById("p1")).thenReturn(Optional.of(p));
+        when(pageWidgetRepo.findByPageIdOrderByOrderInSlotAsc("p1")).thenReturn(List.of());
+        when(pageTransitionService.outcomesForPage(p)).thenReturn(List.of(WidgetOutcome.DEFAULT));
+
+        assertThat(service.startSimulated("f1").page()).isNotNull();
+    }
+
+    @Test
     void renderCurrentPage_contentWidget_returnsConfigAndOutcomes_excludingError() {
         PageFlow f = flow("f1", "s");
         FlowSession s = session("tok", "f1", "p1", false);

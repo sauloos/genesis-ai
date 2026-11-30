@@ -171,7 +171,7 @@ public class FlowSessionService {
         if ("PAGE".equals(transition.getTargetKind())) {
             Page targetPage = pageRepo.findById(transition.getTargetPageId())
                 .orElseThrow(() -> new NoSuchElementException("Page not found: " + transition.getTargetPageId()));
-            if (targetPage.isRequiresAuth() && session.getClientUserId() == null) {
+            if (targetPage.isRequiresAuth() && session.getClientUserId() == null && !session.isSimulated()) {
                 throw new AuthRequiredException("Page requires authentication: " + targetPage.getId());
             }
             session.setCurrentPageId(transition.getTargetPageId());
