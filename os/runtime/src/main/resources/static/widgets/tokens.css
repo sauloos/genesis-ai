@@ -18,4 +18,17 @@
      a light ground, so themes usually keep this light even when the theme itself is dark. */
   --theme-preview-bg: #ffffff;
   --theme-preview-check: #f0f0f0;
+
+  /* Aliases: names widgets use that no theme defines, mapped onto the real theme tokens so a
+     theme that does define one still wins. WidgetCssTokensTest fails on any var(--theme-*)
+     that is neither defined by a theme nor here. */
+  --theme-bg: var(--theme-body-bg);
+  --theme-surface: var(--theme-card-bg);
+  --theme-bg-elevated: var(--theme-card-bg-hover);
+  --theme-border: var(--theme-card-border);
+  --theme-primary: var(--theme-text-primary);
+  --theme-text: var(--theme-text-primary);
+  --theme-text-strong: var(--theme-text-primary);
+  --theme-text-faint: var(--theme-text-label);
+  --theme-btn-text: var(--theme-body-bg);
 }

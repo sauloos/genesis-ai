@@ -9,9 +9,9 @@
   --theme-body-bg: #ffffff;
 
   --theme-text-primary: #111120;
-  --theme-text-muted: rgba(17, 17, 32, 0.52);
-  --theme-text-label: rgba(17, 17, 32, 0.36);
-  --theme-section-label: rgba(17, 17, 32, 0.28);
+  --theme-text-muted: rgba(17, 17, 32, 0.67);
+  --theme-text-label: rgba(17, 17, 32, 0.63);
+  --theme-section-label: rgba(17, 17, 32, 0.63);
 
   --theme-card-bg: rgba(17, 17, 32, 0.04);
   --theme-card-bg-hover: rgba(17, 17, 32, 0.07);
@@ -23,7 +23,7 @@
   --theme-divider: rgba(17, 17, 32, 0.09);
   --theme-backdrop: none;
 
-  --theme-btn-color: rgba(17, 17, 32, 0.42);
+  --theme-btn-color: rgba(17, 17, 32, 0.63);
   --theme-btn-border: rgba(17, 17, 32, 0.14);
   --theme-btn-color-hover: rgba(17, 17, 32, 0.8);
   --theme-btn-border-hover: rgba(17, 17, 32, 0.32);
@@ -31,10 +31,10 @@
   --theme-env-badge-bg: rgba(17, 17, 32, 0.05);
   --theme-env-badge-border: rgba(17, 17, 32, 0.1);
 
-  --theme-link-color: rgba(17, 17, 32, 0.42);
+  --theme-link-color: rgba(17, 17, 32, 0.63);
   --theme-link-border: rgba(17, 17, 32, 0.18);
   --theme-link-color-hover: rgba(17, 17, 32, 0.8);
   --theme-link-border-hover: rgba(17, 17, 32, 0.38);
 
-  --theme-go-color: rgba(17, 17, 32, 0.28);
+  --theme-go-color: rgba(17, 17, 32, 0.63);
 }

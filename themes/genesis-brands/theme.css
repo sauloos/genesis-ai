@@ -9,9 +9,9 @@
   --theme-body-bg: #000010;
 
   --theme-text-primary: #f2f2f2;
-  --theme-text-muted: rgba(255, 255, 255, 0.52);
-  --theme-text-label: rgba(255, 255, 255, 0.38);
-  --theme-section-label: rgba(255, 255, 255, 0.28);
+  --theme-text-muted: rgba(255, 255, 255, 0.55);
+  --theme-text-label: rgba(255, 255, 255, 0.51);
+  --theme-section-label: rgba(255, 255, 255, 0.51);
 
   --theme-card-bg: rgba(255, 255, 255, 0.07);
   --theme-card-bg-hover: rgba(255, 255, 255, 0.12);
@@ -23,7 +23,7 @@
   --theme-divider: rgba(255, 255, 255, 0.08);
   --theme-backdrop: blur(12px);
 
-  --theme-btn-color: rgba(255, 255, 255, 0.4);
+  --theme-btn-color: rgba(255, 255, 255, 0.51);
   --theme-btn-border: rgba(255, 255, 255, 0.12);
   --theme-btn-color-hover: rgba(255, 255, 255, 0.75);
   --theme-btn-border-hover: rgba(255, 255, 255, 0.3);
@@ -31,12 +31,12 @@
   --theme-env-badge-bg: rgba(0, 0, 0, 0.4);
   --theme-env-badge-border: rgba(255, 255, 255, 0.08);
 
-  --theme-link-color: rgba(255, 255, 255, 0.5);
+  --theme-link-color: rgba(255, 255, 255, 0.51);
   --theme-link-border: rgba(255, 255, 255, 0.18);
   --theme-link-color-hover: rgba(255, 255, 255, 0.85);
   --theme-link-border-hover: rgba(255, 255, 255, 0.4);
 
-  --theme-go-color: rgba(255, 255, 255, 0.28);
+  --theme-go-color: rgba(255, 255, 255, 0.51);
 
   --theme-danger: #ff8a80;
   --theme-warning: #f0b54a;
