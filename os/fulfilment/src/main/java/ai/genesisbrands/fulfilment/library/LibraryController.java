@@ -4,6 +4,7 @@ import ai.genesisbrands.fulfilment.ClientAsset;
 import ai.genesisbrands.fulfilment.ClientAssetStore;
 import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
+import ai.genesisbrands.fulfilment.render.ProductSketch;
 import ai.genesisbrands.model.ClientUser;
 import ai.genesisbrands.security.ClientAuthHelper;
 import ai.genesisbrands.service.BlobStorageService;
@@ -101,12 +102,12 @@ public class LibraryController {
         PrintTemplate t = templates.findById(templateId).filter(PrintTemplate::isActive)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such template"));
         String key = mockupKey(t);
-        if (key == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No mockup");
+        if (key == null) return sketch(t);
         byte[] bytes;
         try {
             bytes = blobs.download(key);
         } catch (IOException | RuntimeException e) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No mockup");
+            return sketch(t);
         }
         String type = key.toLowerCase().endsWith(".jpg") || key.toLowerCase().endsWith(".jpeg") ? "image/jpeg"
             : key.toLowerCase().endsWith(".webp") ? "image/webp" : "image/png";
@@ -118,7 +119,19 @@ public class LibraryController {
     private TemplateCard card(PrintTemplate t, LibraryEntry.Price price) {
         return new TemplateCard(t.getId(), t.getName(), t.getCategory(), t.getAssetKind(), strings(t.getSectorTagsJson()),
             t.isDigitalOnly(), size(t.getPrintSpecJson()),
-            mockupKey(t) == null ? null : "/api/client/templates/" + t.getId() + "/mockup", price);
+            mockupKey(t) == null && t.isDigitalOnly() ? null : "/api/client/templates/" + t.getId() + "/mockup", price);
+    }
+
+    /** The brandless drawing of a printable product, for a template without an uploaded photo. */
+    private ResponseEntity<byte[]> sketch(PrintTemplate t) {
+        if (t.isDigitalOnly()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No mockup");
+        String svg = ProductSketch.svg(t.getAssetKind(), t.getPrintSpecJson(), t.getOptionsSchemaJson(), json);
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType("image/svg+xml"))
+            .header(HttpHeaders.CACHE_CONTROL, "private, max-age=300")
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+            .body(svg.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private List<String> strings(String raw) {
