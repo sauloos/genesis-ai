@@ -86,6 +86,11 @@ public class PageWidgetService {
         pageWidgetRepo.deleteById(id);
     }
 
+    /** Validates a widget type and its config keys; shared with FlowShellService. */
+    public void validateConfig(String widgetType, String configJson) {
+        validateConfigJson(validateWidgetType(widgetType), configJson);
+    }
+
     private void validateSlot(Page page, String slotKey) {
         if (RESERVED_HEADER_SLOT.equals(slotKey)) {
             return;

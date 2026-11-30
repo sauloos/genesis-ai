@@ -32,8 +32,8 @@ for base in ('os', 'brands'):
 plan = seed.build_plan()
 assert [p['slug'] for p in plan] == ['home', 'deliverables', 'inbox', 'team', 'settings']
 for p in plan:
-    assert [w['widgetType'] for w in p['widgets']][:5] == ['appHeader', 'consultantDock', 'notificationBell', 'accountMenu', 'appNav']
-    for w in p['widgets']:
+    assert not [w for w in p['widgets'] if w['slotKey'] in seed.SHELL_SLOTS], 'header/nav belong to the flow shell'
+    for w in p['widgets'] + seed.shell_plan():
         if w['widgetType'] in PENDING:
             continue
         srcs = [t for t in descriptors if '"%s"' % w['widgetType'] in t]
@@ -49,7 +49,18 @@ class H(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        raw = json.dumps([] if self.path == '/api/admin/page-flows' else {}).encode()
+        if self.path == '/api/admin/page-flows':
+            body = [{'id': 'f1', 'slug': 'home'}]
+        elif self.path == '/api/admin/page-flows/f1':
+            body = {'flow': {'startPageId': 'p1', 'live': True, 'endAction': 'x'},
+                    'pages': [{'id': 'p1', 'layoutKey': 'APP_SHELL'}], 'transitions': [{'sourcePageId': 'p1', 'outcomeKey': 'next'}],
+                    'widgets': [{'id': 'w1', 'pageId': 'p1', 'slotKey': 'header', 'widgetType': 'appHeader'},
+                                {'id': 'w2', 'pageId': 'p1', 'slotKey': 'main', 'widgetType': 'nextSteps'}]}
+        elif self.path == '/api/admin/page-flows/f1/shell-widgets':
+            body = []
+        else:
+            body = {}
+        raw = json.dumps(body).encode()
         self.send_response(200)
         self.send_header('Content-Length', str(len(raw)))
         self.end_headers()
@@ -69,4 +80,10 @@ env = dict(os.environ, ADMIN_USER='u', ADMIN_PASS='p', GENESIS_API_KEY='k')
 out = subprocess.run([sys.executable, os.path.join(HERE, 'seed-app-shell-flows.py'),
                       f'http://127.0.0.1:{srv.server_port}'], env=env, capture_output=True, text=True, check=True).stdout
 assert 'Dry run complete' in out and not STATE['writes'], out
+# the existing /live/home flow: old per-page header copy is removed, shell widgets are added to the flow
+assert 'DRY RUN: would DELETE /api/admin/pages/p1/widgets/w1' in out, out
+assert 'DELETE /api/admin/pages/p1/widgets/w2' not in out, out
+assert 'POST /api/admin/page-flows/f1/shell-widgets' in out, out
+assert out.count('POST /api/admin/pages/p1/widgets') == 2, out  # journeyProgress + brandSnapshot; nextSteps exists
+assert out.count('POST /api/admin/page-flows/f1/shell-widgets') == 5, out
 print('OK')

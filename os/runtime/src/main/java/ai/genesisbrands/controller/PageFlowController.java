@@ -30,6 +30,7 @@ public class PageFlowController {
     private final PageService pageService;
     private final PageTransitionService pageTransitionService;
     private final PageWidgetRepository pageWidgetRepo;
+    private final ai.genesisbrands.service.FlowShellService flowShellService;
 
     @GetMapping
     public ResponseEntity<List<PageFlow>> list(HttpServletRequest req) {
@@ -113,6 +114,7 @@ public class PageFlowController {
         if (!authorized(req)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         try {
             pageFlowService.delete(id);
+            flowShellService.deleteByFlow(id);
             return ResponseEntity.noContent().build();
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
