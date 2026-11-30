@@ -32,7 +32,7 @@ for base in ('os', 'brands'):
 plan = seed.build_plan()
 assert [p['slug'] for p in plan] == ['home', 'deliverables', 'inbox', 'team', 'settings']
 for p in plan:
-    assert [w['widgetType'] for w in p['widgets']][:4] == ['appHeader', 'notificationBell', 'accountMenu', 'appNav']
+    assert [w['widgetType'] for w in p['widgets']][:5] == ['appHeader', 'consultantDock', 'notificationBell', 'accountMenu', 'appNav']
     for w in p['widgets']:
         if w['widgetType'] in PENDING:
             continue

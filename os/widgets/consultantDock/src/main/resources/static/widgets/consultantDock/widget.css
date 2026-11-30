@@ -1,0 +1,32 @@
+/* Consultant dock: optional floating launcher. Theme tokens only. */
+.widget-consultantDock { position: static; }
+.cd-launcher {
+  position: fixed;
+  right: var(--theme-space-4, 16px);
+  bottom: var(--theme-space-4, 16px);
+  z-index: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--theme-space-2, 8px);
+  padding: var(--theme-space-3, 12px) var(--theme-space-4, 16px);
+  border-radius: 999px;
+  border: 1px solid var(--theme-btn-border);
+  background: var(--theme-text-primary);
+  color: var(--theme-btn-text);
+  font: inherit;
+  font-size: var(--theme-text-sm, 14px);
+  cursor: pointer;
+}
+.cd-launcher:hover { background: color-mix(in srgb, var(--theme-text-primary) 85%, transparent); }
+.cd-launcher:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
+/* Phones: clear the fixed bottom tab bar of the app shell (72px) */
+@media (max-width: 900px) {
+  .cd-launcher { bottom: calc(72px + var(--theme-space-3, 12px) + env(safe-area-inset-bottom)); }
+}
+
+/* Simulate transcript */
+.cd-sample { display: flex; flex-direction: column; gap: var(--theme-space-3, 12px); padding: var(--theme-space-4, 16px); }
+.cd-msg { max-width: 85%; padding: var(--theme-space-3, 12px); border-radius: var(--theme-radius-md, 10px); font-size: var(--theme-text-sm, 14px); line-height: 1.5; }
+.cd-msg-you { align-self: flex-end; background: color-mix(in srgb, var(--theme-text-primary) 10%, transparent); color: var(--theme-text-primary); }
+.cd-msg-bot { align-self: flex-start; border: 1px solid var(--theme-card-border); background: var(--theme-card-bg); color: var(--theme-text-primary); }
+.cd-note { font-size: var(--theme-text-xs, 12px); color: var(--theme-text-label); }
