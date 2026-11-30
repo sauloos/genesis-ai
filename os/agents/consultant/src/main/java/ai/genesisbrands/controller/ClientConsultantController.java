@@ -73,6 +73,13 @@ public class ClientConsultantController {
         return actions.decline(client.getId(), id);
     }
 
+    /** One-tap questions for an empty chat, about the client's own (server-resolved) brand. */
+    @GetMapping("/suggestions")
+    @Operation(summary = "Questions worth asking your consultant, shown when a chat is empty")
+    public List<String> suggestions(HttpServletRequest req) {
+        return consultant.suggestedPrompts(resolveSubjectId(signedIn(req)));
+    }
+
     private ClientUser signedIn(HttpServletRequest req) {
         return clientAuthHelper.resolve(req)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));

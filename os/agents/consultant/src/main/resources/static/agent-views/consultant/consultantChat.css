@@ -44,6 +44,13 @@
 .cc-messages { flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column;
   gap: 10px; padding-bottom: 12px; }
 .cc-empty { font-size: 12px; color: var(--av-text-label); padding: 8px 2px; }
+.cc-empty-lead { margin: 0; }
+.cc-suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cc-suggestion { font: inherit; font-size: 13px; text-align: left; line-height: 1.35; padding: 7px 12px;
+  border: 1px solid var(--av-border); border-radius: 999px; background: var(--av-surface-subtle);
+  color: var(--av-text); cursor: pointer; max-width: 100%; }
+.cc-suggestion:hover { background: var(--av-surface-hover); border-color: var(--av-accent); }
+.cc-suggestion:focus-visible { outline: 2px solid var(--av-accent); outline-offset: 2px; }
 
 .cc-msg { display: flex; }
 .cc-msg-user { justify-content: flex-end; }

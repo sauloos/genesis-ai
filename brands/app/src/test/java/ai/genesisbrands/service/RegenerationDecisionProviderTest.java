@@ -89,7 +89,7 @@ class RegenerationDecisionProviderTest {
         verify(service).approve("j1", "c");
 
         provider.decide("c", "regen:j1", DecisionVerdict.REJECT, "meh");
-        verify(service).reject("j1", "c");
+        verify(service).reject("j1", "c", "meh");
     }
 
     @Test

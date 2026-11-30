@@ -2,6 +2,7 @@ package ai.genesisbrands.controller;
 
 import ai.genesisbrands.platform.RegisteredByConfiguration;
 import ai.genesisbrands.model.ClientUser;
+import ai.genesisbrands.repository.ClientUserRepository;
 import ai.genesisbrands.security.ClientAuthHelper;
 import ai.genesisbrands.service.ClientVariantChooser;
 import ai.genesisbrands.service.ClientWorkItem;
@@ -13,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.NoSuchElementException;
 
@@ -38,11 +40,35 @@ public class ClientWorkspaceController {
     private final ClientWorkspaceProvider provider;
     private final ClientAuthHelper clientAuthHelper;
     private final ClientVariantChooser chooser;
+    private final ClientUserRepository users;
 
     @GetMapping
     @Operation(summary = "List the signed-in client's work items")
     public List<ClientWorkItem> mine(HttpServletRequest req) {
         return provider.listMine(requireClientUserId(req));
+    }
+
+    @GetMapping("/spaces")
+    @Operation(summary = "List the signed-in client's workspaces (for Genesis Brands, their brands)")
+    public List<ClientWorkspaceProvider.Space> spaces(HttpServletRequest req) {
+        return provider.spaces(requireClientUserId(req));
+    }
+
+    public record SwitchRequest(String id) {}
+
+    @PutMapping("/spaces/active")
+    @Operation(summary = "Switch the signed-in client to one of their own workspaces")
+    public List<ClientWorkspaceProvider.Space> switchSpace(@RequestBody SwitchRequest body, HttpServletRequest req) {
+        ClientUser user = clientAuthHelper.resolve(req)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
+        String id = body == null ? null : body.id();
+        // Only an id the provider lists for this client is accepted; nothing the caller names is trusted.
+        boolean own = id != null && provider.spaces(user.getId()).stream().anyMatch(s -> s.id().equals(id));
+        if (!own) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such workspace");
+        user.setActiveWorkspaceId(id);
+        user.setActiveWorkspaceAt(Instant.now());
+        users.save(user);
+        return provider.spaces(user.getId());
     }
 
     @GetMapping("/{workItemId}/variants/{variantKey}/versions/{versionNumber}")

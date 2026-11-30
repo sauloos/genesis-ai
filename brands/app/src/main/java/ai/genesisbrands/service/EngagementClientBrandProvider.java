@@ -3,7 +3,6 @@ package ai.genesisbrands.service;
 import ai.genesisbrands.agent.logo.LogoOutput;
 import ai.genesisbrands.agent.visualidentity.VisualIdentityOutput;
 import ai.genesisbrands.model.Engagement;
-import ai.genesisbrands.repository.EngagementRepository;
 import ai.genesisbrands.service.EngagementOrchestratorService.DirectionOutput;
 import ai.genesisbrands.service.EngagementOrchestratorService.EngagementResults;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -28,12 +27,12 @@ public class EngagementClientBrandProvider implements ClientBrandProvider {
     private static final Pattern HEX = Pattern.compile("#[0-9a-fA-F]{6}");
     private static final List<String> ROLES = List.of("primary", "secondary", "accent", "neutral");
 
-    private final EngagementRepository engagementRepo;
+    private final ClientBrands brands;
     private final ObjectMapper objectMapper;
 
     @Override
     public Optional<ClientBrand> brandFor(String clientUserId) {
-        for (Engagement e : engagementRepo.findAllByClientUserIdOrderByCreatedAtDesc(clientUserId)) {
+        for (Engagement e : brands.activeEngagements(clientUserId)) {
             if (e.getStatus() != Engagement.Status.DONE) continue;
             Optional<ClientBrand> brand = brandOf(e);
             if (brand.isPresent()) return brand;
@@ -49,7 +48,11 @@ public class EngagementClientBrandProvider implements ClientBrandProvider {
             .filter(d -> d.direction().equalsIgnoreCase(e.getChosenDirection())).findFirst()
             .orElse(dirs.size() == 1 ? dirs.get(0) : null);
         if (dir == null) return Optional.empty();
+        return Optional.of(brandOf(e, dir));
+    }
 
+    /** The brand one direction of an engagement would give, whether or not it is the chosen one. */
+    public ClientBrand brandOf(Engagement e, DirectionOutput dir) {
         VisualIdentityOutput visual = dir.visualIdentity();
         List<ClientBrand.Swatch> palette = swatches(visual);
         String heading = visual == null || visual.typography() == null ? null : visual.typography().headlineFont();
@@ -61,7 +64,7 @@ public class EngagementClientBrandProvider implements ClientBrandProvider {
         String tagline = dir.copy() == null ? null : dir.copy().tagline();
         String version = e.getId() + ":" + dir.direction() + ":"
             + (e.getUpdatedAt() == null ? 0 : e.getUpdatedAt().toEpochMilli());
-        return Optional.of(new ClientBrand(name, tagline, palette, heading, body, svg, url, version));
+        return new ClientBrand(name, tagline, palette, heading, body, svg, url, version);
     }
 
     private static List<ClientBrand.Swatch> swatches(VisualIdentityOutput visual) {

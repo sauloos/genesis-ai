@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -73,6 +74,45 @@ public class BrandConsultantSubjectProvider implements ConsultantSubjectProvider
         Brand brand = brandRepo.findById(subjectId)
             .orElseThrow(() -> new IllegalArgumentException("Brand not found: " + subjectId));
         return new ConsultantSubject(brand.getId(), brand.getName(), brand.getIndustry(), brand.getAudience(), brand.getBrief());
+    }
+
+    /**
+     * One-tap questions for the client's empty chat, built from what their engagement holds:
+     * before choosing, help choosing; after, putting the chosen identity to work. The admin
+     * sandbox subjects get none.
+     */
+    @Override
+    public List<String> suggestedPrompts(String subjectId) {
+        if (subjectId == null || !subjectId.startsWith(ENGAGEMENT_PREFIX)) return List.of();
+        Engagement e = engagementRepo.findById(subjectId.substring(ENGAGEMENT_PREFIX.length())).orElse(null);
+        if (e == null) return List.of();
+        DirectionOutput dir;
+        try {
+            dir = chosenDirection(e).orElse(null);
+        } catch (IllegalStateException ex) {
+            dir = null;
+        }
+        if (dir == null) {
+            if (e.getResultsJson() == null || e.getResultsJson().isBlank()) {
+                return List.of(
+                    "What did my discovery answers say about my brand?",
+                    "Who is my ideal customer, based on what I told you?",
+                    "What happens next while my brand is being created?");
+            }
+            return List.of(
+                "Which direction fits my business best, and why?",
+                "What is the real difference between my directions?",
+                "Which direction will my customers respond to most?");
+        }
+        List<String> out = new ArrayList<>();
+        String tagline = dir.copy() == null ? null : dir.copy().tagline();
+        if (tagline != null && !tagline.isBlank()) {
+            out.add("Where should I use my tagline \"" + (tagline.length() > 60 ? tagline.substring(0, 60) + "…" : tagline) + "\"?");
+        }
+        out.add("Write an Instagram post in my brand voice");
+        out.add("Which of my colours should lead on my website?");
+        out.add("What should I do first to launch my brand?");
+        return out;
     }
 
     /**

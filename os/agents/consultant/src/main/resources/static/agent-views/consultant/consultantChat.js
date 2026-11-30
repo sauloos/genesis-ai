@@ -58,6 +58,7 @@ async function streamChat(conversationId, message, onToken, assetRef) {
 }
 
 const ACTIONS_URL = '/api/client/consultant/actions';
+const SUGGESTIONS_URL = '/api/client/consultant/suggestions';
 
 async function postAction(id, verb) {
   const res = await fetch(`${ACTIONS_URL}/${encodeURIComponent(id)}/${verb}`, { method: 'POST', headers: HEADERS });
@@ -330,12 +331,41 @@ export async function mountConsultantChat(container, options = {}, ctx = {}) {
   let openTabs = [];           // [{ conversationId, title }] — dynamically opened history tabs
   let sending = false;         // guards tab switches while a message is in flight
 
+  // One-tap questions for an empty chat, fetched once from the tenant (best-effort: none on error).
+  // ctx.suggestions (an array) lets a host supply its own, e.g. the simulate preview.
+  let suggestions = Array.isArray(ctx.suggestions) ? ctx.suggestions : null;
+  const suggestionsReady = suggestions ? Promise.resolve(suggestions)
+    : fetchJson(SUGGESTIONS_URL).then(s => (suggestions = Array.isArray(s) ? s : []), () => (suggestions = []));
+
   function renderEmptyState() {
     list.innerHTML = '';
     const empty = document.createElement('div');
     empty.className = 'cc-empty';
-    empty.textContent = text.empty;
+    const lead = document.createElement('p');
+    lead.className = 'cc-empty-lead';
+    lead.textContent = text.empty;
+    empty.appendChild(lead);
     list.appendChild(empty);
+    suggestionsReady.then(() => {
+      if (!empty.isConnected || !suggestions.length) return;
+      const row = document.createElement('div');
+      row.className = 'cc-suggestions';
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', 'Suggested questions');
+      suggestions.slice(0, 4).forEach(q => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'cc-suggestion';
+        chip.textContent = q;
+        chip.onclick = () => {
+          if (sending) return;
+          input.value = q;
+          form.requestSubmit();
+        };
+        row.appendChild(chip);
+      });
+      empty.appendChild(row);
+    });
   }
 
   function tabTitle(conversationId) {

@@ -15,15 +15,18 @@ public class EngagementNextStepProvider implements ClientNextStepProvider {
 
     private final EngagementRepository engagementRepo;
     private final SoleDirectionAutoChooser autoChooser;
+    private final ClientBrands brands;
 
-    public EngagementNextStepProvider(EngagementRepository engagementRepo, SoleDirectionAutoChooser autoChooser) {
+    public EngagementNextStepProvider(EngagementRepository engagementRepo, SoleDirectionAutoChooser autoChooser,
+                                      ClientBrands brands) {
         this.engagementRepo = engagementRepo;
         this.autoChooser = autoChooser;
+        this.brands = brands;
     }
 
     @Override
     public List<ClientNextStep> nextSteps(String clientUserId) {
-        Engagement latest = engagementRepo.findAllByClientUserIdOrderByCreatedAtDesc(clientUserId).stream()
+        Engagement latest = brands.activeEngagements(clientUserId).stream()
             .findFirst().orElse(null);
         if (autoChooser != null) latest = autoChooser.apply(latest);
         if (latest == null || latest.getStatus() == Engagement.Status.FAILED) {

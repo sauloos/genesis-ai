@@ -30,7 +30,7 @@ public class ShareController {
 
     private final EngagementRepository engagementRepo;
     private final ObjectMapper objectMapper;
-    private final org.springframework.beans.factory.ObjectProvider<ai.genesisbrands.service.ClientBrandProvider> brandProvider;
+    private final ai.genesisbrands.service.EngagementClientBrandProvider brandProvider;
 
     @org.springframework.beans.factory.annotation.Value("${genesis.product.name:Genesis Brands}")
     private String productName = SharePageHtml.DEFAULT_PRODUCT_NAME;
@@ -62,7 +62,7 @@ public class ShareController {
         String html = SharePageHtml.render(
             engagementId, dir.direction().toLowerCase(),
             brandName, tagline, directionLabel, thumbnailUrl, origin + thumbnailUrl,
-            ownerBrand(e), productName
+            sharedBrand(e, dir), productName
         );
         return ResponseEntity.ok()
             .header(HttpHeaders.CACHE_CONTROL, "public, max-age=3600")
@@ -70,12 +70,13 @@ public class ShareController {
             .body(html);
     }
 
-    /** The engagement owner's brand, derived server-side from the stored engagement; null when none. */
-    private ai.genesisbrands.service.ClientBrand ownerBrand(Engagement e) {
-        ai.genesisbrands.service.ClientBrandProvider p = brandProvider.getIfAvailable();
-        if (p == null || e.getClientUserId() == null) return null;
+    /**
+     * The look of the direction being shared, from the stored engagement: a visitor sees that
+     * direction's palette and fonts, never whatever brand the owner happens to have open now.
+     */
+    private ai.genesisbrands.service.ClientBrand sharedBrand(Engagement e, DirectionOutput dir) {
         try {
-            return p.brandFor(e.getClientUserId()).orElse(null);
+            return brandProvider.brandOf(e, dir);
         } catch (RuntimeException ex) {
             return null;
         }

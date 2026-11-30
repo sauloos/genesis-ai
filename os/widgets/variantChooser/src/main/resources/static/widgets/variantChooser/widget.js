@@ -237,6 +237,7 @@ export function mount(container, widget, ctx) {
       const name = d.label || variant.key;
       const card = el('article', 'vc-card');
       card.dataset.key = variant.key;
+      card.dataset.item = item.id;
       card.classList.add('vc-card-enter');
       card.style.setProperty('--vc-delay', `${index * 80}ms`);
 

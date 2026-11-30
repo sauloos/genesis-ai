@@ -140,6 +140,13 @@ export function mount(container, widget, ctx = {}) {
 
   function openPanel() {
     open = true;
+    // Anchor the panel just under wherever the bell actually sits (header heights vary by theme
+    // and layout); the CSS top is only the fallback before layout.
+    const r = trigger.getBoundingClientRect();
+    if (r.bottom > 0) {
+      panel.style.top = `${Math.round(r.bottom + 8)}px`;
+      panel.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
+    }
     panel.hidden = false;
     backdrop.hidden = false;
     trigger.setAttribute('aria-expanded', 'true');

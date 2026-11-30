@@ -276,6 +276,136 @@ function mountPalette(container, ctx) {
   window.addEventListener('keydown', onKey, true);
 }
 
+// ---- Brand switcher: the name becomes a menu of the client's brands plus "start a new one" ----
+let switchSeq = 0;
+
+async function loadSpaces(ctx) {
+  if (ctx.simulate) {
+    return [
+      { id: 'sim-1', name: 'Your business', detail: null, active: true },
+      { id: 'sim-2', name: 'Second brand', detail: 'Being created', active: false },
+    ];
+  }
+  try {
+    const body = await getJson('/api/client/workspace/spaces');
+    return Array.isArray(body) ? body.filter(s => s && s.id && s.name) : [];
+  } catch (_) { return []; }
+}
+
+function mountSwitcher(home, name, spaces, cfg, ctx) {
+  const uid = `ahs${++switchSeq}`;
+  const newUrl = typeof cfg.newSpaceUrl === 'string' ? cfg.newSpaceUrl.trim() : '/get-started';
+  const newLabel = (typeof cfg.newSpaceLabel === 'string' && cfg.newSpaceLabel.trim()) || 'Start a new brand';
+  const safeNew = /^\/(?!\/)[^\s\\]*$/.test(newUrl) ? newUrl : '';
+  if (spaces.length < 2 && !safeNew) return;
+
+  const button = el('button', 'ah-switch');
+  button.type = 'button';
+  button.setAttribute('aria-haspopup', 'menu');
+  button.setAttribute('aria-expanded', 'false');
+  button.setAttribute('aria-controls', `${uid}-menu`);
+  name.replaceWith(button);
+  button.appendChild(name);
+  const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  chevron.setAttribute('viewBox', '0 0 24 24');
+  chevron.setAttribute('aria-hidden', 'true');
+  chevron.classList.add('ah-chevron');
+  chevron.innerHTML = '<path d="M6 9l6 6 6-6"/>';
+  button.appendChild(chevron);
+  button.setAttribute('aria-label', `${name.textContent}. ${spaces.length > 1 ? 'Switch brand' : newLabel}`);
+
+  const menu = el('div', 'ah-menu');
+  menu.id = `${uid}-menu`;
+  menu.setAttribute('role', 'menu');
+  menu.hidden = true;
+  const status = el('div', 'ah-menu-status');
+  status.setAttribute('role', 'status');
+  const items = [];
+
+  async function choose(space) {
+    if (space.active) { close(true); return; }
+    if (ctx.simulate) { status.textContent = `Would switch to ${space.name} (preview).`; return; }
+    status.textContent = `Switching to ${space.name}…`;
+    try {
+      const res = await fetch('/api/client/workspace/spaces/active', {
+        method: 'PUT', headers: HEADERS, credentials: 'same-origin', body: JSON.stringify({ id: space.id }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      window.location.reload();
+    } catch (_) {
+      status.textContent = 'We could not switch brands. Try again.';
+    }
+  }
+
+  if (spaces.length > 1) {
+    const heading = el('div', 'ah-menu-heading', 'Your brands');
+    heading.id = `${uid}-h`;
+    const group = el('div', 'ah-menu-group');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-labelledby', heading.id);
+    group.appendChild(heading);
+    for (const space of spaces) {
+      const item = el('button', 'ah-menu-item');
+      item.type = 'button';
+      item.setAttribute('role', 'menuitemradio');
+      item.setAttribute('aria-checked', space.active ? 'true' : 'false');
+      item.tabIndex = -1;
+      item.appendChild(el('span', 'ah-menu-name', space.name));
+      if (space.detail) item.appendChild(el('span', 'ah-menu-detail', space.detail));
+      item.addEventListener('click', () => choose(space));
+      group.appendChild(item);
+      items.push(item);
+    }
+    menu.appendChild(group);
+  }
+  if (safeNew) {
+    const add = el('a', 'ah-menu-item ah-menu-new', newLabel);
+    add.href = safeNew;
+    add.setAttribute('role', 'menuitem');
+    add.tabIndex = -1;
+    if (ctx.simulate) add.addEventListener('click', (e) => { e.preventDefault(); status.textContent = `Would open ${safeNew} (preview).`; });
+    menu.appendChild(add);
+    items.push(add);
+  }
+  menu.appendChild(status);
+  home.classList.add('ah-brand-switch');
+  home.appendChild(menu);
+
+  const focusItem = (i) => { if (items.length) items[(i + items.length) % items.length].focus(); };
+  const isOpen = () => !menu.hidden;
+  function open(focusIndex = 0) {
+    menu.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    const current = items.findIndex(n => n.getAttribute('aria-checked') === 'true');
+    focusItem(focusIndex === 0 && current >= 0 ? current : focusIndex);
+    document.addEventListener('mousedown', outside, true);
+  }
+  function close(returnFocus) {
+    if (!isOpen()) return;
+    menu.hidden = true;
+    status.textContent = '';
+    button.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('mousedown', outside, true);
+    if (returnFocus) button.focus();
+  }
+  function outside(e) { if (!home.contains(e.target)) close(false); }
+
+  button.addEventListener('click', () => (isOpen() ? close(true) : open(0)));
+  button.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); open(0); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); open(items.length - 1); }
+  });
+  menu.addEventListener('keydown', (e) => {
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); focusItem(i + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); focusItem(i - 1); }
+    else if (e.key === 'Home') { e.preventDefault(); focusItem(0); }
+    else if (e.key === 'End') { e.preventDefault(); focusItem(items.length - 1); }
+    else if (e.key === 'Tab') close(false);
+  });
+}
+
 export async function mount(container, widget, ctx = {}) {
   container.classList.add('app-header');
   const cfg = readConfig(widget);
@@ -317,13 +447,21 @@ export async function mount(container, widget, ctx = {}) {
   }
 
   if (showPalette) mountPalette(container, ctx);
+  const showSwitcher = truthy(cfg.switcher, true);
 
-  if (ctx.simulate) { setTitle(ctx, 'Your business'); return; }
+  if (ctx.simulate) {
+    setTitle(ctx, 'Your business');
+    if (showSwitcher) mountSwitcher(home, name, await loadSpaces(ctx), cfg, ctx);
+    return;
+  }
 
-  const brand = await loadBrand();
-  const shown = (brand && brand.name) || fallbackName;
+  const [brand, spaces] = await Promise.all([loadBrand(), showSwitcher ? loadSpaces(ctx) : Promise.resolve([])]);
+  const active = spaces.find(s => s.active);
+  // A brand still being created has no brand kit yet; its working name comes from the switcher list.
+  const shown = (brand && brand.name) || (active && spaces.length > 1 ? active.name : '') || fallbackName;
   name.textContent = shown;
   setTitle(ctx, shown);
+  if (showSwitcher && spaces.length && container.isConnected) mountSwitcher(home, name, spaces, cfg, ctx);
   const src = await logoSrc(brand && brand.logoUrl, ctx);
   if (src && container.isConnected) {
     img.src = src;

@@ -453,6 +453,7 @@ public class EngagementController {
     @PostMapping("/{id}/agents/regenerations/{jobId}/reject")
     public RegenerationJobSummary rejectRegeneration(@PathVariable String id,
                                                        @PathVariable String jobId,
+                                                       @RequestBody(required = false) RejectRequest body,
                                                        HttpServletRequest req) {
         AgentRegenerationJob job = regenerationJobRepo.findById(jobId)
             .orElseThrow(() -> new NoSuchElementException("Regeneration job not found: " + jobId));
@@ -460,8 +461,11 @@ public class EngagementController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Job does not belong to this engagement");
         }
         String clientUserId = resolveClientUserId(req);
-        return RegenerationJobSummary.of(regenerationService.reject(jobId, clientUserId));
+        return RegenerationJobSummary.of(regenerationService.reject(jobId, clientUserId, body == null ? null : body.note()));
     }
+
+    /** {@code note} is optional: why the client discarded the draft. */
+    public record RejectRequest(String note) {}
 
     // ── Direction version history (append-only, archived on each approval) ──────
 

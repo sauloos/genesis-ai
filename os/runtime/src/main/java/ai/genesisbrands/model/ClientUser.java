@@ -30,6 +30,15 @@ public class ClientUser {
     @Column(name = "google_sub", unique = true)
     private String googleSub;
 
+    /** The workspace (for Genesis Brands, the brand) this client last switched to, as the
+     *  {@code ClientWorkspaceProvider} names it; null until they switch. */
+    @Column(name = "active_workspace_id")
+    private String activeWorkspaceId;
+
+    /** When they switched; work started after this moment takes over as the active workspace. */
+    @Column(name = "active_workspace_at")
+    private Instant activeWorkspaceAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 }

@@ -45,6 +45,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
     private final ProductOptionRepository productOptions;
     private final SoleDirectionAutoChooser autoChooser;
     private final AgentRegenerationService regeneration;
+    private final ClientBrands brands;
 
     // Plain-words lines under each direction's name; tenant wording, so they are config.
     @Value("${genesis.brands.directions.descriptor.anchored:Builds on who you are today}")
@@ -94,7 +95,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
 
     @Override
     public List<ClientWorkItem> listMine(String clientUserId) {
-        List<ClientWorkItem> items = engagementRepo.findAllByClientUserIdOrderByCreatedAtDesc(clientUserId).stream()
+        List<ClientWorkItem> items = brands.activeEngagements(clientUserId).stream()
             .map(e -> switch (e.getStatus()) {
                 case DONE -> toWorkItem(autoChooser.apply(e));
                 // No customer retry exists (a re-run is an admin action), so a failure is never retryable here.
@@ -120,6 +121,15 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
         out.set(currentIdx, new ClientWorkItem(c.id(), c.title(), c.unlocked(), c.variants(), c.inProgress(),
             c.statusNote(), true, c.completedAt(), c.stage(), c.estimate(), c.failure(), c.updatedAt()));
         return out;
+    }
+
+    @Override
+    public List<Space> spaces(String clientUserId) {
+        List<ClientBrands.Brand> all = brands.brands(clientUserId);
+        String active = brands.active(clientUserId).map(ClientBrands.Brand::key).orElse(null);
+        return all.stream()
+            .map(b -> new Space(b.key(), b.name(), b.inProgress() ? "Being created" : null, b.key().equals(active)))
+            .toList();
     }
 
     @Override

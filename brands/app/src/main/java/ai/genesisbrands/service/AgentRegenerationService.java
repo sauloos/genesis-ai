@@ -199,7 +199,7 @@ public class AgentRegenerationService {
                 throw new RuntimeException("Direction not found: " + job.getDirection());
             }
 
-            AgentRevision revision = new AgentRevision(job.getFeedback(), List.of(), List.of());
+            AgentRevision revision = new AgentRevision(withDiscardedNotes(job), List.of(), List.of());
             DirectionOutput draft = regenerateSlot(current, job.getAgentId(), revision, job.getId());
 
             // Deliberately NOT written to Engagement.resultsJson — the draft sits on the job
@@ -315,6 +315,11 @@ public class AgentRegenerationService {
     /** Discards an awaiting-approval job's draft. No engagement mutation — current output
      *  stays exactly as it was. */
     public AgentRegenerationJob reject(String jobId, String callerClientUserId) {
+        return reject(jobId, callerClientUserId, null);
+    }
+
+    /** Discards the draft; {@code note} (optional) says why, and steers the next regeneration. */
+    public AgentRegenerationJob reject(String jobId, String callerClientUserId, String note) {
         AgentRegenerationJob job = jobRepo.findById(jobId)
             .orElseThrow(() -> new NoSuchElementException("Regeneration job not found: " + jobId));
         Engagement engagement = engagementRepo.findById(job.getEngagementId())
@@ -324,11 +329,33 @@ public class AgentRegenerationService {
 
         job.setStatus(AgentRegenerationJob.Status.REJECTED);
         job.setCompletedAt(Instant.now());
+        if (note != null && !note.isBlank()) {
+            String n = note.strip();
+            job.setRejectionNote(n.length() > MAX_NOTE ? n.substring(0, MAX_NOTE) : n);
+        }
         jobRepo.save(job);
 
         log.info("Regeneration job {} rejected — {} direction of engagement {} left untouched",
             jobId, job.getDirection(), job.getEngagementId());
         return job;
+    }
+
+    private static final int MAX_NOTE = 2000;
+
+    /**
+     * The client's request for this run, plus why they discarded the last few drafts of the same
+     * agent and direction, so a new draft does not come back with what they already turned down.
+     */
+    String withDiscardedNotes(AgentRegenerationJob job) {
+        List<AgentRegenerationJob> discarded = jobRepo
+            .findTop3ByEngagementIdAndDirectionAndAgentIdAndStatusAndRejectionNoteIsNotNullOrderByCompletedAtDesc(
+                job.getEngagementId(), job.getDirection(), job.getAgentId(), AgentRegenerationJob.Status.REJECTED);
+        if (discarded == null || discarded.isEmpty()) return job.getFeedback();
+        StringBuilder sb = new StringBuilder();
+        if (job.getFeedback() != null && !job.getFeedback().isBlank()) sb.append(job.getFeedback().strip()).append("\n\n");
+        sb.append("Earlier drafts the client discarded, and why (avoid repeating these):");
+        for (AgentRegenerationJob d : discarded) sb.append("\n- ").append(d.getRejectionNote());
+        return sb.toString();
     }
 
     /** The job id an admin logo replacement is tracked under; it never counts toward the client's cap. */

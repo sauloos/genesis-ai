@@ -38,7 +38,12 @@ public class AppHeaderWidget implements WidgetDescriptor {
                 OptionType.BOOLEAN, null, "true"),
             new WidgetConfigOption("askUrl", "Where Ask goes when no chat is on the page (a path; empty hides the button)",
                 OptionType.STRING, null, ""),
-            new WidgetConfigOption("fallbackName", "Name to show when the client has no brand yet", OptionType.STRING, null, "")
+            new WidgetConfigOption("fallbackName", "Name to show when the client has no brand yet", OptionType.STRING, null, ""),
+            new WidgetConfigOption("switcher", "Let a client with several brands switch between them from the name",
+                OptionType.BOOLEAN, null, "true"),
+            new WidgetConfigOption("newSpaceUrl", "Where \"Start a new brand\" goes (a path; empty hides it)",
+                OptionType.STRING, null, "/get-started"),
+            new WidgetConfigOption("newSpaceLabel", "Label for starting a new brand", OptionType.STRING, null, "Start a new brand")
         );
     }
 }

@@ -12,6 +12,9 @@ public interface AgentRegenerationJobRepository extends JpaRepository<AgentRegen
     Optional<AgentRegenerationJob> findFirstByEngagementIdAndDirectionAndStatusIn(
         String engagementId, String direction, List<AgentRegenerationJob.Status> statuses);
 
+    List<AgentRegenerationJob> findTop3ByEngagementIdAndDirectionAndAgentIdAndStatusAndRejectionNoteIsNotNullOrderByCompletedAtDesc(
+        String engagementId, String direction, String agentId, AgentRegenerationJob.Status status);
+
     List<AgentRegenerationJob> findByEngagementIdInAndStatusOrderByCompletedAtDesc(
         Collection<String> engagementIds, AgentRegenerationJob.Status status);
 }

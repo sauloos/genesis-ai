@@ -15,7 +15,7 @@ class EngagementNextStepProviderTest {
     private List<ClientNextStep> run(Engagement... engagements) {
         EngagementRepository repo = mock(EngagementRepository.class);
         when(repo.findAllByClientUserIdOrderByCreatedAtDesc("u")).thenReturn(List.of(engagements));
-        return new EngagementNextStepProvider(repo, null).nextSteps("u");
+        return new EngagementNextStepProvider(repo, null, new ClientBrands(repo, null, new com.fasterxml.jackson.databind.ObjectMapper())).nextSteps("u");
     }
 
     private Engagement eng(Engagement.Status status, String chosen) {

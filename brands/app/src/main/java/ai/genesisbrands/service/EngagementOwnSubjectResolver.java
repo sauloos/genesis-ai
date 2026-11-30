@@ -2,7 +2,6 @@ package ai.genesisbrands.service;
 
 import ai.genesisbrands.model.ClientUser;
 import ai.genesisbrands.model.Engagement;
-import ai.genesisbrands.repository.EngagementRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -22,7 +21,7 @@ public class EngagementOwnSubjectResolver implements ClientOwnSubjectResolver {
 
     private static final String ENGAGEMENT_PREFIX = "engagement:";
 
-    private final EngagementRepository engagementRepo;
+    private final ClientBrands brands;
 
     @Override
     public Optional<String> resolveOwnSubjectId(ClientUser client) {
@@ -46,7 +45,7 @@ public class EngagementOwnSubjectResolver implements ClientOwnSubjectResolver {
      * the real deliverables as well as the playbook.
      */
     private Optional<Engagement> findEngagementWithPlaybook(String clientUserId) {
-        return engagementRepo.findAllByClientUserIdOrderByCreatedAtDesc(clientUserId).stream()
+        return brands.activeEngagements(clientUserId).stream()
             .filter(e -> e.getPurposePlaybookJson() != null && !e.getPurposePlaybookJson().isBlank())
             .findFirst();
     }
@@ -58,7 +57,7 @@ public class EngagementOwnSubjectResolver implements ClientOwnSubjectResolver {
      * needs an engagement that actually has one.
      */
     public Optional<Engagement> findOwnEngagement(String clientUserId) {
-        return engagementRepo.findAllByClientUserIdOrderByCreatedAtDesc(clientUserId).stream()
+        return brands.activeEngagements(clientUserId).stream()
             .filter(e -> e.getStatus() == Engagement.Status.DONE
                 && e.getPaymentStatus() == Engagement.PaymentStatus.PAID
                 && e.getChosenDirection() != null)

@@ -25,4 +25,16 @@ public interface ClientWorkspaceProvider {
     default void restoreVersion(String workItemId, String variantKey, int versionNumber, String clientUserId) {
         throw new UnsupportedOperationException("Restoring versions is not offered here");
     }
+
+    /**
+     * The separate workspaces this client works in (for Genesis Brands, each brand they design),
+     * the active one marked. {@link #listMine} and every other client screen show only the active
+     * one. Optional: a tenant without workspaces returns none and the switcher never shows.
+     */
+    default List<Space> spaces(String clientUserId) {
+        return List.of();
+    }
+
+    /** One workspace: an id the provider recognises, its name, an optional status line. */
+    record Space(String id, String name, String detail, boolean active) {}
 }

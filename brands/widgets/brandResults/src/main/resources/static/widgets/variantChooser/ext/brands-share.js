@@ -63,15 +63,17 @@ function injectShareButtons(container, workItemId, simulate) {
       '</svg><span class="vc-share-btn-label">Share</span>';
 
     shareBtn.onclick = () => {
+      // The chooser marks each card with its work item; a configured one is only the fallback.
+      const itemId = card.dataset.item || workItemId;
       if (simulate) {
         showToast(container, 'Share link available once brand directions are ready.', false);
         return;
       }
-      if (!workItemId) {
+      if (!itemId) {
         showToast(container, 'Share link not available yet.', true);
         return;
       }
-      const url = window.location.origin + '/share/' + encodeURIComponent(workItemId) + '/' + encodeURIComponent(directionKey);
+      const url = window.location.origin + '/share/' + encodeURIComponent(itemId) + '/' + encodeURIComponent(directionKey);
       if (navigator.clipboard) {
         navigator.clipboard.writeText(url).then(
           () => showToast(container, 'Link copied!', false),

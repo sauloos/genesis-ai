@@ -1,6 +1,7 @@
 package ai.genesisbrands.config;
 
 import ai.genesisbrands.controller.ClientWorkspaceController;
+import ai.genesisbrands.repository.ClientUserRepository;
 import ai.genesisbrands.security.ClientAuthHelper;
 import ai.genesisbrands.service.ClientVariantChooser;
 import ai.genesisbrands.service.ClientWorkspaceProvider;
@@ -24,8 +25,9 @@ public class ClientWorkspaceConfiguration {
     public ClientWorkspaceController clientWorkspaceController(
         ClientWorkspaceProvider provider,
         ClientAuthHelper clientAuthHelper,
-        ObjectProvider<ClientVariantChooser> chooser
+        ObjectProvider<ClientVariantChooser> chooser,
+        ClientUserRepository users
     ) {
-        return new ClientWorkspaceController(provider, clientAuthHelper, chooser.getIfAvailable());
+        return new ClientWorkspaceController(provider, clientAuthHelper, chooser.getIfAvailable(), users);
     }
 }

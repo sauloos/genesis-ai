@@ -28,6 +28,11 @@ public class AgentRegenerationJob {
     @Column(columnDefinition = "TEXT")
     private String feedback;
 
+    /** Why the client discarded this draft, if they said; the next regeneration of the same
+     *  agent and direction is told, so it does not repeat what was turned down. */
+    @Column(name = "rejection_note", columnDefinition = "TEXT")
+    private String rejectionNote;
+
     /** SLOT (default): overwrites the agent's one canonical output for this
      *  (engagementId, direction, agentId). CREATE: appends a new asset instance instead —
      *  for future non-cascade-coupled agents (flyers, banners, signage). No CREATE-mode

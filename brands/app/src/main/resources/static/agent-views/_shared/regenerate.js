@@ -88,10 +88,11 @@ export async function approveRegeneration(engagementId, jobId) {
   return res.json();
 }
 
-export async function discardRegeneration(engagementId, jobId) {
+export async function discardRegeneration(engagementId, jobId, note) {
   const res = await fetch(`/api/engagements/${engagementId}/agents/regenerations/${jobId}/reject`, {
     method: 'POST',
-    headers: HEADERS,
+    headers: { ...HEADERS, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ note: note || null }),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
@@ -113,6 +114,9 @@ export function renderApprovalGate(container, { engagementId, job, renderDraft, 
   container.innerHTML = `
     <div class="av-approval-banner">Draft ready for review — nothing has changed yet.</div>
     <div class="av-approval-preview"></div>
+    <label class="av-discard-note-label">Not right? Say why, and the next draft will avoid it (optional)
+      <textarea class="av-discard-note" rows="2" maxlength="2000"></textarea>
+    </label>
     <div class="av-approval-footer">
       <button class="av-approve" type="button">Approve</button>
       <button class="av-discard" type="button">Discard</button>
@@ -143,7 +147,7 @@ export function renderApprovalGate(container, { engagementId, job, renderDraft, 
     disable(true);
     status.textContent = 'Discarding…';
     try {
-      await discardRegeneration(engagementId, job.id);
+      await discardRegeneration(engagementId, job.id, container.querySelector('.av-discard-note').value.trim());
       await onDiscard?.();
     } catch (err) {
       disable(false);

@@ -344,4 +344,14 @@ public class ConsultantService {
         msg.setSource(source);
         messageRepo.save(msg);
     }
+
+    /** At most four one-tap questions for an empty chat about this subject; never fails the chat. */
+    public List<String> suggestedPrompts(String subjectId) {
+        try {
+            return subjectProvider.suggestedPrompts(subjectId).stream()
+                .filter(p -> p != null && !p.isBlank()).limit(4).toList();
+        } catch (RuntimeException e) {
+            return List.of();
+        }
+    }
 }

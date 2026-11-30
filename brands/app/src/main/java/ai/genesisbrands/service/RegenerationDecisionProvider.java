@@ -76,7 +76,7 @@ public class RegenerationDecisionProvider implements ClientDecisionProvider {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Decision not found");
         }
         if (verdict == DecisionVerdict.APPROVE) regenerationService.approve(jobId, clientUserId);
-        else regenerationService.reject(jobId, clientUserId);
+        else regenerationService.reject(jobId, clientUserId, feedback);
     }
 
     private List<AgentRegenerationJob> visibleJobs(String clientUserId) {

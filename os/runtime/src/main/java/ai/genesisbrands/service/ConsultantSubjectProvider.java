@@ -23,4 +23,12 @@ public interface ConsultantSubjectProvider {
     ConsultantSubjectSummary create(String name, String industry, String audience, String brief);
 
     void delete(String subjectId);
+
+    /**
+     * A few questions worth asking about this subject, shown as one-tap prompts when a chat is
+     * empty. Optional: a tenant that offers none returns an empty list and no chips show.
+     */
+    default List<String> suggestedPrompts(String subjectId) {
+        return List.of();
+    }
 }

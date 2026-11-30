@@ -29,8 +29,20 @@ public class ClientAuthController {
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@RequestBody AuthRequest req,
                                                   HttpServletResponse res) {
+        // The login widget checks these too; the server is the one that counts.
+        String email = req.email() == null ? "" : req.email().trim();
+        if (email.isEmpty() || email.length() > 254 || !email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
+            return ResponseEntity.badRequest().body(new AuthResponse(null, null, null, "Enter a valid email address."));
+        }
+        if (req.password() == null || req.password().length() < PasswordResetService.MIN_PASSWORD_LENGTH) {
+            return ResponseEntity.badRequest().body(new AuthResponse(null, null, null,
+                "Password must be at least " + PasswordResetService.MIN_PASSWORD_LENGTH + " characters."));
+        }
+        if (req.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            return ResponseEntity.badRequest().body(new AuthResponse(null, null, null, "Password must be at most 72 characters."));
+        }
         try {
-            ClientUser user = authService.register(req.email(), req.name(), req.password());
+            ClientUser user = authService.register(email, req.name(), req.password());
             String token = authService.createSession(user.getId());
             setSessionCookie(res, token);
             return ResponseEntity.status(HttpStatus.CREATED)
