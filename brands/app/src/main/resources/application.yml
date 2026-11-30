@@ -74,6 +74,9 @@ springdoc:
 genesis:
   environment: ${APP_ENV:dev}
   fulfilment:
+    generation:
+      # Layer 1 rubric appended to every <agent>-evaluator review (an on_demand module).
+      rubric-module: evaluation/asset-design-rubric.yaml
     kits:
       # Starter-kit sector matching (EngagementStarterKitSelector). Keys are the sector tags used on
       # kit items (deploy/seed-print-catalogue.py); the key itself always matches, these add words.
@@ -126,10 +129,6 @@ genesis:
       system-prompt: agents/_shared/asset-design-evaluator.md
     office-templates-evaluator:
       system-prompt: agents/_shared/asset-design-evaluator.md
-  fulfilment:
-    generation:
-      # Layer 1 rubric appended to every <agent>-evaluator review (an on_demand module).
-      rubric-module: evaluation/asset-design-rubric.yaml
   brand-book:
     # Printed brand book (Lulu sizes). Config only: the brand-book agent renders screen PDFs today;
     # a print run uses these through the layout engine's PrintSpec shape.
