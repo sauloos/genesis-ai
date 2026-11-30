@@ -128,14 +128,20 @@ public class ProductPhotoService {
      * multiplied design would vanish, so it is laid on normally there.
      */
     public byte[] composite(ProductPhoto p, byte[] designPng, String colour) throws IOException {
+        return composite(p, designPng, colour, area(p), transform(p));
+    }
+
+    /** As above with a print area and settings that are not saved yet (the admin preview). */
+    public byte[] composite(ProductPhoto p, byte[] designPng, String colour,
+                            MockupCompositor.Area area, MockupCompositor.Transform transform) throws IOException {
         Color c = recolourable(p) ? parseHex(colour) : null;
         BufferedImage base = c == null ? base(p) : recoloured(p, c);
         BufferedImage design = MockupCompositor.read(designPng);
-        MockupCompositor.Transform tr = transform(p);
+        MockupCompositor.Transform tr = transform;
         if (c != null && "multiply".equalsIgnoreCase(tr.blend()) && ProductMask.luminance(c) < DARK) {
             tr = new MockupCompositor.Transform(tr.fit(), tr.rotate(), tr.opacity(), "normal");
         }
-        BufferedImage out = MockupCompositor.composite(base, design, area(p), tr);
+        BufferedImage out = MockupCompositor.composite(base, design, area, tr);
         return MockupCompositor.encode(out, "jpg");
     }
 

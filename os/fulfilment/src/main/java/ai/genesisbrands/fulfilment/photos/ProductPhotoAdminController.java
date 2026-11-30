@@ -287,6 +287,33 @@ public class ProductPhotoAdminController {
             .body(service.composite(p, sampleDesign(ratio), colour));
     }
 
+    public record PreviewBody(JsonNode printArea, JsonNode transform) {}
+
+    /** The preview with the print area and settings on screen, before they are saved. */
+    @PostMapping("/{id}/preview")
+    public ResponseEntity<byte[]> previewUnsaved(@PathVariable String id, @RequestParam(required = false) String colour,
+                                                 @RequestBody PreviewBody body, HttpServletRequest req) throws IOException {
+        admin.require(req);
+        ProductPhoto p = photos.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (p.getImageKey() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        MockupCompositor.Area a;
+        if (body.printArea() != null && !body.printArea().isNull()) {
+            List<String> errors = validateArea(body.printArea(), p);
+            if (!errors.isEmpty()) throw bad(String.join(" ", errors));
+            a = MockupCompositor.Area.from(json.convertValue(body.printArea(), new TypeReference<Map<String, Object>>() {}));
+        } else if (p.getPrintAreaJson() != null) {
+            a = service.area(p);
+        } else {
+            throw bad("Mark where the design goes first.");
+        }
+        MockupCompositor.Transform tr = body.transform() != null && body.transform().isObject()
+            ? MockupCompositor.transform(json.convertValue(body.transform(), new TypeReference<Map<String, Object>>() {}))
+            : service.transform(p);
+        double ratio = a.w() > 0 && a.h() > 0 ? a.w() / a.h() : 1;
+        return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).cacheControl(CacheControl.noStore())
+            .body(service.composite(p, sampleDesign(ratio), colour, a, tr));
+    }
+
     // ── Product mask: where the product is, so it can be shown in every colour it is sold in ──
 
     @GetMapping("/{id}/mask")

@@ -298,10 +298,30 @@ function photoCard(p) {
     previewBox.hidden = v !== 'preview';
     previewBar.hidden = !p.maskUrl;
     if (v === 'mask') paintMask();
-    if (v === 'preview') {
-      const c = p.maskUrl ? previewColour() : null;
-      previewImg.src = `${BASE}/${encodeURIComponent(p.id)}/preview?t=${Date.now()}${c ? '&colour=' + encodeURIComponent(c) : ''}`;
-    }
+    if (v === 'preview') paintPreview();
+  }
+  // The preview shows the print area and settings as they are on screen, saved or not.
+  let previewUrl = null, previewSeq = 0;
+  async function paintPreview() {
+    const seq = ++previewSeq;
+    const c = p.maskUrl ? previewColour() : null;
+    errors.innerHTML = '';
+    try {
+      const r = await fetch(`${BASE}/${encodeURIComponent(p.id)}/preview${c ? '?colour=' + encodeURIComponent(c) : ''}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ printArea: currentArea(), transform: currentTransform() })
+      });
+      if (!r.ok) {
+        let msg = 'The preview could not be made.';
+        try { const b = await r.json(); msg = b.message || b.error || msg; } catch (_) { /* not JSON */ }
+        throw new Error(msg);
+      }
+      const url = URL.createObjectURL(await r.blob());
+      if (seq !== previewSeq) { URL.revokeObjectURL(url); return; }
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = url;
+      previewImg.src = url;
+    } catch (e) { if (seq === previewSeq) showErrors(errors, e); }
   }
   tabs.onclick = e => { const b = e.target.closest('button[data-v]'); if (b) setView(b.dataset.v); };
   setView(p.maskStatus === 'GENERATING' || p.maskStatus === 'FAILED' ? 'mask' : 'edit');
@@ -451,22 +471,29 @@ function photoCard(p) {
     draw();
   };
   right.querySelector('[data-act=del]').onclick = () => remove(p);
-  right.querySelector('[data-act=save]').onclick = async () => {
-    errors.innerHTML = '';
+  function currentArea() {
     const rc = c => [Math.round(c[0]), Math.round(c[1])];
     const area = mode === 'box' ? roundRect(rect)
       : { ...roundRect(shapeBounds(corners, mode === 'curve' ? offs : null)), corners: corners.map(rc) };
     if (mode === 'curve') area.bends = surface(corners, offs).bends.map(rc);
+    return area;
+  }
+  function currentTransform() {
+    return {
+      fit: right.querySelector(`#${tid}-fit`).value,
+      blend: right.querySelector(`#${tid}-blend`).value,
+      opacity: Number(right.querySelector(`#${tid}-op`).value),
+      rotate: Number(right.querySelector(`#${tid}-rot`).value)
+    };
+  }
+  right.addEventListener('change', () => { if (currentView === 'preview') paintPreview(); });
+  right.querySelector('[data-act=save]').onclick = async () => {
+    errors.innerHTML = '';
     const body = {
       label: right.querySelector(`#${tid}-label`).value,
       templateId: right.querySelector(`#${tid}-tpl`).value,
-      printArea: area,
-      transform: {
-        fit: right.querySelector(`#${tid}-fit`).value,
-        blend: right.querySelector(`#${tid}-blend`).value,
-        opacity: Number(right.querySelector(`#${tid}-op`).value),
-        rotate: Number(right.querySelector(`#${tid}-rot`).value)
-      },
+      printArea: currentArea(),
+      transform: currentTransform(),
       sortOrder: Number(right.querySelector(`#${tid}-order`).value) || 0,
       active: right.querySelector(`#${tid}-active`).checked
     };
