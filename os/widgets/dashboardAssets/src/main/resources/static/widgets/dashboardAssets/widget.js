@@ -143,7 +143,11 @@ function sampleLibrary() {
   const alternates = [
     { workItemId: 'w', key: 'ANCHORED', label: 'Anchored', descriptor: 'Keeps what people already know you for.',
       previewUrl: null, colour: null, assetCount: 3, locked: false, offer: null, chosenKey: 'EVOLVED', chosenLabel: 'Evolved',
-      logoUrl: null, logoSvg: sampleSvg('logo') },
+      logoUrl: null, logoSvg: sampleSvg('logo'),
+      entries: [
+        e({ id: 's-alt-book', source: 'deliverable', label: 'Anchored Brand Book', kind: 'pdf', stage: 'Design', group: 'design', inlineSvg: sampleSvg('book'), formats: [f('pdf', 'application/pdf')], workItemId: 'w', direction: 'ANCHORED' }),
+        e({ id: 's-alt-logo', source: 'deliverable', label: 'Anchored Logo', kind: 'image', stage: 'Design', group: 'design', inlineSvg: sampleSvg('logo'), formats: [f('zip', 'application/zip')], workItemId: 'w', direction: 'ANCHORED' }),
+      ] },
     { workItemId: 'w', key: 'DISRUPTIVE', label: 'Disruptive', descriptor: 'A clean break, louder and bolder.',
       previewUrl: null, colour: null, assetCount: 0, locked: true,
       offer: { priceLabel: '$49', priceCents: 4900, currency: 'usd', url: '#' }, chosenKey: 'EVOLVED', chosenLabel: 'Evolved' },
@@ -508,8 +512,10 @@ function updatedLabel(iso) {
 // -- Lightbox ---------------------------------------------------------------------------
 // A modal viewer over the visible entries that have a picture: Escape closes and focus goes
 // back to the tile, the arrow keys move between items, Download sits inside.
-function openLightbox(state, entry, opener) {
-  const items = (state.shown || []).filter(e => !e.locked && hasImage(e));
+// `list` pages through other entries than the visible kit (an alternate direction's files);
+// those are not in the kit, so they offer no Refine.
+function openLightbox(state, entry, opener, list) {
+  const items = (list || state.shown || []).filter(e => !e.locked && hasImage(e));
   let index = Math.max(0, items.findIndex(e => e.id === entry.id));
   if (!items.length) { openDrawer(state, entry); return; }
 
@@ -534,6 +540,7 @@ function openLightbox(state, entry, opener) {
   const details = button('Details', 'dass-btn', () => { const e = items[index]; close(); openDrawer(state, e); });
   const look = button('Look inside', 'dass-btn', () => { const e = items[index]; close(); openBook(state, e); });
   const refine = refineButton(state, () => items[index], () => close());
+  if (list) refine.hidden = true;
   const closeBtn = button('×', 'dass-btn dass-lb-close', () => close());
   closeBtn.setAttribute('aria-label', 'Close');
   const head = el('div', 'dass-lb-head');
@@ -673,16 +680,24 @@ async function switchTo(alt) {
   location.reload();
 }
 
+/** The alternate's own files that have a picture: what its tile shows and View pages through. */
+function altFiles(alt) {
+  return alt.locked ? [] : (alt.entries || []).filter(e => !e.locked && hasImage(e));
+}
+
 function buildAlternate(state, alt) {
-  const tile = el('article', 'dass-alt' + (alt.locked ? ' dass-alt-locked' : ''));
+  const files = altFiles(alt);
+  const tile = el('article', 'dass-alt' + (alt.locked ? ' dass-alt-locked' : '') + (files.length ? ' dass-alt-files' : ''));
   tile.setAttribute('aria-label', `${alt.label} direction, ${alt.locked ? 'locked' : 'alternative'}`);
-  const thumb = el('div', 'dass-thumb dass-alt-thumb');
-  // The direction's logo says the most at a glance; its brand book cover when it has none.
-  const hasLogo = !!(alt.logoUrl || alt.logoSvg);
-  paintPreview(thumb, hasLogo
-    ? { kind: 'image', thumbnailUrl: alt.logoUrl, inlineSvg: alt.logoSvg, locked: alt.locked }
-    : { kind: 'pdf', thumbnailUrl: alt.previewUrl, locked: alt.locked }, state.simulate);
-  tile.appendChild(thumb);
+  if (!files.length) {
+    const thumb = el('div', 'dass-thumb dass-alt-thumb');
+    // The direction's logo says the most at a glance; its brand book cover when it has none.
+    const hasLogo = !!(alt.logoUrl || alt.logoSvg);
+    paintPreview(thumb, hasLogo
+      ? { kind: 'image', thumbnailUrl: alt.logoUrl, inlineSvg: alt.logoSvg, locked: alt.locked }
+      : { kind: 'pdf', thumbnailUrl: alt.previewUrl, locked: alt.locked }, state.simulate);
+    tile.appendChild(thumb);
+  }
 
   const body = el('div', 'dass-alt-body');
   const row = el('div', 'dass-alt-row');
@@ -700,15 +715,34 @@ function buildAlternate(state, alt) {
   const actions = el('div', 'dass-alt-actions');
   const lookMsg = el('p', 'dass-alt-msg');
   lookMsg.setAttribute('role', 'status');
-  const look = button('Look inside', 'dass-btn', async () => {
-    if (state.simulate) { lookMsg.textContent = 'Preview: the brand book opens here.'; return; }
-    look.disabled = true;
-    try { await lookInside(alt.workItemId, alt.key); }
-    catch (_) { lookMsg.textContent = 'The preview is not available right now.'; }
-    finally { look.disabled = false; }
-  });
-  look.setAttribute('aria-label', `Look inside ${alt.label}`);
-  actions.appendChild(look);
+  if (files.length) {
+    // Its files, each opening the same pop-up as the kit's own; a brand book has Look inside there.
+    const strip = el('div', 'dass-alt-strip');
+    files.forEach(f => {
+      const fileBtn = el('button', 'dass-alt-file');
+      fileBtn.type = 'button';
+      fileBtn.setAttribute('aria-label', `View ${f.label}`);
+      const pic = el('div', 'dass-thumb dass-alt-file-pic');
+      paintPreview(pic, f, state.simulate);
+      fileBtn.append(pic, el('span', 'dass-alt-file-label', f.label));
+      fileBtn.addEventListener('click', () => openLightbox(state, f, fileBtn, files));
+      strip.appendChild(fileBtn);
+    });
+    body.appendChild(strip);
+    const view = button('View', 'dass-btn', () => openLightbox(state, files[0], view, files));
+    view.setAttribute('aria-label', `View ${alt.label}`);
+    actions.appendChild(view);
+  } else {
+    const look = button('Look inside', 'dass-btn', async () => {
+      if (state.simulate) { lookMsg.textContent = 'Preview: the brand book opens here.'; return; }
+      look.disabled = true;
+      try { await lookInside(alt.workItemId, alt.key); }
+      catch (_) { lookMsg.textContent = 'The preview is not available right now.'; }
+      finally { look.disabled = false; }
+    });
+    look.setAttribute('aria-label', `Look inside ${alt.label}`);
+    actions.appendChild(look);
+  }
   if (alt.locked) {
     if (alt.offer && alt.offer.url) {
       const a = el('a', 'dass-btn', alt.offer.priceLabel ? `Unlock for ${alt.offer.priceLabel}` : `Unlock ${alt.label}`);
@@ -728,7 +762,7 @@ function buildAlternate(state, alt) {
       confirmBox.querySelector('button').focus();
     });
     actions.appendChild(use);
-    if (alt.assetCount) actions.appendChild(el('span', 'dass-alt-count', `${alt.assetCount} file${alt.assetCount === 1 ? '' : 's'} kept`));
+    if (alt.assetCount && !files.length) actions.appendChild(el('span', 'dass-alt-count', `${alt.assetCount} file${alt.assetCount === 1 ? '' : 's'} kept`));
 
     const confirmBox = el('div', 'dass-alt-confirm');
     confirmBox.hidden = true;

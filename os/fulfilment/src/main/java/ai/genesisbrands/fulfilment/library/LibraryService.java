@@ -69,10 +69,17 @@ public class LibraryService {
      *
      * @param colour     a {@code #rrggbb} chip from the variant's palette, or null
      * @param assetCount how many files it has
+     * @param entries    its files as brand kit entries (the shelf shows them and pages through
+     *                   them in the viewer); empty for a locked one
      */
     public record Alternate(String workItemId, String key, String label, String descriptor, String previewUrl,
                             String colour, int assetCount, boolean locked, ClientWorkItem.Offer offer,
-                            String chosenKey, String chosenLabel, String logoUrl, String logoSvg) {}
+                            String chosenKey, String chosenLabel, String logoUrl, String logoSvg,
+                            List<LibraryEntry> entries) {
+        public Alternate {
+            entries = entries == null ? List.of() : entries;
+        }
+    }
 
     /**
      * A work item that has nothing to download: still being made, or failed. {@code past} marks
@@ -245,7 +252,8 @@ public class LibraryService {
             v.locked() ? 0 : v.assets().size(), v.locked(), v.locked() ? v.offer() : null,
             chosen == null ? null : chosen.key(), chosen == null ? null : variantName(chosen),
             logo == null ? null : (logo.thumbnailUrl() != null ? logo.thumbnailUrl() : logo.previewUrl()),
-            logo == null ? null : logo.inlineSvg());
+            logo == null ? null : logo.inlineSvg(),
+            v.locked() ? List.of() : deliverableEntries(new VariantRef(ref.item, v, true)));
     }
 
     /** The direction's own client-facing name (its Decision label) when it has one, else its key. */
