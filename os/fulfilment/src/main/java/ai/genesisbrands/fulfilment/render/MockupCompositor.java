@@ -33,41 +33,75 @@ public final class MockupCompositor {
 
     /**
      * A print area on the base image, in its pixels. {@code corners}, when present, is 8 numbers:
-     * x,y of the top-left, top-right, bottom-right and bottom-left corners.
+     * x,y of the top-left, top-right, bottom-right and bottom-left corners. {@code bends}, only
+     * with corners, is 8 numbers: the point halfway along the top, right, bottom and left edges
+     * that each edge bows through, for a curved surface (a cap's front panel, a mug's side).
      */
-    public record Area(double x, double y, double w, double h, double[] corners) {
+    public record Area(double x, double y, double w, double h, double[] corners, double[] bends) {
         public Area(double x, double y, double w, double h) {
-            this(x, y, w, h, null);
+            this(x, y, w, h, null, null);
+        }
+
+        public Area(double x, double y, double w, double h, double[] corners) {
+            this(x, y, w, h, corners, null);
         }
 
         public boolean quad() {
             return corners != null && corners.length == 8;
         }
 
-        /** Reads {@code {x, y, w, h, corners?: [[x,y] ×4]}}; a quad's bounding box fills x/y/w/h when they are missing. */
+        public boolean curved() {
+            return quad() && bends != null && bends.length == 8;
+        }
+
+        /**
+         * Reads {@code {x, y, w, h, corners?: [[x,y] ×4], bends?: [[x,y] ×4]}}; the shape's
+         * bounding box fills x/y/w/h when they are missing.
+         */
         public static Area from(Map<?, ?> m) {
-            double[] c = null;
-            if (m.get("corners") instanceof List<?> pts && pts.size() == 4) {
-                c = new double[8];
-                for (int i = 0; i < 4; i++) {
-                    if (!(pts.get(i) instanceof List<?> p) || p.size() != 2
-                        || !(p.get(0) instanceof Number px) || !(p.get(1) instanceof Number py)) {
-                        c = null;
-                        break;
-                    }
-                    c[i * 2] = px.doubleValue();
-                    c[i * 2 + 1] = py.doubleValue();
+            double[] c = points(m.get("corners"));
+            double[] b = c == null ? null : points(m.get("bends"));
+            double x = num(m, "x"), y = num(m, "y"), w = num(m, "w"), h = num(m, "h");
+            if (c != null && (b != null || w <= 0 || h <= 0)) {
+                double[] bb = bounds(c, b);
+                x = bb[0]; y = bb[1]; w = bb[2]; h = bb[3];
+            }
+            return new Area(x, y, w, h, c, b);
+        }
+
+        /** Four [x,y] pairs as 8 numbers, or null when the value is not exactly that. */
+        static double[] points(Object v) {
+            if (!(v instanceof List<?> pts) || pts.size() != 4) return null;
+            double[] c = new double[8];
+            for (int i = 0; i < 4; i++) {
+                if (!(pts.get(i) instanceof List<?> p) || p.size() != 2
+                    || !(p.get(0) instanceof Number px) || !(p.get(1) instanceof Number py)) {
+                    return null;
+                }
+                c[i * 2] = px.doubleValue();
+                c[i * 2 + 1] = py.doubleValue();
+            }
+            return c;
+        }
+
+        /** The bounding box {x, y, w, h} of the shape, sampling its edges when they bend. */
+        public static double[] bounds(double[] corners, double[] bends) {
+            double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+            for (int i = 0; i < 4; i++) {
+                minX = Math.min(minX, corners[i * 2]); maxX = Math.max(maxX, corners[i * 2]);
+                minY = Math.min(minY, corners[i * 2 + 1]); maxY = Math.max(maxY, corners[i * 2 + 1]);
+            }
+            if (bends == null) return new double[]{minX, minY, maxX - minX, maxY - minY};
+            Surface s = new Surface(corners, bends);
+            for (int i = 0; i <= 24; i++) {
+                double t = i / 24.0;
+                for (double[] uv : new double[][]{{t, 0}, {1, t}, {t, 1}, {0, t}}) {
+                    double[] p = s.at(uv[0], uv[1]);
+                    minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+                    minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
                 }
             }
-            double x = num(m, "x"), y = num(m, "y"), w = num(m, "w"), h = num(m, "h");
-            if (c != null && (w <= 0 || h <= 0)) {
-                double minX = Math.min(Math.min(c[0], c[2]), Math.min(c[4], c[6]));
-                double maxX = Math.max(Math.max(c[0], c[2]), Math.max(c[4], c[6]));
-                double minY = Math.min(Math.min(c[1], c[3]), Math.min(c[5], c[7]));
-                double maxY = Math.max(Math.max(c[1], c[3]), Math.max(c[5], c[7]));
-                x = minX; y = minY; w = maxX - minX; h = maxY - minY;
-            }
-            return new Area(x, y, w, h, c);
+            return new double[]{minX, minY, maxX - minX, maxY - minY};
         }
 
         private static double num(Map<?, ?> m, String k) {
@@ -155,29 +189,119 @@ public final class MockupCompositor {
     }
 
     /**
-     * Warps the design onto the area's quad. The design is first fitted into a flat rectangle
-     * the quad's average width and height (so it keeps its proportions), then each pixel of the
-     * quad's bounding box is mapped back through the inverse homography and sampled bilinearly;
-     * points outside the design are transparent, which also softens its edges.
+     * The surface a quad or curved area describes: {@link #at} maps (u, v) in the unit square to
+     * photo pixels. Its base is the corners' homography (perspective). Each bent edge adds a
+     * parabolic bulge that is zero at the corners and passes through the edge's bend point at
+     * its middle, and the four bulges are blended across the surface (a Coons patch of edge
+     * displacements), so with no bends it is exactly the homography.
+     */
+    static final class Surface {
+        private final double[] h;
+        private final double[] inv;
+        /** Bulge vectors at each edge's middle: top, right, bottom, left (x, y each). */
+        private final double[] d = new double[8];
+
+        Surface(double[] corners, double[] bends) {
+            h = squareToQuad(corners);
+            inv = invert(h);
+            if (bends != null) {
+                double[][] mids = {{0.5, 0}, {1, 0.5}, {0.5, 1}, {0, 0.5}};
+                for (int i = 0; i < 4; i++) {
+                    double[] m = project(mids[i][0], mids[i][1]);
+                    d[i * 2] = bends[i * 2] - m[0];
+                    d[i * 2 + 1] = bends[i * 2 + 1] - m[1];
+                }
+            }
+        }
+
+        private double[] project(double u, double v) {
+            double den = h[6] * u + h[7] * v + h[8];
+            return new double[]{(h[0] * u + h[1] * v + h[2]) / den, (h[3] * u + h[4] * v + h[5]) / den};
+        }
+
+        double[] at(double u, double v) {
+            double[] p = project(u, v);
+            double bu = 4 * u * (1 - u), bv = 4 * v * (1 - v);
+            double wt = (1 - v) * bu, wr = u * bv, wb = v * bu, wl = (1 - u) * bv;
+            p[0] += wt * d[0] + wr * d[2] + wb * d[4] + wl * d[6];
+            p[1] += wt * d[1] + wr * d[3] + wb * d[5] + wl * d[7];
+            return p;
+        }
+
+        /** (u, v) for a photo pixel by Newton's method from the homography's answer; null when it does not settle. */
+        double[] uv(double x, double y, double[] guess) {
+            double u, v;
+            if (guess != null) {
+                u = guess[0];
+                v = guess[1];
+            } else {
+                double den = inv[6] * x + inv[7] * y + inv[8];
+                if (den == 0) return null;
+                u = (inv[0] * x + inv[1] * y + inv[2]) / den;
+                v = (inv[3] * x + inv[4] * y + inv[5]) / den;
+            }
+            final double e = 1e-4;
+            for (int i = 0; i < 12; i++) {
+                double[] p = at(u, v);
+                double fx = p[0] - x, fy = p[1] - y;
+                if (fx * fx + fy * fy < 1e-4) return new double[]{u, v};
+                double[] pu = at(u + e, v), pv = at(u, v + e);
+                double a = (pu[0] - p[0]) / e, b = (pv[0] - p[0]) / e;
+                double c = (pu[1] - p[1]) / e, dd = (pv[1] - p[1]) / e;
+                double det = a * dd - b * c;
+                if (Math.abs(det) < 1e-12) return null;
+                u -= (dd * fx - b * fy) / det;
+                v -= (-c * fx + a * fy) / det;
+                if (Math.abs(u) > 4 || Math.abs(v) > 4) return null;
+            }
+            double[] p = at(u, v);
+            return Math.hypot(p[0] - x, p[1] - y) < 0.5 ? new double[]{u, v} : null;
+        }
+
+        /** Average length of the opposite edges, following their bends. */
+        double[] size() {
+            return new double[]{(length(true, 0) + length(true, 1)) / 2, (length(false, 0) + length(false, 1)) / 2};
+        }
+
+        private double length(boolean horizontal, double fixed) {
+            double len = 0;
+            double[] prev = horizontal ? at(0, fixed) : at(fixed, 0);
+            for (int i = 1; i <= 32; i++) {
+                double t = i / 32.0;
+                double[] p = horizontal ? at(t, fixed) : at(fixed, t);
+                len += Math.hypot(p[0] - prev[0], p[1] - prev[1]);
+                prev = p;
+            }
+            return len;
+        }
+    }
+
+    /**
+     * Warps the design onto the area's surface. The design is first fitted into a flat rectangle
+     * the surface's average width and height (so it keeps its proportions), then each pixel of
+     * the surface's bounding box is mapped back to (u, v) and sampled bilinearly; points outside
+     * the design are transparent, which also softens its edges.
      */
     private static BufferedImage warp(BufferedImage design, Area area, String fit, int bw, int bh) {
-        double[] c = area.corners();
-        double vw = (dist(c, 0, 1) + dist(c, 3, 2)) / 2;
-        double vh = (dist(c, 0, 3) + dist(c, 1, 2)) / 2;
+        Surface s = new Surface(area.corners(), area.curved() ? area.bends() : null);
+        double[] size = s.size();
+        double vw = size[0], vh = size[1];
         BufferedImage layer = new BufferedImage(bw, bh, BufferedImage.TYPE_INT_ARGB);
         if (vw < 1 || vh < 1) return layer;
         double[] r = place(design.getWidth(), design.getHeight(), 0, 0, vw, vh, fit);
-        double[] inv = invert(squareToQuad(c));
-        int x0 = clamp((int) Math.floor(area.x()), 0, bw - 1), x1 = clamp((int) Math.ceil(area.x() + area.w()), 0, bw - 1);
-        int y0 = clamp((int) Math.floor(area.y()), 0, bh - 1), y1 = clamp((int) Math.ceil(area.y() + area.h()), 0, bh - 1);
+        double[] box = Area.bounds(area.corners(), area.curved() ? area.bends() : null);
+        int x0 = clamp((int) Math.floor(box[0]), 0, bw - 1), x1 = clamp((int) Math.ceil(box[0] + box[2]), 0, bw - 1);
+        int y0 = clamp((int) Math.floor(box[1]), 0, bh - 1), y1 = clamp((int) Math.ceil(box[1] + box[3]), 0, bh - 1);
         double sx = design.getWidth() / r[2], sy = design.getHeight() / r[3];
+        boolean curved = area.curved();
         for (int py = y0; py <= y1; py++) {
+            double[] last = null;
             for (int px = x0; px <= x1; px++) {
-                double X = px + 0.5, Y = py + 0.5;
-                double den = inv[6] * X + inv[7] * Y + inv[8];
-                if (den == 0) continue;
-                double u = (inv[0] * X + inv[1] * Y + inv[2]) / den;
-                double v = (inv[3] * X + inv[4] * Y + inv[5]) / den;
+                double[] uv = s.uv(px + 0.5, py + 0.5, null);
+                if (curved && uv == null && last != null) uv = s.uv(px + 0.5, py + 0.5, last);
+                last = uv;
+                if (uv == null) continue;
+                double u = uv[0], v = uv[1];
                 if (u < 0 || u > 1 || v < 0 || v > 1) continue;
                 double dx = (u * vw - r[0]) * sx - 0.5;
                 double dy = (v * vh - r[1]) * sy - 0.5;
@@ -186,10 +310,6 @@ public final class MockupCompositor {
             }
         }
         return layer;
-    }
-
-    private static double dist(double[] c, int a, int b) {
-        return Math.hypot(c[a * 2] - c[b * 2], c[a * 2 + 1] - c[b * 2 + 1]);
     }
 
     private static int clamp(int v, int lo, int hi) {

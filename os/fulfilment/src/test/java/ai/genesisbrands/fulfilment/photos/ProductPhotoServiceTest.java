@@ -127,6 +127,14 @@ class ProductPhotoServiceTest {
         assertThat(c.validateArea(json.valueToTree(Map.of("corners",
             List.of(List.of(10, 10), List.of(200, 20), List.of(210, 300), List.of(5, 290)))), p)).isEmpty();
         assertThat(c.validateArea(json.valueToTree(Map.of("corners", List.of(List.of(10, 10)))), p)).isNotEmpty();
+        var corners = List.of(List.of(100, 100), List.of(400, 100), List.of(400, 300), List.of(100, 300));
+        assertThat(c.validateArea(json.valueToTree(Map.of("corners", corners,
+            "bends", List.of(List.of(250, 60), List.of(400, 200), List.of(250, 330), List.of(100, 200)))), p)).isEmpty();
+        assertThat(c.validateArea(json.valueToTree(Map.of("corners", corners,
+            "bends", List.of(List.of(250, -400), List.of(400, 200), List.of(250, 330), List.of(100, 200)))), p))
+            .contains("The print area must stay inside the photo.");
+        assertThat(c.validateArea(json.valueToTree(Map.of("bends", corners)), p)).isNotEmpty();
+        assertThat(c.validateArea(json.valueToTree(Map.of("corners", corners, "bends", List.of(List.of(1, 2)))), p)).isNotEmpty();
     }
 
     @Test

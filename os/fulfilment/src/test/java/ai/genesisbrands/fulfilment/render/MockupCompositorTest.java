@@ -63,6 +63,47 @@ class MockupCompositorTest {
     }
 
     @Test
+    void aCurvedAreaBowsTheDesignAlongItsBentEdges() throws Exception {
+        byte[] base = png(200, 200, Color.WHITE);
+        byte[] design = png(50, 50, Color.BLUE);
+        var corners = java.util.List.of(java.util.List.of(40, 60), java.util.List.of(160, 60),
+            java.util.List.of(160, 160), java.util.List.of(40, 160));
+        // The top edge bows up through (100, 30); the others stay straight (bend = their midpoint).
+        var bends = java.util.List.of(java.util.List.of(100, 30), java.util.List.of(160, 110),
+            java.util.List.of(100, 160), java.util.List.of(40, 110));
+        MockupCompositor.Area a = MockupCompositor.Area.from(java.util.Map.of("corners", corners, "bends", bends));
+        assertThat(a.curved()).isTrue();
+        assertThat(a.y()).isCloseTo(30, org.assertj.core.data.Offset.offset(1.0)); // the box includes the bulge
+        BufferedImage img = ImageIO.read(new ByteArrayInputStream(
+            MockupCompositor.composite(base, design, a, new MockupCompositor.Transform("cover", 0, 1, "normal"))));
+        assertThat(new Color(img.getRGB(100, 40))).isEqualTo(Color.BLUE);   // inside the bulge, above the straight edge
+        assertThat(new Color(img.getRGB(45, 50))).isEqualTo(Color.WHITE);   // the bulge is zero at the corners
+        assertThat(new Color(img.getRGB(100, 120))).isEqualTo(Color.BLUE);
+        assertThat(new Color(img.getRGB(100, 175))).isEqualTo(Color.WHITE);
+    }
+
+    @Test
+    void straightBendsAreTheSameAsPerspective() {
+        double[] c = {80, 40, 120, 40, 160, 160, 40, 160};
+        MockupCompositor.Surface flat = new MockupCompositor.Surface(c, null);
+        double[] mids = new double[8];
+        double[][] at = {{0.5, 0}, {1, 0.5}, {0.5, 1}, {0, 0.5}};
+        for (int i = 0; i < 4; i++) {
+            double[] m = flat.at(at[i][0], at[i][1]);
+            mids[i * 2] = m[0];
+            mids[i * 2 + 1] = m[1];
+        }
+        MockupCompositor.Surface bent = new MockupCompositor.Surface(c, mids);
+        for (double u = 0; u <= 1; u += 0.25) {
+            for (double v = 0; v <= 1; v += 0.25) {
+                assertThat(bent.at(u, v)).containsExactly(flat.at(u, v), org.assertj.core.data.Offset.offset(1e-9));
+            }
+        }
+        double[] uv = bent.uv(100, 100, null);
+        assertThat(bent.at(uv[0], uv[1])).containsExactly(new double[]{100, 100}, org.assertj.core.data.Offset.offset(0.01));
+    }
+
+    @Test
     void aPlainAreaReadsFromJson() {
         MockupCompositor.Area a = MockupCompositor.Area.from(java.util.Map.of("x", 5, "y", 6, "w", 70, "h", 80));
         assertThat(a.quad()).isFalse();

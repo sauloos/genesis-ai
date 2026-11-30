@@ -311,8 +311,18 @@ public class ProductPhotoAdminController {
             errors.add("A perspective area needs exactly four corners.");
             return errors;
         }
-        MockupCompositor.Area a = MockupCompositor.Area.from(m);
+        if (n.has("bends") && !n.has("corners")) {
+            errors.add("A curved area needs its four corners as well as its bends.");
+            return errors;
+        }
+        MockupCompositor.Area a;
+        try {
+            a = MockupCompositor.Area.from(m);
+        } catch (IllegalArgumentException e) {
+            return List.of("The print area's corners do not form a surface.");
+        }
         if (n.has("corners") && !a.quad()) errors.add("Each corner must be a pair of numbers.");
+        if (n.has("bends") && !a.curved()) errors.add("A curved area needs four bend points, each a pair of numbers.");
         if (a.w() < 4 || a.h() < 4) errors.add("The print area is too small.");
         int pw = p.getWidth() == null ? Integer.MAX_VALUE : p.getWidth();
         int ph = p.getHeight() == null ? Integer.MAX_VALUE : p.getHeight();

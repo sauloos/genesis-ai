@@ -19,6 +19,8 @@
   .pp-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .pp-area { fill: color-mix(in srgb, var(--theme-accent) 22%, transparent); stroke: var(--theme-accent); cursor: move; }
   .pp-handle { fill: var(--theme-card-bg, var(--theme-preview-bg)); stroke: var(--theme-accent); cursor: grab; }
+  .pp-bend { fill: var(--theme-accent); }
+  .pp-grid { fill: none; stroke: var(--theme-accent); stroke-opacity: 0.55; stroke-dasharray: 6 6; pointer-events: none; }
   .pp-wait { aspect-ratio: 3 / 2; display: flex; align-items: center; justify-content: center; font-size: 13px;
     color: var(--theme-text-muted); }
   .pp-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
@@ -159,9 +161,17 @@ function photoCard(p) {
   // Area state, in photo pixels.
   const W = p.width || 1536, H = p.height || 1024;
   const a0 = p.printArea || { x: W * 0.3, y: H * 0.3, w: W * 0.4, h: H * 0.4 };
-  let quad = Array.isArray(a0.corners) && a0.corners.length === 4;
+  const hasCorners = Array.isArray(a0.corners) && a0.corners.length === 4;
+  // box: a flat rectangle · quad: four corners (perspective) · curve: four corners plus a bend on each edge
+  let mode = !hasCorners ? 'box' : (Array.isArray(a0.bends) && a0.bends.length === 4 ? 'curve' : 'quad');
   let rect = { x: a0.x, y: a0.y, w: a0.w, h: a0.h };
-  let corners = quad ? a0.corners.map(c => [c[0], c[1]]) : rectCorners(rect);
+  let corners = hasCorners ? a0.corners.map(c => [c[0], c[1]]) : rectCorners(rect);
+  // Each bend is kept as an offset from its edge's straight midpoint, so it follows the corners.
+  let offs = [[0, 0], [0, 0], [0, 0], [0, 0]];
+  if (mode === 'curve') {
+    const s = surface(corners, offs);
+    offs = a0.bends.map((b, i) => [b[0] - s.mids[i][0], b[1] - s.mids[i][1]]);
+  }
   const tr = p.transform || {};
 
   const tabs = document.createElement('div');
@@ -199,15 +209,27 @@ function photoCard(p) {
   function draw() {
     svg.innerHTML = '';
     const stroke = Math.max(W, H) / 400;
-    if (quad) {
-      const poly = document.createElementNS(SVGNS, 'polygon');
-      poly.setAttribute('points', corners.map(c => c.join(',')).join(' '));
-      poly.setAttribute('class', 'pp-area');
-      poly.setAttribute('stroke-width', stroke);
-      poly.dataset.drag = 'move';
-      svg.appendChild(poly);
+    if (mode !== 'box') {
+      const s = surface(corners, offs);
+      if (!s.ok) { help.textContent = 'These corners cross over. Drag them back into order: top-left, top-right, bottom-right, bottom-left.'; }
+      const path = document.createElementNS(SVGNS, 'path');
+      path.setAttribute('d', s.ok ? s.outline() : 'M' + corners.map(c => c.join(',')).join('L') + 'Z');
+      path.setAttribute('class', 'pp-area');
+      path.setAttribute('stroke-width', stroke);
+      path.dataset.drag = 'move';
+      svg.appendChild(path);
+      if (mode === 'curve' && s.ok) {
+        const grid = document.createElementNS(SVGNS, 'path');
+        grid.setAttribute('d', s.grid());
+        grid.setAttribute('class', 'pp-grid');
+        grid.setAttribute('stroke-width', stroke / 2);
+        svg.appendChild(grid);
+        s.bends.forEach((b, i) => svg.appendChild(bendHandle(b[0], b[1], 'b' + i)));
+      }
       corners.forEach((c, i) => svg.appendChild(handle(c[0], c[1], 'c' + i)));
-      help.textContent = 'Drag each corner onto the corners of the printable surface. Save when it lines up.';
+      if (s.ok) help.textContent = mode === 'curve'
+        ? 'Drag each corner onto a corner of the printable surface, then drag the square on each edge to bend it along the curve. The grid shows how the design will wrap. Multiply blend lets the fabric show through.'
+        : 'Drag each corner onto the corners of the printable surface. Use Curved for a surface that bends, like a cap or a mug.';
     } else {
       const r = document.createElementNS(SVGNS, 'rect');
       Object.entries({ x: rect.x, y: rect.y, width: rect.w, height: rect.h }).forEach(([k, v]) => r.setAttribute(k, v));
@@ -216,11 +238,21 @@ function photoCard(p) {
       r.dataset.drag = 'move';
       svg.appendChild(r);
       rectCorners(rect).forEach((c, i) => svg.appendChild(handle(c[0], c[1], 'r' + i)));
-      help.textContent = 'Drag the box onto the printable surface, or drag on the photo to draw a new one. Use Perspective for a surface at an angle.';
+      help.textContent = 'Drag the box onto the printable surface, or drag on the photo to draw a new one. Use Perspective for a surface at an angle, or Curved for one that bends.';
     }
-    areaOut.textContent = quad
-      ? corners.map(c => `${Math.round(c[0])},${Math.round(c[1])}`).join('  ')
+    areaOut.textContent = mode !== 'box'
+      ? corners.map(c => `${Math.round(c[0])},${Math.round(c[1])}`).join('  ') + (mode === 'curve' ? ' · bent' : '')
       : `${Math.round(rect.x)}, ${Math.round(rect.y)} · ${Math.round(rect.w)} × ${Math.round(rect.h)} px`;
+  }
+  function bendHandle(x, y, id) {
+    const r = document.createElementNS(SVGNS, 'rect');
+    const s = handleR * 1.6;
+    r.setAttribute('x', x - s / 2); r.setAttribute('y', y - s / 2);
+    r.setAttribute('width', s); r.setAttribute('height', s);
+    r.setAttribute('class', 'pp-handle pp-bend');
+    r.setAttribute('stroke-width', handleR / 3);
+    r.dataset.drag = id;
+    return r;
   }
   function handle(x, y, id) {
     const c = document.createElementNS(SVGNS, 'circle');
@@ -241,7 +273,7 @@ function photoCard(p) {
     const kindOf = ev.target.dataset && ev.target.dataset.drag;
     const at = toPhoto(ev);
     drag = { kind: kindOf || 'draw', start: at, rect: { ...rect }, corners: corners.map(c => [...c]) };
-    if (!kindOf && quad) { drag = null; return; }
+    if (!kindOf && mode !== 'box') { drag = null; return; }
     svg.setPointerCapture(ev.pointerId);
     ev.preventDefault();
   });
@@ -250,12 +282,16 @@ function photoCard(p) {
     const [x, y] = toPhoto(ev);
     const dx = x - drag.start[0], dy = y - drag.start[1];
     if (drag.kind === 'move') {
-      if (quad) corners = drag.corners.map(c => [c[0] + dx, c[1] + dy]);
+      if (mode !== 'box') corners = drag.corners.map(c => [c[0] + dx, c[1] + dy]);
       else rect = { ...drag.rect, x: clamp(drag.rect.x + dx, 0, W - drag.rect.w), y: clamp(drag.rect.y + dy, 0, H - drag.rect.h) };
     } else if (drag.kind === 'draw') {
       rect = norm(drag.start[0], drag.start[1], x, y);
     } else if (drag.kind[0] === 'c') {
       corners[+drag.kind[1]] = [x, y];
+    } else if (drag.kind[0] === 'b') {
+      const i = +drag.kind[1];
+      const s = surface(corners, [[0, 0], [0, 0], [0, 0], [0, 0]]);
+      if (s.ok) offs[i] = [x - s.mids[i][0], y - s.mids[i][1]];
     } else if (drag.kind[0] === 'r') {
       const i = +drag.kind[1];
       const pts = rectCorners(drag.rect);
@@ -276,7 +312,10 @@ function photoCard(p) {
       <div class="as-field"><label for="${tid}-label">Label</label><input type="text" id="${tid}-label" value="${esc(p.label || '')}"></div>
       <div class="as-field"><label for="${tid}-tpl">Used for</label><select id="${tid}-tpl">${templateOptions(p.templateId)}</select></div>
     </div>
-    <div class="fa-row"><label class="as-check"><input type="checkbox" id="${tid}-quad" ${quad ? 'checked' : ''}> Perspective (surface at an angle)</label></div>
+    <div class="as-field"><label for="${tid}-shape">Shape</label><select id="${tid}-shape">
+      <option value="box" ${mode === 'box' ? 'selected' : ''}>Flat box (surface facing the camera)</option>
+      <option value="quad" ${mode === 'quad' ? 'selected' : ''}>Perspective (flat surface at an angle)</option>
+      <option value="curve" ${mode === 'curve' ? 'selected' : ''}>Curved (cap, mug, bottle, worn clothing)</option></select></div>
     <div class="fa-help" id="${tid}-area"></div>
     <div class="fa-fields">
       <div class="as-field"><label for="${tid}-fit">Fit</label><select id="${tid}-fit">
@@ -302,18 +341,21 @@ function photoCard(p) {
   const errors = right.querySelector('[data-out=errors]');
   const dirty = () => { status.textContent = 'Unsaved changes'; };
   right.addEventListener('input', dirty);
-  right.querySelector(`#${tid}-quad`).onchange = e => {
-    if (e.target.checked) corners = rectCorners(rect);
-    else rect = bounds(corners);
-    quad = e.target.checked;
+  right.querySelector(`#${tid}-shape`).onchange = e => {
+    const next = e.target.value;
+    if (next === 'box') rect = shapeBounds(corners, offs);
+    else if (mode === 'box') corners = rectCorners(rect);
+    if (next !== 'curve') offs = [[0, 0], [0, 0], [0, 0], [0, 0]];
+    mode = next;
     draw();
   };
   right.querySelector('[data-act=del]').onclick = () => remove(p);
   right.querySelector('[data-act=save]').onclick = async () => {
     errors.innerHTML = '';
-    const area = quad
-      ? { ...roundRect(bounds(corners)), corners: corners.map(c => [Math.round(c[0]), Math.round(c[1])]) }
-      : roundRect(rect);
+    const rc = c => [Math.round(c[0]), Math.round(c[1])];
+    const area = mode === 'box' ? roundRect(rect)
+      : { ...roundRect(shapeBounds(corners, mode === 'curve' ? offs : null)), corners: corners.map(rc) };
+    if (mode === 'curve') area.bends = surface(corners, offs).bends.map(rc);
     const body = {
       label: right.querySelector(`#${tid}-label`).value,
       templateId: right.querySelector(`#${tid}-tpl`).value,
@@ -341,6 +383,44 @@ function photoCard(p) {
   return card;
 }
 
+// The same surface as MockupCompositor.Surface: the corners' homography, plus a parabolic bulge
+// per edge through its bend point, blended across the surface.
+function surface(cs, offs) {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = cs;
+  const dx3 = x0 - x1 + x2 - x3, dy3 = y0 - y1 + y2 - y3;
+  let h;
+  if (Math.abs(dx3) < 1e-9 && Math.abs(dy3) < 1e-9) h = [x1 - x0, x3 - x0, x0, y1 - y0, y3 - y0, y0, 0, 0];
+  else {
+    const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2;
+    const den = dx1 * dy2 - dx2 * dy1;
+    const g = (dx3 * dy2 - dx2 * dy3) / den, k = (dx1 * dy3 - dx3 * dy1) / den;
+    h = [x1 - x0 + g * x1, x3 - x0 + k * x3, x0, y1 - y0 + g * y1, y3 - y0 + k * y3, y0, g, k];
+  }
+  const proj = (u, v) => { const d = h[6] * u + h[7] * v + 1; return [(h[0] * u + h[1] * v + h[2]) / d, (h[3] * u + h[4] * v + h[5]) / d]; };
+  // A sane surface keeps a positive denominator over the whole square (corners do not cross).
+  const ok = h.every(Number.isFinite) && [[0, 0], [1, 0], [1, 1], [0, 1]].every(([u, v]) => h[6] * u + h[7] * v + 1 > 0.05);
+  const mids = [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]].map(([u, v]) => proj(u, v));
+  const o = offs || [[0, 0], [0, 0], [0, 0], [0, 0]];
+  const at = (u, v) => {
+    const p = proj(u, v), bu = 4 * u * (1 - u), bv = 4 * v * (1 - v);
+    const w = [(1 - v) * bu, u * bv, v * bu, (1 - u) * bv];
+    return [p[0] + w.reduce((s, wi, i) => s + wi * o[i][0], 0), p[1] + w.reduce((s, wi, i) => s + wi * o[i][1], 0)];
+  };
+  const line = pts => 'M' + pts.map(p => p.map(n => n.toFixed(1)).join(',')).join('L');
+  const steps = n => Array.from({ length: n + 1 }, (_, i) => i / n);
+  return {
+    ok, at, mids,
+    bends: mids.map((m, i) => [m[0] + o[i][0], m[1] + o[i][1]]),
+    outline: () => line([...steps(24).map(t => at(t, 0)), ...steps(24).map(t => at(1, t)),
+      ...steps(24).map(t => at(1 - t, 1)), ...steps(24).map(t => at(0, 1 - t))]) + 'Z',
+    grid: () => [1, 2, 3].map(i => i / 4).flatMap(f => [line(steps(24).map(t => at(f, t))), line(steps(24).map(t => at(t, f)))]).join(' ')
+  };
+}
+function shapeBounds(cs, offs) {
+  const s = surface(cs, offs);
+  if (!s.ok) return bounds(cs);
+  return bounds(Array.from({ length: 25 }, (_, i) => i / 24).flatMap(t => [s.at(t, 0), s.at(1, t), s.at(t, 1), s.at(0, t)]));
+}
 function rectCorners(r) { return [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]]; }
 function bounds(cs) {
   const xs = cs.map(c => c[0]), ys = cs.map(c => c[1]);
