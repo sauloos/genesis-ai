@@ -1,4 +1,10 @@
 const POLL_MS = 60000;
+const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
+
+// /api/client/* are plain API routes (not flow-session routes), so never ctx.session.fetch.
+function api(path) {
+  return fetch(path, { credentials: 'same-origin', headers: HEADERS, cache: 'no-store' });
+}
 
 // Fake items shown in admin simulate preview.
 const SAMPLE = [
@@ -49,44 +55,33 @@ function latestActivity(item) {
   return best; // ISO string or null
 }
 
-/**
- * Load the saved snapshot from localStorage. Returns {} on any error.
- * Shape: { [itemId]: { inProgress: boolean, latestActivity: string|null } }
- */
-function loadSnapshot(key) {
+/** Per-row read state: { [itemId]: stamp } where the stamp changes whenever the item changes. */
+function loadRead(key) {
   try {
-    return JSON.parse(localStorage.getItem(key) || '{}');
+    const v = JSON.parse(localStorage.getItem(key) || '{}');
+    return v && typeof v === 'object' ? v : {};
   } catch (_) {
     return {};
   }
 }
 
-function saveSnapshot(key, snapshot) {
+function saveRead(key, read) {
   try {
-    localStorage.setItem(key, JSON.stringify(snapshot));
+    localStorage.setItem(key, JSON.stringify(read));
   } catch (_) {}
 }
 
-function loadLastSeen(key) {
-  try {
-    return localStorage.getItem(key) || null;
-  } catch (_) {
-    return null;
-  }
-}
-
-function saveLastSeen(key, iso) {
-  try {
-    localStorage.setItem(key, iso);
-  } catch (_) {}
+function stampOf(wi) {
+  return `${latestActivity(wi) || ''}|${wi.inProgress ? 'p' : 'd'}`;
 }
 
 export function mount(container, widget, ctx = {}) {
   container.classList.add('widget-nb');
   const simulate = !!ctx.simulate;
 
-  const SNAP_KEY = `nb_snap_${widget.id}`;
-  const SEEN_KEY = `nb_last_seen_${widget.id}`;
+  const READ_KEY = `nb_read_${widget.id}`;
+  let readStamps = loadRead(READ_KEY);
+  let pendingApprovals = 0; // standing-agent inbox items waiting for the client
 
   let items = [];        // current workspace items (derived for display)
   let unreadIds = new Set(); // ids of items we consider "new/changed"
@@ -137,8 +132,7 @@ export function mount(container, widget, ctx = {}) {
     panel.hidden = false;
     backdrop.hidden = false;
     trigger.setAttribute('aria-expanded', 'true');
-    // Mark all read when panel opens.
-    markAllRead();
+    renderList();
   }
 
   function closePanel() {
@@ -148,9 +142,18 @@ export function mount(container, widget, ctx = {}) {
     trigger.setAttribute('aria-expanded', 'false');
   }
 
+  function markRead(id) {
+    const it = items.find(i => i.id === id);
+    if (it) readStamps[id] = it.stamp;
+    unreadIds.delete(id);
+    saveRead(READ_KEY, readStamps);
+    updateBadge();
+  }
+
   function markAllRead() {
+    items.forEach(it => { readStamps[it.id] = it.stamp; });
     unreadIds.clear();
-    saveLastSeen(SEEN_KEY, new Date().toISOString());
+    saveRead(READ_KEY, readStamps);
     updateBadge();
     renderList();
   }
@@ -169,7 +172,7 @@ export function mount(container, widget, ctx = {}) {
   // --- Badge ---
 
   function updateBadge() {
-    const count = unreadIds.size;
+    const count = unreadIds.size + pendingApprovals;
     badge.hidden = count === 0;
     badge.setAttribute('aria-label', count > 0 ? `${count} unread notification${count === 1 ? '' : 's'}` : '');
   }
@@ -177,12 +180,14 @@ export function mount(container, widget, ctx = {}) {
   // --- Render ---
 
   function renderList() {
-    if (!items.length) {
+    if (!items.length && !pendingApprovals) {
       list.replaceChildren(el('div', 'nb-empty', 'Nothing yet. Notifications about your brand appear here.'));
       return;
     }
     const nodes = items.slice(0, 5).map(item => {
-      const row = el('div', 'nb-item');
+      const row = el('a', 'nb-item');
+      row.href = item.url;
+      row.addEventListener('click', () => markRead(item.id));
       const unread = unreadIds.has(item.id);
       const dot = el('span', unread ? 'nb-dot' : 'nb-dot nb-dot-read');
       dot.setAttribute('aria-hidden', 'true');
@@ -197,56 +202,35 @@ export function mount(container, widget, ctx = {}) {
       row.append(dot, body);
       return row;
     });
+    if (pendingApprovals) {
+      const row = el('a', 'nb-item');
+      row.href = '/live/dashboard?inbox=1';
+      const dot = el('span', 'nb-dot');
+      dot.setAttribute('aria-hidden', 'true');
+      const body = el('div', 'nb-item-body');
+      body.appendChild(el('div', 'nb-item-title',
+        `${pendingApprovals} item${pendingApprovals === 1 ? '' : 's'} waiting for your approval`));
+      const meta = el('div', 'nb-item-meta');
+      meta.appendChild(el('span', 'nb-status-progress', 'Needs review'));
+      body.appendChild(meta);
+      row.append(dot, body);
+      nodes.unshift(row);
+    }
     list.replaceChildren(...nodes);
   }
 
   // --- Derive notifications from workspace items ---
 
   function processWorkspaceItems(workItems) {
-    const lastSeen = loadLastSeen(SEEN_KEY);
-    const snapshot = loadSnapshot(SNAP_KEY);
-    const newSnapshot = {};
-    const newUnread = new Set(unreadIds); // keep existing unread
+    // A finished item is unread until its row is opened; any change gives it a new stamp.
+    unreadIds = new Set(workItems
+      .filter(wi => !wi.inProgress && readStamps[wi.id] !== stampOf(wi))
+      .map(wi => wi.id));
 
-    for (const wi of workItems) {
-      const activity = latestActivity(wi);
-      const prevEntry = snapshot[wi.id];
-      newSnapshot[wi.id] = { inProgress: wi.inProgress, latestActivity: activity };
-
-      // Item is new (not in snapshot).
-      if (!prevEntry) {
-        if (!wi.inProgress) {
-          // A completed item that appeared for the first time — it's ready.
-          newUnread.add(wi.id);
-        }
-        continue;
-      }
-
-      // Item was in progress, now done — it completed.
-      if (prevEntry.inProgress && !wi.inProgress) {
-        newUnread.add(wi.id);
-        continue;
-      }
-
-      // Activity timestamp moved past lastSeen (e.g. a re-generation finished).
-      if (activity && lastSeen && activity > lastSeen && !wi.inProgress) {
-        newUnread.add(wi.id);
-      }
-    }
-
-    // Remove ids for items that no longer exist.
-    for (const id of newUnread) {
-      if (!workItems.some(w => w.id === id)) newUnread.delete(id);
-    }
-
-    saveSnapshot(SNAP_KEY, newSnapshot);
-    unreadIds = newUnread;
-
-    // Build display items (most recent first — DONE before IN-PROGRESS).
+    // Build display items (done first, then by latest activity desc).
     items = workItems
       .slice()
       .sort((a, b) => {
-        // Done items first, then by latest activity desc, then in-progress last.
         if (a.inProgress !== b.inProgress) return a.inProgress ? 1 : -1;
         const ta = latestActivity(a) || '';
         const tb = latestActivity(b) || '';
@@ -257,14 +241,28 @@ export function mount(container, widget, ctx = {}) {
         title: wi.title || 'Your brand',
         done: !wi.inProgress,
         since: latestActivity(wi),
+        stamp: stampOf(wi),
+        url: `/live/dashboard?item=${encodeURIComponent(wi.id)}`,
       }));
+  }
+
+  async function loadPendingApprovals() {
+    // os/standing is optional: a 404 (or any failure) means zero.
+    try {
+      const res = await api('/api/client/standing/inbox/count');
+      if (!res.ok) return 0;
+      const data = await res.json();
+      return Number(data && data.pending) || 0;
+    } catch (_) {
+      return 0;
+    }
   }
 
   // --- Load ---
 
   async function load() {
     if (simulate) {
-      items = SAMPLE.map(s => ({ ...s }));
+      items = SAMPLE.map(s => ({ ...s, stamp: s.id, url: '#' }));
       // In simulate mode: treat the first item as unread for demo purposes.
       unreadIds = new Set(['nb-s1']);
       updateBadge();
@@ -273,8 +271,9 @@ export function mount(container, widget, ctx = {}) {
     }
 
     try {
-      const res = await ctx.session.fetch('/api/client/workspace');
-      if (!res.ok) return;
+      const [res, pending] = await Promise.all([api('/api/client/workspace'), loadPendingApprovals()]);
+      pendingApprovals = pending;
+      if (!res.ok) { updateBadge(); if (open) renderList(); return; }
       const workItems = await res.json();
       processWorkspaceItems(workItems);
       updateBadge();

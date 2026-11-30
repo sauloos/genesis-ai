@@ -1,6 +1,7 @@
 package ai.genesisbrands.widget.journeyprogress;
 
 import ai.genesisbrands.platform.WidgetConfigOption;
+import ai.genesisbrands.platform.WidgetConfigOption.OptionType;
 import ai.genesisbrands.platform.WidgetDescriptor;
 import ai.genesisbrands.platform.WidgetOutcome;
 import org.springframework.stereotype.Component;
@@ -32,7 +33,9 @@ public class JourneyProgressWidget implements WidgetDescriptor {
 
     @Override
     public List<WidgetConfigOption> configOptions() {
-        return List.of();
+        return List.of(
+            new WidgetConfigOption("hideWhenDelivered", "Hide when delivered", OptionType.BOOLEAN, List.of(), "false")
+        );
     }
 
     @Override

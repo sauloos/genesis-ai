@@ -10,7 +10,7 @@
  *  5  Delivered   — item present, inProgress === false, unlocked === true (all assets ready)
  */
 
-const HEADERS = { 'X-Api-Key': 'genesis-ai-key' };
+const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 
 const STEPS = [
   {
@@ -67,7 +67,8 @@ function render(container, activeStep) {
 
   STEPS.forEach((step, i) => {
     const stepNum = i + 1;
-    const done = stepNum < activeStep;
+    // Delivered is the last step: once reached it is complete, not "in progress".
+    const done = stepNum < activeStep || (stepNum === activeStep && stepNum === STEPS.length);
     const active = stepNum === activeStep;
     const upcoming = stepNum > activeStep;
 
@@ -127,9 +128,8 @@ export function mount(container, widget, ctx = {}) {
   // Loading skeleton
   container.innerHTML = '<div class="jp-loading" aria-live="polite" aria-busy="true"><span class="jp-loading-text">Loading your journey…</span></div>';
 
-  const fetcher = ctx.session
-    ? (path) => ctx.session.fetch(path)
-    : (path) => fetch(path, { headers: HEADERS, cache: 'no-store' });
+  const hideWhenDelivered = !!(widget && widget.config && (widget.config.hideWhenDelivered === true || widget.config.hideWhenDelivered === 'true'));
+  const fetcher = (path) => fetch(path, { credentials: 'same-origin', headers: HEADERS, cache: 'no-store' });
 
   fetcher('/api/client/workspace')
     .then(async res => {
@@ -141,7 +141,13 @@ export function mount(container, widget, ctx = {}) {
         throw new Error(`HTTP ${res.status}`);
       }
       const items = await res.json();
-      render(container, deriveStep(items));
+      const step = deriveStep(items);
+      if (hideWhenDelivered && step === STEPS.length) {
+        container.innerHTML = '';
+        container.hidden = true;
+        return;
+      }
+      render(container, step);
     })
     .catch(() => {
       container.innerHTML = '<p class="jp-empty">Could not load your journey progress right now.</p>';

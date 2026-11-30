@@ -172,3 +172,7 @@
 @media (max-width: 400px) {
   .nb-panel { width: calc(100vw - 32px); }
 }
+
+a.nb-item { text-decoration: none; color: inherit; }
+a.nb-item:hover { background: color-mix(in srgb, var(--theme-primary) 8%, transparent); }
+a.nb-item:focus-visible { outline: 2px solid var(--theme-primary); outline-offset: -2px; }
