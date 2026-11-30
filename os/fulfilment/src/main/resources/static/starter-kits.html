@@ -4,73 +4,65 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Genesis — Starter kits</title>
+<link rel="stylesheet" href="/admin-shell.css">
 <link rel="stylesheet" href="/fulfilment-admin.css">
 <link rel="stylesheet" href="/api/themes/active/styles.css">
 </head>
-<body>
-<header><a href="/dashboard" class="back-btn">← Dashboard</a></header>
-<div class="hero">
-  <div class="hero-logo" role="img" aria-label="Genesis"></div>
-  <div class="hero-label">Print and merch</div>
-  <h1>Starter kits</h1>
-  <p class="hero-sub">What each package includes: digital assets and print drafts, with free-quantity perks.</p>
-</div>
-
-<div class="main">
-  <div class="split">
-    <div class="panel">
-      <div class="panel-title">Kits</div>
-      <div class="row" style="margin-top:0"><button class="btn" id="new">New kit</button></div>
-      <div class="list" id="list" style="margin-top:12px"></div>
+<body class="admin-shell">
+<div class="as-card">
+  <div class="as-card-title" id="title">Select or create a kit</div>
+  <div id="kit" hidden>
+    <div class="fa-fields">
+      <div class="as-field"><label for="k-name">Name</label><input type="text" id="k-name"></div>
+      <div class="as-field"><label for="k-codes">Package codes (comma separated)</label><input type="text" id="k-codes" placeholder="package.basic"></div>
+      <div class="as-field"><label for="k-desc">Description</label><input type="text" id="k-desc"></div>
     </div>
+    <div class="fa-row"><label class="as-check"><input type="checkbox" id="k-active"> Active</label>
+      <button class="as-btn as-btn-primary" id="k-save">Save kit</button>
+      <button class="as-btn as-btn-sm as-btn-danger" id="k-del" hidden>Delete kit</button>
+      <span class="fa-saved" id="k-status"></span></div>
+    <div class="fa-errors" id="k-errors" role="alert"></div>
 
-    <div class="panel">
-      <div class="panel-title" id="title">Select or create a kit</div>
-      <div id="kit" hidden>
-        <div class="fields">
-          <div class="field"><label class="cap" for="k-name">Name</label><input type="text" id="k-name"></div>
-          <div class="field"><label class="cap" for="k-codes">Package codes (comma separated)</label><input type="text" id="k-codes" placeholder="package.basic"></div>
-          <div class="field"><label class="cap" for="k-desc">Description</label><input type="text" id="k-desc"></div>
-        </div>
-        <div class="row"><label class="switch"><input type="checkbox" id="k-active"> Active</label>
-          <button class="btn" id="k-save">Save kit</button>
-          <button class="btn small danger" id="k-del" hidden>Delete kit</button>
-          <span class="saved" id="k-status"></span></div>
-        <div class="errors" id="k-errors" role="alert"></div>
+    <div id="items-block" hidden>
+      <div class="as-card-title" style="margin-top:22px">Items</div>
+      <div class="as-table-wrap"><table class="as-table">
+        <thead><tr><th>Template</th><th>Kind</th><th>Agent</th><th class="num">Free qty</th><th>Sectors</th><th class="num">Order</th><th></th></tr></thead>
+        <tbody id="items"></tbody>
+      </table></div>
 
-        <div id="items-block" hidden>
-          <div class="panel-title" style="margin-top:22px">Items</div>
-          <div class="table-wrap"><table>
-            <thead><tr><th>Template</th><th>Kind</th><th>Agent</th><th class="num">Free qty</th><th>Sectors</th><th class="num">Order</th><th></th></tr></thead>
-            <tbody id="items"></tbody>
-          </table></div>
-
-          <div class="panel-title" style="margin-top:18px">Add item</div>
-          <div class="fields">
-            <div class="field"><label class="cap" for="i-template">Template</label><select id="i-template"></select></div>
-            <div class="field"><label class="cap" for="i-kind">Kind</label>
-              <select id="i-kind"><option>DIGITAL</option><option>DRAFT</option></select></div>
-            <div class="field"><label class="cap" for="i-agent">Agent id override</label><input type="text" id="i-agent" placeholder="default: template's agent"></div>
-            <div class="field"><label class="cap" for="i-qty">Free quantity (DRAFT)</label><input type="number" id="i-qty" min="0" value="0"></div>
-            <div class="field"><label class="cap" for="i-sectors">Sector tags</label><input type="text" id="i-sectors" placeholder="cafe, retail (empty = all)"></div>
-            <div class="field"><label class="cap" for="i-order">Sort order</label><input type="number" id="i-order" value="0"></div>
-          </div>
-          <div class="row"><button class="btn" id="i-add">Add item</button><span class="saved" id="i-status"></span></div>
-          <div class="errors" id="i-errors" role="alert"></div>
-
-          <div class="panel-title" style="margin-top:22px">Sector preview</div>
-          <div class="row" style="margin-top:0">
-            <input type="text" id="s-sector" placeholder="e.g. cafe" aria-label="Sector" style="width:160px;font:inherit;font-size:13px;padding:6px 9px;border-radius:8px;border:1px solid var(--theme-card-border);background:var(--theme-env-badge-bg);color:var(--theme-text-primary)">
-            <button class="btn" id="s-run">Preview</button></div>
-          <div class="table-wrap" id="s-result" style="margin-top:10px"></div>
-        </div>
+      <div class="as-card-title" style="margin-top:18px">Add item</div>
+      <div class="fa-fields">
+        <div class="as-field"><label for="i-template">Template</label><select id="i-template"></select></div>
+        <div class="as-field"><label for="i-kind">Kind</label>
+          <select id="i-kind"><option>DIGITAL</option><option>DRAFT</option></select></div>
+        <div class="as-field"><label for="i-agent">Agent id override</label><input type="text" id="i-agent" placeholder="default: template's agent"></div>
+        <div class="as-field"><label for="i-qty">Free quantity (DRAFT)</label><input type="number" id="i-qty" min="0" value="0"></div>
+        <div class="as-field"><label for="i-sectors">Sector tags</label><input type="text" id="i-sectors" placeholder="cafe, retail (empty = all)"></div>
+        <div class="as-field"><label for="i-order">Sort order</label><input type="number" id="i-order" value="0"></div>
       </div>
+      <div class="fa-row"><button class="as-btn" id="i-add">Add item</button><span class="fa-saved" id="i-status"></span></div>
+      <div class="fa-errors" id="i-errors" role="alert"></div>
+
+      <div class="as-card-title" style="margin-top:22px">Sector preview</div>
+      <div class="fa-row" style="margin-top:0">
+        <input type="text" id="s-sector" class="as-input" placeholder="e.g. cafe" aria-label="Sector" style="width:160px">
+        <button class="as-btn" id="s-run">Preview</button></div>
+      <div class="as-table-wrap" id="s-result" style="margin-top:10px"></div>
     </div>
   </div>
 </div>
 
+<div id="toast"></div>
+<script src="/admin-shell.js"></script>
 <script src="/fulfilment-admin.js"></script>
 <script>
+mountAdminShell({
+  title: 'Starter kits', active: '/dashboard/starter-kits',
+  subtitle: 'What each package includes: digital assets and print drafts, with free-quantity perks.',
+  sidebar: el => {
+    el.innerHTML = `<div class="side-section"><button type="button" class="side-btn" id="new">+ New kit</button></div><div class="side-list" id="list"></div>`;
+  }
+});
 const { esc, api, showErrors } = FA;
 const $ = id => document.getElementById(id);
 const BASE = '/api/admin/fulfilment/kits';
@@ -81,16 +73,16 @@ const csv = s => s.split(',').map(x => x.trim()).filter(Boolean);
 const kitUrl = (suffix = '') => `${BASE}/${encodeURIComponent(current.id)}${suffix}`;
 
 async function load(selectId) {
-  try { kits = await api(BASE); } catch (e) { $('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  try { kits = await api(BASE); } catch (e) { $('list').innerHTML = `<div class="as-empty">${esc(e.message)}</div>`; return; }
   renderList();
   if (selectId) select(kits.find(k => k.id === selectId));
 }
 
 function renderList() {
   $('list').innerHTML = kits.length ? kits.map(k =>
-    `<button data-id="${esc(k.id)}" class="${k.active ? '' : 'inactive'} ${current && current.id === k.id ? 'sel' : ''}">
-       ${esc(k.name)}<span class="sub">${esc((k.packageCodes || []).join(', ') || 'no packages')} · ${(k.items || []).length} items${k.active ? '' : ' · inactive'}</span></button>`).join('')
-    : '<div class="empty">No kits yet</div>';
+    `<button data-id="${esc(k.id)}" class="side-item ${k.active ? '' : 'fa-inactive'} ${current && current.id === k.id ? 'active' : ''}">
+       <span class="side-name">${esc(k.name)}<span class="side-sub">${esc((k.packageCodes || []).join(', ') || 'no packages')} · ${(k.items || []).length} items${k.active ? '' : ' · inactive'}</span></span></button>`).join('')
+    : '<div class="as-empty">No kits yet</div>';
 }
 
 function select(k) {
@@ -113,14 +105,14 @@ function select(k) {
 function renderItems() {
   const items = (current && current.items) || [];
   $('items').innerHTML = items.length ? items.map(i => `<tr data-id="${esc(i.id)}">
-    <td class="name">${esc(i.templateName)}<div class="help">${esc(i.category || '')}</div></td>
-    <td><span class="pill ${i.kind === 'DIGITAL' ? 'on' : 'off'}">${esc(i.kind)}</span></td>
+    <td class="name">${esc(i.templateName)}<div class="fa-help">${esc(i.category || '')}</div></td>
+    <td><span class="as-pill ${i.kind === 'DIGITAL' ? 'as-pill-ok' : 'as-pill-warn'}">${esc(i.kind)}</span></td>
     <td>${esc(i.agentId || 'default')}</td>
     <td class="num">${i.kind === 'DRAFT' ? esc(i.freeQty) : ''}</td>
     <td>${esc((i.sectorTags || []).join(', ') || 'all')}</td>
     <td class="num">${esc(i.sortOrder)}</td>
-    <td><button class="btn small danger" data-del="${esc(i.id)}">Remove</button></td></tr>`).join('')
-    : '<tr><td colspan="7" class="empty">No items yet</td></tr>';
+    <td><button class="as-btn as-btn-sm as-btn-danger" data-del="${esc(i.id)}">Remove</button></td></tr>`).join('')
+    : '<tr><td colspan="7" class="as-empty">No items yet</td></tr>';
 }
 
 $('list').addEventListener('click', e => {
@@ -182,8 +174,8 @@ $('s-run').addEventListener('click', async () => {
   try {
     const rows = await api(kitUrl('/preview?sector=' + encodeURIComponent($('s-sector').value.trim())));
     $('s-result').innerHTML = rows.length
-      ? '<table><tbody>' + rows.map(i => `<tr><td class="name">${esc(i.templateName)}</td><td>${esc(i.kind)}</td><td class="num">${i.kind === 'DRAFT' ? esc(i.freeQty) + ' free' : ''}</td></tr>`).join('') + '</tbody></table>'
-      : '<div class="empty">Nothing for this sector</div>';
+      ? '<table class="as-table"><tbody>' + rows.map(i => `<tr><td class="name">${esc(i.templateName)}</td><td>${esc(i.kind)}</td><td class="num">${i.kind === 'DRAFT' ? esc(i.freeQty) + ' free' : ''}</td></tr>`).join('') + '</tbody></table>'
+      : '<div class="as-empty">Nothing for this sector</div>';
   } catch (err) { showErrors($('i-errors'), err); }
 });
 
