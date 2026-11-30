@@ -270,7 +270,8 @@ function escHtml(s) {
 }
 
 async function apiFetch(path) {
-  const r = await fetch(path, { credentials: 'include' });
+  // Same public key header the other admin pages send; /api/** outside /api/admin needs it.
+  const r = await fetch(path, { credentials: 'include', headers: { 'X-Api-Key': 'genesis-ai-key' } });
   if (!r.ok) {
     const text = await r.text().catch(() => r.statusText);
     throw new Error(r.status + ' ' + (text || r.statusText));
