@@ -46,8 +46,8 @@
     padding: 6px 14px; border-radius: 7px; border: none; font-size: 12px; font-weight: 600;
     cursor: pointer; transition: background 0.15s; letter-spacing: 0.2px;
   }
-  .tbtn-primary { background: rgba(255,255,255,0.9); color: #0a0b12; }
-  .tbtn-primary:hover { background: #fff; }
+  .tbtn-primary { background: var(--theme-primary-bg); color: var(--theme-accent-ink); }
+  .tbtn-primary:hover { background: var(--theme-primary-bg-hover); }
   .tbtn-ghost { background: var(--theme-card-bg-hover); color: var(--theme-text-muted); border: 1px solid var(--theme-card-border); }
   .tbtn-ghost:hover { border-color: var(--theme-btn-border-hover); color: var(--theme-text-primary); }
 
@@ -83,38 +83,38 @@
   }
   .form-field input:focus, .form-field select:focus { border-color: var(--theme-btn-border-hover); }
   .check-field { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--theme-text-muted); cursor: pointer; }
-  .check-field input { accent-color: #6fe0a5; width: 15px; height: 15px; cursor: pointer; }
+  .check-field input { accent-color: var(--theme-accent); width: 15px; height: 15px; cursor: pointer; }
   .panel-actions { display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
 
   /* ── Drawflow node styling ── */
   .drawflow .drawflow-node {
-    background: #1a1b22; border: 1px solid rgba(255,255,255,0.14); border-radius: 10px;
-    padding: 0; width: 190px; box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+    background: var(--theme-menu-bg); border: 1px solid var(--theme-menu-border); border-radius: 10px;
+    padding: 0; width: 190px; box-shadow: 0 4px 14px var(--theme-menu-shadow);
   }
-  .drawflow .drawflow-node.selected { border-color: #6fe0a5; box-shadow: 0 0 0 2px rgba(111,224,165,0.25); }
+  .drawflow .drawflow-node.selected { border-color: var(--theme-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-accent) 25%, transparent); }
   .page-node { padding: 12px 14px; }
-  .page-node .pn-name { font-size: 13px; font-weight: 700; color: #fff; margin-bottom: 6px; word-break: break-word; }
+  .page-node .pn-name { font-size: 13px; font-weight: 700; color: var(--theme-text-primary); margin-bottom: 6px; word-break: break-word; }
   .page-node .pn-badges { display: flex; gap: 4px; flex-wrap: wrap; }
   .page-node .pn-badge {
     font-size: 9px; font-weight: 700; letter-spacing: 0.3px; text-transform: uppercase;
-    padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.5);
+    padding: 1px 6px; border-radius: 4px; background: var(--theme-card-bg-hover); color: var(--theme-text-muted);
   }
-  .page-node .pn-badge.pn-error { background: rgba(239,68,68,0.18); color: #ef8080; }
-  .page-node .pn-badge.pn-auth { background: rgba(96,165,250,0.18); color: #7fb2fb; }
-  .page-node .pn-badge.pn-endpage { background: rgba(167,139,250,0.18); color: #b9a4fb; }
+  .page-node .pn-badge.pn-error { background: color-mix(in srgb, var(--theme-danger) 16%, transparent); color: var(--theme-danger); }
+  .page-node .pn-badge.pn-auth { background: color-mix(in srgb, var(--theme-info) 16%, transparent); color: var(--theme-info); }
+  .page-node .pn-badge.pn-endpage { background: color-mix(in srgb, var(--theme-violet) 16%, transparent); color: var(--theme-violet); }
 
-  .drawflow .connection .main-path { stroke: #6fe0a5; stroke-width: 2; }
-  .drawflow .drawflow-node .outcome-next { background: #6fe0a5 !important; }
-  .drawflow .drawflow-node .outcome-custom { background: #60a5fa !important; }
-  .drawflow .drawflow-node .outcome-error { background: #ef4444 !important; }
-  .drawflow .drawflow-node .outcome-previous { background: #999 !important; }
-  .drawflow .connection .main-path.outcome-next { stroke: #6fe0a5; }
-  .drawflow .connection .main-path.outcome-custom { stroke: #60a5fa; }
-  .drawflow .connection .main-path.outcome-error { stroke: #ef4444; }
-  .drawflow .connection .main-path.outcome-previous { stroke: #999; stroke-dasharray: 4, 4; }
+  .drawflow .connection .main-path { stroke: var(--theme-success); stroke-width: 2; }
+  .drawflow .drawflow-node .outcome-next { background: var(--theme-success) !important; }
+  .drawflow .drawflow-node .outcome-custom { background: var(--theme-info) !important; }
+  .drawflow .drawflow-node .outcome-error { background: var(--theme-danger) !important; }
+  .drawflow .drawflow-node .outcome-previous { background: var(--theme-text-label) !important; }
+  .drawflow .connection .main-path.outcome-next { stroke: var(--theme-success); }
+  .drawflow .connection .main-path.outcome-custom { stroke: var(--theme-info); }
+  .drawflow .connection .main-path.outcome-error { stroke: var(--theme-danger); }
+  .drawflow .connection .main-path.outcome-previous { stroke: var(--theme-text-label); stroke-dasharray: 4, 4; }
 
   .page-node .pn-outcomes { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
-  .page-node .pn-outcome-row { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: rgba(255,255,255,0.55); }
+  .page-node .pn-outcome-row { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--theme-text-muted); }
   .page-node .pn-outcome-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 
   .drawflow .drawflow-node.flow-anchor-node { width: auto; padding: 0; background: transparent; border: none; box-shadow: none; }
@@ -122,7 +122,7 @@
     padding: 8px 16px; border-radius: 20px; font-size: 11px; font-weight: 800;
     letter-spacing: 0.6px; text-transform: uppercase; text-align: center; white-space: nowrap;
   }
-  .anchor-start { background: rgba(111,224,165,0.15); border: 1.5px solid #6fe0a5; color: #6fe0a5; }
+  .anchor-start { background: color-mix(in srgb, var(--theme-success) 14%, transparent); border: 1.5px solid var(--theme-success); color: var(--theme-success); }
   .anchor-end { padding: 0; background: transparent; border: none; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; }
 
   /* ── Level 2: layout editor ── */
@@ -146,7 +146,7 @@
     padding: 8px 10px; cursor: pointer; font-size: 12px; display: flex; justify-content: space-between; align-items: center; gap: 6px;
   }
   .widget-chip:hover { border-color: var(--theme-btn-border-hover); }
-  .widget-chip.selected { border-color: #6fe0a5; }
+  .widget-chip.selected { border-color: var(--theme-success); }
   .widget-chip-type { color: var(--theme-text-label); font-size: 10px; text-transform: uppercase; }
   .slot-add-select { width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--theme-card-border); background: var(--theme-card-bg); color: var(--theme-text-primary); font-size: 12px; }
 
@@ -179,9 +179,9 @@
       </span>
       <span id="flow-theme" title="Click to set a theme override" style="cursor:pointer; font-size:11px; color:var(--theme-text-muted); font-family:ui-monospace,SFMono-Regular,Menlo,monospace;" onclick="editTheme()"></span>
       <div class="legend">
-        <span><span class="legend-dot" style="background:#6fe0a5"></span>outcome</span>
-        <span><span class="legend-dot" style="background:#60a5fa"></span>custom outcome</span>
-        <span><span class="legend-dot" style="background:#ef4444"></span>error</span>
+        <span><span class="legend-dot" style="background:var(--theme-success)"></span>outcome</span>
+        <span><span class="legend-dot" style="background:var(--theme-info)"></span>custom outcome</span>
+        <span><span class="legend-dot" style="background:var(--theme-danger)"></span>error</span>
         <span><span class="legend-dot" style="background:#999"></span>previous</span>
         <span style="color:var(--theme-text-label)">Each page's outcome ports come from its widgets. Start/End are fixed anchors — drag any outcome dot into End to end the flow there.</span>
       </div>
@@ -829,9 +829,9 @@ function renderCanvas() {
   const endHtml = `
     <div class="anchor-node anchor-end" title="End">
       <svg width="34" height="34" viewBox="0 0 34 34">
-        <circle cx="17" cy="17" r="15" fill="none" stroke="#ef4444" stroke-width="2"/>
-        <line x1="10" y1="10" x2="24" y2="24" stroke="#ef4444" stroke-width="2" stroke-linecap="round"/>
-        <line x1="24" y1="10" x2="10" y2="24" stroke="#ef4444" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="17" cy="17" r="15" fill="none" stroke="var(--theme-danger)" stroke-width="2"/>
+        <line x1="10" y1="10" x2="24" y2="24" stroke="var(--theme-danger)" stroke-width="2" stroke-linecap="round"/>
+        <line x1="24" y1="10" x2="10" y2="24" stroke="var(--theme-danger)" stroke-width="2" stroke-linecap="round"/>
       </svg>
     </div>`;
   const endNodeId = editor.addNode('end', 1, 0,

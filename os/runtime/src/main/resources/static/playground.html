@@ -25,21 +25,21 @@
     padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; font-family: inherit;
     cursor: pointer; border: 1px solid transparent; transition: all 0.15s;
   }
-  .tbtn-primary { background: rgba(255,255,255,0.9); color: #0a0b12; }
+  .tbtn-primary { background: var(--theme-primary-bg); color: var(--theme-accent-ink); }
   .tbtn-primary:hover { background: var(--theme-text-primary); }
-  .tbtn-ghost { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.6); border: 1px solid rgba(255,255,255,0.12); }
-  .tbtn-ghost:hover { border-color: rgba(255,255,255,0.25); color: rgba(255,255,255,0.85); }
+  .tbtn-ghost { background: var(--theme-card-bg-hover); color: var(--theme-text-muted); border: 1px solid var(--theme-card-border); }
+  .tbtn-ghost:hover { border-color: var(--theme-btn-border-hover); color: var(--theme-text-primary); }
   .sim-current { font-size: 14px; font-weight: 700; color: var(--theme-text-primary); }
-  .sim-ended { font-size: 12px; color: #6fe0a5; }
+  .sim-ended { font-size: 12px; color: var(--theme-success); }
   .sim-outcome-btn {
     padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; font-family: inherit;
-    cursor: pointer; text-align: left; background: rgba(255,255,255,0.05); color: #f2f2f2;
-    border: 1px solid rgba(255,255,255,0.12); transition: all 0.15s;
+    cursor: pointer; text-align: left; background: var(--theme-card-bg); color: var(--theme-text-primary);
+    border: 1px solid var(--theme-card-border); transition: all 0.15s;
   }
-  .sim-outcome-btn:hover { border-color: rgba(255,255,255,0.3); }
-  .sim-history { font-size: 11px; color: rgba(255,255,255,0.45); display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
-  .sim-history summary { cursor: pointer; font-size: 11px; color: rgba(255,255,255,0.4); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; }
-  .sim-history-row { display: flex; justify-content: space-between; gap: 6px; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  .sim-outcome-btn:hover { border-color: var(--theme-btn-border-hover); }
+  .sim-history { font-size: 11px; color: var(--theme-text-label); display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
+  .sim-history summary { cursor: pointer; font-size: 11px; color: var(--theme-text-label); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; }
+  .sim-history-row { display: flex; justify-content: space-between; gap: 6px; padding: 3px 0; border-bottom: 1px solid var(--theme-divider); }
   .panel-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 
 
@@ -47,33 +47,33 @@
   /* Agent-view tokens for this dark host — every agent's Playground view module styles itself
      only through --av-* (see /agent-views/_shared/tokens.css), so this is the whole theming. */
   :root {
-    --av-surface: rgba(12, 13, 20, 0.94);
+    --av-surface: color-mix(in srgb, var(--theme-menu-bg) 94%, transparent);
     --av-surface-subtle: var(--theme-card-bg);
     --av-surface-hover: var(--theme-card-bg-hover);
     --av-text: var(--theme-text-primary);
-    --av-text-strong: #fff;
+    --av-text-strong: var(--theme-nav-text-active);
     --av-text-muted: var(--theme-text-muted);
     --av-text-label: var(--theme-text-label);
-    --av-text-faint: rgba(255, 255, 255, 0.3);
+    --av-text-faint: color-mix(in srgb, var(--theme-text-primary) 32%, transparent);
     --av-border: var(--theme-card-border);
     --av-border-subtle: var(--theme-divider);
     --av-input-bg: var(--theme-card-bg);
-    --av-input-disabled-bg: rgba(255, 255, 255, 0.02);
-    --av-accent: rgba(255, 255, 255, 0.9);
-    --av-accent-text: #0a0b12;
+    --av-input-disabled-bg: color-mix(in srgb, var(--theme-text-primary) 3%, transparent);
+    --av-accent: var(--theme-primary-bg);
+    --av-accent-text: var(--theme-accent-ink);
     --av-bubble-bg: var(--theme-card-bg-hover);
     --av-bubble-text: var(--theme-text-primary);
-    --av-success: #6fe0a5;
-    --av-success-text: #0a0b12;
-    --av-success-bg: #14251c;
-    --av-success-border: #2a5a3a;
-    --av-warning: #e0a56f;
-    --av-warning-bg: #2a1c14;
-    --av-warning-border: #5a3a1a;
-    --av-danger: #e07070;
-    --av-danger-bg: #2a1414;
+    --av-success: var(--theme-success);
+    --av-success-text: var(--theme-body-bg);
+    --av-success-bg: color-mix(in srgb, var(--theme-success) 14%, var(--theme-body-bg));
+    --av-success-border: color-mix(in srgb, var(--theme-success) 40%, var(--theme-body-bg));
+    --av-warning: var(--theme-warning);
+    --av-warning-bg: color-mix(in srgb, var(--theme-warning) 14%, var(--theme-body-bg));
+    --av-warning-border: color-mix(in srgb, var(--theme-warning) 40%, var(--theme-body-bg));
+    --av-danger: var(--theme-danger);
+    --av-danger-bg: color-mix(in srgb, var(--theme-danger) 14%, var(--theme-body-bg));
     --av-backdrop: rgba(0, 0, 0, 0.6);
-    --av-shadow: rgba(255, 255, 255, 0.12);
+    --av-shadow: var(--theme-card-border);
   }
 
   /* ── Main ── */

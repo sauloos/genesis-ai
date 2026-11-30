@@ -47,6 +47,30 @@
   --theme-danger: #ff8f8a;
   --theme-warning: #f7c96b;
   --theme-success: #7fd9a8;
+  --theme-info: #8fb4ff;
+  --theme-violet: #b6a8ff;
+
+  /* Admin shell */
+  --theme-accent: #f5b26b;
+  --theme-accent-ink: #0b0d1a;
+  --theme-focus: #ffd29a;
+  --theme-sidebar-bg: #0a0c19;
+  --theme-sidebar-border: rgba(246, 239, 228, 0.08);
+  --theme-menu-bg: #151834;
+  --theme-menu-border: rgba(246, 239, 228, 0.12);
+  --theme-menu-hover: #1d2142;
+  --theme-menu-shadow: rgba(3, 4, 12, 0.5);
+  --theme-control-bg: #121530;
+  --theme-control-border: rgba(246, 239, 228, 0.14);
+  --theme-control-hover: #1d2142;
+  --theme-nav-text: rgba(246, 239, 228, 0.74);
+  --theme-nav-text-active: #f6efe4;
+  --theme-nav-hover: #15183a;
+  --theme-input-bg: rgba(3, 4, 12, 0.3);
+  --theme-primary-bg: #f5b26b;
+  --theme-primary-bg-hover: #ffd29a;
+  --theme-toast-bg: rgba(21, 24, 52, 0.96);
+  --theme-toast-border: rgba(246, 239, 228, 0.14);
 }
 
 /* Type: a high-contrast display serif used with restraint, a warm grotesk for everything read. */

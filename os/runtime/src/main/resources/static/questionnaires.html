@@ -8,7 +8,7 @@
 <style>
   .q-item .q-meta { flex: 1; min-width: 0; }
   .q-item .q-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .q-item.active .q-name { color: #fff; }
+  .q-item.active .q-name { color: var(--theme-nav-text-active); }
   .pill { font-size: 10px; padding: 1px 5px; border-radius: 3px; margin-top: 3px; display: inline-block; font-weight: 500; text-transform: uppercase; letter-spacing: 0.3px; }
   .pill-draft     { background: var(--theme-card-bg-hover); color: var(--theme-text-muted); }
   .pill-scheduled { background: color-mix(in srgb, var(--theme-warning) 15%, transparent); color: var(--theme-warning); }
@@ -37,7 +37,7 @@
   .status-pill.st-published { background: color-mix(in srgb, var(--theme-success) 15%, transparent); color: var(--theme-success); }
   .status-pill.st-archived  { background: var(--theme-card-bg-hover); color: var(--theme-text-muted); }
   #publish-detail { font-size: 12px; color: var(--theme-text-muted); flex: 1; min-width: 120px; }
-  #schedule-at { font-size: 12px; padding: 5px 8px; border: 1px solid var(--theme-card-border); border-radius: 7px; font-family: inherit; color: var(--theme-text-primary); background: rgba(0,0,0,0.25); max-width: 100%; }
+  #schedule-at { font-size: 12px; padding: 5px 8px; border: 1px solid var(--theme-card-border); border-radius: 7px; font-family: inherit; color: var(--theme-text-primary); background: var(--theme-input-bg); max-width: 100%; }
 
   #questions-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 8px; }
   #questions-header h3 { font-size: 13px; color: var(--theme-text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
@@ -68,7 +68,7 @@
 
   .form-field { margin-bottom: 12px; }
   .form-field label { display: block; font-size: 11px; font-weight: 600; color: var(--theme-text-muted); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px; }
-  .form-field input[type=text], .form-field textarea, .form-field input[type=number] { width: 100%; padding: 8px 10px; border: 1px solid var(--theme-card-border); border-radius: 7px; font-size: 13px; font-family: inherit; outline: none; color: var(--theme-text-primary); background: rgba(0,0,0,0.25); }
+  .form-field input[type=text], .form-field textarea, .form-field input[type=number] { width: 100%; padding: 8px 10px; border: 1px solid var(--theme-card-border); border-radius: 7px; font-size: 13px; font-family: inherit; outline: none; color: var(--theme-text-primary); background: var(--theme-input-bg); }
   .form-field input:focus, .form-field textarea:focus { border-color: var(--theme-btn-border-hover); }
   .form-row { display: flex; gap: 12px; flex-wrap: wrap; }
   .form-row .form-field { flex: 1; min-width: 140px; }
@@ -95,7 +95,7 @@
 
   #parts-block summary { font-size: 13px; font-weight: 700; cursor: pointer; color: var(--theme-text-primary); }
   #parts-block #parts-count { font-weight: 400; color: var(--theme-text-muted); margin-left: 6px; }
-  #parts-block textarea { width: 100%; margin-top: 10px; padding: 10px 12px; border-radius: 6px; border: 1px solid var(--theme-card-border); background: rgba(0,0,0,0.25); color: var(--theme-text-primary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; resize: vertical; }
+  #parts-block textarea { width: 100%; margin-top: 10px; padding: 10px 12px; border-radius: 6px; border: 1px solid var(--theme-card-border); background: var(--theme-input-bg); color: var(--theme-text-primary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; resize: vertical; }
   .form-field textarea.code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; }
   /* A signal key, a step key or a condition is typed verbatim elsewhere, so it is shown
      exactly as it is stored — uppercasing it would invite an author to retype it wrong. */
