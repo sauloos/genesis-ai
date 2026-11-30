@@ -97,7 +97,7 @@ export async function mount(container, widget, ctx = {}) {
     const launcher = el('button', 'cd-launcher', 'Ask');
     launcher.type = 'button';
     launcher.setAttribute('aria-label', title);
-    launcher.addEventListener('click', open);
+    launcher.addEventListener('click', () => open());
     container.appendChild(launcher);
   }
 
