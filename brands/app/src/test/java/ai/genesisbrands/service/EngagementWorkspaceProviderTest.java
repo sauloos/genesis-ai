@@ -30,12 +30,16 @@ class EngagementWorkspaceProviderTest {
     private final EngagementRepository repo = mock(EngagementRepository.class);
     private final EngagementDirectionVersionRepository versions = mock(EngagementDirectionVersionRepository.class);
     private final ObjectMapper mapper = new ObjectMapper();
+    private final ai.genesisbrands.repository.ProductOptionRepository productOptions =
+        mock(ai.genesisbrands.repository.ProductOptionRepository.class);
     private EngagementWorkspaceProvider provider;
 
     @BeforeEach
     void setUp() {
         provider = new EngagementWorkspaceProvider(repo, versions, mapper,
-            new DirectionEntitlements(org.mockito.Mockito.mock(ai.genesisbrands.repository.ClientGrantRepository.class), false));
+            new DirectionEntitlements(org.mockito.Mockito.mock(ai.genesisbrands.repository.ClientGrantRepository.class), false),
+            productOptions);
+        ReflectionTestUtils.setField(provider, "upgradeUrl", "/live/upgrade");
         ReflectionTestUtils.setField(provider, "anchoredDescriptor", "Builds on who you are today");
         ReflectionTestUtils.setField(provider, "evolvedDescriptor", "A confident step forward");
         ReflectionTestUtils.setField(provider, "disruptiveDescriptor", "The boldest move in your category");
@@ -144,5 +148,86 @@ class EngagementWorkspaceProviderTest {
         assertThat(d.tagline()).isNull();
         assertThat(d.palette()).isEmpty();
         assertThat(d.keeps()).isEmpty();
+    }
+
+    // ---- progress, failure and offer fields ----
+
+    private Engagement running(String playbook, String briefs, java.time.Instant updated) {
+        Engagement e = new Engagement();
+        e.setId("e1");
+        e.setStatus(Engagement.Status.RUNNING);
+        e.setPurposePlaybookJson(playbook);
+        e.setBriefsJson(briefs);
+        e.setUpdatedAt(updated);
+        return e;
+    }
+
+    @Test
+    void stageFollowsWhatIsSavedAndTheClock() {
+        java.time.Instant now = java.time.Instant.parse("2026-11-30T12:00:00Z");
+        assertThat(EngagementWorkspaceProvider.stageOf(running(null, null, now), now)).isEqualTo("Reading your answers");
+        assertThat(EngagementWorkspaceProvider.stageOf(running("{}", null, now), now)).isEqualTo("Shaping your three directions");
+        assertThat(EngagementWorkspaceProvider.stageOf(running("{}", "[]", now.minusSeconds(60)), now)).isEqualTo("Writing your copy");
+        assertThat(EngagementWorkspaceProvider.stageOf(running("{}", "[]", now.minusSeconds(8 * 60)), now)).isEqualTo("Drawing your logo");
+        assertThat(EngagementWorkspaceProvider.stageOf(running("{}", "[]", now.minusSeconds(30 * 60)), now)).isEqualTo("Building your brand book");
+    }
+
+    @Test
+    void everyStageHasAnEstimate() {
+        for (String s : List.of("Reading your answers", "Shaping your three directions", "Writing your copy",
+                "Drawing your logo", "Building your brand book")) {
+            ClientWorkItem.Estimate est = EngagementWorkspaceProvider.estimateOf(s);
+            assertThat(est.minMinutes()).isPositive().isLessThan(est.maxMinutes());
+        }
+    }
+
+    @Test
+    void runningEngagementCarriesStageAndEstimate() {
+        Engagement e = running(null, null, java.time.Instant.now());
+        when(repo.findAllByClientUserIdOrderByCreatedAtDesc("u1")).thenReturn(List.of(e));
+        List<ClientWorkItem> items = provider.listMine("u1");
+        assertThat(items).hasSize(1);
+        assertThat(items.get(0).inProgress()).isTrue();
+        assertThat(items.get(0).stage()).isEqualTo("Reading your answers");
+        assertThat(items.get(0).estimate()).isNotNull();
+        assertThat(items.get(0).failure()).isNull();
+    }
+
+    @Test
+    void failedEngagementCarriesAFailureWithoutARetry() {
+        Engagement e = running(null, null, java.time.Instant.now());
+        e.setStatus(Engagement.Status.FAILED);
+        when(repo.findAllByClientUserIdOrderByCreatedAtDesc("u1")).thenReturn(List.of(e));
+        ClientWorkItem item = provider.listMine("u1").get(0);
+        assertThat(item.inProgress()).isFalse();
+        assertThat(item.failure()).isNotNull();
+        assertThat(item.failure().retryable()).isFalse();
+        assertThat(item.failure().retryUrl()).isNull();
+        assertThat(item.failure().message()).contains("will look into it");
+    }
+
+    @Test
+    void offerUsesTheActiveMediumPackagePrice() {
+        ai.genesisbrands.model.ProductOption o = new ai.genesisbrands.model.ProductOption();
+        o.setPriceCents(4900);
+        o.setCurrency("usd");
+        o.setActive(true);
+        when(productOptions.findByGrantKey(DirectionEntitlements.MEDIUM)).thenReturn(List.of(o));
+        ClientWorkItem.Offer offer = provider.offerFor("e 1", "EVOLVED");
+        assertThat(offer.priceLabel()).isEqualTo("$49");
+        assertThat(offer.priceCents()).isEqualTo(4900);
+        assertThat(offer.url()).isEqualTo("/live/upgrade?item=e+1&direction=EVOLVED");
+    }
+
+    @Test
+    void noActiveProductMeansNoOffer() {
+        when(productOptions.findByGrantKey(DirectionEntitlements.MEDIUM)).thenReturn(List.of());
+        assertThat(provider.offerFor("e1", "EVOLVED")).isNull();
+    }
+
+    @Test
+    void priceLabelKeepsCentsOnlyWhenThereAreSome() {
+        assertThat(EngagementWorkspaceProvider.priceLabel(4900, "usd")).isEqualTo("$49");
+        assertThat(EngagementWorkspaceProvider.priceLabel(4950, "usd")).isEqualTo("$49.50");
     }
 }

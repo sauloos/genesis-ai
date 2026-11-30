@@ -2,6 +2,7 @@ package ai.genesisbrands.service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Generic shape for one client-owned deliverable, consumed by the core
@@ -12,6 +13,11 @@ import java.util.List;
  * @param inProgress the item is still being produced; the dashboard re-checks until it isn't
  * @param statusNote a client-facing line about the item's state (e.g. why it has no assets
  *                   yet), or null
+ * @param stage      while {@code inProgress}: a plain-words line on what is being made now
+ *                   ("Writing your copy"), or null
+ * @param estimate   while {@code inProgress}: a rough range of how long the whole item takes, or null
+ * @param failure    set when the item failed and produced nothing; says what the client can do next
+ * @param updatedAt  when the item last changed, or null
  */
 public record ClientWorkItem(
     String id,
@@ -19,13 +25,44 @@ public record ClientWorkItem(
     boolean unlocked,
     List<Variant> variants,
     boolean inProgress,
-    String statusNote
+    String statusNote,
+    String stage,
+    Estimate estimate,
+    Failure failure,
+    Instant updatedAt
 ) {
+    /** The original six-field shape; stage, estimate, failure and updatedAt stay null. */
+    public ClientWorkItem(String id, String title, boolean unlocked, List<Variant> variants,
+                          boolean inProgress, String statusNote) {
+        this(id, title, unlocked, variants, inProgress, statusNote, null, null, null, null);
+    }
+
+    /** A rough duration range in minutes; never a promise. */
+    public record Estimate(int minMinutes, int maxMinutes) {}
+
+    /**
+     * What a client sees when an item failed. {@code message} is in customer words (never an
+     * exception text). {@code retryUrl} is a POST the client's session authorises, set only
+     * when the tenant has a safe customer retry; {@code supportUrl} overrides the widget's own
+     * support link.
+     */
+    public record Failure(String message, boolean retryable, String retryUrl, String supportUrl) {}
+
+    /**
+     * What it costs to unlock a locked variant, from the tenant's product catalogue.
+     *
+     * @param priceLabel the price as the client reads it ("$49")
+     * @param url        where to buy it
+     */
+    public record Offer(String priceLabel, long priceCents, String currency, String url) {}
+
     /**
      * @param decision what a client needs to compare variants and pick one, or null when the
      *                 tenant offers no choice for this item
      * @param locked   the client's package does not include this variant: it can be previewed
      *                 but has no assets, and the dashboard offers an upgrade instead
+     * @param offer    for a locked variant: the price and link to unlock it, or null when the
+     *                 tenant has none (the dashboard then falls back to its own unlock link)
      */
     public record Variant(
         String key,
@@ -33,8 +70,13 @@ public record ClientWorkItem(
         List<Asset> assets,
         List<VersionRef> versions,
         Decision decision,
-        boolean locked
+        boolean locked,
+        Offer offer
     ) {
+        public Variant(String key, boolean chosen, List<Asset> assets, List<VersionRef> versions,
+                       Decision decision, boolean locked) {
+            this(key, chosen, assets, versions, decision, locked, null);
+        }
         public Variant(String key, boolean chosen, List<Asset> assets, List<VersionRef> versions) {
             this(key, chosen, assets, versions, null, false);
         }
@@ -81,6 +123,11 @@ public record ClientWorkItem(
      *                    ...); empty when the asset has only {@code downloadUrl}
      * @param derivedFrom optional id of the asset this one was made from (a business card made
      *                    from the logo), or null
+     * @param thumbnailUrl optional real preview image (a brand book's cover, the logo PNG), a plain
+     *                    GET the session authorises; null when there is none
+     * @param updatedAt   optional time the asset last changed
+     * @param meta        optional small facts to show ({@code format}, {@code pages}, {@code size});
+     *                    empty when none
      */
     public record Asset(
         String kind,
@@ -91,15 +138,25 @@ public record ClientWorkItem(
         String inlineSvg,
         String id,
         List<AssetFormat> formats,
-        String derivedFrom
+        String derivedFrom,
+        String thumbnailUrl,
+        Instant updatedAt,
+        Map<String, String> meta
     ) {
         public Asset {
             formats = formats == null ? List.of() : List.copyOf(formats);
+            meta = meta == null ? Map.of() : Map.copyOf(meta);
+        }
+
+        /** The nine-field shape; thumbnail, updatedAt and meta stay empty. */
+        public Asset(String kind, String label, boolean ready, String previewUrl, String downloadUrl,
+                     String inlineSvg, String id, List<AssetFormat> formats, String derivedFrom) {
+            this(kind, label, ready, previewUrl, downloadUrl, inlineSvg, id, formats, derivedFrom, null, null, Map.of());
         }
 
         /** The original six-field shape; id, formats and derivedFrom stay empty. */
         public Asset(String kind, String label, boolean ready, String previewUrl, String downloadUrl, String inlineSvg) {
-            this(kind, label, ready, previewUrl, downloadUrl, inlineSvg, null, List.of(), null);
+            this(kind, label, ready, previewUrl, downloadUrl, inlineSvg, null, List.of(), null, null, null, Map.of());
         }
     }
 

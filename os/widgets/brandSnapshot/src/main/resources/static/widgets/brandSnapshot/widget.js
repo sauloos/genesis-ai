@@ -1,0 +1,177 @@
+// Brand snapshot: the client's logo, tagline, colours and fonts at a glance, each value with a
+// copy button. Reads GET /api/client/brand-snapshot (this module's own controller).
+const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
+
+const SAMPLE = {
+  name: 'Your brand',
+  tagline: 'Your tagline appears here',
+  headingFont: 'Georgia',
+  bodyFont: 'Arial',
+  logoUrl: null,
+  palette: [
+    { name: 'Primary', role: 'primary', hex: '#2d3a4f' },
+    { name: 'Secondary', role: 'secondary', hex: '#7a8aa3' },
+    { name: 'Accent', role: 'accent', hex: '#d9843b' },
+    { name: 'Neutral', role: 'neutral', hex: '#ece7df' },
+  ],
+};
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const FONT = /^[A-Za-z0-9 \-]{1,60}$/;
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+export async function mount(container, widget, ctx) {
+  ctx = ctx || {};
+  const cfg = (widget && widget.config) || {};
+  const showFonts = cfg.showFonts !== false && cfg.showFonts !== 'false';
+  const showCopy = cfg.showCopy !== false && cfg.showCopy !== 'false';
+  const heading = (typeof cfg.heading === 'string' && cfg.heading.trim()) || 'Your brand';
+
+  container.classList.add('bsnap-panel');
+  container.innerHTML = '';
+  container.appendChild(el('h2', 'bsnap-heading', heading));
+
+  const live = el('div', 'bsnap-live');
+  live.setAttribute('role', 'status');
+  live.setAttribute('aria-live', 'polite');
+  const body = el('div', 'bsnap-body');
+  container.append(body, live);
+
+  let clearTimer = null;
+  function announce(msg) {
+    live.textContent = msg;
+    clearTimeout(clearTimer);
+    clearTimer = setTimeout(() => { live.textContent = ''; }, 2500);
+  }
+
+  function copyButton(value, what) {
+    if (!showCopy) return null;
+    const b = el('button', 'bsnap-copy', 'Copy');
+    b.type = 'button';
+    b.setAttribute('aria-label', `Copy ${what}`);
+    b.addEventListener('click', async () => {
+      if (ctx.simulate) { announce('Copying is off in preview'); return; }
+      const ok = await copyText(value);
+      b.textContent = ok ? 'Copied' : 'Copy failed';
+      announce(ok ? `Copied ${what}` : `Could not copy ${what}`);
+      setTimeout(() => { b.textContent = 'Copy'; }, 1800);
+    });
+    return b;
+  }
+
+  function row(label, value, what, extra) {
+    const r = el('div', 'bsnap-row');
+    const text = el('div', 'bsnap-row-text');
+    text.appendChild(el('span', 'bsnap-label', label));
+    text.appendChild(extra || el('span', 'bsnap-value', value));
+    r.appendChild(text);
+    const c = copyButton(value, what);
+    if (c) r.appendChild(c);
+    return r;
+  }
+
+  function render(brand) {
+    body.innerHTML = '';
+    if (!brand || (!brand.name && !brand.tagline && !(brand.palette || []).length)) {
+      body.appendChild(el('p', 'bsnap-empty', "Your brand appears here once it's delivered."));
+      return;
+    }
+
+    const top = el('div', 'bsnap-top');
+    const logo = el('div', 'bsnap-logo');
+    if (brand.logoUrl) {
+      logo.setAttribute('role', 'img');
+      logo.setAttribute('aria-label', `${brand.name || 'Your'} logo`);
+      if (!ctx.simulate) {
+        fetch(brand.logoUrl, { headers: HEADERS })
+          .then(r => (r.ok ? r.blob() : null))
+          .then(blob => {
+            if (!blob || !logo.isConnected) return;
+            const img = document.createElement('img');
+            img.alt = '';
+            img.src = URL.createObjectURL(blob);
+            logo.appendChild(img);
+          })
+          .catch(() => { /* no logo image: the box stays empty */ });
+      }
+    } else {
+      logo.classList.add('bsnap-logo-none');
+      logo.appendChild(el('span', 'bsnap-logo-name', brand.name || ''));
+    }
+    top.appendChild(logo);
+    const words = el('div', 'bsnap-words');
+    if (brand.name) words.appendChild(el('div', 'bsnap-name', brand.name));
+    if (brand.tagline) words.appendChild(row('Tagline', brand.tagline, 'tagline', el('span', 'bsnap-tagline', brand.tagline)));
+    top.appendChild(words);
+    body.appendChild(top);
+
+    const palette = (brand.palette || []).filter(s => s && HEX.test(s.hex || ''));
+    if (palette.length) {
+      body.appendChild(el('h3', 'bsnap-sub', 'Colours'));
+      const list = el('ul', 'bsnap-swatches');
+      palette.forEach(s => {
+        const li = el('li', 'bsnap-swatch');
+        const chip = el('span', 'bsnap-chip');
+        chip.style.background = s.hex; // client data, not widget CSS
+        chip.setAttribute('aria-hidden', 'true');
+        li.appendChild(chip);
+        const info = el('span', 'bsnap-swatch-info');
+        info.appendChild(el('span', 'bsnap-swatch-name', s.name || s.role || 'Colour'));
+        info.appendChild(el('span', 'bsnap-swatch-hex', s.hex.toUpperCase()));
+        li.appendChild(info);
+        const c = copyButton(s.hex.toUpperCase(), `${s.name || 'colour'} ${s.hex.toUpperCase()}`);
+        if (c) li.appendChild(c);
+        list.appendChild(li);
+      });
+      body.appendChild(list);
+    }
+
+    if (showFonts) {
+      const fonts = [['Headings', brand.headingFont], ['Body text', brand.bodyFont]]
+        .filter(([, f]) => typeof f === 'string' && f.trim());
+      if (fonts.length) {
+        body.appendChild(el('h3', 'bsnap-sub', 'Fonts'));
+        fonts.forEach(([label, font]) => {
+          const sample = el('span', 'bsnap-font-sample', 'The quick brown fox jumps over the lazy dog');
+          if (FONT.test(font)) sample.style.fontFamily = `"${font}", sans-serif`;
+          const extra = el('span', 'bsnap-font');
+          extra.appendChild(el('span', 'bsnap-value', font));
+          extra.appendChild(sample);
+          body.appendChild(row(label, font, `${label.toLowerCase()} font`, extra));
+        });
+      }
+    }
+  }
+
+  if (ctx.simulate) { render(SAMPLE); return; }
+
+  body.appendChild(el('p', 'bsnap-empty', 'Loading…'));
+  try {
+    const res = await fetch('/api/client/brand-snapshot', { headers: HEADERS, cache: 'no-store' });
+    if (res.status === 401) {
+      body.innerHTML = '';
+      body.appendChild(el('p', 'bsnap-empty', 'Sign in to see your brand.'));
+      return;
+    }
+    if (!res.ok) throw new Error(String(res.status));
+    render(await res.json());
+  } catch (_) {
+    body.innerHTML = '';
+    body.appendChild(el('p', 'bsnap-empty', 'Could not load your brand right now.'));
+  }
+}

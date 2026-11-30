@@ -92,4 +92,40 @@ class LibraryServiceTest {
         assertEquals(List.of("card"), linked.get(0).children());
         assertTrue(linked.get(1).children().isEmpty());
     }
+
+    private static ClientWorkItem pending(String id, boolean failed) {
+        return new ClientWorkItem(id, "Brand", false, List.of(), !failed, failed ? "x" : "working",
+            failed ? null : "Drawing your logo", failed ? null : new ClientWorkItem.Estimate(5, 10),
+            failed ? new ClientWorkItem.Failure("m", false, null, null) : null, null);
+    }
+
+    @Test
+    void newerPendingWorkShowsWithItsStage() {
+        var r = LibraryService.pendingItems(List.of(pending("p", false), item("old", "EVOLVED")), false);
+        assertEquals(1, r.items().size());
+        assertFalse(r.items().get(0).past());
+        assertEquals("Drawing your logo", r.items().get(0).stage());
+        assertEquals(0, r.hidden());
+    }
+
+    @Test
+    void failedWorkOlderThanDeliveredWorkIsPastAndHidden() {
+        var items = List.of(item("new", "EVOLVED"), pending("f", true));
+        var hiddenR = LibraryService.pendingItems(items, false);
+        assertTrue(hiddenR.items().isEmpty());
+        assertEquals(1, hiddenR.hidden());
+        var shown = LibraryService.pendingItems(items, true);
+        assertEquals(1, shown.items().size());
+        assertTrue(shown.items().get(0).past());
+        assertTrue(shown.items().get(0).failed());
+    }
+
+    @Test
+    void lockedEntryCarriesTheOffer() {
+        var offer = new ClientWorkItem.Offer("$49", 4900, "usd", "/live/upgrade");
+        var locked = new ClientWorkItem.Variant("EVOLVED", false, List.of(), List.of(), null, true, offer);
+        var w = new ClientWorkItem("w", "Brand", false, List.of(locked), false, null);
+        var entries = LibraryService.deliverableEntries(new LibraryService.VariantRef(w, locked, true));
+        assertEquals("$49", entries.get(0).offer().priceLabel());
+    }
 }
