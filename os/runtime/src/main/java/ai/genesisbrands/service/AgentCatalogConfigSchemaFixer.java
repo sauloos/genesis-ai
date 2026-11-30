@@ -36,6 +36,12 @@ public class AgentCatalogConfigSchemaFixer {
             jdbcTemplate.execute(
                 "ALTER TABLE agent_catalog_configs ADD COLUMN IF NOT EXISTS available_for_connectors boolean NOT NULL DEFAULT false"
             );
+            jdbcTemplate.execute(
+                "ALTER TABLE agent_catalog_configs ADD COLUMN IF NOT EXISTS customer_label varchar(120)"
+            );
+            jdbcTemplate.execute(
+                "ALTER TABLE agent_catalog_configs ADD COLUMN IF NOT EXISTS customer_description varchar(500)"
+            );
             log.info("Verified agent_catalog_configs.tools_enabled/available_for_connectors columns exist");
         } catch (Exception ex) {
             log.warn("Could not add/verify agent_catalog_configs.tools_enabled column", ex);

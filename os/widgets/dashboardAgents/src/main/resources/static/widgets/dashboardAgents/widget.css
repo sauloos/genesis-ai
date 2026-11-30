@@ -3,11 +3,13 @@
 .da-panel { background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 14px; padding: 24px 26px; }
 .da-panel-label { font-size: 10px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
   color: var(--theme-text-label, var(--theme-text-muted)); margin-bottom: 16px; }
-.da-card { border: 1px solid var(--theme-card-border); border-radius: 12px; padding: 16px 18px; margin-bottom: 12px;
-  opacity: 0.55; }
+.da-card { display: block; width: 100%; box-sizing: border-box; text-align: left; font: inherit; color: inherit; background: none;
+  border: 1px solid var(--theme-card-border); border-radius: 12px; padding: 16px 18px; margin-bottom: 12px; opacity: 0.55; }
+.da-card.clickable:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
 .da-card:last-child { margin-bottom: 0; }
 .da-card.clickable { opacity: 1; cursor: pointer; transition: background .15s, transform .15s; }
 .da-card.clickable:hover { background: var(--theme-card-bg-hover, var(--theme-card-bg)); transform: translateY(-1px); }
+.da-name, .da-desc { display: block; }
 .da-name { font-size: 14px; font-weight: 700; color: var(--theme-text-primary); }
 .da-desc { font-size: 12px; color: var(--theme-text-muted); margin-top: 4px; line-height: 1.4; }
 .da-badge { display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: 0.4px;

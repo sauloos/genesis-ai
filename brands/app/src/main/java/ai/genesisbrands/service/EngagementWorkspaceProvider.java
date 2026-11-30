@@ -49,16 +49,27 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
 
     @Override
     public List<ClientWorkItem> listMine(String clientUserId) {
-        return engagementRepo.findAllByClientUserIdOrderByCreatedAtDesc(clientUserId).stream()
+        List<ClientWorkItem> items = engagementRepo.findAllByClientUserIdOrderByCreatedAtDesc(clientUserId).stream()
             .map(e -> switch (e.getStatus()) {
                 case DONE -> toWorkItem(e);
                 case FAILED -> new ClientWorkItem(e.getId(), "Your brand", false, List.of(), false,
-                    "Something went wrong creating your brand. Please contact us and we'll sort it out.");
+                    "Something went wrong creating your brand. Please contact us and we'll sort it out.", false, null);
                 default -> new ClientWorkItem(e.getId(), "Your brand", false, List.of(), true,
-                    "Genesis AI is creating your brand. This usually takes a few minutes.");
+                    "Genesis AI is creating your brand. This usually takes a few minutes.", false, null);
             })
             .filter(w -> !w.variants().isEmpty() || w.statusNote() != null)
             .toList();
+        // Newest delivered item (the list is newest first) is the current one.
+        int currentIdx = -1;
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).completedAt() != null && !items.get(i).variants().isEmpty()) { currentIdx = i; break; }
+        }
+        if (currentIdx < 0) return items;
+        List<ClientWorkItem> out = new java.util.ArrayList<>(items);
+        ClientWorkItem c = out.get(currentIdx);
+        out.set(currentIdx, new ClientWorkItem(c.id(), c.title(), c.unlocked(), c.variants(), c.inProgress(),
+            c.statusNote(), true, c.completedAt()));
+        return out;
     }
 
     @Override
@@ -110,7 +121,8 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
                 entitlements.owns(e, dir.direction())))
             .toList();
 
-        return new ClientWorkItem(e.getId(), title, unlocked, variants, false, null);
+        return new ClientWorkItem(e.getId(), title, unlocked, variants, false, null, false,
+            e.getUpdatedAt());
     }
 
     private ClientWorkItem.Variant toVariant(String engagementId, String chosenDirection,

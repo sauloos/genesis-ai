@@ -155,3 +155,12 @@
   border: 1px solid var(--theme-border); background: var(--theme-bg-elevated); }
 .ainb-proposal-title { font-size: 15px; font-weight: 700; color: var(--theme-text-primary); }
 .ainb-proposal-heading { font-size: 12px; font-weight: 700; color: var(--theme-text-primary); margin-top: 6px; }
+
+/* Undo toast after Approve / Reject */
+.ainb-toast-host { position: sticky; bottom: 12px; margin-top: 8px; }
+.ainb-toast-host:empty { display: none; }
+.ainb-toast { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px;
+  border-radius: 10px; font-size: 13px; background: var(--theme-text-primary); color: var(--theme-body-bg); }
+.ainb-toast-undo { font: inherit; font-weight: 700; background: none; border: 1px solid currentColor; color: inherit;
+  border-radius: 8px; padding: 4px 12px; cursor: pointer; }
+.ainb-toast-undo:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

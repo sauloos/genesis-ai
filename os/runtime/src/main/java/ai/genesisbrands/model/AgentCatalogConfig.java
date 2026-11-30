@@ -44,6 +44,14 @@ public class AgentCatalogConfig {
     @Column(name = "available_for_consultant", nullable = false)
     private boolean availableForConsultant = false;
 
+    /** Admin override of the customer-facing name; null means the agent's own default. */
+    @Column(name = "customer_label", length = 120)
+    private String customerLabel;
+
+    /** Admin override of the customer-facing description; null means the agent's own default. */
+    @Column(name = "customer_description", length = 500)
+    private String customerDescription;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 

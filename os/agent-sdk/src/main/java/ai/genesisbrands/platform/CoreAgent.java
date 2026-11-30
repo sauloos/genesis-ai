@@ -18,6 +18,16 @@ public interface CoreAgent {
 
     String testEndpoint();
 
+    /** Name customers see on their dashboard; admins can override it per agent. Defaults to {@link #displayName()}. */
+    default String customerLabel() {
+        return displayName();
+    }
+
+    /** Description customers see on their dashboard; admins can override it per agent. Defaults to {@link #description()}. */
+    default String customerDescription() {
+        return description();
+    }
+
     /**
      * Icon identifier for this agent's card (dashboard, playground, admin). Null means the
      * host renders its own fallback glyph.
