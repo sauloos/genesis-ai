@@ -65,6 +65,7 @@ dependencies {
     implementation project(':os:widgets:agentInbox')
     implementation project(':os:widgets:appHeader')
     implementation project(':os:widgets:appNav')
+    implementation project(':os:widgets:nextSteps')
 
     // Spring Boot starters used directly in this module
     // (os:runtime's implementation deps are not transitively visible)
