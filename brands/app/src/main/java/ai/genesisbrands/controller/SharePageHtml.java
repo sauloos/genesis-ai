@@ -1,5 +1,13 @@
 package ai.genesisbrands.controller;
 
+import ai.genesisbrands.service.ClientBrand;
+import ai.genesisbrands.service.ThemeVariantBuilder;
+
+import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+
 /**
  * Renders the public brand-direction share page HTML.
  * Has Open Graph meta tags so the link unfurls on LinkedIn, Twitter/X, etc.
@@ -9,9 +17,28 @@ final class SharePageHtml {
 
     private SharePageHtml() {}
 
+    static final String DEFAULT_PRODUCT_NAME = "Genesis Brands";
+    private static final Pattern HEX = Pattern.compile("^#[0-9a-fA-F]{6}$");
+    private static final double AA = ThemeVariantBuilder.AA_TEXT;
+
+    /** Neutral page with the default product name. */
     static String render(String engagementId, String directionKey,
                          String brandName, String tagline, String directionLabel,
                          String thumbnailUrl, String absoluteThumbnailUrl) {
+        return render(engagementId, directionKey, brandName, tagline, directionLabel,
+            thumbnailUrl, absoluteThumbnailUrl, null, null);
+    }
+
+    /**
+     * @param brand       the engagement owner's brand (derived server-side), or null for the neutral page
+     * @param productName the public product name; blank falls back to the default
+     */
+    static String render(String engagementId, String directionKey,
+                         String brandName, String tagline, String directionLabel,
+                         String thumbnailUrl, String absoluteThumbnailUrl,
+                         ClientBrand brand, String productName) {
+        String product = escape(productName == null || productName.isBlank()
+            ? DEFAULT_PRODUCT_NAME : productName.trim());
         String safeName   = escape(brandName);
         String safeTag    = escape(tagline);
         String safeDir    = escape(directionLabel);
@@ -22,14 +49,14 @@ final class SharePageHtml {
 
         String ogTitle = safeName + " — " + safeDir + " brand direction";
         String ogDesc  = safeTag.isEmpty()
-            ? safeName + "'s brand identity created with Genesis AI."
-            : safeTag + " — " + safeName + "'s brand identity created with Genesis AI.";
+            ? safeName + "'s brand identity created with " + product + "."
+            : safeTag + " — " + safeName + "'s brand identity created with " + product + ".";
 
         // LinkedIn share: use their universal share URL.
         // Twitter/X share: use the web intent URL.
         // Both are populated via JS so the page URL is correct at runtime.
 
-        return """
+        String template = """
             <!doctype html>
             <html lang="en">
             <head>
@@ -47,7 +74,11 @@ final class SharePageHtml {
               <meta name="twitter:description" content="%s">
               <meta name="twitter:image"       content="%s">
               <style>
+                @@FONT_IMPORT@@
                 :root {
+                  --sp-font-body: system-ui, -apple-system, sans-serif;
+                  --sp-font-heading: var(--sp-font-body);
+                  --sp-on-accent: #0f0f0f;
                   --sp-bg:   #0a0a0a;
                   --sp-fg:   #f5f5f5;
                   --sp-muted: rgba(245,245,245,0.6);
@@ -66,10 +97,11 @@ final class SharePageHtml {
                     --sp-border: rgba(0,0,0,0.08);
                   }
                 }
+                @@BRAND_CSS@@
                 * { margin: 0; padding: 0; box-sizing: border-box; }
                 html { font-size: 16px; }
                 body {
-                  font-family: system-ui, -apple-system, sans-serif;
+                  font-family: var(--sp-font-body);
                   background: var(--sp-bg);
                   color: var(--sp-fg);
                   min-height: 100dvh;
@@ -118,6 +150,7 @@ final class SharePageHtml {
                   margin-bottom: 8px;
                 }
                 .sp-name {
+                  font-family: var(--sp-font-heading);
                   font-size: 28px;
                   font-weight: 700;
                   line-height: 1.1;
@@ -157,7 +190,7 @@ final class SharePageHtml {
                 .sp-btn-primary {
                   background: var(--sp-accent);
                   border-color: transparent;
-                  color: #0f0f0f;
+                  color: var(--sp-on-accent);
                 }
                 .sp-copy-btn { position: relative; }
                 .sp-cta {
@@ -170,6 +203,7 @@ final class SharePageHtml {
                   text-align: center;
                 }
                 .sp-cta-heading {
+                  font-family: var(--sp-font-heading);
                   font-size: 18px;
                   font-weight: 600;
                   margin-bottom: 8px;
@@ -186,7 +220,7 @@ final class SharePageHtml {
                   gap: 6px;
                   padding: 12px 24px;
                   background: var(--sp-accent);
-                  color: #0f0f0f;
+                  color: var(--sp-on-accent);
                   border-radius: 999px;
                   font-size: 15px;
                   font-weight: 700;
@@ -261,7 +295,7 @@ final class SharePageHtml {
               <div class="sp-cta">
                 <div class="sp-cta-heading">Create your own brand identity</div>
                 <div class="sp-cta-sub">
-                  Genesis AI acts as your creative director — conducting discovery,<br>
+                  @@PRODUCT@@ acts as your creative director — conducting discovery,<br>
                   generating three tailored brand directions, and assembling your brand book.
                 </div>
                 <a class="sp-cta-link" href="/live/get-started">
@@ -271,7 +305,7 @@ final class SharePageHtml {
                   </svg>
                 </a>
               </div>
-              <div class="sp-watermark">Created with Genesis AI</div>
+              <div class="sp-watermark">Created with @@PRODUCT@@</div>
 
               <div id="sp-toast" class="sp-toast" role="status" aria-live="polite"></div>
 
@@ -337,7 +371,11 @@ final class SharePageHtml {
               </script>
             </body>
             </html>
-            """.formatted(
+            """
+            .replace("@@FONT_IMPORT@@", fontImport(brand))
+            .replace("@@BRAND_CSS@@", brandCss(brand))
+            .replace("@@PRODUCT@@", product.replace("%", "%%"));
+        return template.formatted(
             ogTitle,                                 // <title>
             ogTitle,                                 // og:title
             ogDesc,                                  // og:description
@@ -356,6 +394,77 @@ final class SharePageHtml {
             jsStr(tagline),                          // JS tagline
             jsStr(directionLabel)                    // JS dirLbl
         );
+    }
+
+    /** Google Fonts import for the brand's fonts, only for families on the allowlist. */
+    static String fontImport(ClientBrand brand) {
+        if (brand == null) return "";
+        Set<String> families = new TreeSet<>();
+        String h = ThemeVariantBuilder.knownFont(brand.headingFont());
+        String b = ThemeVariantBuilder.knownFont(brand.bodyFont());
+        if (h != null) families.add(h);
+        if (b != null) families.add(b);
+        if (families.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder("@import url('https://fonts.googleapis.com/css2?");
+        families.forEach(f -> sb.append("family=").append(f.replace(' ', '+')).append("&"));
+        return sb.append("display=swap');").toString();
+    }
+
+    /**
+     * A {@code :root} override block placing the brand on the page's custom properties. Colours apply
+     * only as a set that passes WCAG AA (4.5:1); otherwise the neutral defaults stay.
+     */
+    static String brandCss(ClientBrand brand) {
+        if (brand == null) return "";
+        StringBuilder css = new StringBuilder();
+        String h = ThemeVariantBuilder.knownFont(brand.headingFont());
+        String b = ThemeVariantBuilder.knownFont(brand.bodyFont());
+        if (b != null) css.append("  --sp-font-body: '").append(b).append("', system-ui, sans-serif;\n");
+        if (h != null) css.append("  --sp-font-heading: '").append(h).append("', system-ui, sans-serif;\n");
+
+        String bg = pick(brand, "neutral");
+        String fg = pick(brand, "primary", "secondary");
+        if (bg != null && fg != null && ThemeVariantBuilder.contrast(fg, bg) >= AA) {
+            css.append("  --sp-bg: ").append(bg).append(";\n");
+            css.append("  --sp-card: ").append(bg).append(";\n");
+            css.append("  --sp-fg: ").append(fg).append(";\n");
+            String muted = mix(fg, bg, 0.75);
+            css.append("  --sp-muted: ").append(ThemeVariantBuilder.contrast(muted, bg) >= AA ? muted : fg).append(";\n");
+            css.append("  --sp-border: ").append(mix(fg, bg, 0.18)).append(";\n");
+            String accent = pick(brand, "accent", "secondary", "primary");
+            if (accent == null || ThemeVariantBuilder.contrast(accent, bg) < AA) accent = fg;
+            css.append("  --sp-accent: ").append(accent).append(";\n");
+            String dark = "#0f0f0f";
+            String light = "#ffffff";
+            css.append("  --sp-on-accent: ").append(ThemeVariantBuilder.contrast(dark, accent)
+                >= ThemeVariantBuilder.contrast(light, accent) ? dark : light).append(";\n");
+        }
+        return css.length() == 0 ? "" : ":root {\n" + css + "}";
+    }
+
+    private static String pick(ClientBrand brand, String... roles) {
+        for (String role : roles) {
+            for (ClientBrand.Swatch sw : brand.palette()) {
+                if (sw != null && sw.hex() != null && HEX.matcher(sw.hex()).matches()
+                    && role.equalsIgnoreCase(sw.role())) {
+                    return sw.hex().toLowerCase(Locale.ROOT);
+                }
+            }
+        }
+        return null;
+    }
+
+    /** {@code a} weighted {@code w}, {@code b} the rest, as #rrggbb. */
+    private static String mix(String a, String b, double w) {
+        int ca = Integer.parseInt(a.substring(1), 16);
+        int cb = Integer.parseInt(b.substring(1), 16);
+        int out = 0;
+        for (int shift = 16; shift >= 0; shift -= 8) {
+            int x = (ca >> shift) & 255;
+            int y = (cb >> shift) & 255;
+            out |= ((int) Math.round(x * w + y * (1 - w)) & 255) << shift;
+        }
+        return String.format("#%06x", out);
     }
 
     private static String escape(String s) {

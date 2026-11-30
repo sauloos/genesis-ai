@@ -127,7 +127,7 @@ final class ShareCardHtml {
               <div class="card">
                 <div class="top">
                   <span class="badge">%s direction</span>
-                  <span class="watermark">Genesis AI</span>
+                  <span class="watermark">Genesis Brands</span>
                 </div>
                 <div class="body">
                   <div class="brand-name">%s</div>
