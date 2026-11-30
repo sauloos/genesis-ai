@@ -37,7 +37,9 @@ public class LoginWidget implements WidgetDescriptor {
             new WidgetConfigOption("googleEnabled", "Enable Google sign-in", OptionType.BOOLEAN, List.of(), "true"),
             new WidgetConfigOption("initialTab", "Default tab", OptionType.SELECT, List.of("signin", "signup"), "signin"),
             new WidgetConfigOption("redirectToNextParam", "On success, redirect to ?next= instead of advancing the flow",
-                OptionType.BOOLEAN, List.of(), "false")
+                OptionType.BOOLEAN, List.of(), "false"),
+            new WidgetConfigOption("showForgotPassword", "Show the \"Forgot password?\" link", OptionType.BOOLEAN,
+                List.of(), "true")
         );
     }
 }

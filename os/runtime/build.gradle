@@ -51,6 +51,9 @@ dependencies {
     // Google ID token verification (Sign in with Google)
     implementation 'com.google.api-client:google-api-client:2.7.0'
 
+    // Outbound mail (password reset); inert until spring.mail.host is set
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
+
     // Stripe Checkout (payment widget)
     implementation 'com.stripe:stripe-java:29.5.0'
 
