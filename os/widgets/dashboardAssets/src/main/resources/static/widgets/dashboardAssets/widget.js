@@ -207,7 +207,7 @@ function openDrawer(state, entry) {
     if (current.locked) root.appendChild(lockedBlock(state, current));
     if (!current.locked && isBook(current) && !simulate) {
       const row = el('div', 'dass-actions');
-      row.appendChild(button('Read it', 'dass-btn dass-btn-primary', () => openBook(state, current)));
+      row.appendChild(button('Look inside', 'dass-btn dass-btn-primary', () => openBook(state, current)));
       root.appendChild(row);
     }
 
@@ -478,20 +478,12 @@ function buildCard(state, entry) {
   const when = updatedLabel(entry.updatedAt);
   if (when) body.appendChild(el('div', 'dass-card-date', when));
   card.appendChild(body);
-  const book = !entry.locked && isBook(entry);
-  if (book) card.setAttribute('aria-label', `Read ${entry.label}`);
+  // Books open like every other picture: the pop-up with its controls, and "Look inside" there
+  // loads the page viewer.
   card.addEventListener('click', () => {
-    if (book) openBook(state, entry);
-    else if (!entry.locked && hasImage(entry)) openLightbox(state, entry, card);
+    if (!entry.locked && hasImage(entry)) openLightbox(state, entry, card);
     else openDrawer(state, entry);
   });
-  if (book) {
-    // The card reads the book; its downloads, versions and "Use it on" stay one click away.
-    const wrap = el('div', 'dass-card-wrap');
-    wrap.appendChild(card);
-    wrap.appendChild(button('Details', 'dass-link dass-card-details', () => openDrawer(state, entry)));
-    return wrap;
-  }
   if (!entry.locked) return card;
   // A locked direction shows its price on the button: the card and the button are siblings
   // (a link cannot sit inside a button).
@@ -540,6 +532,7 @@ function openLightbox(state, entry, opener) {
   next.setAttribute('aria-label', 'Next');
   const download = button('Download', 'dass-btn dass-btn-primary');
   const details = button('Details', 'dass-btn', () => { const e = items[index]; close(); openDrawer(state, e); });
+  const look = button('Look inside', 'dass-btn', () => { const e = items[index]; close(); openBook(state, e); });
   const refine = refineButton(state, () => items[index], () => close());
   const closeBtn = button('×', 'dass-btn dass-lb-close', () => close());
   closeBtn.setAttribute('aria-label', 'Close');
@@ -548,7 +541,7 @@ function openLightbox(state, entry, opener) {
   const navGroup = el('div', 'dass-lb-group');
   navGroup.append(prev, next);
   const mainGroup = el('div', 'dass-lb-group');
-  mainGroup.append(refine, details, download);
+  mainGroup.append(refine, details, look, download);
   actions.append(navGroup, mainGroup);
   dialog.append(head, stageBox, meta, actions, live);
   overlay.appendChild(dialog);
@@ -563,8 +556,10 @@ function openLightbox(state, entry, opener) {
     const bits = [e.stage, updatedLabel(e.updatedAt)];
     if (e.meta) Object.keys(e.meta).forEach(k => bits.push(e.meta[k]));
     meta.textContent = bits.filter(Boolean).join(' \u00b7 ');
-    const fmt = e.ready && e.formats && e.formats[0];
+    const fmt = e.ready && e.formats && (isBook(e) && e.formats.find(f => /pdf$/i.test(String(f.key))) || e.formats[0]);
     download.hidden = !fmt;
+    download.textContent = fmt && isBook(e) ? 'Download PDF' : 'Download';
+    look.hidden = state.simulate || !isBook(e);
     download.onclick = () => {
       if (!fmt) return;
       if (state.simulate) { live.textContent = 'Downloads are off in preview'; return; }
