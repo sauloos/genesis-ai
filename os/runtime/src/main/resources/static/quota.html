@@ -4,254 +4,101 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quota Enforcement</title>
+<link rel="stylesheet" href="/admin-shell.css">
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-  :root {
-    --bg: #0a0b12;
-    --panel: #111218;
-    --border: rgba(255,255,255,0.09);
-    --text: #f2f2f2;
-    --muted: rgba(255,255,255,0.45);
-    --label: rgba(255,255,255,0.35);
-    --accent: #7c9ef8;
-    --accent-dim: rgba(124,158,248,0.15);
-    --success: #22c55e;
-    --warning: #f59e0b;
-    --danger: #ef4444;
-    --success-dim: rgba(34,197,94,0.15);
-    --warning-dim: rgba(245,158,11,0.15);
-    --danger-dim: rgba(239,68,68,0.15);
-  }
-
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    min-height: 100vh;
-    padding: 0 0 60px;
-  }
-
-  header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 20px 32px;
-    border-bottom: 1px solid var(--border);
-    background: var(--panel);
-    position: sticky;
-    top: 0;
-    z-index: 10;
-  }
-
-  .header-left { display: flex; align-items: center; gap: 16px; }
-  .back-link {
-    font-size: 12px; color: var(--muted); text-decoration: none;
-    border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px;
-    transition: color 0.15s, border-color 0.15s;
-  }
-  .back-link:hover { color: var(--text); border-color: rgba(255,255,255,0.3); }
-  h1 { font-size: 17px; font-weight: 600; }
-
-  .container { max-width: 1100px; margin: 0 auto; padding: 32px 24px; display: flex; flex-direction: column; gap: 28px; }
-
-  /* ── Cards ─────────────────────────────────────────────────── */
-  .card {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 24px;
-  }
-  .card-title {
-    font-size: 11px; font-weight: 600; color: var(--label);
-    text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 20px;
-  }
-
-  /* ── Enforcement badge card ──────────────────────────────────── */
-  .enforce-row {
-    display: flex;
-    align-items: center;
-    gap: 20px;
-    flex-wrap: wrap;
-  }
-  .enforce-badge {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 8px 18px; border-radius: 999px; font-size: 14px; font-weight: 700;
-    letter-spacing: 0.03em;
-  }
-  .enforce-badge.on  { background: var(--success-dim); color: var(--success); border: 1px solid rgba(34,197,94,0.3); }
-  .enforce-badge.off { background: rgba(255,255,255,0.06); color: var(--muted);  border: 1px solid var(--border); }
-  .enforce-dot {
-    width: 8px; height: 8px; border-radius: 50%;
-  }
-  .enforce-badge.on  .enforce-dot { background: var(--success); }
-  .enforce-badge.off .enforce-dot { background: var(--muted); }
-
-  .enforce-meta { font-size: 13px; color: var(--muted); line-height: 1.6; }
-  .enforce-meta strong { color: var(--text); font-weight: 500; }
-
+  .enforce-row { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+  .enforce-badge { display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; font-size: 14px; letter-spacing: 0.03em; text-transform: none; }
+  .enforce-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .enforce-meta { font-size: 13px; color: var(--theme-text-muted); line-height: 1.6; }
+  .enforce-meta strong { color: var(--theme-text-primary); font-weight: 500; }
   .enforce-hint {
-    margin-top: 14px;
-    font-size: 12px; color: var(--label);
-    padding: 10px 14px; background: rgba(255,255,255,0.03); border-radius: 7px;
-    border: 1px solid var(--border);
+    margin-top: 14px; font-size: 12px; color: var(--theme-text-muted);
+    padding: 10px 14px; background: var(--theme-card-bg); border-radius: 7px; border: 1px solid var(--theme-card-border);
   }
-  .enforce-hint code {
-    font-family: 'SF Mono', 'Fira Code', monospace;
-    color: var(--accent); font-size: 11px;
-    background: rgba(124,158,248,0.08); padding: 1px 5px; border-radius: 3px;
-  }
-
-  /* ── Tier table ───────────────────────────────────────────── */
-  table { width: 100%; border-collapse: collapse; }
-  thead th {
-    font-size: 11px; color: var(--label); text-align: left;
-    padding: 8px 14px; border-bottom: 1px solid var(--border);
-    letter-spacing: 0.06em; text-transform: uppercase;
-  }
-  tbody tr { border-bottom: 1px solid var(--border); }
-  tbody tr:last-child { border-bottom: none; }
-  td { padding: 12px 14px; font-size: 13px; vertical-align: middle; }
-
-  .tier-badge {
-    display: inline-block; padding: 2px 10px; border-radius: 999px;
-    font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
-  }
-  .tier-badge.starter { background: rgba(148,163,184,0.12); color: #94a3b8; border: 1px solid rgba(148,163,184,0.25); }
-  .tier-badge.growth  { background: var(--accent-dim);   color: var(--accent); border: 1px solid rgba(124,158,248,0.25); }
-  .tier-badge.pro     { background: rgba(167,139,250,0.14); color: #a78bfa;   border: 1px solid rgba(167,139,250,0.3); }
-  .tier-badge.grace   { background: var(--warning-dim);  color: var(--warning); border: 1px solid rgba(245,158,11,0.3); }
-
-  .num { font-variant-numeric: tabular-nums; }
-
-  /* ── Usage table ───────────────────────────────────────────── */
-  .usage-controls {
-    display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;
-  }
-  .usage-controls input[type="search"] {
-    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
-    border-radius: 7px; padding: 7px 12px; color: var(--text); font-size: 13px;
-    min-width: 220px; transition: border-color 0.15s;
-  }
-  .usage-controls input[type="search"]:focus { outline: none; border-color: var(--accent); }
-  .usage-count { font-size: 12px; color: var(--muted); margin-left: auto; }
-
+  .enforce-hint code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--theme-accent); font-size: 11px; }
   .usage-cell { display: flex; flex-direction: column; gap: 4px; min-width: 90px; }
-  .usage-nums { font-size: 13px; font-variant-numeric: tabular-nums; }
-  .usage-bar-wrap {
-    height: 4px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; min-width: 70px;
-  }
+  .usage-nums { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--theme-text-primary); }
+  .usage-bar-wrap { height: 4px; border-radius: 2px; background: var(--theme-card-border); overflow: hidden; min-width: 70px; }
   .usage-bar { height: 100%; border-radius: 2px; transition: width 0.3s; }
-  .bar-green  { background: var(--success); }
-  .bar-amber  { background: var(--warning); }
-  .bar-red    { background: var(--danger); }
-
-  .pct-badge {
-    display: inline-block; font-size: 10px; font-weight: 600; padding: 1px 6px;
-    border-radius: 4px; font-variant-numeric: tabular-nums;
-  }
-  .pct-green { background: var(--success-dim); color: var(--success); }
-  .pct-amber { background: var(--warning-dim); color: var(--warning); }
-  .pct-red   { background: var(--danger-dim);  color: var(--danger);  }
-  .pct-none  { color: var(--muted); }
-
-  .client-email { font-size: 12px; color: var(--accent); }
-  .client-id    { font-size: 10px; color: var(--label); font-family: 'SF Mono', monospace; }
-
-  .empty { color: var(--muted); font-size: 13px; padding: 24px 0; }
+  .bar-green { background: var(--theme-success); }
+  .bar-amber { background: var(--theme-warning); }
+  .bar-red   { background: var(--theme-danger); }
+  .client-email { font-size: 12px; color: var(--theme-info); }
+  .client-id { font-size: 10px; color: var(--theme-text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .sort-btn {
-    background: none; border: none; cursor: pointer; color: var(--label);
-    font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
+    background: none; border: none; cursor: pointer; color: var(--theme-text-muted); font: inherit;
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em;
     display: inline-flex; align-items: center; gap: 4px; padding: 0;
   }
-  .sort-btn:hover { color: var(--text); }
-  .sort-btn.active { color: var(--accent); }
-
-  #toast {
-    position: fixed; bottom: 24px; right: 24px;
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 8px; padding: 10px 18px;
-    font-size: 13px; color: var(--text);
-    opacity: 0; pointer-events: none; transition: opacity 0.3s;
-    z-index: 100;
-  }
-  #toast.show { opacity: 1; }
-
+  .sort-btn:hover { color: var(--theme-text-primary); }
+  .sort-btn.active { color: var(--theme-accent); }
   .no-limits-note {
-    font-size: 11px; color: var(--label); padding: 8px 14px;
-    background: rgba(255,255,255,0.02); border-radius: 6px; border: 1px solid var(--border);
+    font-size: 11px; color: var(--theme-text-muted); padding: 8px 14px; margin-bottom: 12px;
+    background: var(--theme-card-bg); border-radius: 6px; border: 1px solid var(--theme-card-border);
   }
 </style>
 <link rel="stylesheet" href="/api/themes/active/styles.css">
 </head>
-<body>
-<header>
-  <div class="header-left">
-    <a href="/dashboard" class="back-link">← Dashboard</a>
-    <h1>Quota Enforcement</h1>
-  </div>
-  <div id="period-label" style="font-size:12px;color:var(--muted)"></div>
-</header>
+<body class="admin-shell">
 
-<div class="container">
-
-  <!-- Enforcement status -->
-  <div class="card" id="enforce-card">
-    <div class="card-title">Enforcement Status</div>
-    <div class="enforce-row">
-      <div id="enforce-badge" class="enforce-badge off">
-        <span class="enforce-dot"></span>
-        <span id="enforce-label">Loading…</span>
-      </div>
-      <div class="enforce-meta" id="enforce-meta"></div>
+<!-- Enforcement status -->
+<div class="as-card" id="enforce-card">
+  <div class="as-card-title">Enforcement Status</div>
+  <div class="enforce-row">
+    <div id="enforce-badge" class="as-pill enforce-badge off">
+      <span class="enforce-dot"></span>
+      <span id="enforce-label">Loading…</span>
     </div>
-    <div class="enforce-hint">
-      Toggle via <code>GENESIS_QUOTAS_ENFORCE</code> env var in Container App config
-      (or <code>genesis.quotas.enforce=true</code> in <code>application.yml</code>).
-      When <code>false</code>, all quota checks pass silently — usage is still tracked.
-    </div>
+    <div class="enforce-meta" id="enforce-meta"></div>
   </div>
-
-  <!-- Tier definitions -->
-  <div class="card">
-    <div class="card-title">Tier Definitions</div>
-    <div id="tiers-container"><p class="empty">Loading…</p></div>
-    <p style="margin-top:12px;font-size:11px;color:var(--label)">
-      Edit values at runtime via
-      <a href="/dashboard/subscription-tiers" style="color:var(--accent);text-decoration:none">Subscription Tiers</a>
-      — changes take effect immediately without a redeploy.
-    </p>
+  <div class="enforce-hint">
+    Toggle via <code>GENESIS_QUOTAS_ENFORCE</code> env var in Container App config
+    (or <code>genesis.quotas.enforce=true</code> in <code>application.yml</code>).
+    When <code>false</code>, all quota checks pass silently: usage is still tracked.
   </div>
+</div>
 
-  <!-- Per-client usage -->
-  <div class="card">
-    <div class="card-title">Per-Client Usage — This Billing Period</div>
-    <div class="usage-controls">
-      <input type="search" id="search-input" placeholder="Filter by email or tier…" oninput="renderUsage()">
-      <span class="usage-count" id="usage-count"></span>
-    </div>
-    <div id="no-limits-note" class="no-limits-note" style="display:none;margin-bottom:12px">
-      Limit columns are unavailable — the tier enricher is not registered in this deployment
-      (genesis-os without a tenant layer). Usage counts are shown as-is.
-    </div>
-    <div id="usage-container"><p class="empty">Loading…</p></div>
+<!-- Tier definitions -->
+<div class="as-card">
+  <div class="as-card-title">Tier Definitions</div>
+  <div id="tiers-container"><p class="as-empty">Loading…</p></div>
+  <p class="as-muted" style="margin-top:12px;font-size:11px">
+    Edit values at runtime via
+    <a href="/dashboard/subscription-tiers" style="color:var(--theme-accent);text-decoration:none">Subscription tiers</a>.
+    Changes take effect immediately without a redeploy.
+  </p>
+</div>
+
+<!-- Per-client usage -->
+<div class="as-card">
+  <div class="as-card-title">Per-Client Usage: This Billing Period</div>
+  <div id="no-limits-note" class="no-limits-note" hidden>
+    Limit columns are unavailable: the tier enricher is not registered in this deployment
+    (genesis-os without a tenant layer). Usage counts are shown as-is.
   </div>
-
+  <div id="usage-container"><p class="as-empty">Loading…</p></div>
 </div>
 
 <div id="toast"></div>
-
+<script src="/admin-shell.js"></script>
 <script>
 let usageData = [];
 let sortKey = 'maxPct';
 let sortDir = -1; // -1 = desc
 
-function toast(msg, duration = 3000) {
-  const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.classList.add('show');
-  setTimeout(() => el.classList.remove('show'), duration);
-}
+const shell = mountAdminShell({
+  title: 'Quotas', active: 'quotas',
+  subtitle: 'Enforcement status, tier definitions and per-client usage for the current billing period.',
+  sidebar: el => {
+    el.innerHTML = `<div class="side-section">
+      <div class="side-field"><label for="search-input">Filter usage</label>
+        <input type="search" id="search-input" placeholder="Email or tier…" oninput="renderUsage()" autocomplete="off"></div>
+      <div class="as-muted" id="usage-count" style="font-size:12px" aria-live="polite"></div>
+      <div class="as-muted" id="period-label" style="font-size:12px"></div>
+    </div>`;
+  }
+});
+function toast(msg) { shell.toast(msg, false); }
 
 function esc(s) {
   return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -270,10 +117,10 @@ function barClass(p) {
 }
 
 function pctBadgeClass(p) {
-  if (p === null) return 'pct-none';
-  if (p >= 90) return 'pct-red';
-  if (p >= 70) return 'pct-amber';
-  return 'pct-green';
+  if (p === null) return 'as-pill';
+  if (p >= 90) return 'as-pill as-pill-err';
+  if (p >= 70) return 'as-pill as-pill-warn';
+  return 'as-pill as-pill-ok';
 }
 
 function usageCell(used, limit) {
@@ -286,7 +133,7 @@ function usageCell(used, limit) {
   return `<div class="usage-cell">
     <span class="usage-nums">${used} / ${limitStr}</span>
     ${p !== null ? `<div class="usage-bar-wrap"><div class="usage-bar ${bc}" style="width:${barW}%"></div></div>` : ''}
-    <span class="pct-badge ${pbc}">${pctStr}</span>
+    <span class="${pbc}">${pctStr}</span>
   </div>`;
 }
 
@@ -299,10 +146,10 @@ function maxPct(row) {
   return ps.length ? Math.max(...ps) : -1;
 }
 
+const TIER_PILL = { growth: 'as-pill-info', pro: 'as-pill-accent', grace: 'as-pill-warn' };
 function tierBadge(tierKey) {
-  if (!tierKey) return '<span style="color:var(--muted);font-size:12px">—</span>';
-  const cls = ['starter','growth','pro','grace'].includes(tierKey) ? tierKey : '';
-  return `<span class="tier-badge ${cls}">${esc(tierKey)}</span>`;
+  if (!tierKey) return '<span class="as-muted" style="font-size:12px">—</span>';
+  return `<span class="as-pill ${TIER_PILL[tierKey] || ''}">${esc(tierKey)}</span>`;
 }
 
 function renderUsage() {
@@ -330,7 +177,7 @@ function renderUsage() {
 
   const c = document.getElementById('usage-container');
   if (!rows.length) {
-    c.innerHTML = '<p class="empty">No usage data this billing period.</p>';
+    c.innerHTML = '<p class="as-empty">No usage data this billing period.</p>';
     return;
   }
 
@@ -338,7 +185,7 @@ function renderUsage() {
 
   const sortArrow = dir => dir === -1 ? '↓' : '↑';
 
-  c.innerHTML = `<table>
+  c.innerHTML = `<div class="as-table-wrap"><table class="as-table">
     <thead><tr>
       <th><button class="sort-btn ${sortKey==='email'?'active':''}" onclick="setSort('email')">Client ${sortKey==='email'?sortArrow(sortDir):''}</button></th>
       <th>Tier / Grant</th>
@@ -350,15 +197,15 @@ function renderUsage() {
     <tbody>
     ${rows.map(r => {
       const mp = maxPct(r);
-      const mpStr = mp >= 0 ? `<span class="pct-badge ${pctBadgeClass(mp)}">${mp}%</span>` : '<span class="pct-none" style="color:var(--muted);font-size:12px">—</span>';
+      const mpStr = mp >= 0 ? `<span class="${pctBadgeClass(mp)}">${mp}%</span>` : '<span class="as-muted" style="font-size:12px">—</span>';
       return `<tr>
-        <td>
+        <td class="name">
           <div class="client-email">${esc(r.clientEmail || '—')}</div>
           <div class="client-id">${esc(r.clientUserId)}</div>
         </td>
         <td>
           ${tierBadge(r.tierKey)}
-          ${r.grantKey ? `<div style="font-size:10px;color:var(--label);margin-top:3px">${esc(r.grantKey)}</div>` : ''}
+          ${r.grantKey ? `<div class="as-muted" style="font-size:10px;margin-top:3px">${esc(r.grantKey)}</div>` : ''}
         </td>
         <td>${usageCell(r.rounds, r.roundsLimit)}</td>
         <td>${usageCell(r.runs, r.runsLimit)}</td>
@@ -367,7 +214,7 @@ function renderUsage() {
       </tr>`;
     }).join('')}
     </tbody>
-  </table>`;
+  </table></div>`;
 }
 
 function setSort(key) {
@@ -390,7 +237,7 @@ async function loadStatus() {
     const meta   = document.getElementById('enforce-meta');
     const period = document.getElementById('period-label');
 
-    badge.className = 'enforce-badge ' + (d.enforce ? 'on' : 'off');
+    badge.className = 'as-pill enforce-badge ' + (d.enforce ? 'as-pill-ok on' : 'off');
     label.textContent = 'Quota Enforcement: ' + (d.enforce ? 'ON' : 'OFF');
     meta.innerHTML = `Billing period: <strong>${d.currentMonth}</strong> &nbsp;·&nbsp; Current week: <strong>${d.currentWeek}</strong>`;
     period.textContent = d.currentMonth;
@@ -405,9 +252,9 @@ async function loadTiers() {
     if (!res.ok) throw new Error(res.status);
     const tiers = await res.json();
     const c = document.getElementById('tiers-container');
-    if (!tiers.length) { c.innerHTML = '<p class="empty">No tiers defined.</p>'; return; }
+    if (!tiers.length) { c.innerHTML = '<p class="as-empty">No tiers defined.</p>'; return; }
 
-    c.innerHTML = `<table>
+    c.innerHTML = `<div class="as-table-wrap"><table class="as-table">
       <thead><tr>
         <th>Tier</th>
         <th>Consultant Rounds / Week</th>
@@ -417,16 +264,16 @@ async function loadTiers() {
       </tr></thead>
       <tbody>
       ${tiers.map(t => `<tr>
-        <td><span class="tier-badge ${t.tierKey}">${esc(t.tierKey)}</span></td>
+        <td><span class="as-pill ${TIER_PILL[t.tierKey] || ''}">${esc(t.tierKey)}</span></td>
         <td class="num">${t.roundsPerWeek}</td>
         <td class="num">${t.runsPerMonth}</td>
         <td class="num">${t.assetsPerMonth}</td>
         <td class="num">${t.rolloverMaxWeeks}</td>
       </tr>`).join('')}
       </tbody>
-    </table>`;
+    </table></div>`;
   } catch (e) {
-    document.getElementById('tiers-container').innerHTML = '<p class="empty">Failed to load tier config.</p>';
+    document.getElementById('tiers-container').innerHTML = '<p class="as-empty">Failed to load tier config.</p>';
   }
 }
 
@@ -437,11 +284,11 @@ async function loadUsage() {
     usageData = await res.json();
 
     const hasLimits = usageData.some(r => r.roundsLimit > 0);
-    document.getElementById('no-limits-note').style.display = (!hasLimits && usageData.length > 0) ? 'block' : 'none';
+    document.getElementById('no-limits-note').hidden = !(!hasLimits && usageData.length > 0);
 
     renderUsage();
   } catch (e) {
-    document.getElementById('usage-container').innerHTML = '<p class="empty">Failed to load usage data.</p>';
+    document.getElementById('usage-container').innerHTML = '<p class="as-empty">Failed to load usage data.</p>';
     toast('Error loading usage: ' + e.message);
   }
 }
