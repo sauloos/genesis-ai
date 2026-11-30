@@ -4,238 +4,54 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Genesis — Engagement Detail</title>
+<link rel="stylesheet" href="/admin-shell.css">
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-  :root {
-    --theme-bg-image: url('/bg-earth.jpg');
-    --theme-bg-transform: rotate(180deg);
-    --theme-bg-overlay: rgba(0, 0, 10, 0.52);
-    --theme-body-bg: #000010;
-    --theme-text-primary: #f2f2f2;
-    --theme-text-muted: rgba(255, 255, 255, 0.52);
-    --theme-text-label: rgba(255, 255, 255, 0.38);
-    --theme-card-bg: rgba(255, 255, 255, 0.07);
-    --theme-card-border: rgba(255, 255, 255, 0.10);
-    --theme-backdrop: blur(12px);
-    --theme-btn-color: rgba(255, 255, 255, 0.4);
-    --theme-btn-border: rgba(255, 255, 255, 0.12);
-    --theme-btn-color-hover: rgba(255, 255, 255, 0.75);
-    --theme-btn-border-hover: rgba(255, 255, 255, 0.3);
-
-    --status-pending:   rgba(245, 158, 11, 0.9);
-    --status-running:   rgba(99, 102, 241, 0.9);
-    --status-done:      rgba(34, 197, 94, 0.9);
-    --status-failed:    rgba(239, 68, 68, 0.9);
-    --status-pending-bg: rgba(245, 158, 11, 0.12);
-    --status-running-bg: rgba(99, 102, 241, 0.12);
-    --status-done-bg:    rgba(34, 197, 94, 0.12);
-    --status-failed-bg:  rgba(239, 68, 68, 0.12);
-    --status-pending-border: rgba(245, 158, 11, 0.3);
-    --status-running-border: rgba(99, 102, 241, 0.3);
-    --status-done-border:    rgba(34, 197, 94, 0.3);
-    --status-failed-border:  rgba(239, 68, 68, 0.3);
-
-    --asset-ok:    rgba(34, 197, 94, 0.85);
-    --asset-ok-bg: rgba(34, 197, 94, 0.10);
-    --asset-ok-border: rgba(34, 197, 94, 0.25);
-    --asset-miss:    rgba(107, 114, 128, 0.7);
-    --asset-miss-bg: rgba(107, 114, 128, 0.07);
-    --asset-miss-border: rgba(107, 114, 128, 0.18);
-
-    --chosen-glow: rgba(167, 139, 250, 0.08);
-    --chosen-border: rgba(167, 139, 250, 0.4);
-
-    --theme-env-badge-bg: rgba(0, 0, 0, 0.4);
-    --theme-env-badge-border: rgba(255, 255, 255, 0.08);
-  }
-
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
-    min-height: 100vh; color: var(--theme-text-primary);
-    background: var(--theme-body-bg); position: relative; overflow-x: hidden;
-  }
-  body::before {
-    content: ''; position: fixed; inset: 0;
-    background: var(--theme-bg-image) center center / cover no-repeat;
-    transform: var(--theme-bg-transform, none); z-index: -2;
-  }
-  body::after { content: ''; position: fixed; inset: 0; background: var(--theme-bg-overlay); z-index: -1; }
-
-  header { display: flex; align-items: center; justify-content: space-between; padding: 24px 40px 0; }
-  .back-btn {
-    font-size: 12px; color: var(--theme-btn-color); background: none;
-    border: 1px solid var(--theme-btn-border); border-radius: 6px; padding: 5px 12px;
-    cursor: pointer; text-decoration: none; transition: color 0.15s, border-color 0.15s;
-  }
-  .back-btn:hover { color: var(--theme-btn-color-hover); border-color: var(--theme-btn-border-hover); }
-
-  .hero { text-align: center; padding: 36px 24px 20px; }
-  .hero-logo {
-    height: 52px; width: auto; aspect-ratio: 805 / 220; display: block; margin: 0 auto 20px;
-    background-color: var(--theme-text-primary, currentColor);
-    -webkit-mask-image: url(/api/themes/active/logo); mask-image: url(/api/themes/active/logo);
-    -webkit-mask-size: contain; mask-size: contain;
-    -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-    -webkit-mask-position: center; mask-position: center;
-  }
-  .hero-label { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--theme-text-label); margin-bottom: 10px; }
-  .hero h1 { font-size: clamp(18px, 3vw, 26px); font-weight: 600; letter-spacing: -0.3px; }
-  .hero-sub { font-size: 13px; color: var(--theme-text-muted); margin-top: 6px; }
-
-  .main { max-width: 960px; margin: 0 auto; padding: 0 24px 80px; display: flex; flex-direction: column; gap: 20px; }
-
-  /* ── Meta card ── */
-  .meta-card {
-    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 16px;
-    backdrop-filter: var(--theme-backdrop); -webkit-backdrop-filter: var(--theme-backdrop);
-    padding: 20px 24px;
-    display: grid; grid-template-columns: 1fr 1fr; gap: 14px 32px;
-  }
-  .meta-row { display: flex; flex-direction: column; gap: 3px; }
-  .meta-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em; color: var(--theme-text-label); }
+  #eng-main { display: flex; flex-direction: column; gap: 16px; }
+  #eng-main[hidden] { display: none; }
+  .eng-title { font-size: 18px; font-weight: 700; letter-spacing: -0.2px; }
+  .eng-sub { font-size: 13px; color: var(--theme-text-muted); margin-top: 4px; }
+  .meta-card { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 32px; }
+  .meta-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .meta-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em; color: var(--theme-text-muted); }
   .meta-value { font-size: 13px; color: var(--theme-text-primary); font-weight: 500; word-break: break-all; }
   .meta-value.muted { color: var(--theme-text-muted); font-weight: 400; }
-
-  /* ── Status badge ── */
-  .status-badge {
-    display: inline-block; padding: 2px 8px; border-radius: 20px;
-    font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; white-space: nowrap;
-  }
-  .status-badge.PENDING  { color: var(--status-pending);  background: var(--status-pending-bg);  border: 1px solid var(--status-pending-border); }
-  .status-badge.RUNNING  { color: var(--status-running);  background: var(--status-running-bg);  border: 1px solid var(--status-running-border); }
-  .status-badge.DONE     { color: var(--status-done);     background: var(--status-done-bg);     border: 1px solid var(--status-done-border); }
-  .status-badge.FAILED   { color: var(--status-failed);   background: var(--status-failed-bg);   border: 1px solid var(--status-failed-border); }
-
-  /* ── Section heading ── */
-  .section-heading {
-    font-size: 11px; text-transform: uppercase; letter-spacing: 0.2em;
-    color: var(--theme-text-label); padding: 0 2px;
-  }
-
-  /* ── Directions grid ── */
-  .directions-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-
-  .direction-card {
-    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 14px;
-    backdrop-filter: var(--theme-backdrop); -webkit-backdrop-filter: var(--theme-backdrop);
-    padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 12px;
-  }
-  .direction-card.chosen {
-    background: var(--chosen-glow); border-color: var(--chosen-border);
-  }
-
+  .meta-error { color: var(--theme-danger); font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+  .directions-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 14px; }
+  .direction-card { display: flex; flex-direction: column; gap: 12px; }
+  .direction-card.chosen { border-color: color-mix(in srgb, var(--theme-violet) 40%, transparent); background: color-mix(in srgb, var(--theme-violet) 8%, transparent); }
   .dir-header { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
-  .dir-name {
-    font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
-    color: var(--theme-text-primary);
-  }
-  .chosen-pill {
-    display: inline-block; padding: 2px 7px; border-radius: 20px;
-    font-size: 10px; font-weight: 700; letter-spacing: 0.3px;
-    color: rgba(167, 139, 250, 0.9);
-    background: rgba(167, 139, 250, 0.12); border: 1px solid rgba(167, 139, 250, 0.3);
-    white-space: nowrap; flex-shrink: 0;
-  }
-
+  .dir-name { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
   .dir-archetype { font-size: 11px; color: var(--theme-text-muted); line-height: 1.4; }
-  .dir-brand     { font-size: 11px; color: var(--theme-text-label);  margin-top: -4px; }
-
-  /* ── Asset badges row ── */
+  .dir-brand { font-size: 11px; color: var(--theme-text-muted); margin-top: -4px; }
   .assets-row { display: flex; flex-wrap: wrap; gap: 5px; }
-  .asset-badge {
-    display: inline-flex; align-items: center; gap: 4px;
-    padding: 3px 8px; border-radius: 20px; font-size: 10px; font-weight: 600;
-    letter-spacing: 0.2px; white-space: nowrap;
-  }
-  .asset-badge.ok   { color: var(--asset-ok);   background: var(--asset-ok-bg);   border: 1px solid var(--asset-ok-border); }
-  .asset-badge.miss { color: var(--asset-miss);  background: var(--asset-miss-bg); border: 1px solid var(--asset-miss-border); }
-  .asset-badge .dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
-  .asset-badge.ok   .dot { background: var(--asset-ok); }
-  .asset-badge.miss .dot { background: var(--asset-miss); }
-
-  /* ── Admin actions card ── */
-  .actions-card {
-    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 16px;
-    backdrop-filter: var(--theme-backdrop); -webkit-backdrop-filter: var(--theme-backdrop);
-    padding: 20px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
-  }
-  .action-btn {
-    font-size: 12px; color: var(--theme-btn-color); background: none;
-    border: 1px solid var(--theme-btn-border); border-radius: 6px; padding: 6px 14px;
-    cursor: pointer; text-decoration: none; transition: color 0.15s, border-color 0.15s;
-    display: inline-block;
-  }
-  .action-btn:hover { color: var(--theme-btn-color-hover); border-color: var(--theme-btn-border-hover); }
-  .action-btn.primary {
-    color: rgba(167, 139, 250, 0.9); border-color: rgba(167, 139, 250, 0.3);
-    background: rgba(167, 139, 250, 0.08);
-  }
-  .action-btn.primary:hover { color: rgba(167, 139, 250, 1); border-color: rgba(167, 139, 250, 0.6); }
-  .action-sep { font-size: 11px; color: var(--theme-text-label); }
-
-  /* ── Raw JSON toggle ── */
-  .json-card {
-    background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 16px;
-    backdrop-filter: var(--theme-backdrop); -webkit-backdrop-filter: var(--theme-backdrop);
-    overflow: hidden;
-  }
+  .asset-badge { display: inline-flex; align-items: center; gap: 4px; text-transform: none; font-weight: 600; }
+  .asset-badge .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+  .json-card { padding: 0; overflow: hidden; }
   .json-toggle {
-    width: 100%; padding: 14px 20px; background: none; border: none;
-    color: var(--theme-text-muted); font-size: 12px; font-family: inherit;
-    text-align: left; cursor: pointer; display: flex; align-items: center; gap: 8px;
-    transition: color 0.15s;
+    width: 100%; padding: 14px 20px; background: none; border: none; color: var(--theme-text-muted);
+    font-size: 12px; font-family: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 8px;
   }
   .json-toggle:hover { color: var(--theme-text-primary); }
   .json-toggle .arrow { transition: transform 0.2s; font-style: normal; display: inline-block; }
   .json-toggle.open .arrow { transform: rotate(90deg); }
-  .json-body {
-    display: none; border-top: 1px solid var(--theme-card-border);
-    padding: 16px 20px; overflow-x: auto;
-  }
+  .json-body { display: none; border-top: 1px solid var(--theme-card-border); padding: 16px 20px; overflow-x: auto; }
   .json-body.open { display: block; }
-  .json-body pre {
-    font-size: 11px; font-family: 'SF Mono', 'Fira Code', 'Fira Mono', monospace;
-    color: rgba(255,255,255,0.55); line-height: 1.6; white-space: pre; margin: 0;
-  }
-
-  /* ── Error / loading states ── */
-  .state-msg { text-align: center; padding: 60px 24px; color: var(--theme-text-muted); font-size: 13px; }
-  .state-msg.error { color: #ef4444; }
-
-  #env-badge {
-    position: fixed; bottom: 20px; left: 24px; display: flex; align-items: center; gap: 7px;
-    background: var(--theme-env-badge-bg); border: 1px solid var(--theme-env-badge-border);
-    border-radius: 20px; padding: 5px 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-  }
-
-  @media (max-width: 700px) {
-    header { padding: 20px 16px 0; }
-    .hero { padding: 28px 16px 16px; }
-    .main { padding: 0 16px 60px; }
-    .meta-card { grid-template-columns: 1fr; }
-    .directions-grid { grid-template-columns: 1fr; }
-  }
+  .json-body pre { font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--theme-text-muted); line-height: 1.6; white-space: pre; margin: 0; }
+  @media (max-width: 700px) { .meta-card { grid-template-columns: 1fr; } }
 </style>
 <link rel="stylesheet" href="/api/themes/active/styles.css">
 </head>
-<body>
+<body class="admin-shell">
 
-<header>
-  <a href="/dashboard/activity" class="back-btn">← Activity</a>
-</header>
+<div id="eng-main" hidden>
 
-<div class="hero">
-  <div class="hero-logo" role="img" aria-label="Genesis"></div>
-  <div class="hero-label">Brain Engine</div>
-  <h1 id="hero-title">Engagement</h1>
-  <p class="hero-sub" id="hero-sub">Loading…</p>
-</div>
-
-<div class="main" id="main" style="display:none">
+  <div>
+    <h2 class="eng-title" id="hero-title">Engagement</h2>
+    <p class="eng-sub" id="hero-sub">Loading…</p>
+  </div>
 
   <!-- Meta card -->
-  <div class="meta-card">
+  <div class="as-card meta-card">
     <div class="meta-row">
       <span class="meta-label">Client</span>
       <span class="meta-value" id="meta-client">—</span>
@@ -246,7 +62,7 @@
     </div>
     <div class="meta-row">
       <span class="meta-label">Engagement ID</span>
-      <span class="meta-value muted" id="meta-id" style="font-family:'SF Mono','Fira Code',monospace;font-size:11px">—</span>
+      <span class="meta-value muted as-mono" id="meta-id">—</span>
     </div>
     <div class="meta-row">
       <span class="meta-label">Payment</span>
@@ -260,34 +76,24 @@
       <span class="meta-label">Last Updated</span>
       <span class="meta-value muted" id="meta-updated">—</span>
     </div>
-    <div class="meta-row" id="meta-chosen-row" style="display:none">
+    <div class="meta-row" id="meta-chosen-row" hidden>
       <span class="meta-label">Chosen Direction</span>
       <span class="meta-value" id="meta-chosen">—</span>
     </div>
-    <div class="meta-row" id="meta-error-row" style="display:none">
+    <div class="meta-row" id="meta-error-row" hidden>
       <span class="meta-label">Error</span>
-      <span class="meta-value muted" id="meta-error"
-        style="color:#ef4444;font-size:11px;font-family:'SF Mono','Fira Code',monospace;word-break:break-all">—</span>
+      <span class="meta-value meta-error" id="meta-error">—</span>
     </div>
   </div>
 
   <!-- Directions -->
-  <div class="section-heading">Directions</div>
+  <div class="as-card-title" style="margin:0">Directions</div>
   <div class="directions-grid" id="directions-grid">
-    <div class="state-msg">No direction data yet.</div>
-  </div>
-
-  <!-- Admin actions -->
-  <div class="section-heading">Actions</div>
-  <div class="actions-card">
-    <a id="view-client-link" href="/live/dashboard" class="action-btn primary">View as Client →</a>
-    <span class="action-sep">|</span>
-    <button id="mark-paid-btn" class="action-btn">Mark Paid</button>
-    <span id="mark-paid-msg" style="font-size:11px;color:var(--theme-text-muted);display:none"></span>
+    <div class="as-empty">No direction data yet.</div>
   </div>
 
   <!-- Raw JSON -->
-  <div class="json-card">
+  <div class="as-card json-card">
     <button class="json-toggle" id="json-toggle">
       <em class="arrow">▶</em> Raw resultsJson
     </button>
@@ -298,11 +104,25 @@
 
 </div>
 
-<div class="main" id="state-container">
-  <div id="state-msg" class="state-msg">Loading…</div>
+<div id="state-container">
+  <div id="state-msg" class="as-empty">Loading…</div>
 </div>
 
+<div id="toast"></div>
+<script src="/admin-shell.js"></script>
 <script>
+const shell = mountAdminShell({
+  title: 'Engagement', active: 'activity',
+  sidebar: el => {
+    el.innerHTML = `<div class="side-section">
+      <a class="side-btn" href="/dashboard/activity">← Activity</a>
+      <a id="view-client-link" href="/live/dashboard" class="side-btn">View as Client →</a>
+      <button id="mark-paid-btn" class="side-btn" type="button">Mark Paid</button>
+      <span id="mark-paid-msg" class="as-muted" style="font-size:11px;display:none" aria-live="polite"></span>
+    </div>`;
+  }
+});
+const STATUS_PILL = { PENDING: 'as-pill-warn', RUNNING: 'as-pill-info', DONE: 'as-pill-ok', FAILED: 'as-pill-err' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 function absTime(iso) {
@@ -326,8 +146,8 @@ const ASSETS = [
 function assetBadgesHtml(dir) {
   return ASSETS.map(a => {
     const present = dir[a.key] != null;
-    const cls = present ? 'ok' : 'miss';
-    return `<span class="asset-badge ${cls}"><span class="dot"></span>${esc(a.label)}</span>`;
+    const cls = present ? 'as-pill-ok' : '';
+    return `<span class="as-pill asset-badge ${cls}"><span class="dot"></span>${esc(a.label)}</span>`;
   }).join('');
 }
 
@@ -335,10 +155,10 @@ function directionCardHtml(dir, chosenDirection) {
   const isChosen = chosenDirection && dir.direction === chosenDirection.toUpperCase();
   const archetype = dir.brief?.purpose?.archetype || '';
   const brandName  = dir.brief?.brand?.name || '';
-  return `<div class="direction-card${isChosen ? ' chosen' : ''}">
+  return `<div class="as-card direction-card${isChosen ? ' chosen' : ''}">
     <div class="dir-header">
       <span class="dir-name">${esc(dir.direction)}</span>
-      ${isChosen ? '<span class="chosen-pill">Selected</span>' : ''}
+      ${isChosen ? '<span class="as-pill as-pill-accent">Selected</span>' : ''}
     </div>
     ${archetype ? `<div class="dir-archetype">${esc(archetype)}</div>` : ''}
     ${brandName  ? `<div class="dir-brand">${esc(brandName)}</div>`   : ''}
@@ -375,7 +195,7 @@ async function load() {
 }
 
 function showError(msg) {
-  document.getElementById('state-msg').className = 'state-msg error';
+  document.getElementById('state-msg').className = 'as-empty as-error';
   document.getElementById('state-msg').textContent = msg;
   document.getElementById('hero-sub').textContent = '';
 }
@@ -384,8 +204,8 @@ function render(data) {
   const s = data.summary;
   const results = data.results;
 
-  document.getElementById('state-container').style.display = 'none';
-  document.getElementById('main').style.display = '';
+  document.getElementById('state-container').hidden = true;
+  document.getElementById('eng-main').hidden = false;
 
   // Hero
   const clientLabel = s.clientName || s.clientEmail || shortId(s.id);
@@ -402,28 +222,28 @@ function render(data) {
 
   // Status badge
   const statusEl = document.getElementById('meta-status');
-  statusEl.innerHTML = `<span class="status-badge ${esc(s.status || '')}">${esc(s.status || '—')}</span>`;
+  statusEl.innerHTML = `<span class="as-pill ${STATUS_PILL[s.status] || ''}">${esc(s.status || '—')}</span>`;
 
   // Payment badge
   const payEl = document.getElementById('meta-payment');
   if (s.paymentStatus === 'PAID') {
-    payEl.innerHTML = '<span class="status-badge DONE">PAID</span>';
+    payEl.innerHTML = '<span class="as-pill as-pill-ok">PAID</span>';
   } else if (s.paymentStatus === 'REQUESTED') {
-    payEl.innerHTML = '<span class="status-badge PENDING">REQUESTED</span>';
+    payEl.innerHTML = '<span class="as-pill as-pill-warn">REQUESTED</span>';
   } else {
     payEl.textContent = s.paymentStatus || 'NONE';
   }
 
   // Chosen direction
   if (s.chosenDirection) {
-    document.getElementById('meta-chosen-row').style.display = '';
+    document.getElementById('meta-chosen-row').hidden = false;
     document.getElementById('meta-chosen').innerHTML =
-      `<span class="chosen-pill">${esc(s.chosenDirection)}</span>`;
+      `<span class="as-pill as-pill-accent">${esc(s.chosenDirection)}</span>`;
   }
 
   // Error message
   if (s.errorMessage) {
-    document.getElementById('meta-error-row').style.display = '';
+    document.getElementById('meta-error-row').hidden = false;
     document.getElementById('meta-error').textContent = s.errorMessage;
   }
 
@@ -435,13 +255,13 @@ function render(data) {
       .join('');
   } else {
     grid.innerHTML =
-      '<div class="state-msg">No direction data yet — the engagement may still be running.</div>';
+      '<div class="as-empty">No direction data yet — the engagement may still be running.</div>';
   }
 
   // View as client link (goes to their dashboard)
   const viewLink = document.getElementById('view-client-link');
   if (!s.clientUserId) {
-    viewLink.style.display = 'none';
+    viewLink.hidden = true;
   }
 
   // Mark paid
@@ -449,8 +269,6 @@ function render(data) {
   if (s.paymentStatus === 'PAID') {
     markPaidBtn.disabled = true;
     markPaidBtn.textContent = 'Already Paid';
-    markPaidBtn.style.opacity = '0.4';
-    markPaidBtn.style.cursor = 'default';
   } else {
     markPaidBtn.addEventListener('click', () => markPaid(s.id));
   }
@@ -491,22 +309,6 @@ async function markPaid(id) {
 
 load();
 
-// Env badge
-(async () => {
-  try {
-    const r = await fetch('/api/admin/env', { credentials: 'include' });
-    if (!r.ok) return;
-    const { env } = await r.json();
-    const col = { PRODUCTION: '#ef4444', QA: '#f59e0b', DEV: '#6b7280' }[env] || '#888';
-    const el = document.createElement('div');
-    el.id = 'env-badge';
-    el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:' + col
-      + ';flex-shrink:0;display:inline-block"></span>'
-      + '<span style="font-size:10px;font-weight:700;letter-spacing:0.5px;color:' + col
-      + ';text-transform:uppercase">' + env + '</span>';
-    document.body.appendChild(el);
-  } catch {}
-})();
 </script>
 </body>
 </html>

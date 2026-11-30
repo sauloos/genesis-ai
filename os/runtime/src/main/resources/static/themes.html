@@ -4,415 +4,58 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Genesis — Themes</title>
+<link rel="stylesheet" href="/admin-shell.css">
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-  :root {
-    --theme-bg-image: url('/bg-earth.jpg');
-    --theme-bg-transform: rotate(180deg);
-    --theme-bg-overlay: rgba(0, 0, 10, 0.52);
-    --theme-body-bg: #000010;
-    --theme-text-primary: #f2f2f2;
-    --theme-text-muted: rgba(255, 255, 255, 0.52);
-    --theme-text-label: rgba(255, 255, 255, 0.38);
-    --theme-section-label: rgba(255, 255, 255, 0.28);
-    --theme-card-bg: rgba(255, 255, 255, 0.07);
-    --theme-card-bg-hover: rgba(255, 255, 255, 0.12);
-    --theme-card-border: rgba(255, 255, 255, 0.10);
-    --theme-card-icon-bg: rgba(255, 255, 255, 0.08);
-    --theme-card-icon-border: rgba(255, 255, 255, 0.10);
-    --theme-card-shadow: rgba(0, 0, 0, 0.3);
-    --theme-divider: rgba(255, 255, 255, 0.08);
-    --theme-backdrop: blur(12px);
-    --theme-btn-color: rgba(255, 255, 255, 0.4);
-    --theme-btn-border: rgba(255, 255, 255, 0.12);
-    --theme-btn-color-hover: rgba(255, 255, 255, 0.75);
-    --theme-btn-border-hover: rgba(255, 255, 255, 0.3);
-    --theme-env-badge-bg: rgba(0, 0, 0, 0.4);
-    --theme-env-badge-border: rgba(255, 255, 255, 0.08);
-    --theme-link-color: rgba(255, 255, 255, 0.5);
-    --theme-link-border: rgba(255, 255, 255, 0.18);
-    --theme-link-color-hover: rgba(255, 255, 255, 0.85);
-    --theme-link-border-hover: rgba(255, 255, 255, 0.4);
-    --theme-go-color: rgba(255, 255, 255, 0.28);
-  }
-
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
-    min-height: 100vh;
-    color: var(--theme-text-primary);
-    background: var(--theme-body-bg);
-    position: relative;
-    overflow-x: hidden;
-  }
-  body::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    background: var(--theme-bg-image) var(--theme-bg-position, center center) / var(--theme-bg-size, cover) no-repeat;
-    transform: var(--theme-bg-transform, none);
-    z-index: -2;
-  }
-  body::after {
-    content: '';
-    position: fixed;
-    inset: 0;
-    background: var(--theme-bg-overlay);
-    z-index: -1;
-  }
-
-  header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 24px 40px 0;
-  }
-  .back-btn {
-    font-size: 12px;
-    color: var(--theme-btn-color);
-    background: none;
-    border: 1px solid var(--theme-btn-border);
-    border-radius: 6px;
-    padding: 5px 12px;
-    cursor: pointer;
-    text-decoration: none;
-    transition: color 0.15s, border-color 0.15s;
-  }
-  .back-btn:hover { color: var(--theme-btn-color-hover); border-color: var(--theme-btn-border-hover); }
-
-  .show-variants { margin-left: auto; margin-right: 16px; font-size: 13px; color: var(--theme-text-muted, #888); cursor: pointer; }
-  .badge-client { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--theme-card-border, #444); color: var(--theme-text-muted, #888); }
-  .import-btn {
-    font-size: 12px;
-    font-weight: 600;
-    color: #6fe0a5;
-    background: rgba(111,224,165,0.1);
-    border: 1px solid rgba(111,224,165,0.25);
-    border-radius: 6px;
-    padding: 5px 14px;
-    cursor: pointer;
-    transition: background 0.15s, border-color 0.15s;
-  }
-  .import-btn:hover { background: rgba(111,224,165,0.18); border-color: rgba(111,224,165,0.4); }
-
-  .hero {
-    text-align: center;
-    padding: 36px 24px 32px;
-  }
-  .hero-label {
-    font-size: 11px;
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
-    color: var(--theme-text-label);
-    margin-bottom: 10px;
-  }
-  .hero h1 {
-    font-size: clamp(20px, 3vw, 28px);
-    font-weight: 600;
-    letter-spacing: -0.3px;
-    color: var(--theme-text-primary);
-  }
-  .hero-sub {
-    font-size: 14px;
-    color: var(--theme-text-muted);
-    margin-top: 8px;
-  }
-
-  .main {
-    max-width: 960px;
-    margin: 0 auto;
-    padding: 0 24px 80px;
-  }
-
-  /* ── Theme grid ── */
-  .theme-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 16px;
-  }
-
-  .theme-card {
-    background: var(--theme-card-bg);
-    border: 1px solid var(--theme-card-border);
-    border-radius: 16px;
-    overflow: hidden;
-    backdrop-filter: var(--theme-backdrop);
-    -webkit-backdrop-filter: var(--theme-backdrop);
-    transition: border-color 0.18s, box-shadow 0.18s;
-    position: relative;
-  }
-  .theme-card.active {
-    border-color: rgba(111,224,165,0.5);
-    box-shadow: 0 0 0 1px rgba(111,224,165,0.18);
-  }
-  .theme-card.active::before {
-    content: '';
-    position: absolute;
-    top: 0; left: 0; right: 0;
-    height: 2px;
-    background: linear-gradient(90deg, #6fe0a5, #4caf7d);
-  }
-
-  /* ── Theme preview swatch ── */
-  .theme-preview {
-    height: 80px;
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-  }
-  .swatch-dots {
-    display: flex;
-    gap: 6px;
-    position: relative;
-    z-index: 1;
-  }
-  .swatch-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-  }
-
-  .theme-body {
-    padding: 18px 20px 16px;
-  }
-
-  .theme-name-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 6px;
-  }
-  .theme-name {
-    font-size: 15px;
-    font-weight: 700;
-    color: var(--theme-text-primary);
-  }
-  .badge-active {
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 0.4px;
-    text-transform: uppercase;
-    padding: 2px 7px;
-    border-radius: 4px;
-    background: rgba(111,224,165,0.15);
-    color: #6fe0a5;
-    border: 1px solid rgba(111,224,165,0.25);
-  }
-  .badge-builtin {
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.3px;
-    text-transform: uppercase;
-    padding: 2px 7px;
-    border-radius: 4px;
-    background: var(--theme-card-bg-hover);
-    color: var(--theme-text-muted);
-    border: 1px solid var(--theme-card-border);
-  }
-
-  .theme-version {
-    font-size: 11px;
-    color: var(--theme-text-muted);
-    margin-bottom: 8px;
-  }
-  .theme-desc {
-    font-size: 12px;
-    color: var(--theme-text-muted);
-    line-height: 1.5;
-    margin-bottom: 16px;
-  }
-
-  .theme-actions {
-    display: flex;
-    gap: 8px;
-  }
-  .btn-activate {
-    flex: 1;
-    font-size: 12px;
-    font-weight: 600;
-    color: #6fe0a5;
-    background: rgba(111,224,165,0.1);
-    border: 1px solid rgba(111,224,165,0.25);
-    border-radius: 7px;
-    padding: 7px 12px;
-    cursor: pointer;
-    transition: background 0.15s, border-color 0.15s;
-  }
-  .btn-activate:hover { background: rgba(111,224,165,0.2); border-color: rgba(111,224,165,0.45); }
-  .btn-activate:disabled {
-    color: var(--theme-text-muted);
-    background: transparent;
-    border-color: var(--theme-card-border);
-    cursor: default;
-  }
-  .btn-delete {
-    font-size: 12px;
-    color: rgba(239,68,68,0.7);
-    background: rgba(239,68,68,0.07);
-    border: 1px solid rgba(239,68,68,0.18);
-    border-radius: 7px;
-    padding: 7px 12px;
-    cursor: pointer;
-    transition: background 0.15s;
-  }
-  .btn-delete:hover { background: rgba(239,68,68,0.14); }
-
-  /* ── Import area ── */
-  .import-area {
-    display: none;
-    margin-bottom: 28px;
-    background: var(--theme-card-bg);
-    border: 1px dashed var(--theme-card-border);
-    border-radius: 14px;
-    padding: 28px;
-    text-align: center;
-    backdrop-filter: var(--theme-backdrop);
-    -webkit-backdrop-filter: var(--theme-backdrop);
-  }
+  .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px; }
+  .theme-card { padding: 0; overflow: hidden; position: relative; transition: border-color 0.18s, box-shadow 0.18s; }
+  .theme-card.active { border-color: color-mix(in srgb, var(--theme-accent) 50%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-accent) 18%, transparent); }
+  .theme-card.active::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--theme-accent); z-index: 1; }
+  .theme-preview { height: 80px; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .swatch-dots { display: flex; gap: 6px; position: relative; z-index: 1; }
+  .swatch-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .theme-body { padding: 18px 20px 16px; }
+  .theme-name-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .theme-name { font-size: 15px; font-weight: 700; color: var(--theme-text-primary); }
+  .theme-version { font-size: 11px; color: var(--theme-text-muted); margin-bottom: 8px; }
+  .theme-desc { font-size: 12px; color: var(--theme-text-muted); line-height: 1.5; margin-bottom: 16px; }
+  .theme-actions { display: flex; gap: 8px; }
+  .btn-activate { flex: 1; }
+  .import-area { display: none; text-align: center; border-style: dashed; }
   .import-area.open { display: block; }
-  .import-area p {
-    font-size: 13px;
-    color: var(--theme-text-muted);
-    margin-bottom: 14px;
-  }
+  .import-area p { font-size: 13px; color: var(--theme-text-muted); margin-bottom: 14px; }
   .import-area input[type=file] { display: none; }
-  .import-label {
-    display: inline-block;
-    font-size: 13px;
-    font-weight: 600;
-    color: #6fe0a5;
-    background: rgba(111,224,165,0.1);
-    border: 1px solid rgba(111,224,165,0.25);
-    border-radius: 7px;
-    padding: 8px 18px;
-    cursor: pointer;
-    transition: background 0.15s;
-  }
-  .import-label:hover { background: rgba(111,224,165,0.18); }
-  .import-filename {
-    margin-top: 10px;
-    font-size: 12px;
-    color: var(--theme-text-muted);
-  }
-  .import-submit {
-    margin-top: 14px;
-    display: none;
-    font-size: 13px;
-    font-weight: 600;
-    color: #fff;
-    background: #6fe0a5;
-    border: none;
-    border-radius: 7px;
-    padding: 8px 20px;
-    cursor: pointer;
-    transition: opacity 0.15s;
-  }
-  .import-submit:hover { opacity: 0.88; }
-
-  /* ── Empty state ── */
-  .empty {
-    text-align: center;
-    padding: 48px 24px;
-    color: var(--theme-text-muted);
-    font-size: 14px;
-  }
-
-  /* ── Toast ── */
-  #toast {
-    position: fixed;
-    bottom: 32px;
-    right: 24px;
-    background: rgba(30,30,40,0.95);
-    border: 1px solid rgba(255,255,255,0.12);
-    border-radius: 10px;
-    padding: 10px 18px;
-    font-size: 13px;
-    color: #f2f2f2;
-    backdrop-filter: blur(12px);
-    opacity: 0;
-    transform: translateY(8px);
-    transition: opacity 0.2s, transform 0.2s;
-    pointer-events: none;
-    z-index: 100;
-  }
-  #toast.show { opacity: 1; transform: translateY(0); }
-
-  @media (max-width: 480px) {
-    header { padding: 20px 16px 0; }
-    .hero { padding: 28px 16px 24px; }
-    .main { padding: 0 12px 60px; }
-  }
-
-  .hero-logo {
-    height: 52px;
-    width: auto;
-    aspect-ratio: 805 / 220;
-    display: block;
-    margin: 0 auto 20px;
-    background-color: var(--theme-text-primary, currentColor);
-    -webkit-mask-image: url(/api/themes/active/logo);
-    mask-image: url(/api/themes/active/logo);
-    -webkit-mask-size: contain;
-    mask-size: contain;
-    -webkit-mask-repeat: no-repeat;
-    mask-repeat: no-repeat;
-    -webkit-mask-position: center;
-    mask-position: center;
-  }
-
-  #env-badge {
-    position: fixed;
-    bottom: 20px;
-    left: 24px;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    background: var(--theme-env-badge-bg);
-    border: 1px solid var(--theme-env-badge-border);
-    border-radius: 20px;
-    padding: 5px 12px;
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-  }
+  .import-filename { margin-top: 10px; font-size: 12px; color: var(--theme-text-muted); }
+  .import-submit { margin-top: 14px; display: none; }
 </style>
 <link rel="stylesheet" href="/api/themes/active/styles.css">
 </head>
-<body>
+<body class="admin-shell">
 
-<header>
-  <a href="/dashboard" class="back-btn">← Dashboard</a>
-  <label class="show-variants"><input type="checkbox" id="showVariants"> Show client variants</label>
-  <button class="import-btn" id="toggleImport">Import theme</button>
-</header>
-
-<div class="hero">
-  <div class="hero-logo" role="img" aria-label="Genesis"></div>
-  <div class="hero-label">Brain Engine</div>
-  <h1>Themes</h1>
-  <p class="hero-sub">Select and manage the visual theme applied to this tenant. Theme changes take effect immediately.</p>
+<div class="as-card import-area" id="importArea">
+  <p>Import a theme bundle (.zip) produced by the tenant's theme module build task.</p>
+  <label class="as-btn as-btn-secondary import-label" for="themeFile">Choose .zip file</label>
+  <input type="file" id="themeFile" accept=".zip">
+  <div class="import-filename" id="importFilename"></div>
+  <button class="as-btn as-btn-primary import-submit" id="importSubmit">Upload &amp; Install</button>
 </div>
 
-<div class="main">
-
-  <div class="import-area" id="importArea">
-    <p>Import a theme bundle (.zip) produced by the tenant's theme module build task.</p>
-    <label class="import-label" for="themeFile">Choose .zip file</label>
-    <input type="file" id="themeFile" accept=".zip">
-    <div class="import-filename" id="importFilename"></div>
-    <button class="import-submit" id="importSubmit">Upload &amp; Install</button>
-  </div>
-
-  <div class="theme-grid" id="themeGrid">
-    <div class="empty">Loading themes…</div>
-  </div>
-
+<div class="theme-grid" id="themeGrid">
+  <div class="as-empty">Loading themes…</div>
 </div>
 
 <div id="toast"></div>
-
+<script src="/admin-shell.js"></script>
 <script>
+const shell = mountAdminShell({
+  title: 'Themes', active: 'themes',
+  subtitle: 'Select and manage the visual theme applied to this tenant. Theme changes take effect immediately.',
+  sidebar: el => {
+    el.innerHTML = `<div class="side-section">
+      <button class="side-btn" id="toggleImport" type="button">Import theme</button>
+      <label class="as-check" style="padding:2px 4px"><input type="checkbox" id="showVariants"> Show client variants</label>
+    </div>`;
+  }
+});
 let API_KEY = '';
 
 async function apiFetch(path, opts = {}) {
@@ -425,13 +68,7 @@ async function apiFetch(path, opts = {}) {
   return r.status === 204 ? null : r.json();
 }
 
-function toast(msg, ok = true) {
-  const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.style.borderColor = ok ? 'rgba(111,224,165,0.35)' : 'rgba(239,68,68,0.35)';
-  el.classList.add('show');
-  setTimeout(() => el.classList.remove('show'), 3000);
-}
+function toast(msg, ok = true) { shell.toast(msg, ok); }
 
 // Swatch colors per theme id
 const SWATCHES = {
@@ -448,7 +85,7 @@ function esc(v) {
 function renderThemes(themes) {
   const grid = document.getElementById('themeGrid');
   if (!themes.length) {
-    grid.innerHTML = '<div class="empty">No themes installed.</div>';
+    grid.innerHTML = '<div class="as-empty">No themes installed.</div>';
     return;
   }
   grid.innerHTML = themes.map(t => {
@@ -456,23 +93,23 @@ function renderThemes(themes) {
     const isActive = t.active;
     if (t.kind === 'CLIENT') {
       return `
-      <div class="theme-card" data-id="${esc(t.id)}">
+      <div class="as-card theme-card" data-id="${esc(t.id)}">
         <div class="theme-body">
           <div class="theme-name-row">
             <span class="theme-name">${esc(t.name)}</span>
-            <span class="badge-client">Client variant</span>
+            <span class="as-pill as-pill-accent">Client variant</span>
           </div>
           <div class="theme-version">Owner: ${esc(t.ownerRef)}</div>
           <div class="theme-desc">Base: ${esc(t.baseThemeId)}${t.generatedAt ? ' · generated ' + esc(t.generatedAt) : ''}</div>
           <div class="theme-actions">
-            <button class="btn-regenerate" data-id="${esc(t.id)}">Regenerate</button>
-            <button class="btn-delete" data-id="${esc(t.id)}">Delete</button>
+            <button class="as-btn btn-regenerate" data-id="${esc(t.id)}">Regenerate</button>
+            <button class="as-btn as-btn-danger btn-delete" data-id="${esc(t.id)}">Delete</button>
           </div>
         </div>
       </div>`;
     }
     return `
-      <div class="theme-card ${isActive ? 'active' : ''}" data-id="${t.id}">
+      <div class="as-card theme-card ${isActive ? 'active' : ''}" data-id="${t.id}">
         <div class="theme-preview" style="background:${sw.bg}">
           <div class="swatch-dots">
             ${sw.dots.map(c => `<div class="swatch-dot" style="background:${c}"></div>`).join('')}
@@ -481,14 +118,14 @@ function renderThemes(themes) {
         <div class="theme-body">
           <div class="theme-name-row">
             <span class="theme-name">${t.name}</span>
-            ${isActive ? '<span class="badge-active">Active</span>' : ''}
-            ${t.builtIn ? '<span class="badge-builtin">Built-in</span>' : ''}
+            ${isActive ? '<span class="as-pill as-pill-ok">Active</span>' : ''}
+            ${t.builtIn ? '<span class="as-pill">Built-in</span>' : ''}
           </div>
           <div class="theme-version">v${t.version}</div>
           <div class="theme-desc">${t.description || ''}</div>
           <div class="theme-actions">
-            <button class="btn-activate" data-id="${t.id}" ${isActive ? 'disabled' : ''}>${isActive ? 'Active' : 'Activate'}</button>
-            ${!t.builtIn ? `<button class="btn-delete" data-id="${t.id}">Delete</button>` : ''}
+            <button class="as-btn as-btn-primary btn-activate" data-id="${t.id}" ${isActive ? 'disabled' : ''}>${isActive ? 'Active' : 'Activate'}</button>
+            ${!t.builtIn ? `<button class="as-btn as-btn-danger btn-delete" data-id="${t.id}">Delete</button>` : ''}
           </div>
         </div>
       </div>
@@ -538,7 +175,7 @@ async function load() {
     const themes = await apiFetch('/api/themes?includeClient=' + document.getElementById('showVariants').checked);
     renderThemes(themes);
   } catch (e) {
-    document.getElementById('themeGrid').innerHTML = `<div class="empty">Error loading themes: ${e.message}</div>`;
+    document.getElementById('themeGrid').innerHTML = `<div class="as-empty">Error loading themes: ${e.message}</div>`;
   }
 }
 
@@ -583,19 +220,6 @@ document.getElementById('importSubmit').addEventListener('click', async () => {
   load();
 })();
 
-(async () => {
-  try {
-    const r = await fetch("/api/admin/env", { credentials: "include" });
-    if (!r.ok) return;
-    const { env } = await r.json();
-    const col = { PRODUCTION: "#ef4444", QA: "#f59e0b", DEV: "#6b7280" }[env] || "#888";
-    const el = document.createElement("div");
-    el.id = "env-badge";
-    el.innerHTML = `<span style="width:7px;height:7px;border-radius:50%;background:${col};flex-shrink:0;display:inline-block"></span>`
-      + `<span style="font-size:10px;font-weight:700;letter-spacing:0.5px;color:${col};text-transform:uppercase">${env}</span>`;
-    document.body.appendChild(el);
-  } catch {}
-})();
 </script>
 </body>
 </html>
