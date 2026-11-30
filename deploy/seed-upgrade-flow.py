@@ -7,9 +7,16 @@ The price is a business decision: it defaults to the Professional minus the Esse
 ($349 - $229 = $120). Change it in the products admin at any time, or pass UPGRADE_PRICE_CENTS.
 
 Usage:
-  ADMIN_USER=... ADMIN_PASS=... GENESIS_API_KEY=... python3 deploy/seed-upgrade-flow.py https://www.genesisbrands.ai [--live]
+  ADMIN_USER=... ADMIN_PASS=... GENESIS_API_KEY=... python3 deploy/seed-upgrade-flow.py https://www.genesisbrands.ai [--live] [--publish]
 
-Idempotent: reuses the product by name and does nothing if the flow already exists.
+The upgrade page uses the productOptions compare layout with the client's current plan
+(`currentGrantKey` package.basic), so the page shows "Upgrade" and, for a client who already owns
+package.medium, "Your current plan".
+
+Dry run by default: it prints what it would do. Pass --live to write and --publish to also make a
+newly created flow live.
+Idempotent: reuses the product by name; if the flow already exists it only adds the compare-layout
+config keys to the page's productOptions widget.
 """
 import base64
 import json
@@ -26,6 +33,10 @@ PRODUCT_NAME = 'Unlock all directions'
 PRICE_CENTS = int(os.environ.get('UPGRADE_PRICE_CENTS', '12000'))
 
 
+DRY = '--live' not in FLAGS
+COMPARE = {'layout': 'compare', 'recommendedKey': 'package.medium', 'currentGrantKey': 'package.basic'}
+
+
 def call(method, path, body=None):
     req = urllib.request.Request(BASE + path, method=method,
                                  data=json.dumps(body).encode() if body is not None else None,
@@ -36,8 +47,30 @@ def call(method, path, body=None):
 
 
 flows = call('GET', '/api/admin/page-flows')
-if any(f['slug'] == SLUG for f in flows):
-    print(f'A "{SLUG}" flow already exists — nothing to do.')
+existing = next((f for f in flows if f['slug'] == SLUG), None)
+if existing:
+    detail = call('GET', f'/api/admin/page-flows/{existing["id"]}')
+    w = next((w for w in detail.get('widgets', []) if w['widgetType'] == 'productOptions'), None)
+    if w is None:
+        print(f'The "{SLUG}" flow has no productOptions widget; fix it in the admin.')
+        sys.exit(1)
+    cfg = json.loads(w.get('configJson') or '{}')
+    missing = {k: v for k, v in COMPARE.items() if k not in cfg}
+    if not missing:
+        print(f'The "{SLUG}" flow already uses the compare layout, nothing to do.')
+    elif DRY:
+        print(f'DRY RUN: would add {missing} to the productOptions widget. Pass --live to apply.')
+    else:
+        cfg.update(missing)
+        call('PUT', f'/api/admin/pages/{w["pageId"]}/widgets/{w["id"]}', {
+            'slotKey': w['slotKey'], 'orderInSlot': w.get('orderInSlot', 0),
+            'label': w.get('label'), 'configJson': json.dumps(cfg)})
+        print(f'Updated the productOptions widget with {missing}')
+    sys.exit(0)
+
+if DRY:
+    print(f'DRY RUN: would create the "{PRODUCT_NAME}" product if missing and the /live/{SLUG} flow '
+          f'with a compare-layout productOptions widget. Pass --live to apply.')
     sys.exit(0)
 
 product = next((p for p in call('GET', '/api/products') if p['name'] == PRODUCT_NAME), None)
@@ -73,7 +106,7 @@ def widget(p, slot, wtype, label, config):
 
 choose = page('Unlock')
 widget(choose, 'main', 'productOptions', 'Unlock options',
-       {'productId': product['id'], 'heading': 'Unlock your other directions', 'required': 'true'})
+       {'productId': product['id'], 'heading': 'Unlock your other directions', 'required': 'true', **COMPARE})
 widget(choose, 'main', 'button', 'Continue', {'label': 'Continue to payment', 'action': 'next', 'align': 'right'})
 
 pay = page('Payment', end=True)
@@ -85,6 +118,6 @@ dash = next(f for f in flows if f['slug'] == 'dashboard')
 call('PUT', f'/api/admin/page-flows/{fid}/start', {'startPageId': choose['id']})
 call('PUT', f'/api/admin/page-flows/{fid}/end',
      {'endAction': 'REDIRECT_FLOW', 'endPageId': None, 'endTargetFlowId': dash['id']})
-if '--live' in FLAGS:
+if '--publish' in FLAGS:
     call('PUT', f'/api/admin/page-flows/{fid}/live')
-print(f'Created {BASE}/live/{SLUG} ({fid}){" live" if "--live" in FLAGS else " (not live yet)"}')
+print(f'Created {BASE}/live/{SLUG} ({fid}){" live" if "--publish" in FLAGS else " (not live yet)"}')
