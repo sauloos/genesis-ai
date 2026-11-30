@@ -31,4 +31,42 @@
   --theme-text-strong: var(--theme-text-primary);
   --theme-text-faint: var(--theme-text-label);
   --theme-btn-text: var(--theme-body-bg);
+
+  /* ── Tokens v2: scales every widget may use ── */
+  /* Type scale */
+  --theme-text-xs: 12px;
+  --theme-text-sm: 14px;
+  --theme-text-md: 16px;
+  --theme-text-lg: 18px;
+  --theme-text-xl: 22px;
+  --theme-text-2xl: 28px;
+
+  /* Spacing, 4px steps */
+  --theme-space-1: 4px;
+  --theme-space-2: 8px;
+  --theme-space-3: 12px;
+  --theme-space-4: 16px;
+  --theme-space-5: 20px;
+  --theme-space-6: 24px;
+  --theme-space-7: 32px;
+  --theme-space-8: 40px;
+
+  /* Surfaces: page, card, raised/hover. Themes may set opaque versions. */
+  --theme-surface-1: var(--theme-body-bg);
+  --theme-surface-2: var(--theme-card-bg);
+  --theme-surface-3: var(--theme-card-bg-hover);
+
+  /* Radii */
+  --theme-radius-sm: 6px;
+  --theme-radius-md: 10px;
+  --theme-radius-lg: 14px;
+  --theme-radius-pill: 999px;
+
+  /* Motion */
+  --theme-motion-fast: 120ms;
+  --theme-motion-base: 200ms;
+  --theme-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Keyboard focus: use as  outline: var(--theme-focus-ring); outline-offset: 2px; */
+  --theme-focus-ring: 2px solid var(--theme-text-primary);
 }

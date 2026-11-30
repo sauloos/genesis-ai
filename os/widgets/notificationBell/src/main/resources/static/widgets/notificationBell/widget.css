@@ -168,6 +168,12 @@
 }
 .nb-backdrop[hidden] { display: none; }
 
+/* Inline placement (header slot): the trigger sits in normal flow; the dropdown stays a fixed
+   panel, anchored just under a 56px header. Must follow the base rules above. */
+.nb-inline { flex: 0 0 auto; }
+.nb-inline .nb-trigger { position: relative; top: auto; right: auto; z-index: auto; }
+.nb-inline .nb-panel { top: 60px; }
+
 /* Phone-width: panel takes most of the viewport width */
 @media (max-width: 400px) {
   .nb-panel { width: calc(100vw - 32px); }

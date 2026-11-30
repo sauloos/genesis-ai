@@ -1,0 +1,77 @@
+/* App header widget: brand mark + name, Ask button. Theme tokens only. */
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: var(--theme-space-3);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ah-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--theme-space-3);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ah-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 36px;
+  min-width: 36px;
+  padding: var(--theme-space-1);
+  box-sizing: border-box;
+  border-radius: var(--theme-radius-md);
+  background: var(--theme-preview-bg);
+  border: 1px solid var(--theme-card-border);
+}
+.ah-mark[hidden] { display: none; }
+
+.ah-logo {
+  display: block;
+  max-height: 28px;
+  max-width: 120px;
+  object-fit: contain;
+}
+
+.ah-name {
+  font-family: inherit;
+  font-size: var(--theme-text-lg);
+  font-weight: 700;
+  color: var(--theme-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.ah-ask {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 0 var(--theme-space-4);
+  font: inherit;
+  font-size: var(--theme-text-sm);
+  font-weight: 600;
+  color: var(--theme-text-primary);
+  background: var(--theme-surface-2);
+  border: 1px solid var(--theme-btn-border);
+  border-radius: var(--theme-radius-pill);
+  cursor: pointer;
+  transition: background var(--theme-motion-fast) var(--theme-ease), border-color var(--theme-motion-fast) var(--theme-ease);
+}
+.ah-ask[hidden] { display: none; }
+.ah-ask:hover {
+  background: var(--theme-surface-3);
+  border-color: var(--theme-btn-border-hover);
+}
+.ah-ask:focus-visible {
+  outline: var(--theme-focus-ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .ah-logo { max-width: 80px; }
+}

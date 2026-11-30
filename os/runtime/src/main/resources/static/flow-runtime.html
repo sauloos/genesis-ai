@@ -71,6 +71,66 @@
   }
 
 
+  /* ── APP_SHELL layout ──────────────────────────────────────────────────────
+     Slots: header (sticky, full row), nav (left column), main, aside (right column, hidden
+     when empty). Layout data + CSS only; no widget type is named here. Base rules first,
+     media queries after them (rule order matters). */
+  #card.app-shell {
+    max-width: 100%; width: 100%; min-height: 100vh; margin: 0; padding: 0;
+    border: none; border-radius: 0; box-shadow: none; backdrop-filter: none;
+    background: var(--theme-body-bg);
+  }
+  #card.app-shell #page-grid { gap: 0; min-height: 100vh; align-items: start; grid-template-rows: auto 1fr; }
+  #card.app-shell .slot { gap: var(--theme-space-4, 16px); }
+  #card.app-shell .slot-header {
+    grid-column: 1 / -1; position: sticky; top: 0; z-index: 50;
+    flex-direction: row; align-items: center; gap: var(--theme-space-3, 12px);
+    min-height: 56px; box-sizing: border-box;
+    padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+    background: var(--theme-surface-1, var(--theme-body-bg));
+    border-bottom: 1px solid var(--theme-divider, var(--theme-card-border));
+  }
+  body.simulating #card.app-shell .slot-header { top: 40px; }
+  #card.app-shell .slot-nav {
+    position: sticky; top: 56px; align-self: start; box-sizing: border-box;
+    height: calc(100vh - 56px); overflow-y: auto;
+    padding: var(--theme-space-4, 16px) var(--theme-space-3, 12px);
+    border-right: 1px solid var(--theme-divider, var(--theme-card-border));
+    background: var(--theme-surface-1, var(--theme-body-bg));
+  }
+  body.simulating #card.app-shell .slot-nav { top: 96px; height: calc(100vh - 96px); }
+  #card.app-shell .slot-main { padding: var(--theme-space-6, 24px) var(--theme-space-6, 24px); min-width: 0; }
+  #card.app-shell .slot-aside {
+    padding: var(--theme-space-6, 24px) var(--theme-space-4, 16px);
+    border-left: 1px solid var(--theme-divider, var(--theme-card-border));
+  }
+  #card.app-shell .slot-nav:empty, #card.app-shell .slot-aside:empty { display: none; }
+
+  /* Desktop: collapse the columns of empty nav/aside slots. */
+  @media (min-width: 900px) {
+    #card.app-shell #page-grid:has(.slot-aside:empty) { grid-template-columns: 232px minmax(0, 1fr); }
+    #card.app-shell #page-grid:has(.slot-nav:empty) { grid-template-columns: minmax(0, 1fr) 320px; }
+    #card.app-shell #page-grid:has(.slot-nav:empty):has(.slot-aside:empty) { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  /* Phones and small tablets: header stays sticky, nav becomes a fixed bottom tab bar,
+     the aside stacks under main. */
+  @media (max-width: 899px) {
+    #card.app-shell #page-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+    #card.app-shell .slot-main { padding: var(--theme-space-4, 16px); padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+    #card.app-shell .slot-aside {
+      border-left: none; border-top: 1px solid var(--theme-divider, var(--theme-card-border));
+      padding: var(--theme-space-4, 16px); padding-bottom: calc(72px + env(safe-area-inset-bottom));
+    }
+    #card.app-shell .slot-main:has(~ .slot-aside:not(:empty)) { padding-bottom: var(--theme-space-4, 16px); }
+    #card.app-shell .slot-nav {
+      position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 60; height: auto; overflow: visible;
+      padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      border-right: none; border-top: 1px solid var(--theme-divider, var(--theme-card-border));
+    }
+    body.simulating #card.app-shell .slot-nav { top: auto; height: auto; }
+  }
+
   /* Host-provided outcome button class (mount contract): navigation widgets use it, and
      the host disables every .outcome-btn while a widget blocks or the flow advances. */
   .outcome-btn {
@@ -442,6 +502,10 @@ function renderPage(page, isEnded) {
   document.getElementById('card').classList.toggle('full-bleed', isFullBleed);
   document.getElementById('card').classList.toggle('no-border', page.bordered === false);
   document.getElementById('card').classList.toggle('wide', !!layout && layout.wide);
+  // A layout that declares its own 'header' slot (APP_SHELL) renders it inside the grid, so the
+  // reserved full-width header above the grid is skipped for it (otherwise widgets would mount twice).
+  const ownsHeader = !!layout && layout.slots.some(s => s.key === 'header');
+  document.getElementById('card').classList.toggle('app-shell', ownsHeader);
 
   renderGeneration++;
   if (pageServices) { pageServices.dispose(); pageServices = null; pageServicesGeneration = -1; }
@@ -458,14 +522,14 @@ function renderPage(page, isEnded) {
   // which layout the page uses — the only way a widget can break out of its column today.
   const headerEl = document.getElementById('page-header');
   headerEl.innerHTML = '';
-  widgets.filter(w => w.slotKey === 'header').forEach(w => headerEl.appendChild(renderWidget(w)));
+  if (!ownsHeader) widgets.filter(w => w.slotKey === 'header').forEach(w => headerEl.appendChild(renderWidget(w)));
 
   const grid = document.getElementById('page-grid');
   grid.style.setProperty('--cols', layout ? layout.gridTemplateColumns : '1fr');
   grid.innerHTML = '';
   (layout ? layout.slots : [{ key: 'main', label: 'Main' }]).forEach(slot => {
     const slotEl = document.createElement('div');
-    slotEl.className = 'slot';
+    slotEl.className = 'slot slot-' + slot.key;
     widgets.filter(w => w.slotKey === slot.key).forEach(w => slotEl.appendChild(renderWidget(w)));
     grid.appendChild(slotEl);
   });

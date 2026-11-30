@@ -22,6 +22,14 @@ public class NotificationBellWidget implements WidgetDescriptor {
     }
 
     @Override
+    public java.util.List<ai.genesisbrands.platform.WidgetConfigOption> configOptions() {
+        return java.util.List.of(new ai.genesisbrands.platform.WidgetConfigOption(
+            "placement", "Placement (inline sits in the header slot)",
+            ai.genesisbrands.platform.WidgetConfigOption.OptionType.SELECT,
+            java.util.List.of("floating", "inline"), "floating"));
+    }
+
+    @Override
     public String description() {
         return "Floating bell that badges when engagements complete or workspace items change.";
     }

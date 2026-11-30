@@ -38,3 +38,11 @@
 
   --theme-go-color: rgba(17, 17, 32, 0.63);
 }
+
+/* Tokens v2: opaque surfaces (sticky headers and bars sit over scrolling content) and the focus ring. */
+:root {
+  --theme-surface-1: var(--theme-body-bg);
+  --theme-surface-2: color-mix(in srgb, var(--theme-text-primary) 5%, var(--theme-body-bg));
+  --theme-surface-3: color-mix(in srgb, var(--theme-text-primary) 9%, var(--theme-body-bg));
+  --theme-focus-ring: 2px solid var(--theme-text-primary);
+}

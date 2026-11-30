@@ -25,6 +25,14 @@ public class ClientBrandThemeConfiguration {
         return new ClientBrandThemeController(themeService, clientAuthHelper);
     }
 
+    /** The brand as JSON for chrome such as the app header; needs only a tenant provider. */
+    @Bean
+    @ConditionalOnBean(ClientBrandProvider.class)
+    public ai.genesisbrands.controller.ClientBrandController clientBrandController(ClientBrandProvider provider,
+                                                                                  ClientAuthHelper clientAuthHelper) {
+        return new ai.genesisbrands.controller.ClientBrandController(provider, clientAuthHelper);
+    }
+
     /** Lets the stylesheet's plain {@code <link>} through the X-Api-Key filter; the route checks the session itself. */
     @Bean
     public ai.genesisbrands.security.ApiKeyExemption clientBrandThemeExemption() {

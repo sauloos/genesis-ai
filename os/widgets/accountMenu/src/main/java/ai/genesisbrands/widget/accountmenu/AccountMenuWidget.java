@@ -28,7 +28,9 @@ public class AccountMenuWidget implements WidgetDescriptor {
     @Override
     public List<WidgetConfigOption> configOptions() {
         return List.of(
-            new WidgetConfigOption("supportEmail", "Support email", OptionType.STRING, List.of(), "support@genesisbrands.ai")
+            new WidgetConfigOption("supportEmail", "Support email", OptionType.STRING, List.of(), "support@genesisbrands.ai"),
+            new WidgetConfigOption("placement", "Placement (inline sits in the header slot)",
+                OptionType.SELECT, List.of("floating", "inline"), "floating")
         );
     }
 
