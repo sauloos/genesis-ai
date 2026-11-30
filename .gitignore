@@ -58,3 +58,7 @@ make_comparison*.py
 make_images.py
 make_all_comparisons.py
 .azure-config*
+
+# a11y tooling
+tools/a11y/node_modules/
+tools/a11y/report.json
