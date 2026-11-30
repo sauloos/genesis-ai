@@ -34,6 +34,8 @@ public class AppHeaderWidget implements WidgetDescriptor {
     public List<WidgetConfigOption> configOptions() {
         return List.of(
             new WidgetConfigOption("showAsk", "Show the Ask button", OptionType.BOOLEAN, null, "true"),
+            new WidgetConfigOption("commandPalette", "Search and command palette on Cmd or Ctrl plus K",
+                OptionType.BOOLEAN, null, "true"),
             new WidgetConfigOption("askUrl", "Where Ask goes when no chat is on the page (a path; empty hides the button)",
                 OptionType.STRING, null, ""),
             new WidgetConfigOption("fallbackName", "Name to show when the client has no brand yet", OptionType.STRING, null, "")
