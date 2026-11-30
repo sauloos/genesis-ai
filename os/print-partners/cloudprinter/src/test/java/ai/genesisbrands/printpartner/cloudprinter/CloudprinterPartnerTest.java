@@ -47,6 +47,7 @@ class CloudprinterPartnerTest {
         CloudprinterProperties p = new CloudprinterProperties();
         p.setApiKey("key");
         p.setWebhookSecret("s3cret");
+        p.setSandbox(false);
         return p;
     }
 
@@ -61,6 +62,19 @@ class CloudprinterPartnerTest {
         assertFalse(p.configured());
         assertFalse(p.supports("sku", "GB"));
         assertThrows(PrintPartnerException.class, () -> p.status("x"));
+    }
+
+    @Test
+    void sandboxNeverSendsTheOrder() {
+        CloudprinterProperties props = props();
+        props.setSandbox(true);
+        Script s = new Script(); // any request fails the test
+        CloudprinterPartner p = new CloudprinterPartner(props, s.http());
+        PartnerStatus st = p.submit(ORDER);
+        assertEquals("sandbox:idem-1", st.partnerRef());
+        assertEquals(PartnerStatus.State.RECEIVED, p.status(st.partnerRef()).state());
+        assertTrue(p.cancel(st.partnerRef()));
+        assertTrue(s.sent.isEmpty());
     }
 
     @Test

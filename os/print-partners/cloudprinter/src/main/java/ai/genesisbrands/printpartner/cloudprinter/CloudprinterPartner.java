@@ -20,11 +20,16 @@ import java.util.Optional;
  * {@code genesis.print-partners.cloudprinter.api-key} is set. The partner reference is our
  * idempotency key, which Cloudprinter treats as the order reference. Field names live in
  * {@link CloudprinterMapping}.
+ *
+ * <p>Cloudprinter has no draft orders, so sandbox mode (the default) never calls
+ * {@code /orders/add}: quotes are real, but submit returns a {@code sandbox:} reference that
+ * nothing is produced or charged for, and status/cancel answer for it locally.
  */
 @Component
 public class CloudprinterPartner implements PrintPartner {
 
     private static final Map<String, String> HEADERS = Map.of("Accept", "application/json");
+    static final String SANDBOX_PREFIX = "sandbox:";
 
     private final CloudprinterProperties props;
     private final PartnerHttp http;
@@ -75,6 +80,7 @@ public class CloudprinterPartner implements PrintPartner {
     @Override
     public PartnerStatus submit(PartnerOrder order) {
         String reference = CloudprinterMapping.reference(order);
+        if (props.isSandbox()) return PartnerStatus.of(SANDBOX_PREFIX + reference, PartnerStatus.State.RECEIVED);
         PartnerHttp.Response existing = http.postJson(url("/orders/info"), CloudprinterMapping.referenceBody(key(), reference), HEADERS);
         if (existing.ok()) {
             JsonNode info = CloudprinterMapping.read(existing.body());
@@ -87,6 +93,9 @@ public class CloudprinterPartner implements PrintPartner {
 
     @Override
     public PartnerStatus status(String partnerRef) {
+        if (partnerRef != null && partnerRef.startsWith(SANDBOX_PREFIX)) {
+            return PartnerStatus.of(partnerRef, PartnerStatus.State.RECEIVED);
+        }
         PartnerHttp.Response r = http.postJson(url("/orders/info"), CloudprinterMapping.referenceBody(key(), partnerRef), HEADERS);
         if (!r.ok()) throw PartnerHttp.failure("Cloudprinter", r);
         return CloudprinterMapping.parseInfo(partnerRef, CloudprinterMapping.read(r.body()));
@@ -94,6 +103,7 @@ public class CloudprinterPartner implements PrintPartner {
 
     @Override
     public boolean cancel(String partnerRef) {
+        if (partnerRef != null && partnerRef.startsWith(SANDBOX_PREFIX)) return true;
         PartnerHttp.Response r = http.postJson(url("/orders/cancel"), CloudprinterMapping.referenceBody(key(), partnerRef), HEADERS);
         if (r.ok()) return true;
         if (r.status() == 400 || r.status() == 409 || r.status() == 422) return false; // too late to cancel
