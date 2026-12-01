@@ -67,10 +67,13 @@ class PrintAreaFinderTest {
 
     @Test
     void shrinkKeepsSmallPhotosAndScalesLargeOnes() {
-        assertThat(PrintAreaFinder.shrink(new BufferedImage(1536, 1024, BufferedImage.TYPE_INT_RGB)).scale()).isEqualTo(1);
-        PrintAreaFinder.Sent s = PrintAreaFinder.shrink(new BufferedImage(3072, 2048, BufferedImage.TYPE_INT_RGB));
-        assertThat(s.image().getWidth()).isEqualTo(1536);
-        assertThat(s.scale()).isEqualTo(2.0);
+        assertThat(PrintAreaFinder.shrink(new BufferedImage(1152, 768, BufferedImage.TYPE_INT_RGB)).scale()).isEqualTo(1);
+        PrintAreaFinder.Sent s = PrintAreaFinder.shrink(new BufferedImage(1536, 1024, BufferedImage.TYPE_INT_RGB));
+        assertThat(s.image().getWidth()).isEqualTo(1152);
+        assertThat(s.image().getHeight()).isEqualTo(768);
+        assertThat(s.scale()).isCloseTo(1536.0 / 1152, org.assertj.core.data.Offset.offset(1e-9));
+        PrintAreaFinder.Sent tall = PrintAreaFinder.shrink(new BufferedImage(1024, 1536, BufferedImage.TYPE_INT_RGB));
+        assertThat(tall.image().getWidth()).isEqualTo(768);
     }
 
     @Test

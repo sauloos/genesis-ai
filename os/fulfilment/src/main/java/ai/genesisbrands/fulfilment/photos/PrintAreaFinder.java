@@ -22,6 +22,7 @@ import java.util.Map;
 final class PrintAreaFinder {
 
     static final int MAX_SIDE = 1536;
+    static final int MAX_SHORT_SIDE = 768;
 
     private PrintAreaFinder() {}
 
@@ -95,8 +96,12 @@ final class PrintAreaFinder {
 
     static Sent shrink(BufferedImage src) {
         int longSide = Math.max(src.getWidth(), src.getHeight());
-        if (longSide <= MAX_SIDE) return new Sent(src, 1);
-        double f = (double) MAX_SIDE / longSide;
+        int shortSide = Math.min(src.getWidth(), src.getHeight());
+        // The vision model scales any larger photo down to a short side of MAX_SHORT_SIDE before it looks,
+        // and then answers in its own pixels rather than the size the prompt states. Sending it at that
+        // size already keeps both the same.
+        double f = Math.min(1.0, Math.min((double) MAX_SIDE / longSide, (double) MAX_SHORT_SIDE / shortSide));
+        if (f >= 1.0) return new Sent(src, 1);
         int w = Math.max(1, (int) Math.round(src.getWidth() * f));
         int h = Math.max(1, (int) Math.round(src.getHeight() * f));
         BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
