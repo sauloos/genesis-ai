@@ -22,7 +22,7 @@ class ProductSketchTest {
         "NOTEPAD", "APPOINTMENT_CARD", "ENVELOPE", "FLYER", "POSTER", "BROCHURE", "POSTCARD", "STICKER", "VOUCHER",
         "STANDUP_BANNER", "WINDOW_DECAL", "A_FRAME", "VINYL_BANNER", "DESK_SIGN", "TABLECLOTH", "LANYARD", "NAME_BADGE",
         "TSHIRT", "HOODIE", "CAP", "TOTE", "APRON", "MUG", "BOTTLE", "TUMBLER", "CUP_SLEEVE", "SHOPPING_BAG", "LABEL",
-        "TISSUE", "MAILER_BOX", "BRAND_BOOK_PRINTED", "ART_PRINT", "CANVAS", "SOMETHING_NEW");
+        "TISSUE", "MAILER_BOX", "BRAND_BOOK_PRINTED", "ART_PRINT", "CANVAS", "PEN", "KEYCHAIN", "SOMETHING_NEW");
 
     /** Trim sizes from the seeded catalogue, for the contact sheet. */
     static final java.util.Map<String, int[]> TRIMS = java.util.Map.ofEntries(

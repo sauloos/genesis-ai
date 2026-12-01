@@ -11,7 +11,7 @@ import java.util.Locale;
  * A parsed {@code PrintTemplate.printSpecJson}. Every length is in the spec's own {@link #unit()}.
  * <p>
  * Shape: {@code { trim: {w, h, unit}, bleed, safe, dpi, colourMode, cropMarks, layout, printFile,
- * transparent, printAreas: [{key, x, y, w, h, label, panels: [{key, label, x, w}], face, circumference}] }}.
+ * transparent, shape, printAreas: [{key, x, y, w, h, label, panels: [{key, label, x, w}], face, circumference}] }}.
  * Each trim-sized print area is one printed side ({@link #faces()}). Only {@code trim} is required. Defaults:
  * {@code unit} mm; {@code bleed} 3 mm for a physical unit and 0 for {@code px}; {@code safe} 3 mm
  * (physical) or 5% of the short side ({@code px}); {@code dpi} 300; {@code colourMode} CMYK
@@ -22,10 +22,13 @@ import java.util.Locale;
  * @param printFile   {@code pdf}, or {@code png} for products printed from a raster file (apparel,
  *                    mugs, stickers) at {@link #dpi()}
  * @param transparent true when the design has no background (merch art on a garment)
+ * @param shape       {@code circle} for a product cut round (a round label, a round key chain): the
+ *                    design is clipped to the circle and its safe area defaults to the square inside
+ *                    it; null for a rectangle
  */
 public record PrintSpec(double trimW, double trimH, Unit unit, double bleed, double safe, int dpi,
                         String colourMode, boolean cropMarks, String layout, String printFile,
-                        boolean transparent, List<PrintArea> printAreas) {
+                        boolean transparent, String shape, List<PrintArea> printAreas) {
 
     /** Units a spec may use, with millimetres per unit. {@code px} is a CSS pixel (1/96 in). */
     public enum Unit {
@@ -116,6 +119,12 @@ public record PrintSpec(double trimW, double trimH, Unit unit, double bleed, dou
         if (2 * safe >= Math.min(trimW, trimH)) throw new IllegalArgumentException("Print spec safe zone leaves no live area");
         if (dpi <= 0) throw new IllegalArgumentException("Print spec dpi must be positive");
         printAreas = printAreas == null ? List.of() : List.copyOf(printAreas);
+        shape = shape == null || shape.isBlank() ? null : shape.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** True for a product cut round. */
+    public boolean circle() {
+        return "circle".equals(shape);
     }
 
     /** True for a screen-only spec (pixel units): no bleed, no crop marks, RGB. */
@@ -160,6 +169,8 @@ public record PrintSpec(double trimW, double trimH, Unit unit, double bleed, dou
         if (digital) bleed = 0;
         double safe = n.has("safe") ? n.get("safe").asDouble()
             : (digital ? Math.round(Math.min(w, h) * 0.05) : 3.0 / unit.toMm(1));
+        // A round product keeps its content in the square inside the circle.
+        if ("circle".equalsIgnoreCase(text(n, "shape")) && !n.has("safe")) safe = Math.max(safe, Math.min(w, h) * 0.15);
         int dpi = n.has("dpi") ? n.get("dpi").asInt() : 300;
         String colour = text(n, "colourMode");
         if (colour == null) colour = digital ? "RGB" : "CMYK";
@@ -184,7 +195,7 @@ public record PrintSpec(double trimW, double trimH, Unit unit, double bleed, dou
             }
         }
         return new PrintSpec(w, h, unit, bleed, safe, dpi, colour.toUpperCase(Locale.ROOT), marks,
-            text(n, "layout"), text(n, "printFile"), n.path("transparent").asBoolean(false), areas);
+            text(n, "layout"), text(n, "printFile"), n.path("transparent").asBoolean(false), text(n, "shape"), areas);
     }
 
     private static String text(JsonNode n, String field) {

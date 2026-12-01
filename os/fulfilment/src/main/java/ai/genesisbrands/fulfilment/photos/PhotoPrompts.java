@@ -65,6 +65,8 @@ public final class PhotoPrompts {
         put("A_FRAME", "a plain white A-frame pavement sign", "the front board", "on a pavement outside a cafe", 0.3, 0.5);
         put("WINDOW_DECAL", "a large clear shop window", "the centre of the glass", "seen from the street, a shop interior softly blurred behind", 0.4, 0.4);
         put("TABLECLOTH", "a plain white fitted trade show tablecloth over a table", "the front drop of the cloth", "at an exhibition hall", 0.5, 0.3);
+        put("PEN", "a plain glossy black metal ballpoint pen with a rubber grip, lying horizontally", "the barrel above the grip", "on an open notebook on a desk", 0.4, 0.06);
+        put("KEYCHAIN", "a plain clear acrylic keychain charm on a silver split ring", "the face of the charm", "hanging from a set of keys on a wooden table", 0.26, 0.26);
         put("BRAND_BOOK_PRINTED", "a plain white closed A4 hardback book", "the front cover", "on a design studio table", 0.34, 0.6);
     }
 

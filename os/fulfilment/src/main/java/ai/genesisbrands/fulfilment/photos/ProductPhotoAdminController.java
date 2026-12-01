@@ -121,7 +121,9 @@ public class ProductPhotoAdminController {
                     m.put("id", t.getId());
                     m.put("name", t.getName());
                     m.put("active", t.isActive());
-                    m.put("embroidered", Decoration.of(t.getPrintSpecJson()).embroidery());
+                    Decoration deco = Decoration.of(t.getPrintSpecJson());
+                    m.put("embroidered", deco.embroidery());
+                    m.put("decoration", deco.method());
                     m.put("ownPhotos", all.stream().filter(p -> t.getId().equals(p.getTemplateId())).count());
                     return m;
                 }).toList();
@@ -318,13 +320,14 @@ public class ProductPhotoAdminController {
     }
 
     /**
-     * {@code finish} {@code embroidery} or {@code print} as asked; otherwise how the photo's own
+     * {@code finish} {@code embroidery}, {@code engraving} or {@code print} as asked; otherwise how the photo's own
      * template is decorated (a kind's shared photo shows print).
      */
     private Decoration decoration(ProductPhoto p, String finish) {
         Decoration own = p.getTemplateId() == null ? Decoration.PRINT
             : templates.findById(p.getTemplateId()).map(t -> Decoration.of(t.getPrintSpecJson())).orElse(Decoration.PRINT);
         if ("embroidery".equalsIgnoreCase(finish)) return own.embroidery() ? own : Decoration.embroidery(0);
+        if ("engraving".equalsIgnoreCase(finish)) return own.engraving() ? own : Decoration.engraving(null);
         if ("print".equalsIgnoreCase(finish)) return Decoration.PRINT;
         return own;
     }

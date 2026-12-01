@@ -224,7 +224,7 @@ public final class EmbroideryLook {
         return (int) Math.max(0, Math.min(255, Math.round(v)));
     }
 
-    private static BufferedImage toArgb(BufferedImage in) {
+    static BufferedImage toArgb(BufferedImage in) {
         if (in.getType() == BufferedImage.TYPE_INT_ARGB) return in;
         BufferedImage out = new BufferedImage(in.getWidth(), in.getHeight(), BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = out.createGraphics();
@@ -233,7 +233,7 @@ public final class EmbroideryLook {
         return out;
     }
 
-    private static BufferedImage shrink(BufferedImage in, int max) {
+    static BufferedImage shrink(BufferedImage in, int max) {
         int w = in.getWidth(), h = in.getHeight();
         if (Math.max(w, h) <= max) return in;
         double s = (double) max / Math.max(w, h);

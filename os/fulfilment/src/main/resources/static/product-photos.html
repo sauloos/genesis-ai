@@ -204,11 +204,13 @@ function photoCard(p) {
   // Preview, optionally in another product colour (only when the photo has a product mask).
   const previewBox = document.createElement('div');
   previewBox.hidden = true;
+  const ownTemplate = kind.templates.find(t => t.id === p.templateId);
+  const ownFinish = ownTemplate?.decoration || (ownTemplate?.embroidered ? 'embroidery' : 'print');
   const previewBar = document.createElement('div');
   previewBar.className = 'pp-previewbar';
   previewBar.innerHTML = `<span class="pp-colour"><label class="as-check"><input type="checkbox" id="${tid0}-pc"> In another colour</label>
     <input type="color" id="${tid0}-pcv" value="#1d2a44" aria-label="Preview colour"></span>
-    <label class="as-check"><input type="checkbox" id="${tid0}-emb" ${kind.templates.some(t => t.id === p.templateId && t.embroidered) ? 'checked' : ''}> As embroidery</label>`;
+    <label class="as-check"><input type="checkbox" id="${tid0}-emb" ${ownFinish !== 'print' ? 'checked' : ''}> As ${ownFinish === 'engraving' ? 'engraving' : 'embroidery'}</label>`;
   previewBox.append(previewBar, previewImg);
   const previewColour = () => {
     const on = previewBar.querySelector(`#${tid0}-pc`).checked;
@@ -311,7 +313,7 @@ function photoCard(p) {
     try {
       const q = new URLSearchParams();
       if (c) q.set('colour', c);
-      q.set('finish', previewBar.querySelector(`#${tid0}-emb`).checked ? 'embroidery' : 'print');
+      q.set('finish', previewBar.querySelector(`#${tid0}-emb`).checked ? (ownFinish === 'engraving' ? 'engraving' : 'embroidery') : 'print');
       const r = await fetch(`${BASE}/${encodeURIComponent(p.id)}/preview?${q}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ printArea: currentArea(), transform: currentTransform() })

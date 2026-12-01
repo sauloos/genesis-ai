@@ -144,7 +144,7 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
     static PrintSpec panelSpec(PrintSpec s, PrintSpec.Panel panel) {
         double safe = Math.min(s.safe(), Math.min(panel.w(), s.trimH()) * 0.45);
         return new PrintSpec(panel.w(), s.trimH(), s.unit(), s.bleed(), safe, s.dpi(), s.colourMode(), s.cropMarks(),
-            s.layout(), s.printFile(), s.transparent(), List.of());
+            s.layout(), s.printFile(), s.transparent(), s.shape(), List.of());
     }
 
     private record Prepared(String html, PrintSpec spec, PageGeometry geometry, LayoutFamily family, String label, BrandTokens brand) {}

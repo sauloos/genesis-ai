@@ -124,7 +124,8 @@ public final class LayoutComposer {
         s.append(".page{position:relative;width:").append(mm(g.pageW())).append(";height:").append(mm(g.pageH())).append(";overflow:hidden}");
         s.append(".bleed{position:absolute;left:").append(mm(b.x())).append(";top:").append(mm(b.y()))
             .append(";width:").append(mm(b.w())).append(";height:").append(mm(b.h())).append(";overflow:hidden;background:")
-            .append(transparent ? "transparent" : "var(--bg)").append(";color:var(--ink);font-family:var(--bf)}");
+            .append(transparent ? "transparent" : "var(--bg)").append(";color:var(--ink);font-family:var(--bf)")
+            .append(k.spec().circle() ? ";border-radius:50%" : "").append("}");
         s.append(".motif,.pattern{position:absolute;inset:0}.motif svg,.pattern svg{display:block;width:100%;height:100%}");
         s.append(".panelfill{position:absolute;background:var(--panel)}");
         s.append(".trim{position:absolute;left:").append(mm(g.bleed())).append(";top:").append(mm(g.bleed()))

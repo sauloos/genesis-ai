@@ -76,8 +76,16 @@ public final class TemplateSpecValidator {
             errors.add("printSpec.colourMode: must be one of " + COLOUR_MODES);
         }
         JsonNode deco = root.get("decoration");
-        if (deco != null && !(deco.isTextual() && List.of("print", "embroidery").contains(deco.asText()))) {
-            errors.add("printSpec.decoration: must be print or embroidery");
+        if (deco != null && !(deco.isTextual() && List.of("print", "embroidery", "engraving").contains(deco.asText()))) {
+            errors.add("printSpec.decoration: must be print, embroidery or engraving");
+        }
+        JsonNode shape = root.get("shape");
+        if (shape != null && !shape.isNull() && !"circle".equals(shape.asText())) {
+            errors.add("printSpec.shape: must be circle, or left out for a rectangle");
+        }
+        JsonNode tone = root.get("engraveTone");
+        if (tone != null && !(tone.isTextual() && tone.asText().matches("#[0-9a-fA-F]{6}"))) {
+            errors.add("printSpec.engraveTone: must be a colour like #c8a253");
         }
         JsonNode threads = root.get("threads");
         if (threads != null && !(threads.isInt() && threads.asInt() >= 1 && threads.asInt() <= 12)) {

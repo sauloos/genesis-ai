@@ -6,6 +6,7 @@ import ai.genesisbrands.fulfilment.ProductPhoto;
 import ai.genesisbrands.fulfilment.ProductPhotoRepository;
 import ai.genesisbrands.fulfilment.render.Decoration;
 import ai.genesisbrands.fulfilment.render.EmbroideryLook;
+import ai.genesisbrands.fulfilment.render.EngravingLook;
 import ai.genesisbrands.fulfilment.render.MockupCompositor;
 import ai.genesisbrands.fulfilment.render.ProductMask;
 import ai.genesisbrands.platform.OpenAiImageClient;
@@ -138,7 +139,7 @@ public class ProductPhotoService {
         return composite(p, designPng, colour, area(p), transform(p), Decoration.PRINT);
     }
 
-    /** As above, showing the design as {@code decoration} delivers it (stitched, for embroidery). */
+    /** As above, showing the design as {@code decoration} delivers it (stitched or engraved). */
     public byte[] composite(ProductPhoto p, byte[] designPng, String colour, Decoration decoration) throws IOException {
         return composite(p, designPng, colour, area(p), transform(p), decoration);
     }
@@ -156,6 +157,9 @@ public class ProductPhotoService {
         MockupCompositor.Transform tr = transform;
         if (decoration != null && decoration.embroidery()) {
             design = EmbroideryLook.apply(design, decoration.threads());
+            tr = new MockupCompositor.Transform(tr.fit(), tr.rotate(), 1.0, "normal");
+        } else if (decoration != null && decoration.engraving()) {
+            design = EngravingLook.apply(design, EngravingLook.tone(decoration.tone()));
             tr = new MockupCompositor.Transform(tr.fit(), tr.rotate(), 1.0, "normal");
         } else if (c != null && "multiply".equalsIgnoreCase(tr.blend()) && ProductMask.luminance(c) < DARK) {
             tr = new MockupCompositor.Transform(tr.fit(), tr.rotate(), tr.opacity(), "normal");

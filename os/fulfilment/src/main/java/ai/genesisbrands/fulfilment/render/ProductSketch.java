@@ -100,6 +100,8 @@ public final class ProductSketch {
             case "TISSUE" -> tissue(g);
             case "LABEL" -> jarLabel(g, s.ratio());
             case "STICKER" -> sticker(g);
+            case "PEN" -> pen(g, or(s.colour(), COLOURS.get("black")));
+            case "KEYCHAIN" -> keychain(g, s.ratio());
             case "BROCHURE" -> brochure(g);
             case "STANDUP_BANNER" -> rollUp(g, s.ratio());
             case "WINDOW_DECAL" -> windowDecal(g, s.ratio());
@@ -186,6 +188,29 @@ public final class ProductSketch {
         g.rect(148, 72, 104, 104, 28, "#E4E7EB", "none");
         mark(g, 148, 72, 104, 104, "#E4E7EB");
         g.path("M260,154 Q252,170 236,184 L260,184 Z", PAPER_BACK, LINE, 1);
+    }
+
+    /** A ballpoint pen lying across, its barrel the engraved strip. */
+    private static void pen(Svg g, String c) {
+        g.path("M84,146 L64,150 L84,154 Z", STEEL, LINE, 1);
+        g.rect(84, 138, 40, 24, 6, STEEL, LINE);
+        g.rect(122, 136, 196, 28, 10, c, edge(c));
+        g.rect(316, 140, 30, 20, 6, STEEL, LINE);
+        g.rect(250, 126, 70, 8, 3, STEEL, LINE);
+        mark(g, 140, 140, 104, 20, c);
+    }
+
+    /** A flat acrylic charm on a split ring and chain. */
+    private static void keychain(Svg g, double ratio) {
+        g.circle(200, 46, 16, "none");
+        g.path("M200,30 a16,16 0 1,0 0.1,0", "none", STEEL, 4);
+        g.path("M200,62 L200,84", "none", STEEL, 3);
+        double w = ratio >= 1 ? 140 : 140 * ratio;
+        double h = ratio >= 1 ? 140 / ratio : 140;
+        double x = 200 - w / 2, y = 88;
+        g.rect(x, y, w, h, 14, PAPER, LINE);
+        g.circle(200, y + 10, 5, PAPER_BACK);
+        mark(g, x + 10, y + 20, w - 20, h - 30, PAPER);
     }
 
     private static void jarLabel(Svg g, double ratio) {
