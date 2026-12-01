@@ -46,8 +46,22 @@ function copyButton(text, label, cls) {
 // Brand fonts come from Google Fonts only, and only names that are plain words.
 const loadedFonts = new Set();
 
+const STYLE_WORDS = /\s+(regular|italic|variable|thin|extralight|extra light|light|book|medium|semibold|semi bold|bold|extrabold|extra bold|black|heavy|\d{3})$/i;
+
+/**
+ * The Google Fonts family in what a direction wrote: "Inter, sans-serif", "'Lora' Italic" and
+ * "DM Sans (body)" give "Inter", "Lora" and "DM Sans". Null when nothing plain is left.
+ */
+export function familyName(name) {
+  if (!name) return null;
+  let n = String(name).split(/[,(/;]/)[0].replace(/["'`]/g, '').replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < 3 && STYLE_WORDS.test(n); i++) n = n.replace(STYLE_WORDS, '').trim();
+  return FONT.test(n) ? n : null;
+}
+
 function useFont(name) {
-  if (!name || !FONT.test(name) || loadedFonts.has(name)) return;
+  name = familyName(name);
+  if (!name || loadedFonts.has(name)) return;
   loadedFonts.add(name);
   const link = document.createElement('link');
   link.rel = 'stylesheet';
@@ -56,11 +70,15 @@ function useFont(name) {
 }
 
 function fontStack(name) {
-  return name && FONT.test(name) ? `"${name}", system-ui, sans-serif` : '';
+  name = familyName(name);
+  return name ? `"${name}", system-ui, sans-serif` : '';
 }
 
-function fontLink(name) {
-  return `https://fonts.google.com/specimen/${encodeURIComponent(name).replace(/%20/g, '+')}`;
+/** The family's Google Fonts page, or a search there when the name is not a plain family. */
+export function fontLink(name) {
+  const family = familyName(name);
+  if (family) return `https://fonts.google.com/specimen/${encodeURIComponent(family).replace(/%20/g, '+')}`;
+  return `https://fonts.google.com/?query=${encodeURIComponent(String(name || '').slice(0, 60))}`;
 }
 
 // ── Files made in the browser ─────────────────────────────────────────────────────────────
@@ -466,13 +484,12 @@ function openTypography(id, opts) {
         box.appendChild(s);
         const row = el('div', 'dass-actions');
         row.appendChild(copyButton(name, 'Copy name', 'dass-btn dass-btn-small'));
-        if (FONT.test(name)) {
-          const a = el('a', 'dass-btn dass-btn-small', 'Get the font');
-          a.href = fontLink(name);
-          a.target = '_blank';
-          a.rel = 'noopener';
-          row.appendChild(a);
-        }
+        const a = el('a', 'dass-btn dass-btn-small', 'Get the font');
+        a.href = fontLink(name);
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.setAttribute('aria-label', `Get ${familyName(name) || name} from Google Fonts`);
+        row.appendChild(a);
         box.appendChild(row);
         root.appendChild(box);
       });
