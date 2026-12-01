@@ -169,12 +169,15 @@ public class ResourceService {
 
     // ------------------------------------------------------------ create and options
 
+    /** Plain client language: shown as-is by the studio, so it never says "asset" or "resource". */
+    static final String ASSET_MISSING = "We could not find that file in your brand kit. Refresh the page and try again.";
+
     public ClientResource create(String clientRef, String assetId, String templateId) {
         if (assetId == null || assetId.isBlank() || templateId == null || templateId.isBlank()) {
-            throw OrderException.invalid("An asset and a template are required.");
+            throw OrderException.invalid("Choose a file and a product first.");
         }
         ClientAsset asset = assets.findByIdAndClientRef(assetId, clientRef)
-            .orElseThrow(() -> OrderException.notFound("Asset not found."));
+            .orElseThrow(() -> OrderException.notFound(ASSET_MISSING));
         PrintTemplate t = templates.findById(templateId).filter(PrintTemplate::isActive)
             .orElseThrow(() -> OrderException.notFound("Template not found."));
         if (t.isDigitalOnly()) throw OrderException.invalid("That template is digital only and cannot be printed.");
@@ -250,7 +253,7 @@ public class ResourceService {
             throw OrderException.conflict("This item has been ordered and can no longer be changed.");
         }
         assets.findByIdAndClientRef(assetId == null ? "" : assetId, clientRef)
-            .orElseThrow(() -> OrderException.notFound("Asset not found."));
+            .orElseThrow(() -> OrderException.notFound(ASSET_MISSING));
         r.setAssetId(assetId);
         r.setStatus(ClientResource.DRAFT);
         r.setProofApprovedAt(null);

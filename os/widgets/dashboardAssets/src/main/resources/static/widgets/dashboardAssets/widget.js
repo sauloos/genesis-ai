@@ -311,7 +311,7 @@ function openDrawer(state, entry) {
     }
 
     // Use it on…
-    const canUse = !current.locked && current.ready && current.source !== 'resource';
+    const canUse = !current.locked && current.ready && canUseOnProducts(current);
     if (canUse) root.appendChild(useItOn(state, current, body));
 
     // Resource: open in studio
@@ -567,7 +567,8 @@ function useItOn(state, entry) {
       // The gallery tells us which template was picked; this widget opens the studio for it.
       const off = state.ctx.bus.on('template.picked', p => {
         if (!p || p.assetId !== entry.id) return;
-        launchStudio(state, studio, { assetId: entry.id, templateId: p.templateId });
+        if (entry.source === 'asset') launchStudio(state, studio, { assetId: entry.id, templateId: p.templateId });
+        else designFromBrand(state, studio, p.templateId);
       });
       state.drawerCleanups.push(off);
     }
@@ -583,6 +584,48 @@ function useItOn(state, entry) {
   sec.append(open, host);
   if (shelf && isLogoPackage(state, entry)) usedOnProducts(state, sec, 'logo');
   return sec;
+}
+
+/**
+ * What can go on a product. A stored file (source 'asset') can. The logo from the brand
+ * deliverables is not a stored file: its id is made up by the library, so it is never sent to
+ * the server as a file id; the product is designed from the client's brand instead (the server
+ * finds their logo itself). A document such as the brand book cannot be printed on a product.
+ */
+function canUseOnProducts(entry) {
+  if (entry.source === 'asset') return true;
+  return entry.source === 'deliverable' && entry.kind === 'image';
+}
+
+/** Designs the picked product in the client's brand, then opens it in the studio. Always says what happened. */
+async function designFromBrand(state, into, templateId) {
+  into.innerHTML = '';
+  const note = el('p', 'dass-muted', 'Designing your product…');
+  note.setAttribute('role', 'status');
+  into.appendChild(note);
+  const fail = text => {
+    into.innerHTML = '';
+    const p = el('p', 'dass-soon', text);
+    p.setAttribute('role', 'alert');
+    into.appendChild(p);
+  };
+  if (state.simulate) { note.textContent = 'Preview: the product would be designed in your brand.'; return; }
+  try {
+    const res = await fetch('/api/client/resources/design', { method: 'POST', headers: HEADERS, body: JSON.stringify({ templateId }) });
+    if (!res.ok) {
+      let text = '';
+      try { text = (await res.json()).message || ''; } catch (_) { /* no body */ }
+      fail(res.status === 429
+        ? (text || 'You have used this month\'s designs. More become available next month.')
+        : 'We could not design that product right now. Try again in a moment.');
+      return;
+    }
+    const made = await res.json();
+    if (state.ctx.bus) state.ctx.bus.emit('resource.updated', { templateId, resourceId: made.id });
+    await launchStudio(state, into, { resourceId: made.id, templateId });
+  } catch (_) {
+    fail('We could not design that product right now. Try again in a moment.');
+  }
 }
 
 function productShelfOnPage(state) {
