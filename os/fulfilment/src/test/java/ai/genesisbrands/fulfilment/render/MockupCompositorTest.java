@@ -127,4 +127,60 @@ class MockupCompositorTest {
         ImageIO.write(img, "png", out);
         return out.toByteArray();
     }
+
+    @Test
+    void anAllOverPrintCoversTheWholeProductAndNothingElse() throws Exception {
+        BufferedImage base = new BufferedImage(100, 100, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = base.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 100, 100);
+        g.dispose();
+        BufferedImage mask = new BufferedImage(100, 100, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D mg = mask.createGraphics();
+        mg.setColor(Color.BLACK);
+        mg.fillRect(0, 0, 100, 100);
+        mg.setColor(Color.WHITE);
+        mg.fillRect(10, 30, 80, 60); // the cloth, drape included
+        mg.dispose();
+        BufferedImage design = new BufferedImage(10, 10, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D dg = design.createGraphics();
+        dg.setColor(Color.RED);
+        dg.fillRect(0, 0, 10, 10);
+        dg.dispose();
+        MockupCompositor.Transform wrap = new MockupCompositor.Transform("contain", 0, 1, "normal", "wrap");
+        BufferedImage out = MockupCompositor.composite(base, design, new MockupCompositor.Area(10, 30, 80, 60), wrap, mask, false);
+        assertThat(new Color(out.getRGB(50, 35))).isEqualTo(Color.RED);   // the top
+        assertThat(new Color(out.getRGB(12, 88))).isEqualTo(Color.RED);   // the drape's far corner
+        assertThat(new Color(out.getRGB(5, 5))).isEqualTo(Color.WHITE);   // outside the cloth
+        // Without the mode, the same design only fills its contained square.
+        BufferedImage placed = MockupCompositor.composite(base, design, new MockupCompositor.Area(10, 30, 80, 60),
+            MockupCompositor.Transform.DEFAULT, mask, false);
+        assertThat(new Color(placed.getRGB(12, 88))).isEqualTo(Color.WHITE);
+        assertThat(MockupCompositor.transform(java.util.Map.of("mode", "wrap")).wrap()).isTrue();
+        assertThat(MockupCompositor.transform(java.util.Map.of()).wrap()).isFalse();
+    }
+
+    @Test
+    void aRoundProductClipsSquareArtworkToTheCircle() throws Exception {
+        BufferedImage base = new BufferedImage(100, 100, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = base.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 100, 100);
+        g.dispose();
+        BufferedImage design = new BufferedImage(10, 10, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D dg = design.createGraphics();
+        dg.setColor(Color.RED);
+        dg.fillRect(0, 0, 10, 10);
+        dg.dispose();
+        MockupCompositor.Area a = new MockupCompositor.Area(20, 20, 60, 60);
+        BufferedImage flat = MockupCompositor.composite(base, design, a, MockupCompositor.Transform.DEFAULT, null, true);
+        assertThat(new Color(flat.getRGB(50, 50))).isEqualTo(Color.RED);
+        assertThat(new Color(flat.getRGB(22, 22))).isEqualTo(Color.WHITE); // the square's corner is outside the circle
+        MockupCompositor.Area quad = MockupCompositor.Area.from(java.util.Map.of("corners",
+            java.util.List.of(java.util.List.of(20, 20), java.util.List.of(80, 20),
+                java.util.List.of(80, 80), java.util.List.of(20, 80))));
+        BufferedImage warped = MockupCompositor.composite(base, design, quad, MockupCompositor.Transform.DEFAULT, null, true);
+        assertThat(new Color(warped.getRGB(50, 50))).isEqualTo(Color.RED);
+        assertThat(new Color(warped.getRGB(22, 22))).isEqualTo(Color.WHITE);
+    }
 }

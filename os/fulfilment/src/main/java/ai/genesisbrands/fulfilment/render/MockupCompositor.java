@@ -116,9 +116,32 @@ public final class MockupCompositor {
      * @param rotate  degrees clockwise
      * @param opacity 0 to 1
      * @param blend   {@code normal} or {@code multiply}
+     * @param mode    {@code place} (the default: the design sits on the print area) or {@code wrap}
+     *                (all-over print: the design covers the whole product, clipped to the photo's
+     *                product mask, so a tablecloth's print runs over its drape; the print area
+     *                then marks the whole product's extent)
      */
-    public record Transform(String fit, double rotate, double opacity, String blend) {
-        public static final Transform DEFAULT = new Transform("contain", 0, 1, "normal");
+    public record Transform(String fit, double rotate, double opacity, String blend, String mode) {
+        public static final String PLACE = "place";
+        public static final String WRAP = "wrap";
+        public static final Transform DEFAULT = new Transform("contain", 0, 1, "normal", PLACE);
+
+        public Transform {
+            mode = WRAP.equalsIgnoreCase(mode) ? WRAP : PLACE;
+        }
+
+        public Transform(String fit, double rotate, double opacity, String blend) {
+            this(fit, rotate, opacity, blend, PLACE);
+        }
+
+        public boolean wrap() {
+            return WRAP.equals(mode);
+        }
+
+        /** The same placement with another opacity and blend. */
+        public Transform with(double newOpacity, String newBlend) {
+            return new Transform(fit, rotate, newOpacity, newBlend, mode);
+        }
     }
 
     /** The placed rectangle for a design of {@code dw × dh} in an area (before rotation). */
@@ -151,14 +174,26 @@ public final class MockupCompositor {
     }
 
     public static BufferedImage composite(BufferedImage base, BufferedImage design, Area area, Transform t) {
+        return composite(base, design, area, t, null, false);
+    }
+
+    /**
+     * As above. {@code mask} (the photo's product mask, grey, 255 on the product; may be null) clips
+     * an all-over print ({@link Transform#wrap()}) to the product. {@code circle} clips the design
+     * to the ellipse inscribed in the print area (a round label or key chain), so square artwork
+     * never spills past the round edge.
+     */
+    public static BufferedImage composite(BufferedImage base, BufferedImage design, Area area, Transform t,
+                                          BufferedImage mask, boolean circle) {
         Transform tr = t == null ? Transform.DEFAULT : t;
         BufferedImage out = new BufferedImage(base.getWidth(), base.getHeight(), BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = out.createGraphics();
         g.drawImage(base, 0, 0, null);
 
         // Draw the design onto its own layer, then blend that layer into the base.
-        BufferedImage layer = area.quad() ? warp(design, area, tr.fit(), base.getWidth(), base.getHeight())
-            : flat(design, area, tr, base.getWidth(), base.getHeight());
+        BufferedImage layer = tr.wrap() ? wrapAll(design, area, tr, mask, base.getWidth(), base.getHeight())
+            : area.quad() ? warp(design, area, tr.fit(), base.getWidth(), base.getHeight(), circle)
+            : flat(design, area, tr, base.getWidth(), base.getHeight(), circle);
 
         float alpha = (float) Math.max(0, Math.min(1, tr.opacity()));
         if ("multiply".equalsIgnoreCase(tr.blend())) {
@@ -171,13 +206,14 @@ public final class MockupCompositor {
         return out;
     }
 
-    private static BufferedImage flat(BufferedImage design, Area area, Transform tr, int bw, int bh) {
+    private static BufferedImage flat(BufferedImage design, Area area, Transform tr, int bw, int bh, boolean circle) {
         BufferedImage layer = new BufferedImage(bw, bh, BufferedImage.TYPE_INT_ARGB);
         Graphics2D lg = layer.createGraphics();
         lg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
         lg.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
         lg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        lg.clip(new java.awt.geom.Rectangle2D.Double(area.x(), area.y(), area.w(), area.h()));
+        lg.clip(circle ? new java.awt.geom.Ellipse2D.Double(area.x(), area.y(), area.w(), area.h())
+            : new java.awt.geom.Rectangle2D.Double(area.x(), area.y(), area.w(), area.h()));
         double[] r = place(design.getWidth(), design.getHeight(), area, tr.fit());
         AffineTransform at = new AffineTransform();
         at.rotate(Math.toRadians(tr.rotate()), area.x() + area.w() / 2, area.y() + area.h() / 2);
@@ -282,7 +318,7 @@ public final class MockupCompositor {
      * the surface's bounding box is mapped back to (u, v) and sampled bilinearly; points outside
      * the design are transparent, which also softens its edges.
      */
-    private static BufferedImage warp(BufferedImage design, Area area, String fit, int bw, int bh) {
+    private static BufferedImage warp(BufferedImage design, Area area, String fit, int bw, int bh, boolean circle) {
         Surface s = new Surface(area.corners(), area.curved() ? area.bends() : null);
         double[] size = s.size();
         double vw = size[0], vh = size[1];
@@ -303,10 +339,84 @@ public final class MockupCompositor {
                 if (uv == null) continue;
                 double u = uv[0], v = uv[1];
                 if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+                if (circle && (u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5) > 0.25) continue;
                 double dx = (u * vw - r[0]) * sx - 0.5;
                 double dy = (v * vh - r[1]) * sy - 0.5;
                 int argb = sample(design, dx, dy);
                 if ((argb >>> 24) != 0) layer.setRGB(px, py, argb);
+            }
+        }
+        return layer;
+    }
+
+    /**
+     * An all-over print: the design covers the print area (the product's whole extent; a quad warps
+     * in perspective and carries on past its edges, a box may rotate), and only the product shows
+     * it, through {@code mask}'s coverage. Without a mask the area itself is the product. The
+     * design is fitted {@code cover}, so no part of the product is bare; beyond the design's
+     * edge its border pixels carry on.
+     */
+    private static BufferedImage wrapAll(BufferedImage design, Area area, Transform tr, BufferedImage mask, int bw, int bh) {
+        BufferedImage layer = new BufferedImage(bw, bh, BufferedImage.TYPE_INT_ARGB);
+        boolean useMask = mask != null && mask.getWidth() == bw && mask.getHeight() == bh;
+        Surface s = area.quad() ? new Surface(area.corners(), area.curved() ? area.bends() : null) : null;
+        double vw, vh;
+        if (s != null) {
+            double[] size = s.size();
+            vw = size[0];
+            vh = size[1];
+        } else {
+            vw = area.w();
+            vh = area.h();
+        }
+        if (vw < 1 || vh < 1) return layer;
+        double[] r = place(design.getWidth(), design.getHeight(), 0, 0, vw, vh, "cover");
+        double sx = design.getWidth() / r[2], sy = design.getHeight() / r[3];
+        AffineTransform inv = null;
+        if (s == null) {
+            try {
+                inv = AffineTransform.getRotateInstance(Math.toRadians(tr.rotate()), area.x() + area.w() / 2, area.y() + area.h() / 2)
+                    .createInverse();
+            } catch (java.awt.geom.NoninvertibleTransformException e) {
+                return layer;
+            }
+        }
+        double[] pt = new double[2];
+        double[] last = null;
+        for (int py = 0; py < bh; py++) {
+            for (int px = 0; px < bw; px++) {
+                double cov;
+                if (useMask) {
+                    cov = ((mask.getRGB(px, py) >> 16) & 0xff) / 255.0;
+                    if (cov <= 0.004) continue;
+                } else {
+                    cov = 1;
+                }
+                double u, v;
+                if (s != null) {
+                    double[] uv = s.uv(px + 0.5, py + 0.5, area.curved() ? last : null);
+                    if (uv == null) continue;
+                    last = uv;
+                    u = uv[0];
+                    v = uv[1];
+                    if (!useMask && (u < 0 || u > 1 || v < 0 || v > 1)) continue;
+                    pt[0] = u * vw;
+                    pt[1] = v * vh;
+                } else {
+                    pt[0] = px + 0.5;
+                    pt[1] = py + 0.5;
+                    inv.transform(pt, 0, pt, 0, 1);
+                    pt[0] -= area.x();
+                    pt[1] -= area.y();
+                    if (!useMask && (pt[0] < 0 || pt[0] > vw || pt[1] < 0 || pt[1] > vh)) continue;
+                }
+                double dx = (pt[0] - r[0]) * sx - 0.5;
+                double dy = (pt[1] - r[1]) * sy - 0.5;
+                dx = Math.max(0, Math.min(design.getWidth() - 1, dx));
+                dy = Math.max(0, Math.min(design.getHeight() - 1, dy));
+                int argb = sample(design, dx, dy);
+                int a = (int) Math.round((argb >>> 24) * cov);
+                if (a != 0) layer.setRGB(px, py, (a << 24) | (argb & 0xffffff));
             }
         }
         return layer;
@@ -422,6 +532,7 @@ public final class MockupCompositor {
         return new Transform(fit == null ? "contain" : fit.toString().toLowerCase(Locale.ROOT),
             m.get("rotate") instanceof Number n ? n.doubleValue() : 0,
             m.get("opacity") instanceof Number o ? o.doubleValue() : 1,
-            blend == null ? "normal" : blend.toString().toLowerCase(Locale.ROOT));
+            blend == null ? "normal" : blend.toString().toLowerCase(Locale.ROOT),
+            m.get("mode") == null ? Transform.PLACE : m.get("mode").toString());
     }
 }

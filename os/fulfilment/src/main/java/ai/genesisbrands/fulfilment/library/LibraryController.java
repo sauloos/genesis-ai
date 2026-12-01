@@ -134,7 +134,8 @@ public class LibraryController {
         int view = cyl == null ? 0 : Cylinder.view(turn);
         String formatKey = "mockup-" + p.getId() + "-" + p.version() + "-" + designVersion
             + (hex == null ? "" : "-" + hex.substring(1)) + decoration.cacheTag()
-            + (cyl == null ? "" : "-w" + view);
+            + (cyl == null ? "" : "-w" + view) + (photos.round(p) ? "-round" : "")
+            + (photos.transform(p).wrap() ? "-aop" : "");
         String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
         byte[] jpg;
         try {

@@ -247,6 +247,7 @@ public class ProductPhotoAdminController {
             clean.put("rotate", tr.rotate());
             clean.put("opacity", Math.max(0, Math.min(1, tr.opacity())));
             clean.put("blend", "multiply".equalsIgnoreCase(tr.blend()) ? "multiply" : "normal");
+            clean.put("mode", tr.mode());
             p.setTransformJson(json.writeValueAsString(clean));
         }
         if (body.sortOrder() != null) p.setSortOrder(body.sortOrder());

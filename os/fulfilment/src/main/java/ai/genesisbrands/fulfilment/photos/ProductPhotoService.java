@@ -9,6 +9,7 @@ import ai.genesisbrands.fulfilment.render.Decoration;
 import ai.genesisbrands.fulfilment.render.EmbroideryLook;
 import ai.genesisbrands.fulfilment.render.EngravingLook;
 import ai.genesisbrands.fulfilment.render.MockupCompositor;
+import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.fulfilment.render.ProductMask;
 import ai.genesisbrands.platform.OpenAiImageClient;
 import ai.genesisbrands.service.BlobStorageService;
@@ -175,15 +176,29 @@ public class ProductPhotoService {
         MockupCompositor.Transform tr = transform;
         if (decoration != null && decoration.embroidery()) {
             design = EmbroideryLook.apply(design, decoration.threads());
-            tr = new MockupCompositor.Transform(tr.fit(), tr.rotate(), 1.0, "normal");
+            tr = tr.with(1.0, "normal");
         } else if (decoration != null && decoration.engraving()) {
             design = EngravingLook.apply(design, EngravingLook.tone(decoration.tone()));
-            tr = new MockupCompositor.Transform(tr.fit(), tr.rotate(), 1.0, "normal");
+            tr = tr.with(1.0, "normal");
         } else if (c != null && "multiply".equalsIgnoreCase(tr.blend()) && ProductMask.luminance(c) < DARK) {
-            tr = new MockupCompositor.Transform(tr.fit(), tr.rotate(), tr.opacity(), "normal");
+            tr = tr.with(tr.opacity(), "normal");
         }
-        BufferedImage out = MockupCompositor.composite(base, design, area, tr);
+        // An all-over print is clipped to the product's mask; a round product clips the design round.
+        BufferedImage mask = tr.wrap() && recolourable(p) ? mask(p) : null;
+        BufferedImage out = MockupCompositor.composite(base, design, area, tr, mask, round(p));
         return MockupCompositor.encode(out, "jpg");
+    }
+
+    /** True when the photo's own template is cut round ({@code printSpec.shape: circle}). */
+    public boolean round(ProductPhoto p) {
+        if (p.getTemplateId() == null) return false;
+        try {
+            return templates.findById(p.getTemplateId())
+                .map(t -> t.getPrintSpecJson() != null && PrintSpec.parse(t.getPrintSpecJson(), json).circle())
+                .orElse(false);
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** Below this relative luminance a product counts as dark: a multiplied design would not show. */
