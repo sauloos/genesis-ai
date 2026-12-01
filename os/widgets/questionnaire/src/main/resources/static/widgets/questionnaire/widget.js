@@ -69,6 +69,12 @@ function buildMicIcon() {
   return svg;
 }
 
+/** Selection is state, not just colour: aria-pressed for assistive tech, `selected` for the tick style. */
+function setPressed(node, on) {
+  node.classList.toggle('selected', !!on);
+  node.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+
 function renderStatus(container, message) {
   container.innerHTML = '';
   container.appendChild(el('div', 'q-embed-status', message));
@@ -105,7 +111,10 @@ export async function mount(container, widget, ctx) {
     answers: {},        // by question id
     questionIdBySignal: {},
     mediaRecorder: null,
-    recordingFor: null
+    recordingFor: null,
+    save: 'idle',       // idle | saving | saved | error
+    dirty: new Set(),   // answers kept locally whose save has not gone through yet
+    retry: null
   };
 
   // Per-question element handles for the current step, rebuilt on every render.
@@ -222,20 +231,21 @@ export async function mount(container, widget, ctx) {
     const list = el('div', 'q-embed-choice-list');
     const chosen = new Set(selected);
     options.forEach(opt => {
-      const btn = el('button', 'q-embed-choice-btn' + (chosen.has(opt.value) ? ' selected' : ''), opt.label);
+      const btn = el('button', 'q-embed-choice-btn', opt.label);
       btn.type = 'button';
+      setPressed(btn, chosen.has(opt.value));
       btn.onclick = () => {
         if (q.type === 'SINGLE_SELECT') {
           chosen.clear();
           chosen.add(opt.value);
-          list.querySelectorAll('.q-embed-choice-btn').forEach(b => b.classList.remove('selected'));
-          btn.classList.add('selected');
+          list.querySelectorAll('.q-embed-choice-btn').forEach(b => setPressed(b, false));
+          setPressed(btn, true);
         } else if (chosen.has(opt.value)) {
           chosen.delete(opt.value);
-          btn.classList.remove('selected');
+          setPressed(btn, false);
         } else {
           chosen.add(opt.value);
-          btn.classList.add('selected');
+          setPressed(btn, true);
         }
       };
       list.appendChild(btn);
@@ -308,19 +318,20 @@ export async function mount(container, widget, ctx) {
     };
 
     const addChip = (word) => {
-      const chip = el('button', 'q-embed-chip' + (chosen.has(word) ? ' selected' : ''), word);
+      const chip = el('button', 'q-embed-chip', word);
       chip.type = 'button';
+      setPressed(chip, chosen.has(word));
       chip.onclick = () => {
         if (chosen.has(word)) {
           chosen.delete(word);
-          chip.classList.remove('selected');
+          setPressed(chip, false);
         } else {
           if (max && chosen.size >= max) {
             showError(q, 'That is the most you can pick — deselect one first.');
             return;
           }
           chosen.add(word);
-          chip.classList.add('selected');
+          setPressed(chip, true);
         }
         showError(q, '');
         updateCounter();
@@ -351,7 +362,7 @@ export async function mount(container, widget, ctx) {
         }
         chosen.add(word);
         Array.from(list.children).forEach(c => {
-          if (c.textContent === word) c.classList.add('selected');
+          if (c.textContent === word) setPressed(c, true);
         });
       }
       input.value = '';
@@ -401,7 +412,7 @@ export async function mount(container, widget, ctx) {
         : 'Click them in order — ' + (limit - ranked.length) + ' to go.';
       Array.from(list.children).forEach(row => {
         const place = ranked.indexOf(row.dataset.value);
-        row.classList.toggle('selected', place >= 0);
+        setPressed(row, place >= 0);
         row.firstChild.textContent = place >= 0 ? String(place + 1) : '';
       });
     };
@@ -451,25 +462,26 @@ export async function mount(container, widget, ctx) {
     if (config.columns) grid.style.setProperty('--q-embed-tile-columns', String(config.columns));
 
     options.forEach(opt => {
-      const tile = el('button', 'q-embed-tile' + (chosen.has(opt.value) ? ' selected' : ''));
+      const tile = el('button', 'q-embed-tile');
       tile.type = 'button';
+      setPressed(tile, chosen.has(opt.value));
       tile.appendChild(buildTileFace(q.type, opt));
       tile.appendChild(el('span', 'q-embed-tile-label', opt.label));
       if (opt.note) tile.appendChild(el('span', 'q-embed-tile-note', opt.note));
       tile.onclick = () => {
         if (chosen.has(opt.value)) {
           chosen.delete(opt.value);
-          tile.classList.remove('selected');
+          setPressed(tile, false);
         } else {
           if (max === 1) {
             chosen.clear();
-            grid.querySelectorAll('.q-embed-tile').forEach(t => t.classList.remove('selected'));
+            grid.querySelectorAll('.q-embed-tile').forEach(t => setPressed(t, false));
           } else if (chosen.size >= max) {
             showError(q, 'You can choose up to ' + max + ' — deselect one first.');
             return;
           }
           chosen.add(opt.value);
-          tile.classList.add('selected');
+          setPressed(tile, true);
         }
         showError(q, '');
       };
@@ -582,7 +594,12 @@ export async function mount(container, widget, ctx) {
         removeBtn.type = 'button';
         removeBtn.onclick = async () => {
           const next = multiple ? savedItems().filter(s => s !== item) : null;
-          await saveAnswer(q.id, multiple ? next : '');
+          try {
+            await saveAnswer(q.id, multiple ? next : '');
+          } catch (e) {
+            showError(q, "We couldn't remove that file. Try again.");
+            return;
+          }
           state.answers[q.id] = multiple ? next : undefined;
           paint();
         };
@@ -624,7 +641,15 @@ export async function mount(container, widget, ctx) {
         // The server stores what it was sent as the whole answer, so earlier files are put back.
         const earlier = savedItems();
         const combined = earlier.concat(result.items);
-        if (earlier.length) await saveAnswer(q.id, combined);
+        if (earlier.length) {
+          try {
+            await saveAnswer(q.id, combined);
+          } catch (e) {
+            showError(q, "The file uploaded but we couldn't save the list. Choose it again to retry.");
+            paint();
+            return;
+          }
+        }
         state.answers[q.id] = combined;
       } else {
         state.answers[q.id] = result.items;
@@ -718,11 +743,80 @@ export async function mount(container, widget, ctx) {
 
   // ── Saving and navigation ─────────────────────────────────────────────────
 
-  async function saveAnswer(questionId, value) {
-    await fetch(`/api/questionnaires/responses/${state.responseId}/answers/${questionId}`, {
-      method: 'PUT', headers: HEADERS, body: JSON.stringify({ value })
+  /**
+   * Visible save state, shown wherever the widget has a `.q-embed-savestate` node. A failed save
+   * is never silent: the visitor sees "Couldn't save" with a retry, and the step does not advance.
+   */
+  const paintSave = () => {
+    container.querySelectorAll('.q-embed-savestate').forEach(node => {
+      node.textContent = '';
+      node.classList.toggle('error', state.save === 'error');
+      if (state.save === 'saving') node.textContent = 'Saving…';
+      else if (state.save === 'saved') node.textContent = '\u2713 Saved';
+      else if (state.save === 'error') {
+        node.append(document.createTextNode("Couldn't save. "));
+        const retry = el('button', 'q-embed-savestate-retry', 'Retry');
+        retry.type = 'button';
+        retry.onclick = () => { if (state.retry) state.retry(); };
+        node.appendChild(retry);
+      }
     });
+  };
+  const setSave = (kind) => { state.save = kind; paintSave(); };
+  const saveStateNode = () => {
+    const node = el('span', 'q-embed-savestate');
+    node.setAttribute('role', 'status');
+    node.setAttribute('aria-live', 'polite');
+    return node;
+  };
+
+  /** PUTs one answer; throws unless the server accepted it (a 4xx/5xx is a failure, not a save). */
+  async function saveAnswer(questionId, value) {
+    let res;
+    try {
+      res = await fetch(`/api/questionnaires/responses/${state.responseId}/answers/${questionId}`, {
+        method: 'PUT', headers: HEADERS, body: JSON.stringify({ value })
+      });
+    } catch (e) {
+      throw new Error('network');
+    }
+    if (!res.ok) throw new Error('http ' + res.status);
   }
+
+  /** Re-saves answers whose background save (on Back) failed; false when one still will not go. */
+  const flushDirty = async () => {
+    for (const id of Array.from(state.dirty)) {
+      try {
+        await saveAnswer(id, state.answers[id]);
+        state.dirty.delete(id);
+      } catch (e) {
+        setSave('error');
+        return false;
+      }
+    }
+    return true;
+  };
+
+  /** Keeps what the visitor typed on this step without validating it, so Back never loses edits. */
+  const keepDraft = () => {
+    const step = state.steps[state.stepIndex];
+    if (!step) return;
+    step.forEach(q => {
+      const handler = TYPES[q.type];
+      if (!handler || handler.save || !refs[q.id]) return;
+      let value;
+      try { value = handler.collect(q); } catch (e) { return; }
+      if (isEmpty(value) || (value && value.error)) return;
+      if (JSON.stringify(value) === JSON.stringify(state.answers[q.id])) return;
+      state.answers[q.id] = value;
+      state.dirty.add(q.id);
+      setSave('saving');
+      saveAnswer(q.id, value).then(() => {
+        state.dirty.delete(q.id);
+        if (!state.dirty.size) setSave('saved');
+      }).catch(() => setSave('error'));
+    });
+  };
 
   /** Saves every answer on the current step; false when one is missing or malformed. */
   const persistStep = async () => {
@@ -760,8 +854,21 @@ export async function mount(container, widget, ctx) {
       }
 
       state.answers[q.id] = value;
-      if (!handler.save) await saveAnswer(q.id, value);
+      if (!handler.save) {
+        setSave('saving');
+        try {
+          await saveAnswer(q.id, value);
+          state.dirty.delete(q.id);
+        } catch (e) {
+          state.dirty.add(q.id);
+          setSave('error');
+          showError(q, "We couldn't save this answer. Check your connection and try again.");
+          return false;
+        }
+      }
     }
+    if (!(await flushDirty())) return false;
+    setSave('saved');
     return true;
   };
 
@@ -780,8 +887,9 @@ export async function mount(container, widget, ctx) {
   };
 
   const submit = async () => {
-    await fetch(`/api/questionnaires/responses/${state.responseId}/submit`,
+    const res = await fetch(`/api/questionnaires/responses/${state.responseId}/submit`,
       { method: 'POST', headers: HEADERS });
+    if (!res.ok) throw new Error('submit ' + res.status);
     ctx.complete?.();
     container.innerHTML = '';
     container.appendChild(el('div', 'q-embed-done', '✓ Completed — thank you.'));
@@ -837,11 +945,11 @@ export async function mount(container, widget, ctx) {
     const backBtn = el('button', 'q-embed-nav-btn q-embed-nav-ghost', 'Back');
     backBtn.type = 'button';
     backBtn.disabled = state.stepIndex === 0;
-    backBtn.onclick = () => { state.stepIndex--; renderStep(); };
+    backBtn.onclick = () => { keepDraft(); state.stepIndex--; renderStep(); };
 
     const nextBtn = el('button', 'q-embed-nav-btn q-embed-nav-primary', last ? 'Submit' : 'Next');
     nextBtn.type = 'button';
-    nextBtn.onclick = async () => {
+    const goNext = async () => {
       nextBtn.disabled = true;
       let ok = false;
       try {
@@ -854,17 +962,26 @@ export async function mount(container, widget, ctx) {
       // Answering this step may have brought later questions into play or taken them out,
       // so the next step is whatever follows *this* step in the list the server just gave us.
       const anchor = state.steps[state.stepIndex][0].id;
-      await refreshActive(anchor);
-      state.stepIndex++;
-
-      if (state.stepIndex >= state.steps.length) {
-        await submit();
+      try {
+        await refreshActive(anchor);
+        state.stepIndex++;
+        if (state.stepIndex >= state.steps.length) {
+          await submit();
+          return;
+        }
+      } catch (e) {
+        // Saved, but we could not move on (network, or the final submit was refused): say so.
+        if (state.stepIndex > 0 && state.stepIndex >= state.steps.length) state.stepIndex = state.steps.length - 1;
+        setSave('error');
         return;
       }
       renderStep();
     };
-    footer.append(backBtn, nextBtn);
+    nextBtn.onclick = goNext;
+    state.retry = goNext;
+    footer.append(backBtn, saveStateNode(), nextBtn);
     container.appendChild(footer);
+    paintSave();
   };
 
   const renderStep = () => {
@@ -883,6 +1000,7 @@ export async function mount(container, widget, ctx) {
       const block = el('div', 'q-embed-question' + (i > 0 ? ' stacked' : ''));
       const promptEl = el('div', 'q-embed-prompt', q.prompt + (q.required ? ' *' : ''));
       promptEl.id = `${uid}-prompt-${q.id}`;
+      promptEl.tabIndex = -1;  // focus lands here on every screen change
       block.setAttribute('role', 'group');
       block.setAttribute('aria-labelledby', promptEl.id);
       block.appendChild(promptEl);
@@ -907,6 +1025,15 @@ export async function mount(container, widget, ctx) {
     });
 
     appendFooter();
+
+    // A new screen starts at its question: focus the heading (so a screen reader reads it) and put
+    // it in view. Skipped for the very first paint, which must not steal focus from the page.
+    if (state.rendered) {
+      const first = container.querySelector('.q-embed-prompt');
+      if (first) first.focus({ preventScroll: true });
+      if (container.getBoundingClientRect().top < 0) container.scrollIntoView({ block: 'start' });
+    }
+    state.rendered = true;
   };
 
   // A type this build has no renderer for. Says so rather than showing an empty step, because

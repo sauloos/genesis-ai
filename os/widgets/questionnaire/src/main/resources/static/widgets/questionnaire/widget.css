@@ -150,12 +150,40 @@
 .widget-questionnaire .q-embed-nav-ghost:disabled { opacity: 0.3; cursor: default; }
 .widget-questionnaire .q-embed-done { font-size: 14px; color: var(--theme-text-primary); font-weight: 600; }
 
+@media (max-width: 640px) {
+  .widget-questionnaire .q-embed-tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* The footer stays in reach on a long screen. */
+  .widget-questionnaire .q-embed-footer { position: sticky; bottom: 0; z-index: 2; background: var(--theme-body-bg);
+    padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--theme-divider); }
+}
 @media (max-width: 520px) {
   .widget-questionnaire { padding: 16px; }
-  .widget-questionnaire .q-embed-tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* The host page already draws the card; under 600px a second border and gutter is a card in a card. */
 @media (max-width: 599px) {
   .widget-questionnaire { border: none; border-radius: 0; padding: 0; }
 }
+
+/* Accessibility: a visible focus ring, 44px touch targets, selection shown by a tick as well as colour. */
+.widget-questionnaire button:focus-visible, .widget-questionnaire input:focus-visible,
+.widget-questionnaire textarea:focus-visible, .widget-questionnaire [role="button"]:focus-visible,
+.widget-questionnaire .q-embed-prompt:focus-visible { outline: var(--theme-focus-ring); outline-offset: 2px; }
+.widget-questionnaire .q-embed-prompt:focus { outline: none; }
+.widget-questionnaire .q-embed-prompt:focus-visible { outline: var(--theme-focus-ring); }
+.widget-questionnaire .q-embed-chip, .widget-questionnaire .q-embed-choice-btn, .widget-questionnaire .q-embed-rank-row,
+.widget-questionnaire .q-embed-nav-btn, .widget-questionnaire .q-embed-chip-add-btn, .widget-questionnaire .q-embed-mic-btn {
+  min-height: 44px; }
+.widget-questionnaire .q-embed-mic-btn { min-width: 44px; }
+.widget-questionnaire .q-embed-chip-add input, .widget-questionnaire .q-embed-text-row input { min-height: 44px; }
+.widget-questionnaire .q-embed-chip[aria-pressed="true"]::before,
+.widget-questionnaire .q-embed-choice-btn[aria-pressed="true"]::before { content: "\2713\00a0"; }
+.widget-questionnaire .q-embed-tile { position: relative; }
+.widget-questionnaire .q-embed-tile[aria-pressed="true"]::after {
+  content: "\2713"; position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--theme-text-primary); color: var(--theme-body-bg); display: grid; place-items: center;
+  font-size: 12px; font-weight: 700; }
+.widget-questionnaire .q-embed-savestate { font-size: 12px; color: var(--theme-text-muted); flex: 1; text-align: center; }
+.widget-questionnaire .q-embed-savestate.error { color: var(--theme-danger); font-weight: 600; }
+.widget-questionnaire .q-embed-savestate-retry { background: none; border: 0; padding: 12px 8px; min-height: 44px; font: inherit;
+  font-weight: 700; text-decoration: underline; color: inherit; cursor: pointer; }
