@@ -35,7 +35,10 @@ public class AccountController {
     private static final Map<String, String> PACKAGE_LABELS = Map.of(
         "package.basic",  "Basic",
         "package.medium", "Growth",
-        "package.pro",    "Professional"
+        "package.pro",    "Professional",
+        "plan.starter",   "Starter",
+        "plan.growth",    "Growth",
+        "plan.pro",       "Professional"
     );
 
     private final ClientAuthHelper clientAuthHelper;
@@ -153,14 +156,20 @@ public class AccountController {
     @GetMapping("/subscription")
     public SubscriptionResponse subscription(HttpServletRequest req) {
         ClientUser client = requireClient(req);
+        return currentSubscription(grantRepo.findAllByClientUserIdOrderByGrantedAtDesc(client.getId()), Instant.now());
+    }
 
-        List<ClientGrant> grants =
-            grantRepo.findAllByClientUserIdAndGrantKeyStartingWith(client.getId(), "package.");
-
-        // Most recent package grant
+    /** The plan to show: the latest active {@code plan.*} grant (recurring or comped) wins, else the
+     *  latest {@code package.*} grant, else Free. */
+    static SubscriptionResponse currentSubscription(List<ClientGrant> grants, Instant now) {
         ClientGrant latest = grants.stream()
+            .filter(g -> g.getGrantKey() != null && g.getGrantKey().startsWith("plan."))
+            .filter(g -> g.getExpiresAt() == null || g.getExpiresAt().isAfter(now))
             .max(Comparator.comparing(ClientGrant::getGrantedAt))
-            .orElse(null);
+            .orElseGet(() -> grants.stream()
+                .filter(g -> g.getGrantKey() != null && g.getGrantKey().startsWith("package."))
+                .max(Comparator.comparing(ClientGrant::getGrantedAt))
+                .orElse(null));
 
         if (latest == null) {
             return new SubscriptionResponse(null, "Free", null, null);
