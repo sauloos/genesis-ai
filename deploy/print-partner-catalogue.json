@@ -1,0 +1,3772 @@
+[
+ {
+  "name": "Business card",
+  "category": "stationery",
+  "assetKind": "BUSINESS_CARD",
+  "producedBy": "stationery",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 0.22,
+   "GBP": 0.18
+  },
+  "printSpec": {
+   "trim": {
+    "w": 85,
+    "h": 55,
+    "unit": "mm"
+   },
+   "bleed": 3,
+   "dpi": 300,
+   "colourMode": "CMYK",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 85,
+     "h": 55
+    },
+    {
+     "key": "back",
+     "x": 0,
+     "y": 0,
+     "w": 85,
+     "h": 55
+    }
+   ]
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "85x55-mm-eu-uk",
+     "label": "85x55 mm (EU/UK)"
+    },
+    {
+     "key": "3-5x2-in-us",
+     "label": "3.5x2 in (US)"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "350gsm silk",
+     "label": "350gsm silk"
+    }
+   ],
+   "quantityTiers": [
+    100,
+    250,
+    500,
+    1000
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "cards_pf_bd_pt_350-gsm-coated-silk_cl_4-4_hor",
+   "cloudprinter": "businesscard_ds_int_bc_fc"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "cards_pf_bd_pt_350-gsm-coated-silk_cl_4-4_hor",
+     "colour": null,
+     "size": "85x55-mm-eu-uk",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "cards_pf_bx_pt_350-gsm-coated-silk_cl_4-4_hor",
+     "colour": null,
+     "size": "3-5x2-in-us",
+     "options": {},
+     "countries": []
+    }
+   ],
+   "cloudprinter": [
+    {
+     "sku": "businesscard_ds_int_bc_fc",
+     "colour": null,
+     "size": "85x55-mm-eu-uk",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "businesscard_ds_us_bc_fc",
+     "colour": null,
+     "size": "3-5x2-in-us",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Flyer A4",
+  "category": "marketing-print",
+  "assetKind": "FLYER",
+  "producedBy": "marketing-print",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 0.28,
+   "GBP": 0.22
+  },
+  "printSpec": {
+   "trim": {
+    "w": 210,
+    "h": 297,
+    "unit": "mm"
+   },
+   "bleed": 3,
+   "dpi": 300,
+   "colourMode": "CMYK",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 210,
+     "h": 297
+    },
+    {
+     "key": "back",
+     "x": 0,
+     "y": 0,
+     "w": 210,
+     "h": 297
+    }
+   ]
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "A4",
+     "label": "A4"
+    },
+    {
+     "key": "us-letter",
+     "label": "US Letter"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "170gsm silk",
+     "label": "170gsm silk"
+    }
+   ],
+   "quantityTiers": [
+    50,
+    100,
+    250,
+    500,
+    1000
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "flyers_pf_a4_pt_170-gsm-coated-silk_cl_4-4_ver",
+   "cloudprinter": "flyer_ds_a4_fc"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "flyers_pf_a4_pt_170-gsm-coated-silk_cl_4-4_ver",
+     "colour": null,
+     "size": "A4",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "flyers_pf_lt_pt_170-gsm-coated-silk_cl_4-4_ver",
+     "colour": null,
+     "size": "us-letter",
+     "options": {},
+     "countries": []
+    }
+   ],
+   "cloudprinter": [
+    {
+     "sku": "flyer_ds_a4_fc",
+     "colour": null,
+     "size": "A4",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "flyer_ds_us_letter_fc",
+     "colour": null,
+     "size": "us-letter",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Flyer A5",
+  "category": "marketing-print",
+  "assetKind": "FLYER",
+  "producedBy": "marketing-print",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 0.16,
+   "GBP": 0.13
+  },
+  "printSpec": {
+   "trim": {
+    "w": 148,
+    "h": 210,
+    "unit": "mm"
+   },
+   "bleed": 3,
+   "dpi": 300,
+   "colourMode": "CMYK",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 148,
+     "h": 210
+    },
+    {
+     "key": "back",
+     "x": 0,
+     "y": 0,
+     "w": 148,
+     "h": 210
+    }
+   ]
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "A5",
+     "label": "A5"
+    },
+    {
+     "key": "5-5x8-5-in-us",
+     "label": "5.5x8.5 in (US)"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "170gsm silk",
+     "label": "170gsm silk"
+    }
+   ],
+   "quantityTiers": [
+    50,
+    100,
+    250,
+    500,
+    1000
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "flyers_pf_a5_pt_170-gsm-coated-silk_cl_4-4_ver",
+   "cloudprinter": "flyer_ds_a5_fc"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "flyers_pf_a5_pt_170-gsm-coated-silk_cl_4-4_ver",
+     "colour": null,
+     "size": "A5",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "flyers_pf_lg_pt_170-gsm-coated-silk_cl_4-4_ver",
+     "colour": null,
+     "size": "5-5x8-5-in-us",
+     "options": {},
+     "countries": []
+    }
+   ],
+   "cloudprinter": [
+    {
+     "sku": "flyer_ds_a5_fc",
+     "colour": null,
+     "size": "A5",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Postcard",
+  "category": "marketing-print",
+  "assetKind": "POSTCARD",
+  "producedBy": "marketing-print",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 0.2,
+   "GBP": 0.16
+  },
+  "printSpec": {
+   "trim": {
+    "w": 148,
+    "h": 105,
+    "unit": "mm"
+   },
+   "bleed": 3,
+   "dpi": 300,
+   "colourMode": "CMYK",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 148,
+     "h": 105
+    },
+    {
+     "key": "back",
+     "x": 0,
+     "y": 0,
+     "w": 148,
+     "h": 105
+    }
+   ]
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "A6",
+     "label": "A6"
+    },
+    {
+     "key": "4x6-in-us",
+     "label": "4x6 in (US)"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "350gsm silk",
+     "label": "350gsm silk"
+    }
+   ],
+   "quantityTiers": [
+    50,
+    100,
+    250,
+    500,
+    1000
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "cards_pf_a6_pt_350-gsm-coated-silk_cl_4-4_hor",
+   "cloudprinter": "card_flat_148x105_mm_double_sided_fc_tnr"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "cards_pf_a6_pt_350-gsm-coated-silk_cl_4-4_hor",
+     "colour": null,
+     "size": "A6",
+     "options": {},
+     "countries": []
+    }
+   ],
+   "cloudprinter": [
+    {
+     "sku": "card_flat_148x105_mm_double_sided_fc_tnr",
+     "colour": null,
+     "size": "A6",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "card_flat_400x600_in_ds_fc_tnr",
+     "colour": null,
+     "size": "4x6-in-us",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Gift voucher",
+  "category": "marketing-print",
+  "assetKind": "VOUCHER",
+  "producedBy": "marketing-print",
+  "sectorTags": [
+   "retail",
+   "cafe",
+   "services"
+  ],
+  "baseCost": {
+   "USD": 0.4,
+   "GBP": 0.32
+  },
+  "printSpec": {
+   "trim": {
+    "w": 210,
+    "h": 99,
+    "unit": "mm"
+   },
+   "bleed": 3,
+   "dpi": 300,
+   "colourMode": "CMYK",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 210,
+     "h": 99
+    },
+    {
+     "key": "back",
+     "x": 0,
+     "y": 0,
+     "w": 210,
+     "h": 99
+    }
+   ]
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "DL",
+     "label": "DL"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Silk card",
+     "label": "Silk card"
+    }
+   ],
+   "quantityTiers": [
+    50,
+    100,
+    250
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "cards_pf_dl_pt_250-gsm-coated-silk_cl_4-4_hor",
+   "cloudprinter": "card_flat_210x98_mm_double_fc_tnr"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "cards_pf_dl_pt_250-gsm-coated-silk_cl_4-4_hor",
+     "colour": null,
+     "size": "DL",
+     "options": {},
+     "countries": []
+    }
+   ],
+   "cloudprinter": [
+    {
+     "sku": "card_flat_210x98_mm_double_fc_tnr",
+     "colour": null,
+     "size": "DL",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Compliment slip",
+  "category": "stationery",
+  "assetKind": "COMPLIMENT_SLIP",
+  "producedBy": "stationery",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 0.18,
+   "GBP": 0.14
+  },
+  "printSpec": {
+   "trim": {
+    "w": 210,
+    "h": 99,
+    "unit": "mm"
+   },
+   "bleed": 3,
+   "dpi": 300,
+   "colourMode": "CMYK",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 210,
+     "h": 99
+    }
+   ]
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "dl-210x99-mm",
+     "label": "DL (210x99 mm)"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "120gsm uncoated",
+     "label": "120gsm uncoated"
+    }
+   ],
+   "quantityTiers": [
+    250,
+    500,
+    1000
+   ]
+  },
+  "partnerSkus": {
+   "cloudprinter": "flyer_ss_dl_fc_99x210"
+  },
+  "variants": {
+   "cloudprinter": [
+    {
+     "sku": "flyer_ss_dl_fc_99x210",
+     "colour": null,
+     "size": "dl-210x99-mm",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Letterhead",
+  "category": "stationery",
+  "assetKind": "LETTERHEAD",
+  "producedBy": "stationery",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 0.3,
+   "GBP": 0.24
+  },
+  "printSpec": {
+   "trim": {
+    "w": 210,
+    "h": 297,
+    "unit": "mm"
+   },
+   "bleed": 3,
+   "dpi": 300,
+   "colourMode": "CMYK",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 210,
+     "h": 297
+    }
+   ]
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "A4",
+     "label": "A4"
+    },
+    {
+     "key": "us-letter",
+     "label": "US Letter"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Uncoated 115gsm",
+     "label": "Uncoated 115gsm"
+    }
+   ],
+   "quantityTiers": [
+    250,
+    500,
+    1000
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "flyers_pf_a4_pt_115-gsm-uncoated_cl_4-0_ver",
+   "cloudprinter": "letterhead_ss_a4_4_0"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "flyers_pf_a4_pt_115-gsm-uncoated_cl_4-0_ver",
+     "colour": null,
+     "size": "A4",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "flyers_pf_lt_pt_115-gsm-uncoated_cl_4-0_ver",
+     "colour": null,
+     "size": "us-letter",
+     "options": {},
+     "countries": []
+    }
+   ],
+   "cloudprinter": [
+    {
+     "sku": "letterhead_ss_a4_4_0",
+     "colour": null,
+     "size": "A4",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "letterhead_ss_us_letter_4_0",
+     "colour": null,
+     "size": "us-letter",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "DL envelope",
+  "category": "stationery",
+  "assetKind": "ENVELOPE",
+  "producedBy": "stationery",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 0.35,
+   "GBP": 0.28
+  },
+  "printSpec": {
+   "trim": {
+    "w": 220,
+    "h": 110,
+    "unit": "mm"
+   },
+   "bleed": 3,
+   "dpi": 300,
+   "colourMode": "CMYK",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 220,
+     "h": 110
+    }
+   ]
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "dl-220x110-mm",
+     "label": "DL (220x110 mm)"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "100gsm uncoated",
+     "label": "100gsm uncoated"
+    }
+   ],
+   "quantityTiers": [
+    250,
+    500,
+    1000
+   ]
+  },
+  "partnerSkus": {
+   "cloudprinter": "envelope_ss_dl_l_fc"
+  },
+  "variants": {
+   "cloudprinter": [
+    {
+     "sku": "envelope_ss_dl_l_fc",
+     "colour": null,
+     "size": "dl-220x110-mm",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Tri-fold brochure",
+  "category": "marketing-print",
+  "assetKind": "BROCHURE",
+  "producedBy": "marketing-print",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 0.85,
+   "GBP": 0.68
+  },
+  "printSpec": {
+   "trim": {
+    "w": 297,
+    "h": 210,
+    "unit": "mm"
+   },
+   "bleed": 3,
+   "dpi": 300,
+   "colourMode": "CMYK",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 297,
+     "h": 210
+    },
+    {
+     "key": "back",
+     "x": 0,
+     "y": 0,
+     "w": 297,
+     "h": 210
+    }
+   ]
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "a4-tri-fold",
+     "label": "A4 tri-fold"
+    },
+    {
+     "key": "us-letter-tri-fold",
+     "label": "US Letter tri-fold"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Silk",
+     "label": "Silk"
+    }
+   ],
+   "quantityTiers": [
+    100,
+    250,
+    500
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "three-fold-brochures_pf_a4_pt_170-gsm-uncoated_cl_4-4_ft_three-fold-hor_hor",
+   "cloudprinter": "folder_3_x_a4_portrait_roll_fold_fc"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "three-fold-brochures_pf_a4_pt_170-gsm-uncoated_cl_4-4_ft_three-fold-hor_hor",
+     "colour": null,
+     "size": "a4-tri-fold",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "three-fold-brochures_pf_lt_pt_100-lb-text-coated-silk_cl_4-4_ft_three-fold-hor_hor",
+     "colour": null,
+     "size": "us-letter-tri-fold",
+     "options": {},
+     "countries": []
+    }
+   ],
+   "cloudprinter": [
+    {
+     "sku": "folder_3_x_a4_portrait_roll_fold_fc",
+     "colour": null,
+     "size": "a4-tri-fold",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "folder_3_x_letter_portrait_roll_fold_fc",
+     "colour": null,
+     "size": "us-letter-tri-fold",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Poster A3",
+  "category": "marketing-print",
+  "assetKind": "POSTER",
+  "producedBy": "marketing-print",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 2.1,
+   "GBP": 1.68
+  },
+  "printSpec": {
+   "trim": {
+    "w": 297,
+    "h": 420,
+    "unit": "mm"
+   },
+   "bleed": 3,
+   "dpi": 300,
+   "colourMode": "CMYK",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 297,
+     "h": 420
+    }
+   ]
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "A3",
+     "label": "A3"
+    },
+    {
+     "key": "11x17-in-us",
+     "label": "11x17 in (US)"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "170gsm silk",
+     "label": "170gsm silk"
+    }
+   ],
+   "quantityTiers": [
+    10,
+    25,
+    50,
+    100
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "posters_pf_a3_pt_170-gsm-coated-silk_cl_4-0_ver",
+   "cloudprinter": "poster_a3_fc"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "posters_pf_a3_pt_170-gsm-coated-silk_cl_4-0_ver",
+     "colour": null,
+     "size": "A3",
+     "options": {},
+     "countries": []
+    }
+   ],
+   "cloudprinter": [
+    {
+     "sku": "poster_a3_fc",
+     "colour": null,
+     "size": "A3",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "poster_11000x17000_in_fc",
+     "colour": null,
+     "size": "11x17-in-us",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Standup banner",
+  "category": "signage",
+  "assetKind": "STANDUP_BANNER",
+  "producedBy": "signage",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 38.0,
+   "GBP": 30.4
+  },
+  "printSpec": {
+   "trim": {
+    "w": 850,
+    "h": 2000,
+    "unit": "mm"
+   },
+   "bleed": 10,
+   "dpi": 150,
+   "colourMode": "CMYK",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 850,
+     "h": 2000
+    }
+   ]
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "850x2000-mm",
+     "label": "850x2000 mm"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Polyester fabric, roll-up stand",
+     "label": "Polyester fabric, roll-up stand"
+    }
+   ],
+   "quantityTiers": [
+    1,
+    2,
+    5
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "roll-ups-standard_pf_roll-up_pt_polyester-fabric_cl_4-0_ver"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "roll-ups-standard_pf_roll-up_pt_polyester-fabric_cl_4-0_ver",
+     "colour": null,
+     "size": "850x2000-mm",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Canvas print",
+  "category": "brand-art",
+  "assetKind": "CANVAS",
+  "producedBy": "brand-pattern",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 22.0,
+   "GBP": 17.6
+  },
+  "printSpec": {
+   "trim": {
+    "w": 500,
+    "h": 400,
+    "unit": "mm"
+   },
+   "bleed": 40,
+   "dpi": 150,
+   "colourMode": "RGB",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 500,
+     "h": 400
+    }
+   ]
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "50x40-cm",
+     "label": "50x40 cm"
+    },
+    {
+     "key": "20x16-in-us",
+     "label": "20x16 in (US)"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Cotton canvas, 4 cm wood frame",
+     "label": "Cotton canvas, 4 cm wood frame"
+    }
+   ],
+   "quantityTiers": [
+    1,
+    2,
+    5
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "canvas_product_cf_400x500-mm_cm_canvas_cfrm_wood-fsc-4-cm_cl_4-0_hor",
+   "printify": "1226/99/front"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "canvas_product_cf_400x500-mm_cm_canvas_cfrm_wood-fsc-4-cm_cl_4-0_hor",
+     "colour": null,
+     "size": "50x40-cm",
+     "options": {},
+     "countries": []
+    }
+   ],
+   "printify": [
+    {
+     "sku": "1226/99/93697/front",
+     "colour": null,
+     "size": "20x16-in-us",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Framed brand print",
+  "category": "brand-art",
+  "assetKind": "ART_PRINT",
+  "producedBy": "brand-pattern",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 18.0,
+   "GBP": 14.4
+  },
+  "printSpec": {
+   "trim": {
+    "w": 297,
+    "h": 420,
+    "unit": "mm"
+   },
+   "bleed": 3,
+   "dpi": 300,
+   "colourMode": "CMYK",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 297,
+     "h": 420
+    }
+   ]
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "A3",
+     "label": "A3"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "200gsm silk, plexiglass",
+     "label": "200gsm silk, plexiglass"
+    }
+   ],
+   "quantityTiers": [
+    1,
+    2,
+    5
+   ],
+   "colours": [
+    {
+     "key": "black-frame",
+     "label": "Black frame",
+     "hex": "#1a1a1a"
+    },
+    {
+     "key": "oak-frame",
+     "label": "Oak frame",
+     "hex": "#c49a6c"
+    }
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "frame_and_poster_product_frs_a3_frc_black_frm_wood_frp_w12xt22-mm_gt_plexiglass__pf_a3_pt_200-gsm-coated-silk_cl_4-0_ct_none_prt_none_ver"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "frame_and_poster_product_frs_a3_frc_black_frm_wood_frp_w12xt22-mm_gt_plexiglass__pf_a3_pt_200-gsm-coated-silk_cl_4-0_ct_none_prt_none_ver",
+     "colour": "black-frame",
+     "size": "A3",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "frame_and_poster_product_frs_a3_frc_natural-wood_frm_wood_frp_w12xt22-mm_gt_plexiglass__pf_a3_pt_200-gsm-coated-silk_cl_4-0_ct_none_prt_none_ver",
+     "colour": "oak-frame",
+     "size": "A3",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "T-shirt",
+  "category": "apparel",
+  "assetKind": "TSHIRT",
+  "producedBy": "merch-graphics",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 7.5,
+   "GBP": 6.0
+  },
+  "printSpec": {
+   "trim": {
+    "w": 300,
+    "h": 365,
+    "unit": "mm"
+   },
+   "bleed": 0,
+   "dpi": 300,
+   "colourMode": "RGB",
+   "printAreas": [
+    {
+     "key": "chest",
+     "x": 0,
+     "y": 0,
+     "w": 300,
+     "h": 365
+    }
+   ],
+   "decoration": "print"
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "S",
+     "label": "S"
+    },
+    {
+     "key": "M",
+     "label": "M"
+    },
+    {
+     "key": "L",
+     "label": "L"
+    },
+    {
+     "key": "XL",
+     "label": "XL"
+    },
+    {
+     "key": "2XL",
+     "label": "2XL"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Bella+Canvas 3001 Airlume cotton",
+     "label": "Bella+Canvas 3001 Airlume cotton"
+    }
+   ],
+   "colours": [
+    {
+     "key": "white",
+     "label": "White",
+     "hex": "#ffffff"
+    },
+    {
+     "key": "black",
+     "label": "Black",
+     "hex": "#111111"
+    },
+    {
+     "key": "navy",
+     "label": "Navy",
+     "hex": "#1f2a44"
+    },
+    {
+     "key": "athletic-heather",
+     "label": "Athletic Heather",
+     "hex": "#a7a9ab"
+    }
+   ],
+   "quantityTiers": [
+    1,
+    10,
+    25,
+    50
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_m_gco_white_gpr_4-0_bella-and-canvas_3001",
+   "printify": "12/99/front"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_2xl_gco_athletic-heather_gpr_4-0_bella-and-canvas_3001",
+     "colour": "athletic-heather",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_2xl_gco_black_gpr_4-0_bella-and-canvas_3001",
+     "colour": "black",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_2xl_gco_navy_gpr_4-0_bella-and-canvas_3001",
+     "colour": "navy",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_2xl_gco_white_gpr_4-0_bella-and-canvas_3001",
+     "colour": "white",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_l_gco_athletic-heather_gpr_4-0_bella-and-canvas_3001",
+     "colour": "athletic-heather",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_l_gco_black_gpr_4-0_bella-and-canvas_3001",
+     "colour": "black",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_l_gco_navy_gpr_4-0_bella-and-canvas_3001",
+     "colour": "navy",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_l_gco_white_gpr_4-0_bella-and-canvas_3001",
+     "colour": "white",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_m_gco_athletic-heather_gpr_4-0_bella-and-canvas_3001",
+     "colour": "athletic-heather",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_m_gco_black_gpr_4-0_bella-and-canvas_3001",
+     "colour": "black",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_m_gco_navy_gpr_4-0_bella-and-canvas_3001",
+     "colour": "navy",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_m_gco_white_gpr_4-0_bella-and-canvas_3001",
+     "colour": "white",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_s_gco_athletic-heather_gpr_4-0_bella-and-canvas_3001",
+     "colour": "athletic-heather",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_s_gco_black_gpr_4-0_bella-and-canvas_3001",
+     "colour": "black",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_s_gco_navy_gpr_4-0_bella-and-canvas_3001",
+     "colour": "navy",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_s_gco_white_gpr_4-0_bella-and-canvas_3001",
+     "colour": "white",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_xl_gco_athletic-heather_gpr_4-0_bella-and-canvas_3001",
+     "colour": "athletic-heather",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_xl_gco_black_gpr_4-0_bella-and-canvas_3001",
+     "colour": "black",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_xl_gco_navy_gpr_4-0_bella-and-canvas_3001",
+     "colour": "navy",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_t-shirt_gsc_crewneck_gcu_unisex_gqa_prm_gsi_xl_gco_white_gpr_4-0_bella-and-canvas_3001",
+     "colour": "white",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    }
+   ],
+   "printify": [
+    {
+     "sku": "12/99/18076/front",
+     "colour": "athletic-heather",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18077/front",
+     "colour": "athletic-heather",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18078/front",
+     "colour": "athletic-heather",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18079/front",
+     "colour": "athletic-heather",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18080/front",
+     "colour": "athletic-heather",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18100/front",
+     "colour": "black",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18101/front",
+     "colour": "black",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18102/front",
+     "colour": "black",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18103/front",
+     "colour": "black",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18104/front",
+     "colour": "black",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18396/front",
+     "colour": "navy",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18397/front",
+     "colour": "navy",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18398/front",
+     "colour": "navy",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18399/front",
+     "colour": "navy",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18400/front",
+     "colour": "navy",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18540/front",
+     "colour": "white",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18541/front",
+     "colour": "white",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18542/front",
+     "colour": "white",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18543/front",
+     "colour": "white",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "12/99/18544/front",
+     "colour": "white",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Hoodie",
+  "category": "apparel",
+  "assetKind": "HOODIE",
+  "producedBy": "merch-graphics",
+  "sectorTags": [
+   "tech"
+  ],
+  "baseCost": {
+   "USD": 18.0,
+   "GBP": 14.4
+  },
+  "printSpec": {
+   "trim": {
+    "w": 290,
+    "h": 195,
+    "unit": "mm"
+   },
+   "bleed": 0,
+   "dpi": 300,
+   "colourMode": "RGB",
+   "printAreas": [
+    {
+     "key": "chest",
+     "x": 0,
+     "y": 0,
+     "w": 290,
+     "h": 195
+    }
+   ],
+   "decoration": "print"
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "S",
+     "label": "S"
+    },
+    {
+     "key": "M",
+     "label": "M"
+    },
+    {
+     "key": "L",
+     "label": "L"
+    },
+    {
+     "key": "XL",
+     "label": "XL"
+    },
+    {
+     "key": "2XL",
+     "label": "2XL"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Gildan 18500 Heavy Blend",
+     "label": "Gildan 18500 Heavy Blend"
+    }
+   ],
+   "colours": [
+    {
+     "key": "white",
+     "label": "White",
+     "hex": "#ffffff"
+    },
+    {
+     "key": "black",
+     "label": "Black",
+     "hex": "#111111"
+    },
+    {
+     "key": "navy",
+     "label": "Navy",
+     "hex": "#1f2a44"
+    },
+    {
+     "key": "sport-grey",
+     "label": "Sport Grey",
+     "hex": "#a3a5a6"
+    }
+   ],
+   "quantityTiers": [
+    1,
+    10,
+    25,
+    50
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_m_gco_white_gpr_4-0_gildan_18500",
+   "printify": "77/99/front"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_2xl_gco_black_gpr_4-0_gildan_18500",
+     "colour": "black",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_2xl_gco_navy_gpr_4-0_gildan_18500",
+     "colour": "navy",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_2xl_gco_sport-grey_gpr_4-0_gildan_18500",
+     "colour": "sport-grey",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_2xl_gco_white_gpr_4-0_gildan_18500",
+     "colour": "white",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_l_gco_black_gpr_4-0_gildan_18500",
+     "colour": "black",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_l_gco_navy_gpr_4-0_gildan_18500",
+     "colour": "navy",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_l_gco_sport-grey_gpr_4-0_gildan_18500",
+     "colour": "sport-grey",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_l_gco_white_gpr_4-0_gildan_18500",
+     "colour": "white",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_m_gco_black_gpr_4-0_gildan_18500",
+     "colour": "black",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_m_gco_navy_gpr_4-0_gildan_18500",
+     "colour": "navy",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_m_gco_sport-grey_gpr_4-0_gildan_18500",
+     "colour": "sport-grey",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_m_gco_white_gpr_4-0_gildan_18500",
+     "colour": "white",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_s_gco_black_gpr_4-0_gildan_18500",
+     "colour": "black",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_s_gco_navy_gpr_4-0_gildan_18500",
+     "colour": "navy",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_s_gco_sport-grey_gpr_4-0_gildan_18500",
+     "colour": "sport-grey",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_s_gco_white_gpr_4-0_gildan_18500",
+     "colour": "white",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_xl_gco_black_gpr_4-0_gildan_18500",
+     "colour": "black",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_xl_gco_navy_gpr_4-0_gildan_18500",
+     "colour": "navy",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_xl_gco_sport-grey_gpr_4-0_gildan_18500",
+     "colour": "sport-grey",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hoodie_gsc_pullover_gcu_unisex_gqa_classic_gsi_xl_gco_white_gpr_4-0_gildan_18500",
+     "colour": "white",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    }
+   ],
+   "printify": [
+    {
+     "sku": "77/99/32894/front",
+     "colour": "navy",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32895/front",
+     "colour": "navy",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32896/front",
+     "colour": "navy",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32897/front",
+     "colour": "navy",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32898/front",
+     "colour": "navy",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32902/front",
+     "colour": "sport-grey",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32903/front",
+     "colour": "sport-grey",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32904/front",
+     "colour": "sport-grey",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32905/front",
+     "colour": "sport-grey",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32906/front",
+     "colour": "sport-grey",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32910/front",
+     "colour": "white",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32911/front",
+     "colour": "white",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32912/front",
+     "colour": "white",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32913/front",
+     "colour": "white",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32914/front",
+     "colour": "white",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32918/front",
+     "colour": "black",
+     "size": "S",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32919/front",
+     "colour": "black",
+     "size": "M",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32920/front",
+     "colour": "black",
+     "size": "L",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32921/front",
+     "colour": "black",
+     "size": "XL",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "77/99/32922/front",
+     "colour": "black",
+     "size": "2XL",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Baseball cap",
+  "category": "apparel",
+  "assetKind": "CAP",
+  "producedBy": "merch-graphics",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 6,
+   "GBP": 4.8
+  },
+  "printSpec": {
+   "trim": {
+    "w": 114,
+    "h": 44,
+    "unit": "mm"
+   },
+   "bleed": 0,
+   "dpi": 300,
+   "colourMode": "RGB",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 114,
+     "h": 44
+    }
+   ],
+   "decoration": "embroidery",
+   "threads": 6
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "s-m",
+     "label": "S/M"
+    },
+    {
+     "key": "l-xl",
+     "label": "L/XL"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Flexfit 6277 structured fitted",
+     "label": "Flexfit 6277 structured fitted"
+    }
+   ],
+   "colours": [
+    {
+     "key": "black",
+     "label": "Black",
+     "hex": "#111111"
+    },
+    {
+     "key": "navy",
+     "label": "Navy",
+     "hex": "#1f2a44"
+    },
+    {
+     "key": "khaki",
+     "label": "Khaki",
+     "hex": "#b5a37b"
+    },
+    {
+     "key": "white",
+     "label": "White",
+     "hex": "#ffffff"
+    },
+    {
+     "key": "dark-grey",
+     "label": "Dark Grey",
+     "hex": "#4b4f54"
+    },
+    {
+     "key": "red",
+     "label": "Red",
+     "hex": "#c8102e"
+    },
+    {
+     "key": "royal",
+     "label": "Royal Blue",
+     "hex": "#2b4fa8"
+    },
+    {
+     "key": "olive",
+     "label": "Olive",
+     "hex": "#5f6236"
+    }
+   ],
+   "quantityTiers": [
+    1,
+    10,
+    25
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_s-m_gco_black_gpr_4-0-emb_flexfit_6277",
+   "printify": "1744/99/front"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_l-xl_gco_black_gpr_4-0-emb_flexfit_6277",
+     "colour": "black",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_l-xl_gco_dark-grey_gpr_4-0-emb_flexfit_6277",
+     "colour": "dark-grey",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_l-xl_gco_khaki_gpr_4-0-emb_flexfit_6277",
+     "colour": "khaki",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_l-xl_gco_navy_gpr_4-0-emb_flexfit_6277",
+     "colour": "navy",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_l-xl_gco_olive_gpr_4-0-emb_flexfit_6277",
+     "colour": "olive",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_l-xl_gco_red_gpr_4-0-emb_flexfit_6277",
+     "colour": "red",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_l-xl_gco_royal_gpr_4-0-emb_flexfit_6277",
+     "colour": "royal",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_l-xl_gco_white_gpr_4-0-emb_flexfit_6277",
+     "colour": "white",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_s-m_gco_black_gpr_4-0-emb_flexfit_6277",
+     "colour": "black",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_s-m_gco_dark-grey_gpr_4-0-emb_flexfit_6277",
+     "colour": "dark-grey",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_s-m_gco_khaki_gpr_4-0-emb_flexfit_6277",
+     "colour": "khaki",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_s-m_gco_navy_gpr_4-0-emb_flexfit_6277",
+     "colour": "navy",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_s-m_gco_olive_gpr_4-0-emb_flexfit_6277",
+     "colour": "olive",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_s-m_gco_red_gpr_4-0-emb_flexfit_6277",
+     "colour": "red",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_s-m_gco_royal_gpr_4-0-emb_flexfit_6277",
+     "colour": "royal",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_s-m_gco_white_gpr_4-0-emb_flexfit_6277",
+     "colour": "white",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    }
+   ],
+   "printify": [
+    {
+     "sku": "1744/99/118700/front",
+     "colour": "white",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1744/99/118701/front",
+     "colour": "white",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1744/99/118702/front",
+     "colour": "black",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1744/99/118703/front",
+     "colour": "black",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1744/99/118704/front",
+     "colour": "navy",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1744/99/118705/front",
+     "colour": "navy",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1744/99/118706/front",
+     "colour": "dark-grey",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1744/99/118707/front",
+     "colour": "dark-grey",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1744/99/118710/front",
+     "colour": "royal",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1744/99/118711/front",
+     "colour": "royal",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1744/99/118712/front",
+     "colour": "red",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1744/99/118713/front",
+     "colour": "red",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1744/99/118714/front",
+     "colour": "khaki",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1744/99/118715/front",
+     "colour": "khaki",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1744/99/118720/front",
+     "colour": "olive",
+     "size": "s-m",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1744/99/118721/front",
+     "colour": "olive",
+     "size": "l-xl",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Dad hat",
+  "category": "apparel",
+  "assetKind": "CAP",
+  "producedBy": "merch-graphics",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 6,
+   "GBP": 4.8
+  },
+  "printSpec": {
+   "trim": {
+    "w": 102,
+    "h": 44,
+    "unit": "mm"
+   },
+   "bleed": 0,
+   "dpi": 300,
+   "colourMode": "RGB",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 102,
+     "h": 44
+    }
+   ],
+   "decoration": "embroidery",
+   "threads": 6
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "one-size",
+     "label": "One size"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Yupoong 6245CM unstructured cotton twill",
+     "label": "Yupoong 6245CM unstructured cotton twill"
+    }
+   ],
+   "colours": [
+    {
+     "key": "black",
+     "label": "Black",
+     "hex": "#111111"
+    },
+    {
+     "key": "navy",
+     "label": "Navy",
+     "hex": "#1f2a44"
+    },
+    {
+     "key": "stone",
+     "label": "Stone",
+     "hex": "#c9c1b1"
+    },
+    {
+     "key": "khaki",
+     "label": "Khaki",
+     "hex": "#b5a37b"
+    },
+    {
+     "key": "white",
+     "label": "White",
+     "hex": "#ffffff"
+    },
+    {
+     "key": "dark-grey",
+     "label": "Dark Grey",
+     "hex": "#4b4f54"
+    },
+    {
+     "key": "light-blue",
+     "label": "Light Blue",
+     "hex": "#a9c8e8"
+    },
+    {
+     "key": "pink",
+     "label": "Pink",
+     "hex": "#f2a7c3"
+    },
+    {
+     "key": "spruce",
+     "label": "Spruce",
+     "hex": "#2f4a3a"
+    },
+    {
+     "key": "cranberry",
+     "label": "Cranberry",
+     "hex": "#7b1e34"
+    }
+   ],
+   "quantityTiers": [
+    1,
+    10,
+    25
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_onesize_gco_black_gpr_4-0-emb_yupoong_6245cm",
+   "printify": "1447/99/front"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_onesize_gco_black_gpr_4-0-emb_yupoong_6245cm",
+     "colour": "black",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_onesize_gco_cranberry_gpr_4-0-emb_yupoong_6245cm",
+     "colour": "cranberry",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_onesize_gco_dark-grey_gpr_4-0-emb_yupoong_6245cm",
+     "colour": "dark-grey",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_onesize_gco_khaki_gpr_4-0-emb_yupoong_6245cm",
+     "colour": "khaki",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_onesize_gco_light-blue_gpr_4-0-emb_yupoong_6245cm",
+     "colour": "light-blue",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_onesize_gco_navy_gpr_4-0-emb_yupoong_6245cm",
+     "colour": "navy",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_onesize_gco_pink_gpr_4-0-emb_yupoong_6245cm",
+     "colour": "pink",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_onesize_gco_spruce_gpr_4-0-emb_yupoong_6245cm",
+     "colour": "spruce",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_onesize_gco_stone_gpr_4-0-emb_yupoong_6245cm",
+     "colour": "stone",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_dad-hat_gcu_unisex_gqa_classic_gsi_onesize_gco_white_gpr_4-0-emb_yupoong_6245cm",
+     "colour": "white",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    }
+   ],
+   "printify": [
+    {
+     "sku": "1447/99/105372/front",
+     "colour": "black",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1447/99/105373/front",
+     "colour": "dark-grey",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1447/99/105375/front",
+     "colour": "khaki",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1447/99/105376/front",
+     "colour": "light-blue",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1447/99/105377/front",
+     "colour": "navy",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1447/99/105378/front",
+     "colour": "pink",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1447/99/105379/front",
+     "colour": "spruce",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1447/99/105380/front",
+     "colour": "stone",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1447/99/105381/front",
+     "colour": "white",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1447/99/117642/front",
+     "colour": "cranberry",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Trucker hat",
+  "category": "apparel",
+  "assetKind": "CAP",
+  "producedBy": "merch-graphics",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 6,
+   "GBP": 4.8
+  },
+  "printSpec": {
+   "trim": {
+    "w": 102,
+    "h": 44,
+    "unit": "mm"
+   },
+   "bleed": 0,
+   "dpi": 300,
+   "colourMode": "RGB",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 102,
+     "h": 44
+    }
+   ],
+   "decoration": "embroidery",
+   "threads": 6
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "one-size",
+     "label": "One size"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Flexfit 6606 retro trucker, mesh back",
+     "label": "Flexfit 6606 retro trucker, mesh back"
+    }
+   ],
+   "colours": [
+    {
+     "key": "black",
+     "label": "Black",
+     "hex": "#111111"
+    },
+    {
+     "key": "black-white",
+     "label": "Black / White",
+     "hex": "#111111"
+    },
+    {
+     "key": "navy",
+     "label": "Navy",
+     "hex": "#1f2a44"
+    },
+    {
+     "key": "navy-white",
+     "label": "Navy / White",
+     "hex": "#1f2a44"
+    },
+    {
+     "key": "red",
+     "label": "Red",
+     "hex": "#c8102e"
+    },
+    {
+     "key": "red-white",
+     "label": "Red / White",
+     "hex": "#c8102e"
+    },
+    {
+     "key": "white",
+     "label": "White",
+     "hex": "#ffffff"
+    },
+    {
+     "key": "khaki",
+     "label": "Khaki",
+     "hex": "#b5a37b"
+    },
+    {
+     "key": "moss-khaki",
+     "label": "Moss / Khaki",
+     "hex": "#5d6b4a"
+    },
+    {
+     "key": "caramel",
+     "label": "Caramel",
+     "hex": "#b07a45"
+    },
+    {
+     "key": "cranberry",
+     "label": "Cranberry",
+     "hex": "#7b1e34"
+    },
+    {
+     "key": "evergreen",
+     "label": "Evergreen",
+     "hex": "#24433a"
+    },
+    {
+     "key": "pink",
+     "label": "Pink",
+     "hex": "#f2a7c3"
+    },
+    {
+     "key": "silver",
+     "label": "Silver",
+     "hex": "#b9bcbf"
+    }
+   ],
+   "quantityTiers": [
+    1,
+    10,
+    25
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "apparel_product_gca_hat_gsc_trucker-hat_gcu_unisex_gqa_prm_gsi_onesize_gco_black--white_gpr_4-0-emb_flexfit_6606",
+   "printify": "1446/99/front"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "apparel_product_gca_hat_gsc_trucker-hat_gcu_unisex_gqa_prm_gsi_onesize_gco_black--black_gpr_4-0-emb_flexfit_6606",
+     "colour": "black",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_trucker-hat_gcu_unisex_gqa_prm_gsi_onesize_gco_black--white_gpr_4-0-emb_flexfit_6606",
+     "colour": "black-white",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_trucker-hat_gcu_unisex_gqa_prm_gsi_onesize_gco_caramel_gpr_4-0-emb_flexfit_6606",
+     "colour": "caramel",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_trucker-hat_gcu_unisex_gqa_prm_gsi_onesize_gco_cranberry_gpr_4-0-emb_flexfit_6606",
+     "colour": "cranberry",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_trucker-hat_gcu_unisex_gqa_prm_gsi_onesize_gco_evergreen_gpr_4-0-emb_flexfit_6606",
+     "colour": "evergreen",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_trucker-hat_gcu_unisex_gqa_prm_gsi_onesize_gco_khaki--khaki_gpr_4-0-emb_flexfit_6606",
+     "colour": "khaki",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_trucker-hat_gcu_unisex_gqa_prm_gsi_onesize_gco_moss--khaki_gpr_4-0-emb_flexfit_6606",
+     "colour": "moss-khaki",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_trucker-hat_gcu_unisex_gqa_prm_gsi_onesize_gco_navy--navy_gpr_4-0-emb_flexfit_6606",
+     "colour": "navy",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_trucker-hat_gcu_unisex_gqa_prm_gsi_onesize_gco_navy--white_gpr_4-0-emb_flexfit_6606",
+     "colour": "navy-white",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_trucker-hat_gcu_unisex_gqa_prm_gsi_onesize_gco_pink_gpr_4-0-emb_flexfit_6606",
+     "colour": "pink",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_trucker-hat_gcu_unisex_gqa_prm_gsi_onesize_gco_red--red_gpr_4-0-emb_flexfit_6606",
+     "colour": "red",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_trucker-hat_gcu_unisex_gqa_prm_gsi_onesize_gco_red--white_gpr_4-0-emb_flexfit_6606",
+     "colour": "red-white",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_trucker-hat_gcu_unisex_gqa_prm_gsi_onesize_gco_silver--silver_gpr_4-0-emb_flexfit_6606",
+     "colour": "silver",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_hat_gsc_trucker-hat_gcu_unisex_gqa_prm_gsi_onesize_gco_white--white_gpr_4-0-emb_flexfit_6606",
+     "colour": "white",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    }
+   ],
+   "printify": [
+    {
+     "sku": "1446/99/105362/front",
+     "colour": "black",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1446/99/105364/front",
+     "colour": "black-white",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1446/99/105371/front",
+     "colour": "navy-white",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1446/99/112154/front",
+     "colour": "red",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1446/99/112156/front",
+     "colour": "red-white",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1446/99/117871/front",
+     "colour": "moss-khaki",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1446/99/117872/front",
+     "colour": "navy",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1446/99/117873/front",
+     "colour": "khaki",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1446/99/117874/front",
+     "colour": "pink",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1446/99/117878/front",
+     "colour": "silver",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1446/99/117879/front",
+     "colour": "evergreen",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1446/99/117880/front",
+     "colour": "caramel",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1446/99/117881/front",
+     "colour": "cranberry",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1446/99/117882/front",
+     "colour": "white",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Apron",
+  "category": "apparel",
+  "assetKind": "APRON",
+  "producedBy": "merch-graphics",
+  "sectorTags": [
+   "cafe"
+  ],
+  "baseCost": {
+   "USD": 9.0,
+   "GBP": 7.2
+  },
+  "printSpec": {
+   "trim": {
+    "w": 178,
+    "h": 254,
+    "unit": "mm"
+   },
+   "bleed": 0,
+   "dpi": 300,
+   "colourMode": "RGB",
+   "printAreas": [
+    {
+     "key": "chest",
+     "x": 0,
+     "y": 0,
+     "w": 178,
+     "h": 254
+    }
+   ],
+   "decoration": "print"
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "one-size",
+     "label": "One size"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Port Authority A520 bib apron",
+     "label": "Port Authority A520 bib apron"
+    }
+   ],
+   "colours": [
+    {
+     "key": "black",
+     "label": "Black",
+     "hex": "#111111"
+    },
+    {
+     "key": "navy",
+     "label": "Navy",
+     "hex": "#1f2a44"
+    },
+    {
+     "key": "khaki",
+     "label": "Khaki",
+     "hex": "#b5a37b"
+    },
+    {
+     "key": "hunter",
+     "label": "Hunter Green",
+     "hex": "#2f4a33"
+    },
+    {
+     "key": "faded-blue",
+     "label": "Faded Blue",
+     "hex": "#6f8fb0"
+    },
+    {
+     "key": "red",
+     "label": "Red",
+     "hex": "#c8102e"
+    },
+    {
+     "key": "white",
+     "label": "White",
+     "hex": "#ffffff"
+    }
+   ],
+   "quantityTiers": [
+    1,
+    10,
+    25
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "apparel_product_gca_home-and-living_gsc_apron_gcu_unisex_gqa_prm_gsi_osfa_gco_khaki_gpr_4-0-dtf_port-authority_a520",
+   "printify": "5541/217/front_dtf"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "apparel_product_gca_home-and-living_gsc_apron_gcu_unisex_gqa_prm_gsi_osfa_gco_black_gpr_4-0-dtf_port-authority_a520",
+     "colour": "black",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_home-and-living_gsc_apron_gcu_unisex_gqa_prm_gsi_osfa_gco_faded-blue_gpr_4-0-dtf_port-authority_a520",
+     "colour": "faded-blue",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_home-and-living_gsc_apron_gcu_unisex_gqa_prm_gsi_osfa_gco_hunter_gpr_4-0-dtf_port-authority_a520",
+     "colour": "hunter",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_home-and-living_gsc_apron_gcu_unisex_gqa_prm_gsi_osfa_gco_khaki_gpr_4-0-dtf_port-authority_a520",
+     "colour": "khaki",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_home-and-living_gsc_apron_gcu_unisex_gqa_prm_gsi_osfa_gco_navy_gpr_4-0-dtf_port-authority_a520",
+     "colour": "navy",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_home-and-living_gsc_apron_gcu_unisex_gqa_prm_gsi_osfa_gco_red_gpr_4-0-dtf_port-authority_a520",
+     "colour": "red",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "apparel_product_gca_home-and-living_gsc_apron_gcu_unisex_gqa_prm_gsi_osfa_gco_white_gpr_4-0-dtf_port-authority_a520",
+     "colour": "white",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    }
+   ],
+   "printify": [
+    {
+     "sku": "5541/217/250676/front_dtf",
+     "colour": "black",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "5541/217/250677/front_dtf",
+     "colour": "hunter",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "5541/217/250678/front_dtf",
+     "colour": "khaki",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "5541/217/250679/front_dtf",
+     "colour": "faded-blue",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "5541/217/250680/front_dtf",
+     "colour": "navy",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "5541/217/250681/front_dtf",
+     "colour": "red",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "5541/217/250682/front_dtf",
+     "colour": "white",
+     "size": "one-size",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Ceramic mug",
+  "category": "drinkware",
+  "assetKind": "MUG",
+  "producedBy": "merch-graphics",
+  "sectorTags": [
+   "cafe"
+  ],
+  "baseCost": {
+   "USD": 3.6,
+   "GBP": 2.88
+  },
+  "printSpec": {
+   "trim": {
+    "w": 229,
+    "h": 95,
+    "unit": "mm"
+   },
+   "bleed": 0,
+   "dpi": 300,
+   "colourMode": "RGB",
+   "printAreas": [
+    {
+     "key": "wrap",
+     "x": 0,
+     "y": 0,
+     "w": 229,
+     "h": 95
+    }
+   ],
+   "decoration": "print"
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "11-oz-330-ml",
+     "label": "11 oz (330 ml)"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Gloss white ceramic",
+     "label": "Gloss white ceramic"
+    }
+   ],
+   "colours": [
+    {
+     "key": "white",
+     "label": "White",
+     "hex": "#ffffff"
+    }
+   ],
+   "quantityTiers": [
+    1,
+    12,
+    24,
+    48
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "mug_product_msz_11-oz_mmat_ceramic-white_cl_4-0",
+   "printify": "68/1/front"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "mug_product_msz_11-oz_mmat_ceramic-white_cl_4-0",
+     "colour": "white",
+     "size": "11-oz-330-ml",
+     "options": {},
+     "countries": [
+      "CO",
+      "TF",
+      "VI",
+      "VG",
+      "GW",
+      "IL",
+      "LU",
+      "GY",
+      "MG",
+      "BB",
+      "AU",
+      "BJ",
+      "SD",
+      "IM",
+      "NP",
+      "IN",
+      "KM",
+      "EC",
+      "AI",
+      "SO",
+      "LA",
+      "TV",
+      "TH",
+      "OM",
+      "CH",
+      "DJ",
+      "MA",
+      "AM",
+      "NU",
+      "GN",
+      "BO",
+      "IE",
+      "GH",
+      "AX",
+      "ST",
+      "KZ",
+      "TL",
+      "BY",
+      "SE",
+      "PM",
+      "PA",
+      "AO",
+      "TN",
+      "BM",
+      "CW",
+      "DE",
+      "CF",
+      "PG",
+      "GM",
+      "BA",
+      "IC",
+      "GF",
+      "SA",
+      "DO",
+      "MZ",
+      "SM",
+      "CR",
+      "NI",
+      "YE",
+      "JM",
+      "LI",
+      "GU",
+      "SI",
+      "KH",
+      "FO",
+      "IR",
+      "ER",
+      "JP",
+      "IQ",
+      "MP",
+      "SL",
+      "SK",
+      "MW",
+      "CI",
+      "GG",
+      "AN",
+      "AD",
+      "IO",
+      "SV",
+      "GS",
+      "LV",
+      "BI",
+      "BF",
+      "FM",
+      "GA",
+      "YT",
+      "BQ",
+      "MQ",
+      "BW",
+      "CM",
+      "FI",
+      "RW",
+      "TG",
+      "TZ",
+      "LY",
+      "ES",
+      "BN",
+      "MS",
+      "SN",
+      "PL",
+      "CD",
+      "AF",
+      "SZ",
+      "GR",
+      "VU",
+      "AE",
+      "MV",
+      "EE",
+      "UZ",
+      "MT",
+      "AT",
+      "KY",
+      "AL",
+      "PF",
+      "BS",
+      "NE",
+      "WS",
+      "NZ",
+      "PE",
+      "GB",
+      "AW",
+      "DZ",
+      "ML",
+      "NL",
+      "PN",
+      "BL",
+      "LC",
+      "UG",
+      "ZM",
+      "PR",
+      "GL",
+      "CZ",
+      "MX",
+      "PT",
+      "MU",
+      "CK",
+      "TT",
+      "DK",
+      "GE",
+      "NC",
+      "CL",
+      "NA",
+      "AG",
+      "MM",
+      "ZW",
+      "WF",
+      "ET",
+      "MC",
+      "KE",
+      "AS",
+      "BZ",
+      "MH",
+      "TR",
+      "CY",
+      "TD",
+      "KR",
+      "TO",
+      "FJ",
+      "CN",
+      "AZ",
+      "GI",
+      "SH",
+      "MK",
+      "MO",
+      "ZA",
+      "LT",
+      "RE",
+      "CV",
+      "TW",
+      "IT",
+      "CG",
+      "GD",
+      "HU",
+      "BT",
+      "MN",
+      "HN",
+      "PK",
+      "LR",
+      "HK",
+      "FR",
+      "MF",
+      "KG",
+      "RO",
+      "QA",
+      "LK",
+      "SC",
+      "NR",
+      "KW",
+      "MR",
+      "VA",
+      "GP",
+      "VC",
+      "US",
+      "SX",
+      "GQ",
+      "NO",
+      "JO",
+      "MY",
+      "TM",
+      "SS",
+      "SG",
+      "SY",
+      "UY",
+      "TC",
+      "PY",
+      "DM",
+      "HT",
+      "GT",
+      "HR",
+      "EG",
+      "VN",
+      "BR",
+      "NG",
+      "LS",
+      "BH",
+      "KI",
+      "BE",
+      "ID",
+      "BD",
+      "MD",
+      "JE",
+      "SR",
+      "FK",
+      "PW",
+      "TJ",
+      "ME",
+      "CA",
+      "SB",
+      "LB",
+      "BG",
+      "IS",
+      "PH",
+      "KN"
+     ]
+    }
+   ],
+   "printify": [
+    {
+     "sku": "68/1/33719/front",
+     "colour": "white",
+     "size": "11-oz-330-ml",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Water bottle",
+  "category": "drinkware",
+  "assetKind": "BOTTLE",
+  "producedBy": "merch-graphics",
+  "sectorTags": [],
+  "baseCost": {
+   "USD": 8.5,
+   "GBP": 6.8
+  },
+  "printSpec": {
+   "trim": {
+    "w": 190,
+    "h": 70,
+    "unit": "mm"
+   },
+   "bleed": 0,
+   "dpi": 300,
+   "colourMode": "RGB",
+   "printAreas": [
+    {
+     "key": "wrap",
+     "x": 0,
+     "y": 0,
+     "w": 190,
+     "h": 70
+    }
+   ],
+   "decoration": "print"
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "17-oz-500-ml",
+     "label": "17 oz (500 ml)"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Stainless steel, insulated",
+     "label": "Stainless steel, insulated"
+    }
+   ],
+   "colours": [
+    {
+     "key": "white",
+     "label": "White",
+     "hex": "#ffffff"
+    },
+    {
+     "key": "black",
+     "label": "Black",
+     "hex": "#111111"
+    }
+   ],
+   "quantityTiers": [
+    1,
+    10,
+    25
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "bottle_product_bsz_17-oz_bmat_stainless-steel-white_cl_4-0",
+   "printify": "5483/99/front"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "bottle_product_bsz_17-oz_bmat_stainless-steel-white_cl_4-0",
+     "colour": "white",
+     "size": "17-oz-500-ml",
+     "options": {},
+     "countries": [
+      "AX",
+      "MM",
+      "FJ",
+      "DM",
+      "NU",
+      "DZ",
+      "TL",
+      "GB",
+      "TD",
+      "PL",
+      "SL",
+      "SB",
+      "SO",
+      "CV",
+      "CH",
+      "AR",
+      "UY",
+      "MK",
+      "GP",
+      "GA",
+      "KZ",
+      "TJ",
+      "PK",
+      "VI",
+      "IQ",
+      "MP",
+      "DK",
+      "KW",
+      "CY",
+      "HT",
+      "PT",
+      "LS",
+      "ME",
+      "DO",
+      "TM",
+      "JP",
+      "GS",
+      "LT",
+      "CF",
+      "SV",
+      "MU",
+      "PA",
+      "FI",
+      "BH",
+      "BA",
+      "SX",
+      "TO",
+      "NI",
+      "ID",
+      "IM",
+      "BJ",
+      "TZ",
+      "LV",
+      "KE",
+      "SN",
+      "HN",
+      "VE",
+      "FM",
+      "GY",
+      "SR",
+      "WF",
+      "DE",
+      "CW",
+      "SZ",
+      "HU",
+      "BW",
+      "SI",
+      "GD",
+      "JE",
+      "AS",
+      "ET",
+      "IE",
+      "TH",
+      "SD",
+      "LR",
+      "CK",
+      "GF",
+      "RU",
+      "GR",
+      "AI",
+      "ML",
+      "HK",
+      "JM",
+      "ES",
+      "RS",
+      "IT",
+      "TF",
+      "PH",
+      "BL",
+      "GQ",
+      "LK",
+      "AM",
+      "OM",
+      "CI",
+      "PR",
+      "BQ",
+      "TT",
+      "GL",
+      "MD",
+      "SE",
+      "CA",
+      "PM",
+      "NA",
+      "NL",
+      "SH",
+      "MS",
+      "LU",
+      "RE",
+      "BR",
+      "PW",
+      "GU",
+      "GG",
+      "KI",
+      "SA",
+      "YE",
+      "EG",
+      "TN",
+      "MW",
+      "BM",
+      "FK",
+      "CG",
+      "ER",
+      "AD",
+      "NE",
+      "BZ",
+      "GN",
+      "FR",
+      "CO",
+      "GI",
+      "IS",
+      "AO",
+      "FO",
+      "SK",
+      "ST",
+      "QA",
+      "SS",
+      "AL",
+      "BI",
+      "VA",
+      "BD",
+      "LA",
+      "BY",
+      "IO",
+      "CN",
+      "ZA",
+      "MR",
+      "AZ",
+      "TC",
+      "LI",
+      "CL",
+      "WS",
+      "NZ",
+      "UG",
+      "VU",
+      "ZM",
+      "MC",
+      "NR",
+      "MO",
+      "TV",
+      "TR",
+      "NC",
+      "TG",
+      "IC",
+      "MF",
+      "UA",
+      "GH",
+      "HR",
+      "NP",
+      "PF",
+      "LB",
+      "MX",
+      "MT",
+      "AU",
+      "VG",
+      "MA",
+      "MG",
+      "GW",
+      "BS",
+      "KY",
+      "IL",
+      "SG",
+      "MZ",
+      "IN",
+      "BO",
+      "MY",
+      "US",
+      "LC",
+      "JO",
+      "PG",
+      "BG",
+      "AG",
+      "EC",
+      "KR",
+      "RW",
+      "DJ",
+      "KH",
+      "GE",
+      "PY",
+      "UZ",
+      "BB",
+      "KN",
+      "KM",
+      "ZW",
+      "VN",
+      "CD",
+      "RO",
+      "VC",
+      "BT",
+      "AF",
+      "MN",
+      "EE",
+      "GT",
+      "AW",
+      "CM",
+      "BE",
+      "IR",
+      "AN",
+      "GM",
+      "YT",
+      "SM",
+      "LY",
+      "TW",
+      "AT",
+      "KG",
+      "CR",
+      "MQ",
+      "MV",
+      "SY",
+      "NO",
+      "CZ",
+      "SC",
+      "PE",
+      "MH",
+      "PN",
+      "BF",
+      "BN",
+      "NG",
+      "AE"
+     ]
+    }
+   ],
+   "printify": [
+    {
+     "sku": "5483/99/248812/front",
+     "colour": "white",
+     "size": "17-oz-500-ml",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "5483/99/248813/front",
+     "colour": "black",
+     "size": "17-oz-500-ml",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Travel tumbler",
+  "category": "drinkware",
+  "assetKind": "TUMBLER",
+  "producedBy": "merch-graphics",
+  "sectorTags": [
+   "cafe"
+  ],
+  "baseCost": {
+   "USD": 9.5,
+   "GBP": 7.6
+  },
+  "printSpec": {
+   "trim": {
+    "w": 235,
+    "h": 201,
+    "unit": "mm"
+   },
+   "bleed": 0,
+   "dpi": 300,
+   "colourMode": "RGB",
+   "printAreas": [
+    {
+     "key": "wrap",
+     "x": 0,
+     "y": 0,
+     "w": 235,
+     "h": 201
+    }
+   ],
+   "decoration": "print"
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "20-oz-590-ml",
+     "label": "20 oz (590 ml)"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Stainless steel skinny tumbler",
+     "label": "Stainless steel skinny tumbler"
+    }
+   ],
+   "colours": [
+    {
+     "key": "white",
+     "label": "White",
+     "hex": "#ffffff"
+    },
+    {
+     "key": "black",
+     "label": "Black",
+     "hex": "#111111"
+    }
+   ],
+   "quantityTiers": [
+    1,
+    10,
+    25
+   ]
+  },
+  "partnerSkus": {
+   "printify": "1927/99/front"
+  },
+  "variants": {
+   "printify": [
+    {
+     "sku": "1927/99/119530/front",
+     "colour": "black",
+     "size": "20-oz-590-ml",
+     "options": {},
+     "countries": []
+    },
+    {
+     "sku": "1927/99/119531/front",
+     "colour": "white",
+     "size": "20-oz-590-ml",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "Tote bag",
+  "category": "apparel",
+  "assetKind": "TOTE",
+  "producedBy": "merch-graphics",
+  "sectorTags": [
+   "retail"
+  ],
+  "baseCost": {
+   "USD": 3.2,
+   "GBP": 2.56
+  },
+  "printSpec": {
+   "trim": {
+    "w": 280,
+    "h": 320,
+    "unit": "mm"
+   },
+   "bleed": 0,
+   "dpi": 300,
+   "colourMode": "RGB",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 280,
+     "h": 320
+    }
+   ],
+   "decoration": "print"
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "38x42-cm",
+     "label": "38x42 cm"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Cotton canvas, classic",
+     "label": "Cotton canvas, classic"
+    }
+   ],
+   "colours": [
+    {
+     "key": "natural",
+     "label": "Natural",
+     "hex": "#e9e1cf"
+    }
+   ],
+   "quantityTiers": [
+    1,
+    25,
+    50,
+    100
+   ]
+  },
+  "partnerSkus": {
+   "gelato": "bag_product_bsc_tote-bag_bqa_clc_bsi_std-t_bco_natural_bpr_4-0"
+  },
+  "variants": {
+   "gelato": [
+    {
+     "sku": "bag_product_bsc_tote-bag_bqa_clc_bsi_std-t_bco_natural_bpr_4-0",
+     "colour": "natural",
+     "size": "38x42-cm",
+     "options": {},
+     "countries": []
+    }
+   ]
+  }
+ }
+]
