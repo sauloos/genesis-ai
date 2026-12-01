@@ -74,6 +74,7 @@ dependencies {
     implementation project(':os:widgets:notificationBell')
     implementation project(':os:widgets:dashboardCatalog')
     implementation project(':os:widgets:resourceStudio')
+    implementation project(':os:widgets:myProducts')
     implementation project(':os:widgets:orders')
     implementation project(':os:widgets:shippingAddresses')
     implementation project(':brands:agents:copy')

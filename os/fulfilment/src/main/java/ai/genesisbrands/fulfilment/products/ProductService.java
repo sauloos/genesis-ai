@@ -10,6 +10,7 @@ import ai.genesisbrands.fulfilment.ProductUsage;
 import ai.genesisbrands.fulfilment.ProductUsageRepository;
 import ai.genesisbrands.fulfilment.WorkspaceScope;
 import ai.genesisbrands.fulfilment.orders.OrderException;
+import ai.genesisbrands.fulfilment.photos.ProductPhotoService;
 import ai.genesisbrands.service.ClientBrandProvider;
 import ai.genesisbrands.service.ClientWorkspaceProvider;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -18,6 +19,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,12 +65,23 @@ public class ProductService {
         this.workspaces = new WorkspaceScope(workspaces);
     }
 
+    private ProductPhotoService photos;
+
+    /** Optional: without it products show their flat artwork only. */
+    @Autowired(required = false)
+    public void setPhotos(ProductPhotoService photos) {
+        this.photos = photos;
+    }
+
     /** One Brand kit item a product uses; {@code current} is false when the item has changed since. */
     public record Usage(String item, String version, boolean current) {}
 
+    /** One downloadable file of the artwork ({@code /api/client/library/assets/{artwork}/files/{key}}). */
+    public record ArtworkFile(String key, String mime) {}
+
     public record Product(String id, String name, String templateId, String templateName, String category,
-                          String status, String workflowStatus, String artworkAssetId, List<String> sides,
-                          String previewUrl, Map<String, Object> options, int freeQty, List<Usage> usages,
+                          String status, String workflowStatus, String artworkAssetId, List<String> sides, List<ArtworkFile> files,
+                          String previewUrl, List<String> photos, Map<String, Object> options, int freeQty, List<Usage> usages,
                           boolean outdated, Instant retiredAt, Instant createdAt, Instant updatedAt) {}
 
     /** What the migration would do, or did: the assets turned into products. */
@@ -95,7 +108,7 @@ public class ProductService {
                 if (!active.equals(spaceOf(tag, art != null ? art.getCreatedAt() : r.getCreatedAt(), spaces))) continue;
             }
             PrintTemplate t = tpl.computeIfAbsent(r.getTemplateId(), id -> templates.findById(id).orElse(null));
-            out.add(view(r, t, art, byResource.getOrDefault(r.getId(), List.of()), current));
+            out.add(view(r, t, art, byResource.getOrDefault(r.getId(), List.of()), current, photoUrls(t, art)));
         }
         return out;
     }
@@ -103,7 +116,8 @@ public class ProductService {
     public Product get(String clientRef, String id) {
         ClientResource r = own(clientRef, id);
         PrintTemplate t = templates.findById(r.getTemplateId()).orElse(null);
-        return view(r, t, artwork(r), usages.findByResourceId(r.getId()), currentVersions(clientRef));
+        ClientAsset art = artwork(r);
+        return view(r, t, art, usages.findByResourceId(r.getId()), currentVersions(clientRef), photoUrls(t, art));
     }
 
     /** The ids of the client's live (not retired) products that use a Brand kit item. */
@@ -238,7 +252,21 @@ public class ProductService {
         }
     }
 
-    static Product view(ClientResource r, PrintTemplate t, ClientAsset art, List<ProductUsage> links, Map<String, String> current) {
+    /** The artwork on its product's photos (the compositor's mockups), first photo first. */
+    private List<String> photoUrls(PrintTemplate t, ClientAsset art) {
+        if (photos == null || t == null || art == null || art.getPreviewKey() == null) return List.of();
+        try {
+            return photos.forTemplate(t).stream()
+                .map(p -> LIBRARY + "/assets/" + art.getId() + "/mockups/" + t.getId() + "/" + p.getId() + "?v=" + p.version())
+                .toList();
+        } catch (RuntimeException e) {
+            log.warn("Could not list photos for template {}: {}", t.getId(), e.getMessage());
+            return List.of();
+        }
+    }
+
+    static Product view(ClientResource r, PrintTemplate t, ClientAsset art, List<ProductUsage> links, Map<String, String> current,
+                        List<String> photoUrls) {
         Map<String, Object> options = options(r.getOptionsJson());
         List<Usage> used = new ArrayList<>();
         boolean outdated = false;
@@ -254,7 +282,7 @@ public class ProductService {
         String preview = art == null || art.getPreviewKey() == null ? null : LIBRARY + "/assets/" + art.getId() + "/preview";
         String status = ProductStatus.of(r, options);
         return new Product(r.getId(), name, r.getTemplateId(), templateName, t == null ? null : t.getCategory(),
-            status, r.getStatus(), r.getAssetId(), sides(art), preview, options, ProductStatus.freeQty(options),
+            status, r.getStatus(), r.getAssetId(), sides(art), files(art), preview, photoUrls, options, ProductStatus.freeQty(options),
             used, outdated && !ProductStatus.ORDERED.equals(status) && !ProductStatus.RETIRED.equals(status),
             r.getRetiredAt(), r.getCreatedAt(), r.getUpdatedAt());
     }
@@ -272,6 +300,22 @@ public class ProductService {
             return List.of();
         }
         return out.isEmpty() ? List.of("front") : out;
+    }
+
+    /** The artwork's stored files (print PDFs, PNGs, faces), for the drawer's downloads. */
+    static List<ArtworkFile> files(ClientAsset art) {
+        if (art == null || art.getFormatsJson() == null || art.getFormatsJson().isBlank()) return List.of();
+        List<ArtworkFile> out = new ArrayList<>();
+        try {
+            for (JsonNode f : JSON.readTree(art.getFormatsJson())) {
+                String key = f.path("key").asText("");
+                if (key.isBlank() || key.startsWith("mockup-") || "faces".equals(key)) continue;
+                out.add(new ArtworkFile(key, f.path("mime").asText(null)));
+            }
+        } catch (Exception e) {
+            return List.of();
+        }
+        return out;
     }
 
     private static Map<String, Object> options(String json) {

@@ -56,6 +56,25 @@ the layout engine, product photos, pricing, starter kits and print orders alread
        default; `dryRun=false` makes the products and needs the founder's yes on prod.
 4. **My products shelf + product drawer** (Main, ProductDetail frames): status filters,
    "+ Add a product", "Ideas for your brand" from the compositor, order from the drawer.
+   - *As built (2026-12-01):*
+     - The core widget `myProducts` (`os/widgets/myProducts`) is adopted by both apps. Its config
+       options are `title`, `defaultFilter`, `showIdeas`, `catalogueUrl` and `ordersUrl`.
+     - Its cards use the first product photo (the artwork composited on the template's photo) or
+       the preview.
+     - The drawer (`ctx.panel`) shows photos and each side flat, the artwork files per side, and
+       "Made from" kit chips with a changed-item notice. It also mounts `resourceStudio` for
+       ordering.
+     - "Ask about this", "Ask for changes" and "Ask for an updated draft" open the Consultant via
+       bus `consultant.open`. They show only when the Consultant answers `consultant.available`.
+     - Retire and restore are in the drawer, and retired products are behind "Show retired
+       products".
+     - `Product` gained `files` (artwork formats) and `photos` (mockup URLs).
+     - Ideas come from `ProductIdeas`. It lays the client's raster logo (blob `/api/assets/...`)
+       on the first photo of up to 10 printable templates, one per asset kind, that the client
+       has no product for. The previews are cached in memory, and no AI is used. Endpoints:
+       `GET /api/client/products/ideas` and `/ideas/{templateId}/{photoId}`.
+     - "Make it" and "Add a product" call `POST /api/client/resources/design`, which uses the
+       monthly allowance.
 5. **One creation drawer** (CreateFlow): choose → instructions → draft review
    (Accept / Ask for changes / Discard). Design rounds count against the quota.
 6. **Entry points** (EntryPoints): "Use it on…" from any kit item, "Make it mine" from the catalogue,

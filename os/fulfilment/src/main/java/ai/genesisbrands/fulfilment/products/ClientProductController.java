@@ -4,7 +4,9 @@ import ai.genesisbrands.fulfilment.orders.OrderException;
 import ai.genesisbrands.model.ClientUser;
 import ai.genesisbrands.security.ClientAuthHelper;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,10 +29,12 @@ import java.util.Map;
 public class ClientProductController {
 
     private final ProductService products;
+    private final ProductIdeas ideas;
     private final ClientAuthHelper clientAuth;
 
-    public ClientProductController(ProductService products, ClientAuthHelper clientAuth) {
+    public ClientProductController(ProductService products, ProductIdeas ideas, ClientAuthHelper clientAuth) {
         this.products = products;
+        this.ideas = ideas;
         this.clientAuth = clientAuth;
     }
 
@@ -39,6 +43,23 @@ public class ClientProductController {
     @GetMapping
     public List<ProductService.Product> list(@RequestParam(defaultValue = "false") boolean all, HttpServletRequest req) {
         return products.list(clientId(req), all);
+    }
+
+    /** "Ideas for your brand": the client's logo on products they have not made yet. */
+    @GetMapping("/ideas")
+    public List<ProductIdeas.Idea> ideas(HttpServletRequest req) {
+        return ideas.ideas(clientId(req));
+    }
+
+    @GetMapping("/ideas/{templateId}/{photoId}")
+    public ResponseEntity<byte[]> idea(@PathVariable String templateId, @PathVariable String photoId, HttpServletRequest req) {
+        byte[] jpg = ideas.image(clientId(req), templateId, photoId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No preview"));
+        return ResponseEntity.ok()
+            .contentType(MediaType.IMAGE_JPEG)
+            .header(HttpHeaders.CACHE_CONTROL, "private, max-age=3600")
+            .header("X-Content-Type-Options", "nosniff")
+            .body(jpg);
     }
 
     @GetMapping("/{id}")
