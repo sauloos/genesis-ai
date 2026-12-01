@@ -35,7 +35,8 @@
   .pp-masktools { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 8px; }
   .pp-masktools .as-field { margin: 0; }
   .pp-masktools input[type=range] { width: 140px; }
-  .pp-previewbar[hidden] { display: none; }
+  .pp-previewbar [hidden] { display: none; }
+  .pp-colour { display: inline-flex; align-items: center; gap: 8px; }
   .pp-previewbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; color: var(--theme-text-muted); }
 </style>
 </head>
@@ -205,8 +206,9 @@ function photoCard(p) {
   previewBox.hidden = true;
   const previewBar = document.createElement('div');
   previewBar.className = 'pp-previewbar';
-  previewBar.innerHTML = `<label class="as-check"><input type="checkbox" id="${tid0}-pc"> In another colour</label>
-    <input type="color" id="${tid0}-pcv" value="#1d2a44" aria-label="Preview colour">`;
+  previewBar.innerHTML = `<span class="pp-colour"><label class="as-check"><input type="checkbox" id="${tid0}-pc"> In another colour</label>
+    <input type="color" id="${tid0}-pcv" value="#1d2a44" aria-label="Preview colour"></span>
+    <label class="as-check"><input type="checkbox" id="${tid0}-emb" ${kind.templates.some(t => t.id === p.templateId && t.embroidered) ? 'checked' : ''}> As embroidery</label>`;
   previewBox.append(previewBar, previewImg);
   const previewColour = () => {
     const on = previewBar.querySelector(`#${tid0}-pc`).checked;
@@ -296,7 +298,7 @@ function photoCard(p) {
     stage.hidden = v !== 'edit';
     maskBox.hidden = v !== 'mask';
     previewBox.hidden = v !== 'preview';
-    previewBar.hidden = !p.maskUrl;
+    previewBar.querySelector('.pp-colour').hidden = !p.maskUrl;
     if (v === 'mask') paintMask();
     if (v === 'preview') paintPreview();
   }
@@ -307,7 +309,10 @@ function photoCard(p) {
     const c = p.maskUrl ? previewColour() : null;
     errors.innerHTML = '';
     try {
-      const r = await fetch(`${BASE}/${encodeURIComponent(p.id)}/preview${c ? '?colour=' + encodeURIComponent(c) : ''}`, {
+      const q = new URLSearchParams();
+      if (c) q.set('colour', c);
+      q.set('finish', previewBar.querySelector(`#${tid0}-emb`).checked ? 'embroidery' : 'print');
+      const r = await fetch(`${BASE}/${encodeURIComponent(p.id)}/preview?${q}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ printArea: currentArea(), transform: currentTransform() })
       });

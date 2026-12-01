@@ -38,6 +38,7 @@ dependencies {
     implementation project(':os:fulfilment')
     implementation project(':os:print-partners:gelato')
     implementation project(':os:print-partners:cloudprinter')
+    implementation project(':os:print-partners:printify')
     implementation project(':os:publishing')
     implementation project(':os:channels:meta')
     implementation project(':os:channels:linkedin')

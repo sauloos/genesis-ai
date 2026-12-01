@@ -8,6 +8,7 @@ import ai.genesisbrands.fulfilment.ProductPhoto;
 import ai.genesisbrands.fulfilment.photos.MockupColours;
 import ai.genesisbrands.fulfilment.photos.ProductPhotoService;
 import ai.genesisbrands.fulfilment.resources.ResourceService;
+import ai.genesisbrands.fulfilment.render.Decoration;
 import ai.genesisbrands.fulfilment.render.ProductSketch;
 import ai.genesisbrands.model.ClientUser;
 import ai.genesisbrands.security.ClientAuthHelper;
@@ -116,14 +117,15 @@ public class LibraryController {
         // Only a colour the product is sold in, and only on a photo that can be recoloured.
         String hex = ProductPhotoService.recolourable(p) && colour != null
             ? MockupColours.find(swatches(t.getId()), colour).map(MockupColours.Swatch::hex).orElse(null) : null;
+        Decoration decoration = Decoration.of(t.getPrintSpecJson());
         String formatKey = "mockup-" + p.getId() + "-" + p.version() + "-" + designVersion
-            + (hex == null ? "" : "-" + hex.substring(1));
+            + (hex == null ? "" : "-" + hex.substring(1)) + decoration.cacheTag();
         String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
         byte[] jpg;
         try {
             jpg = store.get(clientRef, key);
         } catch (IOException | RuntimeException miss) {
-            jpg = photos.composite(p, store.get(clientRef, a.getPreviewKey()), hex);
+            jpg = photos.composite(p, store.get(clientRef, a.getPreviewKey()), hex, decoration);
             try {
                 store.put(clientRef, a.getId(), formatKey, jpg);
             } catch (IOException ignored) {

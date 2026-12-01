@@ -20,7 +20,8 @@ import java.util.UUID;
  * JSON columns (TEXT):
  * <ul>
  *   <li>{@code sectorTagsJson}: list of sector tags the gallery filters by; empty means every sector.</li>
- *   <li>{@code printSpecJson}: {@code { trim: {w, h, unit}, bleed, dpi, colourMode, printAreas: [{key, x, y, w, h}] }}.</li>
+ *   <li>{@code printSpecJson}: {@code { trim: {w, h, unit}, bleed, dpi, colourMode, printAreas: [{key, x, y, w, h}], decoration, threads }}.
+ *       {@code decoration} is {@code print} (default) or {@code embroidery}; see {@code render.Decoration}.</li>
  *   <li>{@code optionsSchemaJson}: the client's choices: {@code { sizes[], stocks[], colours[], quantityTiers[] }}.</li>
  *   <li>{@code mockupsJson}: list of {@code { key, imageKey, printArea, transform }} base images for mockups.</li>
  *   <li>{@code partnerSkusJson}: map of partner id to that partner's SKU (admin-only, never sent to clients).</li>

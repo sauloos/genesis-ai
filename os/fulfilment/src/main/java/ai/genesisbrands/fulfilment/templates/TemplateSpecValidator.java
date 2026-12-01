@@ -75,6 +75,14 @@ public final class TemplateSpecValidator {
         if (root.has("colourMode") && !COLOUR_MODES.contains(root.get("colourMode").asText())) {
             errors.add("printSpec.colourMode: must be one of " + COLOUR_MODES);
         }
+        JsonNode deco = root.get("decoration");
+        if (deco != null && !(deco.isTextual() && List.of("print", "embroidery").contains(deco.asText()))) {
+            errors.add("printSpec.decoration: must be print or embroidery");
+        }
+        JsonNode threads = root.get("threads");
+        if (threads != null && !(threads.isInt() && threads.asInt() >= 1 && threads.asInt() <= 12)) {
+            errors.add("printSpec.threads: must be a whole number from 1 to 12");
+        }
         JsonNode areas = root.get("printAreas");
         if (areas != null) {
             if (!areas.isArray()) {

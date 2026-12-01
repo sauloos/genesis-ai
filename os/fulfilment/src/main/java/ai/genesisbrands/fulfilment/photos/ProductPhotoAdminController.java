@@ -5,6 +5,7 @@ import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ProductPhoto;
 import ai.genesisbrands.fulfilment.ProductPhotoRepository;
 import ai.genesisbrands.fulfilment.admin.CommerceAdminGuard;
+import ai.genesisbrands.fulfilment.render.Decoration;
 import ai.genesisbrands.fulfilment.render.MockupCompositor;
 import ai.genesisbrands.service.BlobStorageService;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -120,6 +121,7 @@ public class ProductPhotoAdminController {
                     m.put("id", t.getId());
                     m.put("name", t.getName());
                     m.put("active", t.isActive());
+                    m.put("embroidered", Decoration.of(t.getPrintSpecJson()).embroidery());
                     m.put("ownPhotos", all.stream().filter(p -> t.getId().equals(p.getTemplateId())).count());
                     return m;
                 }).toList();
@@ -277,14 +279,14 @@ public class ProductPhotoAdminController {
     /** The sample design on the photo; {@code colour} (hex) recolours the product when it has a mask. */
     @GetMapping("/{id}/preview")
     public ResponseEntity<byte[]> preview(@PathVariable String id, @RequestParam(required = false) String colour,
-                                          HttpServletRequest req) throws IOException {
+                                          @RequestParam(required = false) String finish, HttpServletRequest req) throws IOException {
         admin.require(req);
         ProductPhoto p = photos.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (p.getImageKey() == null || p.getPrintAreaJson() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         MockupCompositor.Area a = service.area(p);
         double ratio = a.w() > 0 && a.h() > 0 ? a.w() / a.h() : 1;
         return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).cacheControl(CacheControl.noCache())
-            .body(service.composite(p, sampleDesign(ratio), colour));
+            .body(service.composite(p, sampleDesign(ratio), colour, decoration(p, finish)));
     }
 
     public record PreviewBody(JsonNode printArea, JsonNode transform) {}
@@ -292,6 +294,7 @@ public class ProductPhotoAdminController {
     /** The preview with the print area and settings on screen, before they are saved. */
     @PostMapping("/{id}/preview")
     public ResponseEntity<byte[]> previewUnsaved(@PathVariable String id, @RequestParam(required = false) String colour,
+                                                 @RequestParam(required = false) String finish,
                                                  @RequestBody PreviewBody body, HttpServletRequest req) throws IOException {
         admin.require(req);
         ProductPhoto p = photos.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -311,7 +314,19 @@ public class ProductPhotoAdminController {
             : service.transform(p);
         double ratio = a.w() > 0 && a.h() > 0 ? a.w() / a.h() : 1;
         return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).cacheControl(CacheControl.noStore())
-            .body(service.composite(p, sampleDesign(ratio), colour, a, tr));
+            .body(service.composite(p, sampleDesign(ratio), colour, a, tr, decoration(p, finish)));
+    }
+
+    /**
+     * {@code finish} {@code embroidery} or {@code print} as asked; otherwise how the photo's own
+     * template is decorated (a kind's shared photo shows print).
+     */
+    private Decoration decoration(ProductPhoto p, String finish) {
+        Decoration own = p.getTemplateId() == null ? Decoration.PRINT
+            : templates.findById(p.getTemplateId()).map(t -> Decoration.of(t.getPrintSpecJson())).orElse(Decoration.PRINT);
+        if ("embroidery".equalsIgnoreCase(finish)) return own.embroidery() ? own : Decoration.embroidery(0);
+        if ("print".equalsIgnoreCase(finish)) return Decoration.PRINT;
+        return own;
     }
 
     // ── Product mask: where the product is, so it can be shown in every colour it is sold in ──
