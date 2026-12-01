@@ -8,6 +8,8 @@ configurations {
 dependencies {
     implementation project(':os:agent-sdk')
     compileOnly project(':os:runtime')
+    // The logo family is composed by the fulfilment layout engine's headless browser.
+    compileOnly project(':os:fulfilment')
     compileOnly project(':shared-domain')
     compileOnly 'org.springframework.boot:spring-boot-starter-web'
     compileOnly 'org.springframework.boot:spring-boot-starter-data-jpa'
@@ -19,10 +21,14 @@ dependencies {
     annotationProcessor 'org.projectlombok:lombok'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation project(':os:runtime')
+    testImplementation project(':os:fulfilment')
+    testImplementation 'com.microsoft.playwright:playwright:1.47.0'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 test {
     useJUnitPlatform()
     systemProperty 'symbolCrop.dir', System.getProperty('symbolCrop.dir', '')
+    systemProperty 'logoFamily.dir', System.getProperty('logoFamily.dir', '')
 }

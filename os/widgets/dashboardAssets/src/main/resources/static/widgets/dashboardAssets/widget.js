@@ -4,7 +4,7 @@
 // drawer, and a picked template opens resourceStudio if that module exists.
 import { getJson } from '../client-data.js';
 import { renderLoading, renderEmpty, renderError } from '../states.js';
-import { identityTiles } from './identity.js';
+import { identityTiles, openLogoFamily, hasLogoFamily } from './identity.js';
 
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 
@@ -117,6 +117,41 @@ function sampleSvg(kind) {
   return `<svg viewBox="0 0 100 70" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${shapes[kind] || shapes.sheet}</svg>`;
 }
 
+// A made-up logo family for the preview: a two-tone disc and the name, as data URIs.
+function sampleLogo() {
+  const svg = (w, h, body) => 'data:image/svg+xml,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">${body}</svg>`);
+  const mark = (x, y, r, a, b) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${a}"/><circle cx="${x}" cy="${y}" r="${r * 0.42}" fill="${b}"/>`;
+  const name = (x, y, size, c, anchor) => `<text x="${x}" y="${y}" font-family="Georgia, serif" font-size="${size}" fill="${c}" text-anchor="${anchor || 'start'}">Harbour &amp; Co</text>`;
+  const colours = { full: ['#D9643A', '#2F5D50', '#2F5D50'], one: ['#2F5D50', '#E8DCC4', '#2F5D50'], reversed: ['#FFFFFF', '#2F5D50', '#FFFFFF'] };
+  const draw = {
+    lockup: ([a, b, t]) => svg(330, 120, mark(60, 60, 44, a, b) + name(118, 72, 30, t)),
+    horizontal: ([a, b, t]) => svg(330, 100, mark(50, 50, 40, a, b) + name(104, 62, 32, t)),
+    stacked: ([a, b, t]) => svg(220, 160, mark(110, 56, 42, a, b) + name(110, 140, 26, t, 'middle')),
+    symbol: ([a, b]) => svg(100, 100, mark(50, 50, 46, a, b)),
+    wordmark: ([, , t]) => svg(260, 60, name(130, 40, 32, t, 'middle')),
+  };
+  const ways = key => ['full', 'one', 'reversed'].map(w => ({
+    key: w, label: { full: 'Full colour', one: 'One colour', reversed: 'Reversed (white)' }[w],
+    url: draw[key](colours[w]), onDark: w === 'reversed',
+  }));
+  const icon = s => svg(100, 100, `<rect width="100" height="100" fill="#D9643A"/>${mark(50, 50, 30, '#FFFFFF', '#D9643A')}`);
+  return {
+    primary: 'horizontal', downloadUrl: '#',
+    clearSpace: 'Leave clear space around the logo at least the height of the symbol\'s inner circle.',
+    minimumSize: 'Keep the horizontal logo at least 30 mm wide in print and 120 px on screen.',
+    versions: [
+      { key: 'horizontal', label: 'Horizontal', note: 'Your main logo: website headers, letterheads, signs.', ways: ways('horizontal') },
+      { key: 'lockup', label: 'Original lockup', note: 'The logo as first drawn.', ways: ways('lockup') },
+      { key: 'stacked', label: 'Stacked', note: 'Square spaces: social posts, packaging, merch.', ways: ways('stacked') },
+      { key: 'symbol', label: 'Symbol', note: 'Small spaces and when people already know the name.', ways: ways('symbol') },
+      { key: 'wordmark', label: 'Wordmark', note: 'When the symbol is shown nearby or the space is very wide.', ways: ways('wordmark') },
+      { key: 'icon', label: 'App icon', note: 'Profile pictures, app icons and the browser tab.', ways: [
+        { key: 'full', label: '512 px', url: icon(), onDark: false }, { key: 'favicon', label: '32 px', url: icon(), onDark: false }] },
+    ],
+  };
+}
+
 function sampleLibrary() {
   const base = {
     source: 'asset', kind: 'asset', previewUrl: null, inlineSvg: null, formats: [], derivedFrom: null, children: [],
@@ -173,6 +208,7 @@ function sampleLibrary() {
       words: [{ name: 'Kept', text: 'What we call a product that has been in use for years.' }],
     },
   };
+  identity.logo = sampleLogo();
   return { entries, hiddenCount: 0, showAll: false, inProgress: false, statusNote: null, pending, alternates, identity };
 }
 
@@ -506,6 +542,7 @@ function buildCard(state, entry) {
   // Books open like every other picture: the pop-up with its controls, and "Look inside" there
   // loads the page viewer.
   card.addEventListener('click', () => {
+    if (isLogoPackage(state, entry) && openLogoFamily(state.data.identity, identityOpts(state, () => openDrawer(state, entry)))) return;
     if (!entry.locked && hasImage(entry)) openLightbox(state, entry, card);
     else openDrawer(state, entry);
   });
@@ -516,6 +553,23 @@ function buildCard(state, entry) {
   wrap.appendChild(card);
   wrap.appendChild(unlockLink(state, entry, 'dass-btn dass-btn-primary dass-card-unlock'));
   return wrap;
+}
+
+/** The kit's logo deliverable opens the logo family when the library carries one. */
+function isLogoPackage(state, entry) {
+  return !entry.locked && entry.source === 'deliverable' && entry.kind === 'image' && hasLogoFamily(state.data.identity);
+}
+
+function identityOpts(state, details) {
+  return {
+    panel: state.ctx.panel,
+    simulate: state.simulate,
+    brand: state.data.brandName || '',
+    details: details || null,
+    ask: consultantOnPage(state)
+      ? prompt => state.ctx.bus.emit('consultant.open', { handled: false, prompt })
+      : null,
+  };
 }
 
 function hasImage(entry) {
@@ -1121,14 +1175,7 @@ function renderView(state) {
   shown.forEach(e => grid.appendChild(buildCard(state, e)));
   // Colours, type and voice sit with the designs: after the logo and the book, before print.
   if (state.filter !== 'print' && (!state.stage || state.stage === 'Design')) {
-    const tiles = identityTiles(state.data.identity, {
-      panel: state.ctx.panel,
-      simulate: state.simulate,
-      brand: state.data.brandName || '',
-      ask: consultantOnPage(state)
-        ? prompt => state.ctx.bus.emit('consultant.open', { handled: false, prompt })
-        : null,
-    });
+    const tiles = identityTiles(state.data.identity, identityOpts(state));
     const firstPrint = Array.from(grid.children).find((n, i) => shown[i] && shown[i].group === 'print');
     tiles.forEach(t => grid.insertBefore(t, firstPrint || null));
   }

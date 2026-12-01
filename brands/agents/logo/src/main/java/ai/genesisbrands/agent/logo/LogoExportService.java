@@ -27,11 +27,28 @@ public class LogoExportService {
 
     private final BlobStorageService blobStorageService;
     private final LogoVariantService logoVariantService;
+    private final LogoFamilyRenderer familyRenderer;
 
     public LogoExportService(BlobStorageService blobStorageService,
-                              LogoVariantService logoVariantService) {
+                              LogoVariantService logoVariantService,
+                              LogoFamilyRenderer familyRenderer) {
         this.blobStorageService = blobStorageService;
         this.logoVariantService = logoVariantService;
+        this.familyRenderer = familyRenderer;
+    }
+
+    /** The logo package and the family it carries; either may be null when it could not be made. */
+    public record Package(String zipBlobPath, LogoFamily family) {}
+
+    /**
+     * Makes the logo family, then the ZIP with every version in it. Deterministic and free: no
+     * model is called.
+     */
+    public Package export(String engagementId, String direction, LogoOutput logo, String primaryHex,
+                          LogoFamilyRenderer.Input family, String generationId) {
+        LogoFamily made = family == null ? null
+            : familyRenderer.render(engagementId, direction, generationId, logo, family);
+        return new Package(packageLogos(engagementId, direction, logo, primaryHex, generationId, made), made);
     }
 
     /**
@@ -44,6 +61,11 @@ public class LogoExportService {
      */
     public String packageLogos(String engagementId, String direction,
                                 LogoOutput logo, String primaryHex, String generationId) {
+        return packageLogos(engagementId, direction, logo, primaryHex, generationId, null);
+    }
+
+    String packageLogos(String engagementId, String direction, LogoOutput logo, String primaryHex,
+                        String generationId, LogoFamily family) {
         String dir = direction.toLowerCase();
         try {
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
@@ -65,8 +87,16 @@ public class LogoExportService {
                         }
                     }
                 }
+                if (family != null) {
+                    for (LogoFamily.Version v : family.versions()) {
+                        for (var f : v.files().entrySet()) {
+                            byte[] png = download(f.getValue());
+                            if (png != null) addEntry(zos, familyEntry(dir, v.key(), f.getKey()), png);
+                        }
+                    }
+                }
                 addEntry(zos, "README.txt",
-                    buildReadme(logo, direction, primaryHex).getBytes(StandardCharsets.UTF_8));
+                    buildReadme(logo, direction, primaryHex, family).getBytes(StandardCharsets.UTF_8));
             }
 
             String blobPath = "assets/logos/%s/%s-%s-logo-package.zip"
@@ -111,7 +141,18 @@ public class LogoExportService {
         return svg;
     }
 
-    private static String buildReadme(LogoOutput logo, String direction, String primaryHex) {
+    /** The family's file name inside the ZIP: {@code logo-family/evolved-stacked-reversed.png}. */
+    static String familyEntry(String dir, String key, String way) {
+        String w = switch (way) {
+            case LogoFamily.FULL -> LogoFamily.ICON.equals(key) ? "512" : "full-colour";
+            case LogoFamily.ONE_COLOUR -> "one-colour";
+            case LogoFamily.FAVICON -> "32";
+            default -> way;
+        };
+        return "logo-family/" + dir + "-" + key + "-" + w + ".png";
+    }
+
+    private static String buildReadme(LogoOutput logo, String direction, String primaryHex, LogoFamily family) {
         LogoOutput.Method method = logo.method();
         String label = direction.substring(0, 1).toUpperCase()
             + direction.substring(1).toLowerCase();
@@ -135,6 +176,19 @@ public class LogoExportService {
             }
             sb.append("\nThese files are high-resolution raster images. For large-format print we\n");
             sb.append("recommend having the final logo redrawn in vector by a graphic designer.\n");
+        }
+        if (family != null && !family.versions().isEmpty()) {
+            sb.append("\nThe logo family (logo-family/)\n------------------------------\n");
+            for (LogoFamily.Version v : family.versions()) {
+                sb.append("  ").append(LogoFamilyText.label(v.key()))
+                    .append(v.key().equals(family.primary()) ? " (your main logo)" : "")
+                    .append(": ").append(LogoFamilyText.note(v.key())).append("\n");
+            }
+            sb.append("\nEach comes in full colour, one colour (a single ink, for one-colour print)\n")
+                .append("and reversed (white, for dark grounds). The app icon comes at 512 and 32 px.\n");
+            sb.append("\nHow to use it\n-------------\n");
+            sb.append("  ").append(LogoFamilyText.CLEAR_SPACE).append("\n");
+            sb.append("  ").append(LogoFamilyText.MINIMUM_SIZE).append("\n");
         }
         sb.append("\nGenerated by Genesis AI — genesisbrands.ai\n");
         return sb.toString();

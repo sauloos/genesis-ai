@@ -13,6 +13,7 @@ import ai.genesisbrands.agent.logo.AdoptedLogos;
 import ai.genesisbrands.agent.logo.ImageTypes;
 import ai.genesisbrands.agent.logo.LogoAgent;
 import ai.genesisbrands.agent.logo.LogoExportService;
+import ai.genesisbrands.agent.logo.LogoFamily;
 import ai.genesisbrands.agent.logo.LogoOutput;
 import ai.genesisbrands.agent.logo.LogoRefinementLoop;
 import ai.genesisbrands.agent.playbook.PlaybookAgent;
@@ -184,8 +185,7 @@ public class EngagementOrchestratorService {
             List<DirectionOutput> finalized = new ArrayList<>();
             for (DirectionOutput dir : directionOutputs) {
                 String pdfBlobPath     = renderAndStorePdf(dir);
-                String logoZipBlobPath = exportLogoPackage(dir);
-                finalized.add(dir.withPdfBlobPath(pdfBlobPath).withLogoZipBlobPath(logoZipBlobPath));
+                finalized.add(dir.withPdfBlobPath(pdfBlobPath).withLogoPackage(exportLogoPackage(dir)));
             }
 
             EngagementResults results = new EngagementResults(finalized);
@@ -351,13 +351,13 @@ public class EngagementOrchestratorService {
         return out.toByteArray();
     }
 
-    private String exportLogoPackage(DirectionOutput dir) {
+    private LogoExportService.Package exportLogoPackage(DirectionOutput dir) {
         VisualIdentityOutput visual = dir.visualIdentity();
         String primaryHex = visual.colorPalette() != null && !visual.colorPalette().isEmpty()
             ? visual.colorPalette().get(0).hex()
             : "#000000";
-        return logoExportService.packageLogos(
-            dir.brief().engagementId(), dir.direction(), dir.logo(), primaryHex, UUID.randomUUID().toString());
+        return logoExportService.export(dir.brief().engagementId(), dir.direction(), dir.logo(), primaryHex,
+            LogoFamilyInputs.of(dir, LogoFamilyInputs.primaryFor(null, true)), UUID.randomUUID().toString());
     }
 
     private String renderAndStorePdf(DirectionOutput dir) {
@@ -394,17 +394,28 @@ public class EngagementOrchestratorService {
         PlaybookOutput playbook,
         BrandBookOutput brandBook,
         String pdfBlobPath,
-        String logoZipBlobPath
+        String logoZipBlobPath,
+        LogoFamily logoFamily
     ) {
-        DirectionOutput withPdfBlobPath(String path) {
-            return new DirectionOutput(direction, brief, copy, visualIdentity, logo, playbook, brandBook, path, logoZipBlobPath);
+        /** Without a logo family (every direction made before families existed). */
+        public DirectionOutput(String direction, DirectionBrief brief, CopyOutput copy, VisualIdentityOutput visualIdentity,
+                               LogoOutput logo, PlaybookOutput playbook, BrandBookOutput brandBook, String pdfBlobPath,
+                               String logoZipBlobPath) {
+            this(direction, brief, copy, visualIdentity, logo, playbook, brandBook, pdfBlobPath, logoZipBlobPath, null);
         }
-        /** The view an unpaid viewer gets: no storage paths to the paid PDF or logo package. */
+        DirectionOutput withPdfBlobPath(String path) {
+            return new DirectionOutput(direction, brief, copy, visualIdentity, logo, playbook, brandBook, path, logoZipBlobPath, logoFamily);
+        }
+        /** The view an unpaid viewer gets: no storage paths to the paid PDF, logo package or logo family. */
         public DirectionOutput withoutDeliverablePaths() {
-            return new DirectionOutput(direction, brief, copy, visualIdentity, logo, playbook, brandBook, null, null);
+            return new DirectionOutput(direction, brief, copy, visualIdentity, logo, playbook, brandBook, null, null, null);
         }
         DirectionOutput withLogoZipBlobPath(String path) {
-            return new DirectionOutput(direction, brief, copy, visualIdentity, logo, playbook, brandBook, pdfBlobPath, path);
+            return new DirectionOutput(direction, brief, copy, visualIdentity, logo, playbook, brandBook, pdfBlobPath, path, logoFamily);
+        }
+        DirectionOutput withLogoPackage(LogoExportService.Package p) {
+            return new DirectionOutput(direction, brief, copy, visualIdentity, logo, playbook, brandBook, pdfBlobPath,
+                p.zipBlobPath(), p.family());
         }
     }
 }

@@ -1,4 +1,4 @@
-package ai.genesisbrands.agent.brandbook;
+package ai.genesisbrands.agent.logo;
 
 import org.junit.jupiter.api.Test;
 

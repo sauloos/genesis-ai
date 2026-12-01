@@ -1,4 +1,4 @@
-package ai.genesisbrands.agent.brandbook;
+package ai.genesisbrands.agent.logo;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -16,7 +16,7 @@ import java.io.IOException;
  * by ink is such a fill: it becomes transparent, and the page shows through it on any ground.
  * A light region that reaches the transparent outside is the mark's own ink and is kept.
  */
-final class LogoKnockout {
+public final class LogoKnockout {
 
     /** Pixels at or below this alpha count as the transparent outside. */
     static final int ALPHA_FLOOR = 16;
@@ -27,7 +27,7 @@ final class LogoKnockout {
 
     private LogoKnockout() {}
 
-    static byte[] apply(byte[] png) {
+    public static byte[] apply(byte[] png) {
         BufferedImage src;
         try {
             src = ImageIO.read(new ByteArrayInputStream(png));

@@ -446,9 +446,10 @@ public class AgentRegenerationService {
             BrandBookOutput brandBook = brandBookAgent.execute(
                 new BrandBookInput(dir.brief(), playbook, dir.copy(), dir.visualIdentity(), logo));
             DirectionOutput rebuilt = new DirectionOutput(dir.direction(), dir.brief(), dir.copy(),
-                dir.visualIdentity(), logo, playbook, brandBook, dir.pdfBlobPath(), dir.logoZipBlobPath());
+                dir.visualIdentity(), logo, playbook, brandBook, dir.pdfBlobPath(), dir.logoZipBlobPath(),
+                dir.logoFamily());
             rebuilt = rebuilt.withPdfBlobPath(renderAndStorePdf(rebuilt, jobId));
-            rebuilt = rebuilt.withLogoZipBlobPath(exportLogoPackage(rebuilt, jobId));
+            rebuilt = rebuilt.withLogoPackage(exportLogoPackage(rebuilt, dir, jobId));
 
             // Re-read: the cascade took minutes and the other directions may have changed since.
             Engagement fresh = engagementRepo.findById(job.getEngagementId()).orElseThrow();
@@ -685,7 +686,7 @@ public class AgentRegenerationService {
 
         DirectionOutput rebuilt = new DirectionOutput(
             dir.direction(), dir.brief(), copy, visual, logo, playbook, brandBook,
-            dir.pdfBlobPath(), dir.logoZipBlobPath());
+            dir.pdfBlobPath(), dir.logoZipBlobPath(), dir.logoFamily());
 
         if (refreshPhotos) {
             // An admin rebuild re-sources this direction's photos, so the book never keeps a set an
@@ -703,8 +704,7 @@ public class AgentRegenerationService {
         rebuilt = rebuilt.withPdfBlobPath(pdfBlobPath);
 
         if (logoZipAffected) {
-            String logoZipBlobPath = exportLogoPackage(rebuilt, generationId);
-            rebuilt = rebuilt.withLogoZipBlobPath(logoZipBlobPath);
+            rebuilt = rebuilt.withLogoPackage(exportLogoPackage(rebuilt, dir, generationId));
         }
 
         return rebuilt;
@@ -726,13 +726,15 @@ public class AgentRegenerationService {
         }
     }
 
-    private String exportLogoPackage(DirectionOutput dir, String generationId) {
+    /** The logo package and family for {@code dir}; the family keeps {@code previous}'s primary version. */
+    private LogoExportService.Package exportLogoPackage(DirectionOutput dir, DirectionOutput previous,
+                                                        String generationId) {
         VisualIdentityOutput visual = dir.visualIdentity();
         String primaryHex = visual.colorPalette() != null && !visual.colorPalette().isEmpty()
             ? visual.colorPalette().get(0).hex()
             : "#000000";
-        return logoExportService.packageLogos(
-            dir.brief().engagementId(), dir.direction(), dir.logo(), primaryHex, generationId);
+        return logoExportService.export(dir.brief().engagementId(), dir.direction(), dir.logo(), primaryHex,
+            LogoFamilyInputs.of(dir, LogoFamilyInputs.primaryFor(previous, false)), generationId);
     }
 
     /** Same race-condition-avoidance as EngagementOrchestratorService.saveEngagement: re-sync

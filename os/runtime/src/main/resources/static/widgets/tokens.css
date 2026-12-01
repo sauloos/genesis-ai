@@ -18,6 +18,8 @@
      a light ground, so themes usually keep this light even when the theme itself is dark. */
   --theme-preview-bg: #ffffff;
   --theme-preview-check: #f0f0f0;
+  /* A dark ground for artwork made for dark backgrounds (a reversed, all-white logo). */
+  --theme-preview-dark: #1f2326;
 
   /* Aliases: names widgets use that no theme defines, mapped onto the real theme tokens so a
      theme that does define one still wins. WidgetCssTokensTest fails on any var(--theme-*)

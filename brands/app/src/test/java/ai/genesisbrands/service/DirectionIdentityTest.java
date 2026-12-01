@@ -78,4 +78,30 @@ class DirectionIdentityTest {
         assertEquals(new ClientWorkItem.Typography("Fraunces", "Work Sans", "Warm over plain."), id.typography());
         assertEquals(List.of(), id.colours());
     }
+
+    @Test
+    void logoFamilyMapsVersionsAndWaysInOrder() {
+        var family = new ai.genesisbrands.agent.logo.LogoFamily("horizontal", List.of(
+            new ai.genesisbrands.agent.logo.LogoFamily.Version("horizontal", java.util.Map.of(
+                "reversed", "/api/assets/h-r.png", "full", "/api/assets/h-f.png", "one", "/api/assets/h-o.png")),
+            new ai.genesisbrands.agent.logo.LogoFamily.Version("icon", java.util.Map.of(
+                "favicon", "/api/assets/i-32.png", "full", "/api/assets/i-512.png")),
+            new ai.genesisbrands.agent.logo.LogoFamily.Version("stacked", java.util.Map.of())));
+        var dir = new DirectionOutput("EVOLVED", null, null, null, null, null, null, null, "zip", family);
+
+        var logo = DirectionIdentity.of(dir, true, "/api/engagements/e/logos/EVOLVED").logo();
+        assertEquals("horizontal", logo.primary());
+        assertEquals("/api/engagements/e/logos/EVOLVED", logo.downloadUrl());
+        assertEquals(List.of("horizontal", "icon"), logo.versions().stream().map(ClientWorkItem.LogoVersion::key).toList(),
+            "a version with no files is dropped");
+        var h = logo.versions().get(0);
+        assertEquals("Full logo, horizontal", h.label());
+        assertEquals(List.of("full", "one", "reversed"), h.ways().stream().map(ClientWorkItem.LogoWay::key).toList());
+        assertEquals(List.of(false, false, true), h.ways().stream().map(ClientWorkItem.LogoWay::onDark).toList());
+        assertEquals("Reversed (white)", h.ways().get(2).label());
+        assertEquals(List.of("512 px", "32 px"),
+            logo.versions().get(1).ways().stream().map(ClientWorkItem.LogoWay::label).toList());
+
+        assertNull(DirectionIdentity.of(dir), "an older version shows no family, and nothing else is left");
+    }
 }

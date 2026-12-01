@@ -1,0 +1,65 @@
+package ai.genesisbrands.service;
+
+import ai.genesisbrands.agent.logo.LogoFamily;
+import ai.genesisbrands.agent.logo.LogoFamilyRenderer;
+import ai.genesisbrands.agent.visualidentity.VisualIdentityOutput;
+import ai.genesisbrands.fulfilment.render.Colours;
+import ai.genesisbrands.service.EngagementOrchestratorService.DirectionOutput;
+
+import java.util.List;
+import java.util.regex.Pattern;
+
+/**
+ * What a direction gives the logo family: its brand name, headline font, the one ink and the icon
+ * ground. Shared by the first pipeline run and every regeneration, so both draw the family alike.
+ */
+final class LogoFamilyInputs {
+
+    private static final Pattern HEX = Pattern.compile("^#[0-9a-fA-F]{6}$");
+    private static final String FALLBACK_INK = "#141414";
+
+    private LogoFamilyInputs() {}
+
+    /** The colour every pixel takes in the one-colour way; it must read on white. */
+    static final double INK_CONTRAST = 3.0;
+
+    /**
+     * @param primary the version to make primary; see {@link #primaryFor}
+     */
+    static LogoFamilyRenderer.Input of(DirectionOutput dir, String primary) {
+        String name = dir.brief() != null && dir.brief().brand() != null ? dir.brief().brand().name() : null;
+        VisualIdentityOutput visual = dir.visualIdentity();
+        String font = visual != null && visual.typography() != null ? visual.typography().headlineFont() : null;
+        List<String> palette = visual == null || visual.colorPalette() == null ? List.of()
+            : visual.colorPalette().stream().map(VisualIdentityOutput.ColorSwatch::hex)
+                .filter(h -> h != null && HEX.matcher(h).matches()).toList();
+        String ink = ink(palette);
+        String first = palette.isEmpty() ? null : palette.get(0);
+        String icon = first != null && Colours.contrast(first, "#ffffff") >= INK_CONTRAST ? first : ink;
+        return new LogoFamilyRenderer.Input(name, font, ink, icon, primary);
+    }
+
+    /** The first palette colour that reads on white, else the darkest, else near-black. */
+    static String ink(List<String> palette) {
+        for (String h : palette) {
+            if (Colours.contrast(h, "#ffffff") >= INK_CONTRAST) return h;
+        }
+        String darkest = null;
+        for (String h : palette) {
+            if (darkest == null || Colours.luminance(h) < Colours.luminance(darkest)) darkest = h;
+        }
+        return darkest != null && Colours.contrast(darkest, "#ffffff") >= INK_CONTRAST ? darkest : FALLBACK_INK;
+    }
+
+    /**
+     * Which version is "the" logo. A regeneration keeps what the direction had; a direction that
+     * never had a family keeps its approved image ({@link LogoFamily#LOCKUP}). A brand-new
+     * direction leads with the composed horizontal logo.
+     */
+    static String primaryFor(DirectionOutput previous, boolean newDirection) {
+        if (previous != null && previous.logoFamily() != null && previous.logoFamily().primary() != null) {
+            return previous.logoFamily().primary();
+        }
+        return newDirection ? LogoFamily.HORIZONTAL : LogoFamily.LOCKUP;
+    }
+}

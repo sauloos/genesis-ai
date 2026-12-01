@@ -196,6 +196,9 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 let panelSeq = 0;
 // Only one drawer is open in a document at a time, whichever page services opened it.
 let closeOpenPanel = null;
+// True while open() closes the drawer it replaces: the new drawer takes over its history entry
+// instead of going back (an async popstate would otherwise close the new drawer at once).
+let handingOver = false;
 
 /**
  * The host drawer behind ctx.panel: a side sheet on desktop, full screen under 640px (host.css).
@@ -218,13 +221,18 @@ function createPanel() {
     Promise.resolve(c.cleanup).then(fn => { if (typeof fn === 'function') fn(); }).catch(() => {});
     c.root.remove();
     document.documentElement.classList.remove('gw-panel-locked');
-    if (c.pushed && nav.state && nav.state.gwPanel === c.id) nav.back();
+    if (c.pushed && !handingOver && nav.state && nav.state.gwPanel === c.id) nav.back();
     try { if (c.onClose) c.onClose(); } catch (_) { /* a widget's onClose never breaks the host */ }
     if (c.returnFocus && document.contains(c.returnFocus) && c.returnFocus.focus) c.returnFocus.focus();
   }
 
   function open({ title, mount, onClose } = {}) {
-    if (closeOpenPanel) closeOpenPanel();
+    let replace = false;
+    if (closeOpenPanel) {
+      replace = !!(nav.state && nav.state.gwPanel);
+      handingOver = true;
+      try { closeOpenPanel(); } finally { handingOver = false; }
+    }
     loadTokens();
     const id = 'gw-panel-' + (++panelSeq);
     const root = document.createElement('div');
@@ -285,7 +293,8 @@ function createPanel() {
     closeBtn.addEventListener('click', close);
     document.addEventListener('keydown', onKey, true);
     try {
-      nav.pushState({ ...(nav.state || {}), gwPanel: id }, '');
+      if (replace) nav.replaceState({ ...(nav.state || {}), gwPanel: id }, '');
+      else nav.pushState({ ...(nav.state || {}), gwPanel: id }, '');
       current.pushed = true;
       window.addEventListener('popstate', onPop);
     } catch (_) { /* a sandboxed frame may refuse; Esc and the close button still work */ }

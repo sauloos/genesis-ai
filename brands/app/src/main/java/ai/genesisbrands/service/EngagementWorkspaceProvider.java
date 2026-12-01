@@ -1,5 +1,6 @@
 package ai.genesisbrands.service;
 
+import ai.genesisbrands.agent.logo.LogoFamily;
 import ai.genesisbrands.agent.logo.LogoOutput;
 import ai.genesisbrands.model.Engagement;
 import ai.genesisbrands.model.EngagementDirectionVersion;
@@ -228,8 +229,9 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
 
         ClientWorkItem.Decision decision = withDecision ? decisionOf(engagementId, dir) : null;
         ClientWorkItem.Offer offer = owned ? null : offerFor(engagementId, dir.direction());
-        // Colours, type and voice are part of what the client bought, like the files.
-        ClientWorkItem.Identity identity = owned ? DirectionIdentity.of(dir) : null;
+        // Colours, type, voice and the logo family are part of what the client bought, like the files.
+        ClientWorkItem.Identity identity = owned
+            ? DirectionIdentity.of(dir, isCurrent, isCurrent ? logoZipUrl(engagementId, dir) : null) : null;
         return new ClientWorkItem.Variant(dir.direction(), chosen, assets, versions, decision, !owned, offer, identity);
     }
 
@@ -320,13 +322,26 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
         if (logo == null) return null;
         String label = capitalize(dir.direction()) + " Logo";
         boolean hasZip = dir.logoZipBlobPath() != null;
-        String downloadUrl = (isCurrent && hasZip) ? "/api/engagements/" + engagementId + "/logos/" + dir.direction() : null;
-        String previewUrl = isCurrent && logo.imageUrl() != null ? logo.imageUrl() : null;
+        String downloadUrl = isCurrent ? logoZipUrl(engagementId, dir) : null;
+        // A brand whose primary is a composed version shows that one; otherwise the approved image.
+        String familyPrimary = primaryLogoUrl(dir.logoFamily());
+        String previewUrl = !isCurrent ? null : familyPrimary != null ? familyPrimary : logo.imageUrl();
         String inlineSvg = isCurrent && logo.method() == LogoOutput.Method.SVG_CONCEPT ? logo.svgMarkup() : null;
         // The logo PNG itself is the thumbnail; an SVG logo has no image URL and renders from inlineSvg.
         Map<String, String> meta = hasZip ? Map.of("format", inlineSvg != null ? "SVG, PNG" : "PNG") : Map.of();
         return new ClientWorkItem.Asset("image", label, true, previewUrl, downloadUrl, inlineSvg, null, List.of(), null,
             previewUrl, updatedAt, meta);
+    }
+
+    private static String logoZipUrl(String engagementId, DirectionOutput dir) {
+        return dir.logoZipBlobPath() == null ? null : "/api/engagements/" + engagementId + "/logos/" + dir.direction();
+    }
+
+    /** The primary version's full-colour file, when the primary is not the approved image itself. */
+    static String primaryLogoUrl(LogoFamily family) {
+        if (family == null || family.primary() == null || LogoFamily.LOCKUP.equals(family.primary())) return null;
+        LogoFamily.Version v = family.version(family.primary());
+        return v == null || v.files() == null ? null : v.files().get(LogoFamily.FULL);
     }
 
     private Optional<ClientWorkItem.Variant> parseArchivedVariant(EngagementDirectionVersion version) {

@@ -1,4 +1,4 @@
-package ai.genesisbrands.agent.brandbook;
+package ai.genesisbrands.agent.logo;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -11,7 +11,7 @@ import java.io.IOException;
  * A generated logo sits on a square canvas whose wordmark may cover a tenth of it, and the
  * slots are sized for the mark, not the canvas.
  */
-final class LogoTrim {
+public final class LogoTrim {
 
     /** Alpha at or below this is noise around the mark, not part of it. */
     static final int ALPHA_FLOOR = 16;
@@ -21,7 +21,7 @@ final class LogoTrim {
     private LogoTrim() {}
 
     /** The PNG cropped to its visible pixels plus a little room; {@code png} unchanged when there is nothing to gain. */
-    static byte[] trim(byte[] png) {
+    public static byte[] trim(byte[] png) {
         try {
             BufferedImage img = ImageIO.read(new ByteArrayInputStream(png));
             if (img == null || !img.getColorModel().hasAlpha()) return png;

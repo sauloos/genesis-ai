@@ -159,8 +159,26 @@ export function normalise(identity) {
   } : null;
   const hasVoice = voice && (voice.tagline || voice.elevatorPitch || voice.mission || voice.story
     || voice.principles.length || voice.values.length || voice.words.length);
-  if (!colours.length && !typography && !hasVoice) return null;
-  return { colours, typography, voice: hasVoice ? voice : null };
+  const logo = normaliseLogo(identity.logo);
+  if (!colours.length && !typography && !hasVoice && !logo) return null;
+  return { colours, typography, voice: hasVoice ? voice : null, logo };
+}
+
+/** The logo family with only the versions that have a file; null when none has. */
+function normaliseLogo(l) {
+  if (!l) return null;
+  const versions = (l.versions || []).map(v => ({
+    key: v.key, label: v.label || v.key, note: v.note || '',
+    ways: (v.ways || []).filter(w => w && w.url),
+  })).filter(v => v.ways.length);
+  if (!versions.length) return null;
+  const primary = versions.some(v => v.key === l.primary) ? l.primary : versions[0].key;
+  return { primary, versions, downloadUrl: l.downloadUrl || null, clearSpace: l.clearSpace || '', minimumSize: l.minimumSize || '' };
+}
+
+/** True when the library carries a logo family to show. */
+export function hasLogoFamily(identity) {
+  return !!normaliseLogo(identity && identity.logo);
 }
 
 // ── Tiles ─────────────────────────────────────────────────────────────────────────────────
@@ -307,6 +325,128 @@ function openColours(id, opts) {
     sec.appendChild(el('p', 'dass-muted', 'ASE swatches open in Adobe Illustrator, Photoshop, InDesign and Affinity.'));
     askRow(root, opts, 'About my brand colours: ');
   });
+}
+
+// ── Logo family ───────────────────────────────────────────────────────────────────────────
+// Every version of the logo (horizontal, stacked, symbol, wordmark, icon, the approved lockup)
+// in the colour way picked at the top. The files are public PNGs under /api/assets; the ZIP
+// of all of them is the engagement's own logo package, which checks owner and payment.
+
+const WAYS = [['full', 'Full colour'], ['one', 'One colour'], ['reversed', 'Reversed (white)']];
+const WIDE = new Set(['horizontal', 'lockup']);
+
+function fileName(brand, version, way) {
+  const b = (brand || 'logo').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'logo';
+  return `${b}-${version.key}-${way.key === 'full' ? 'full-colour' : way.key === 'one' ? 'one-colour' : way.key}.png`;
+}
+
+/**
+ * Opens the logo family drawer. `opts` as for identityTiles, plus `opts.details`: a function that
+ * opens the logo item's own drawer (Use it on…, Made from this), or null.
+ */
+export function openLogoFamily(identity, opts) {
+  const id = normalise(identity);
+  const logo = id && id.logo;
+  if (!logo) return false;
+  const offered = WAYS.filter(([k]) => logo.versions.some(v => v.ways.some(w => w.key === k)));
+  let way = 'full';
+
+  openPanel(opts, 'Logo', root => {
+    root.appendChild(el('p', 'dass-muted',
+      'Your logo in every shape it comes in. Use the main one by default and the others where it does not fit.'));
+
+    const chips = el('div', 'dass-chips dass-logo-ways');
+    chips.setAttribute('role', 'group');
+    chips.setAttribute('aria-label', 'Colour way');
+    const grid = el('ul', 'dass-logo-grid');
+
+    function paint() {
+      chips.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.way === way)));
+      grid.innerHTML = '';
+      logo.versions.forEach(v => grid.appendChild(versionCard(v)));
+    }
+
+    function versionCard(v) {
+      const shown = v.ways.find(w => w.key === way) || v.ways.find(w => w.key === 'full') || v.ways[0];
+      const li = el('li', 'dass-logo-item');
+      if (WIDE.has(v.key)) li.classList.add('dass-logo-wide');
+      const pic = el('div', 'dass-logo-pic');
+      if (shown.onDark) pic.classList.add('dass-logo-dark');
+      const img = el('img');
+      img.alt = `${v.label}, ${shown.label}`;
+      img.loading = 'lazy';
+      img.src = shown.url;
+      pic.appendChild(img);
+      li.appendChild(pic);
+      const head = el('div', 'dass-id-colour-head');
+      head.appendChild(el('strong', null, v.label));
+      if (v.key === logo.primary) head.appendChild(el('span', 'dass-pill dass-logo-main', 'Main logo'));
+      if (shown.key !== way && way !== 'full' && v.key !== 'icon') head.appendChild(el('span', 'dass-pill', shown.label));
+      li.appendChild(head);
+      if (v.note) li.appendChild(el('p', 'dass-muted', v.note));
+      const row = el('div', 'dass-actions');
+      const files = v.key === 'icon' ? v.ways : [shown];
+      files.forEach(w => {
+        const label = v.key === 'icon' ? `PNG ${w.label}` : 'Download PNG';
+        const b = button(label, 'dass-btn dass-btn-small', () => {
+          if (preview(opts, b, 'Downloading')) return;
+          download(w.url, fileName(opts.brand, v, w));
+        });
+        b.setAttribute('aria-label', `Download ${v.label}, ${w.label}, PNG`);
+        row.appendChild(b);
+      });
+      li.appendChild(row);
+      return li;
+    }
+
+    if (offered.length > 1) {
+      offered.forEach(([k, label]) => {
+        const c = button(label, 'dass-chip', () => { way = k; paint(); });
+        c.dataset.way = k;
+        chips.appendChild(c);
+      });
+      root.appendChild(chips);
+    }
+    root.appendChild(grid);
+    paint();
+
+    if (logo.clearSpace || logo.minimumSize) {
+      const sec = section(root, 'How to use it');
+      const list = el('ul', 'dass-logo-rules');
+      [logo.clearSpace, logo.minimumSize,
+        offered.some(([k]) => k === 'reversed') ? 'Use the reversed logo on dark photos and colours, the full-colour one on light grounds.' : '']
+        .filter(Boolean).forEach(t => list.appendChild(el('li', null, t)));
+      sec.appendChild(list);
+    }
+
+    const sec = section(root, 'Downloads');
+    const row = el('div', 'dass-actions');
+    if (logo.downloadUrl) {
+      const all = button('Download all (ZIP)', 'dass-btn dass-btn-primary', () => {
+        if (preview(opts, all, 'Downloading')) return;
+        download(logo.downloadUrl, `${(opts.brand || 'logo').toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'logo'}-logos.zip`);
+      });
+      row.appendChild(all);
+    }
+    if (opts.details) {
+      row.appendChild(button('Use it on…', 'dass-btn', () => opts.details()));
+    }
+    if (row.children.length) sec.appendChild(row);
+    sec.appendChild(el('p', 'dass-muted',
+      'Transparent PNGs. For signs and vehicles, ask a designer to redraw the logo in vector.'));
+    askRow(root, opts, 'About my logo: ');
+  });
+  return true;
+}
+
+function download(url, filename) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 function openTypography(id, opts) {

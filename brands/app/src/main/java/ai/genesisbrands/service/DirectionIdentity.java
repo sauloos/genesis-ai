@@ -1,6 +1,8 @@
 package ai.genesisbrands.service;
 
 import ai.genesisbrands.agent.copy.CopyOutput;
+import ai.genesisbrands.agent.logo.LogoFamily;
+import ai.genesisbrands.agent.logo.LogoFamilyText;
 import ai.genesisbrands.agent.visualidentity.VisualIdentityOutput;
 import ai.genesisbrands.service.EngagementOrchestratorService.DirectionOutput;
 
@@ -10,7 +12,8 @@ import java.util.regex.Pattern;
 
 /**
  * Translates one direction's Visual Identity and Copy output into the core brand kit
- * {@link ClientWorkItem.Identity}: colours with their print values, the typefaces, and the voice.
+ * {@link ClientWorkItem.Identity}: colours with their print values, the typefaces, the voice and
+ * every version of the logo.
  * Pure, so it is unit-testable; blank fields become null so the widget never shows empty rows.
  */
 final class DirectionIdentity {
@@ -19,11 +22,56 @@ final class DirectionIdentity {
 
     private DirectionIdentity() {}
 
+    /** Without the logo family (an older version of a direction shows its files, not its family). */
     static ClientWorkItem.Identity of(DirectionOutput dir) {
+        return of(dir, false, null);
+    }
+
+    /**
+     * @param withLogo        include every version of the logo
+     * @param logoDownloadUrl the logo package (every version in one ZIP), or null
+     */
+    static ClientWorkItem.Identity of(DirectionOutput dir, boolean withLogo, String logoDownloadUrl) {
         if (dir == null) return null;
         ClientWorkItem.Identity id = new ClientWorkItem.Identity(
-            colours(dir.visualIdentity()), typography(dir.visualIdentity()), voice(dir.copy()));
+            colours(dir.visualIdentity()), typography(dir.visualIdentity()), voice(dir.copy()),
+            withLogo ? logo(dir.logoFamily(), logoDownloadUrl) : null);
         return id.isEmpty() ? null : id;
+    }
+
+    static ClientWorkItem.LogoFamily logo(LogoFamily family, String downloadUrl) {
+        if (family == null || family.versions().isEmpty()) return null;
+        List<ClientWorkItem.LogoVersion> versions = family.versions().stream()
+            .filter(v -> v != null && v.key() != null && v.files() != null && !v.files().isEmpty())
+            .map(v -> new ClientWorkItem.LogoVersion(v.key(), LogoFamilyText.label(v.key()),
+                LogoFamilyText.note(v.key()), ways(v)))
+            .filter(v -> !v.ways().isEmpty())
+            .toList();
+        if (versions.isEmpty()) return null;
+        return new ClientWorkItem.LogoFamily(family.primary(), versions, downloadUrl,
+            LogoFamilyText.CLEAR_SPACE, LogoFamilyText.MINIMUM_SIZE);
+    }
+
+    private static List<ClientWorkItem.LogoWay> ways(LogoFamily.Version v) {
+        List<ClientWorkItem.LogoWay> out = new java.util.ArrayList<>();
+        for (String key : WAY_ORDER) {
+            String url = v.files().get(key);
+            if (url == null || url.isBlank()) continue;
+            out.add(new ClientWorkItem.LogoWay(key, wayLabel(v.key(), key), url, LogoFamily.REVERSED.equals(key)));
+        }
+        return out;
+    }
+
+    private static final List<String> WAY_ORDER =
+        List.of(LogoFamily.FULL, LogoFamily.ONE_COLOUR, LogoFamily.REVERSED, LogoFamily.FAVICON);
+
+    static String wayLabel(String version, String way) {
+        if (LogoFamily.ICON.equals(version)) return LogoFamily.FAVICON.equals(way) ? "32 px" : "512 px";
+        return switch (way) {
+            case LogoFamily.ONE_COLOUR -> "One colour";
+            case LogoFamily.REVERSED -> "Reversed (white)";
+            default -> "Full colour";
+        };
     }
 
     static List<ClientWorkItem.Colour> colours(VisualIdentityOutput visual) {

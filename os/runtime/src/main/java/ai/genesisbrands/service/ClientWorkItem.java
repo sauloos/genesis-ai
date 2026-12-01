@@ -115,16 +115,57 @@ public record ClientWorkItem(
      * and Voice items. Generic on purpose (any brand has colours, type and a voice); the tenant
      * decides what fills it. Every part is optional.
      */
-    public record Identity(List<Colour> colours, Typography typography, Voice voice) {
+    public record Identity(List<Colour> colours, Typography typography, Voice voice, LogoFamily logo) {
         public Identity {
             colours = colours == null ? List.of() : List.copyOf(colours);
+            if (logo != null && logo.versions().isEmpty()) logo = null;
+        }
+
+        public Identity(List<Colour> colours, Typography typography, Voice voice) {
+            this(colours, typography, voice, null);
         }
 
         public boolean isEmpty() {
             return colours.isEmpty() && (typography == null || typography.isEmpty())
-                && (voice == null || voice.isEmpty());
+                && (voice == null || voice.isEmpty()) && logo == null;
         }
     }
+
+    /**
+     * Every version of the logo, each in its colour ways, as files a client downloads.
+     *
+     * @param primary     the key of the version that is "the" logo
+     * @param versions    in the order to show them, the primary first
+     * @param downloadUrl the package of every version, or null
+     * @param clearSpace  one plain line on the room to leave around it, or null
+     * @param minimumSize one plain line on the smallest size, or null
+     */
+    public record LogoFamily(String primary, List<LogoVersion> versions, String downloadUrl, String clearSpace,
+                             String minimumSize) {
+        public LogoFamily {
+            versions = versions == null ? List.of() : List.copyOf(versions);
+        }
+    }
+
+    /**
+     * One version of the logo ("horizontal", "stacked", "symbol", "wordmark", "icon").
+     *
+     * @param note what it is for, or null
+     * @param ways its colour ways, full colour first
+     */
+    public record LogoVersion(String key, String label, String note, List<LogoWay> ways) {
+        public LogoVersion {
+            ways = ways == null ? List.of() : List.copyOf(ways);
+        }
+    }
+
+    /**
+     * One colour way of a version: a transparent PNG.
+     *
+     * @param key      "full", "one" or "reversed"
+     * @param onDark   true when it is meant for a dark ground (reversed), so a preview shows it on one
+     */
+    public record LogoWay(String key, String label, String url, boolean onDark) {}
 
     /**
      * One brand colour with the values printers and developers ask for.
