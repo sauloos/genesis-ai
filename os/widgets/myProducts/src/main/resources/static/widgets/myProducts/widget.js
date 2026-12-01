@@ -41,7 +41,7 @@ const money = m => {
   catch (_) { return `${m.amount} ${m.currency || ''}`.trim(); }
 };
 const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
-const sidesText = sides => (!sides || sides.length < 2 ? 'One side' : sides.map(cap).join(' and '));
+const sidesText = sides => (!sides || sides.length < 2 ? 'One side' : cap(sides.join(' and ')));
 
 // Images need the key header, so they are fetched once per URL and shown as object URLs.
 function imageCache() {
