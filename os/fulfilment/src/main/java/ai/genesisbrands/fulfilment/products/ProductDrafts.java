@@ -100,6 +100,33 @@ public class ProductDrafts {
         return products.get(clientRef, r.getId());
     }
 
+    static final String REFRESH_FEEDBACK = "The brand changed since this was made. Use the current logo, colours, fonts "
+        + "and words, and keep the message and layout otherwise.";
+
+    /**
+     * "Your brand changed": a new draft of this product made from the current brand, keeping its
+     * content and colour. The old product is untouched (it may be ordered) until the client
+     * accepts the new one and retires the old. Uses one design, like any draft.
+     */
+    public ProductService.Product refresh(String clientRef, String id) {
+        ClientResource old = resources.get(clientRef, id);
+        if (old.getRetiredAt() != null) throw OrderException.conflict("This product is retired. Restore it first.");
+        PrintTemplate t = printable(old.getTemplateId());
+        resources.requireDesignRound(clientRef);
+        String artwork = designable(t) ? design(clientRef, t, null, REFRESH_FEEDBACK, resources.contentOf(clientRef, old)) : null;
+        ClientResource r = resources.createFromTemplate(clientRef, t.getId());
+        if (artwork != null) r = resources.replaceArtwork(clientRef, r.getId(), artwork);
+        Object colour = products.get(clientRef, old.getId()).options().get("colour");
+        if (colour instanceof String c && !c.isBlank()) {
+            try {
+                resources.setOptions(clientRef, r.getId(), Map.of("colour", c));
+            } catch (OrderException e) {
+                log.info("Refreshed draft {} kept the default colour: {}", r.getId(), e.getMessage());
+            }
+        }
+        return products.get(clientRef, r.getId());
+    }
+
     /** A round of changes: the agent revises the current design with the client's feedback. */
     public ProductService.Product change(String clientRef, String id, String feedback) {
         String fb = text(feedback);

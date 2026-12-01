@@ -90,6 +90,11 @@ public class ProductConsultantTools implements ConsultantToolProvider {
             tool("change_product", "Propose a round of changes to one of the client's products, following their feedback. "
                     + "A card with the cost appears in the chat; nothing changes until the client presses Confirm.", ChangeInput.class,
                 (ChangeInput in) -> proposeChange(c, in)),
+            tool("refresh_product", "Propose a new draft of a product whose brand changed since it was made "
+                    + "(brandChangedSince in list_products), made from the current brand with the same content. The old product "
+                    + "stays as it is until the client accepts the new draft. A card with the cost appears; nothing is made until "
+                    + "the client presses Confirm.", ProductInput.class,
+                (ProductInput in) -> proposeRefresh(c, in)),
             tool("accept_product", "Accept a draft product so it is ready to order. Only call it after the client has seen "
                     + "the draft and clearly said yes in this chat; pass their words as clientConfirmation.", AcceptInput.class,
                 (AcceptInput in) -> accept(c, in)),
@@ -127,8 +132,18 @@ public class ProductConsultantTools implements ConsultantToolProvider {
         String[] cost = cost(c);
         Map<String, String> params = new TreeMap<>(Map.of("op", ProductActionHandler.CHANGE, "productId", p.id(), "feedback", feedback));
         store().propose(c, new ConsultantActions.Proposal(ProductActionHandler.TYPE, "Change your " + p.name() + "?",
-            "A new draft following: “" + feedback + "”. The current one stays until you accept the new one.",
+            "It is redesigned following: “" + feedback + "”. The current design is archived, not deleted.",
             cost[0], cost[1], null, null, params));
+        return reply(cost);
+    }
+
+    Object proposeRefresh(String c, ProductInput in) {
+        ProductService.Product p = products.get(c, in.productId());
+        if (p.retiredAt() != null) throw OrderException.conflict("This product is retired. The client can restore it in My products.");
+        String[] cost = cost(c);
+        store().propose(c, new ConsultantActions.Proposal(ProductActionHandler.TYPE, "Update your " + p.name() + " to your brand?",
+            "A new draft from your current brand, with the same content. Your " + p.name() + " stays as it is until you accept it.",
+            cost[0], cost[1], null, null, new TreeMap<>(Map.of("op", ProductActionHandler.REFRESH, "productId", p.id()))));
         return reply(cost);
     }
 

@@ -147,7 +147,9 @@ export async function mount(container, widget, ctx) {
   live.setAttribute('role', 'status');
   const footer = el('div', 'mp-footer');
   const ideasBox = el('section', 'mp-ideas');
-  container.append(head, live, shelf, footer, ideasBox);
+  const brandNote = el('div', 'mp-notice mp-brand-changed');
+  brandNote.hidden = true;
+  container.append(head, live, brandNote, shelf, footer, ideasBox);
 
   if (ctx.bus) {
     const probe = { available: false };
@@ -203,6 +205,7 @@ export async function mount(container, widget, ctx) {
       shelf.appendChild(p);
       return;
     }
+    renderBrandNote();
     const f = FILTERS.find(x => x.key === st.filter);
     const shown = st.products.filter(f.test);
     shown.forEach(p => shelf.appendChild(card(p)));
@@ -224,6 +227,100 @@ export async function mount(container, widget, ctx) {
       }
     }
     renderIdeas();
+  }
+
+  // ── Your brand changed ──────────────────────────────────────────────────────────────
+  const changedItems = p => (p.usages || []).filter(u => !u.current).map(u => (KIT_NAMES[u.item] || u.item).toLowerCase());
+  const outdatedProducts = () => st.products.filter(p => p.outdated && p.status !== 'DRAFT');
+
+  function renderBrandNote() {
+    brandNote.innerHTML = '';
+    const list = outdatedProducts();
+    brandNote.hidden = !list.length;
+    if (!list.length) return;
+    const items = [...new Set(list.flatMap(changedItems))];
+    brandNote.appendChild(el('p', null, `Your ${listText(items.length ? items : ['brand'])} changed after `
+      + `${list.length === 1 ? 'one of your products was' : `${list.length} of your products were`} made. `
+      + `${list.length === 1 ? 'It still prints' : 'They still print'} as before.`));
+    brandNote.appendChild(button(list.length === 1 ? 'Review it' : 'Review them', 'mp-btn mp-btn-small', () => openBrandReview(list)));
+  }
+
+  // Pick which products get a new draft from the current brand. Each uses one design; the old
+  // products stay as they are until the client accepts the new drafts.
+  function openBrandReview(list) {
+    if (!ctx.panel) return;
+    ctx.panel.open({
+      title: 'Your brand changed',
+      mount(body) {
+        body.classList.add('mp-drawer');
+        body.appendChild(el('p', 'mp-muted', 'Choose the products to update. Each gets a new draft from your current brand with the same content. '
+          + 'The old ones stay as they are, so you can still order them until you accept the new drafts.'));
+        const a = st.allowance;
+        const limit = a && a.enforced && a.designsRemaining != null ? a.designsRemaining : Infinity;
+        const picks = new Set(list.slice(0, Math.max(0, Math.min(list.length, limit))).map(p => p.id));
+        const rows = el('div', 'mp-review-list');
+        const go = button('', 'mp-btn mp-btn-primary', () => run());
+        const cost = el('p', 'mp-muted');
+        const msg = el('p', 'mp-muted');
+        msg.setAttribute('role', 'status');
+        const sync = () => {
+          const n = picks.size;
+          go.textContent = n === 1 ? 'Make 1 updated draft' : `Make ${n} updated drafts`;
+          go.disabled = n === 0 || n > limit;
+          cost.textContent = limit === Infinity ? (n ? `Uses ${n} design${n === 1 ? '' : 's'}.` : '')
+            : n > limit ? `You have ${limit} design${limit === 1 ? '' : 's'} left this month. Choose fewer products.`
+              : `Uses ${n} of your ${limit} design${limit === 1 ? '' : 's'} left this month.`;
+        };
+        list.forEach((p, i) => {
+          const row = el('label', 'mp-review-row');
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          box.id = `mp-review-${widget && widget.id ? widget.id : 'w'}-${i}`;
+          box.checked = picks.has(p.id);
+          box.addEventListener('change', () => { if (box.checked) picks.add(p.id); else picks.delete(p.id); sync(); });
+          const thumb = el('div', 'mp-thumb mp-thumb-small');
+          paint(thumb, (p.photos && p.photos[0]) || p.previewUrl, images, simulate, p.name);
+          const text = el('span', 'mp-review-text');
+          text.append(el('span', 'mp-card-name', p.name),
+            el('span', 'mp-card-sub', `${cap(listText(changedItems(p)) || 'Brand')} changed · ${(STATUS[p.status] || {}).label || p.status}`));
+          row.append(box, thumb, text);
+          rows.appendChild(row);
+        });
+        const actions = el('div', 'mp-actions');
+        actions.appendChild(go);
+        body.append(rows, cost, actions, msg);
+        sync();
+
+        async function run() {
+          if (simulate) { msg.textContent = 'Preview: nothing is made.'; return; }
+          const ids = list.map(p => p.id).filter(id => picks.has(id));
+          go.disabled = true;
+          rows.querySelectorAll('input').forEach(x => { x.disabled = true; });
+          let made = 0;
+          for (const id of ids) {
+            msg.textContent = `Making draft ${made + 1} of ${ids.length}. This can take a minute each…`;
+            try {
+              await send('POST', `/api/client/products/${encodeURIComponent(id)}/refresh`);
+              made++;
+            } catch (e) {
+              msg.textContent = `${made ? `${made} made. ` : ''}${failText(e, 'Making the updated draft')}`;
+              break;
+            }
+          }
+          if (made) {
+            changed(null);
+            st.filter = 'drafts';
+            if (made === ids.length) {
+              if (ctx.panel) ctx.panel.close();
+              live.textContent = made === 1 ? 'Your updated draft is under Drafts.' : `Your ${made} updated drafts are under Drafts.`;
+            }
+          } else {
+            go.disabled = false;
+            rows.querySelectorAll('input').forEach(x => { x.disabled = false; });
+          }
+        }
+      },
+    });
   }
 
   function renderChips() {
@@ -755,8 +852,7 @@ export async function mount(container, widget, ctx) {
         const changed = p.usages.filter(u => !u.current).map(u => (KIT_NAMES[u.item] || u.item).toLowerCase());
         const note = el('div', 'mp-notice');
         note.appendChild(el('p', null, `Your ${listText(changed)} changed after this product was made. It still prints as it is.`));
-        if (st.consultant) note.appendChild(button('Ask for an updated draft', 'mp-btn mp-btn-small',
-          () => ask(`My ${listText(changed)} changed. Please make an updated draft of my ${p.name.toLowerCase()}.`, p)));
+        if (p.status !== 'RETIRED') note.appendChild(button('Make an updated draft', 'mp-btn mp-btn-small', () => openBrandReview([p])));
         made.appendChild(note);
       }
     }

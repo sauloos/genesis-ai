@@ -19,7 +19,7 @@ import java.util.Map;
 
 /**
  * Runs the product actions the Consultant proposed ({@link ProductConsultantTools}) once the client
- * presses Confirm: make a draft, a round of changes, or discard a draft. Every check runs again
+ * presses Confirm: make a draft, a round of changes, a draft from the current brand, or discard a draft. Every check runs again
  * here through {@link ProductDrafts} (ownership, status, the design allowance), and the template's
  * agent must still be offered to clients. The card then shows the draft and a link to review it in
  * My products ({@code genesis.fulfilment.my-products-url}, opened with {@code ?open=<id>}).
@@ -32,6 +32,7 @@ public class ProductActionHandler implements ConsultantActionHandler {
     static final String CREATE = "create";
     static final String CHANGE = "change";
     static final String DISCARD = "discard";
+    static final String REFRESH = "refresh";
 
     private final ProductDrafts drafts;
     private final PrintTemplateRepository templates;
@@ -71,6 +72,11 @@ public class ProductActionHandler implements ConsultantActionHandler {
                 case CHANGE -> {
                     ProductService.Product p = drafts.change(clientUserId, params.get("productId"), params.get("feedback"));
                     yield review(p, "Here is the new draft of your " + nameOf(p.name()) + ". Accept it or ask for more changes.");
+                }
+                case REFRESH -> {
+                    ProductService.Product p = drafts.refresh(clientUserId, params.get("productId"));
+                    yield review(p, "Here is a new draft of your " + nameOf(p.name()) + " from your current brand. "
+                        + "Accept it, then retire the old one when you no longer need it.");
                 }
                 case DISCARD -> {
                     drafts.discard(clientUserId, params.get("productId"));

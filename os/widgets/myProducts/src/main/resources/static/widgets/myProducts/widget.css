@@ -103,3 +103,12 @@
 @media (max-width: 480px) {
   .mp-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 }
+
+/* Your brand changed */
+.mp-brand-changed { margin-bottom: 12px; }
+.mp-review-list { display: grid; gap: 8px; }
+.mp-review-row { display: grid; grid-template-columns: auto 64px minmax(0, 1fr); align-items: center; gap: 10px; padding: 8px;
+  border: 1px solid var(--theme-card-border); border-radius: 10px; cursor: pointer; }
+.mp-review-row input { width: 18px; height: 18px; margin: 0; }
+.mp-thumb-small { aspect-ratio: 1 / 1; border-radius: 6px; }
+.mp-review-text { display: grid; gap: 2px; min-width: 0; }

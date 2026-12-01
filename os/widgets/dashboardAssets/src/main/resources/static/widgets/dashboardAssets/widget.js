@@ -13,7 +13,10 @@ const FILTERS = [
   { key: 'all', label: 'All' },
   { key: 'designs', label: 'Designs' },
   { key: 'print', label: 'Print & merch' },
+  { key: 'artwork', label: 'Product artwork' },
 ];
+/** Artwork the client made for a product (an asset designed for a template), not the identity itself. */
+const isArtwork = e => e.source === 'asset' && !!e.templateId;
 const REFRESH_TOPICS = ['asset.derived', 'resource.updated', 'order.placed'];
 const POLL_MS = 10000;
 
@@ -341,6 +344,10 @@ function openDrawer(state, entry) {
       const sec = section(root, 'Made from this');
       sec.appendChild(el('p', 'dass-muted', 'Nothing made from this yet.'));
     }
+
+    if (current.source === 'asset' && current.stage !== 'Draft' && !current.locked) {
+      root.appendChild(removeBlock(state, current));
+    }
   }
 
   ctx.panel.open({
@@ -350,6 +357,75 @@ function openDrawer(state, entry) {
       return () => { state.drawerCleanups.splice(0).forEach(off => { try { off(); } catch (_) { /* gone */ } }); };
     },
   });
+}
+
+/**
+ * "Remove from Brand kit" with the delete guard: products that print this item are named first,
+ * and removing then retires them ("Retire N products and remove"). Nothing is deleted: the item
+ * is archived (back under "show all") and retired products can be restored in My products.
+ */
+function removeBlock(state, entry) {
+  const sec = el('section', 'dass-section dass-remove');
+  const row = el('div', 'dass-actions');
+  const note = el('p', 'dass-muted');
+  note.setAttribute('role', 'status');
+  sec.append(row, note);
+  const start = button('Remove from Brand kit', 'dass-btn dass-btn-small', async () => {
+    if (state.simulate) { note.textContent = 'Removing is off in preview.'; return; }
+    start.disabled = true;
+    note.textContent = '';
+    try {
+      const check = await getJson(`/api/client/products/kit-removal/${encodeURIComponent(entry.id)}`);
+      confirmRemove(check && Array.isArray(check.products) ? check.products : []);
+    } catch (err) {
+      note.textContent = (err && err.message) || 'Could not check this right now.';
+      start.disabled = false;
+    }
+  });
+  row.appendChild(start);
+
+  function confirmRemove(products) {
+    row.innerHTML = '';
+    const n = products.length;
+    if (n) {
+      note.textContent = n === 1
+        ? `Your ${products[0].name} uses this. Removing it retires that product too. You can restore it in My products.`
+        : `${n} of your products use this: ${products.map(p => p.name).join(', ')}. Removing it retires them too. You can restore them in My products.`;
+    } else {
+      note.textContent = 'It is hidden from your Brand kit. Turn on "show all" to see it again.';
+    }
+    const go = button(n ? `Retire ${n} product${n === 1 ? '' : 's'} and remove` : 'Remove', 'dass-btn dass-btn-small dass-btn-danger', async () => {
+      go.disabled = true;
+      cancel.disabled = true;
+      try {
+        const q = n ? `?retireProducts=true&expected=${n}` : '';
+        const res = await fetch(`/api/client/products/kit-removal/${encodeURIComponent(entry.id)}${q}`,
+          { method: 'POST', headers: HEADERS, credentials: 'same-origin' });
+        if (!res.ok) {
+          let msg = 'Could not remove this right now.';
+          try { const j = await res.json(); if (j && (j.message || j.error)) msg = j.message || j.error; } catch (_) { /* plain */ }
+          throw new Error(msg);
+        }
+        row.innerHTML = '';
+        note.textContent = n ? `Removed, and ${n} product${n === 1 ? '' : 's'} retired.` : 'Removed from your Brand kit.';
+        if (state.ctx.bus) state.ctx.bus.emit('resource.updated', { assetId: entry.id, removed: true });
+        await load(state, false);
+        if (state.ctx.panel && state.ctx.panel.isOpen && state.ctx.panel.isOpen()) setTimeout(() => state.ctx.panel.close(), 1200);
+      } catch (err) {
+        note.textContent = err.message;
+        go.disabled = false;
+        cancel.disabled = false;
+      }
+    });
+    const cancel = button('Keep it', 'dass-btn dass-btn-small', () => {
+      row.innerHTML = '';
+      note.textContent = '';
+      start.disabled = false;
+      row.appendChild(start);
+    });
+    row.append(go, cancel);
+  }
+  return sec;
 }
 
 function section(root, heading) {
@@ -1177,6 +1253,7 @@ function visible(state) {
   return state.data.entries.filter(e => {
     if (state.filter === 'designs' && e.group !== 'design') return false;
     if (state.filter === 'print' && e.group !== 'print') return false;
+    if (state.filter === 'artwork' && !isArtwork(e)) return false;
     return true;
   });
 }
@@ -1207,8 +1284,11 @@ function renderView(state) {
 
   const groups = new Set(state.data.entries.map(e => e.group));
   const filters = root.querySelector('.dass-filters');
-  filters.hidden = !(groups.has('design') && groups.has('print'));
-  if (filters.hidden && state.filter !== 'all') { state.filter = 'all'; renderView(state); return; }
+  const hasArtwork = state.data.entries.some(isArtwork);
+  filters.hidden = !(groups.has('design') && groups.has('print')) && !hasArtwork;
+  const artworkBtn = filters.querySelector('.dass-filter[data-key="artwork"]');
+  if (artworkBtn) artworkBtn.hidden = !hasArtwork;
+  if ((filters.hidden || (state.filter === 'artwork' && !hasArtwork)) && state.filter !== 'all') { state.filter = 'all'; renderView(state); return; }
   root.querySelectorAll('.dass-filter').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.key === state.filter)));
 
   const grid = root.querySelector('.dass-grid');
@@ -1217,7 +1297,7 @@ function renderView(state) {
   state.shown = shown;
   shown.forEach(e => grid.appendChild(buildCard(state, e)));
   // Colours, type and voice sit with the designs: after the logo and the book, before print.
-  if (state.filter !== 'print' && (!state.stage || state.stage === 'Design')) {
+  if (state.filter !== 'print' && state.filter !== 'artwork' && (!state.stage || state.stage === 'Design')) {
     const tiles = identityTiles(state.data.identity, identityOpts(state));
     const firstPrint = Array.from(grid.children).find((n, i) => shown[i] && shown[i].group === 'print');
     tiles.forEach(t => grid.insertBefore(t, firstPrint || null));

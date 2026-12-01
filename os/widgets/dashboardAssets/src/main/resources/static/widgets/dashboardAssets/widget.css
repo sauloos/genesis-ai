@@ -283,3 +283,6 @@
 @media (max-width: 420px) { .dass-logo-grid { grid-template-columns: minmax(0, 1fr); } }
 
 .dass-used-on { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.dass-remove { border-top: 1px solid color-mix(in srgb, var(--theme-text-primary) 12%, transparent); padding-top: 12px; }
+.dass-btn-danger { border-color: var(--theme-danger); color: var(--theme-danger); }
+.dass-btn-danger:hover { border-color: var(--theme-danger); background: color-mix(in srgb, var(--theme-danger) 8%, transparent); }

@@ -128,5 +128,24 @@ the layout engine, product photos, pricing, starter kits and print orders alread
 7. **Lifecycle** (Lifecycle): delete guard with "Retire N products and delete" (ordered artwork
    archived, never deleted); "Your logo changed" review that makes drafts; "Product artwork"
    filter in the Brand kit.
+   - *As built (2026-12-01):*
+     - `KitItemRemoval` (os/fulfilment) backs `GET` / `POST /api/client/products/kit-removal/{assetId}`.
+       The check lists the live products whose artwork is the item or was made from it.
+       - Removing an item products use is refused (409) unless the call says `retireProducts=true`
+         with the `expected` count the client was shown, so a stale screen changes nothing.
+       - Removal archives the item and retires the products. Nothing is deleted: the item is back
+         under "show all" and the products under "Show retired products". Draft artwork is refused
+         (discard the draft instead).
+     - In the Brand kit drawer, "Remove from Brand kit" names the products first, then offers
+       "Retire N products and remove".
+     - "Your brand changed": `ProductDrafts.refresh` (`POST /api/client/products/{id}/refresh`) makes
+       a new draft of the product from the current brand, with the same content and colour. It uses one
+       design, and the old product is untouched (it may be ordered).
+       - myProducts shows a banner when products are out of date. Its review panel lists them with
+         checkboxes, capped at the designs left, and "Make N updated drafts". The drawer's
+         out-of-date notice has "Make an updated draft".
+       - The Consultant gets `refresh_product`, proposed with the cost like the other tools.
+     - The Brand kit gained a "Product artwork" filter: assets designed for a template. It shows only
+       when there are some.
 
 Connectors: products and kit items are exposed as REST + MCP like the library today.

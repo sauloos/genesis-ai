@@ -33,12 +33,15 @@ public class ClientProductController {
     private final ProductService products;
     private final ProductIdeas ideas;
     private final ProductDrafts drafts;
+    private final KitItemRemoval removal;
     private final ClientAuthHelper clientAuth;
 
-    public ClientProductController(ProductService products, ProductIdeas ideas, ProductDrafts drafts, ClientAuthHelper clientAuth) {
+    public ClientProductController(ProductService products, ProductIdeas ideas, ProductDrafts drafts, KitItemRemoval removal,
+                                   ClientAuthHelper clientAuth) {
         this.products = products;
         this.ideas = ideas;
         this.drafts = drafts;
+        this.removal = removal;
         this.clientAuth = clientAuth;
     }
 
@@ -110,6 +113,25 @@ public class ClientProductController {
     public UsedIn usedIn(@RequestParam String item, HttpServletRequest req) {
         List<String> ids = products.usedIn(clientId(req), item);
         return new UsedIn(item, ids.size(), ids);
+    }
+
+    /** "Your brand changed": a new draft of this product from the current brand; the old one stays. */
+    @PostMapping("/{id}/refresh")
+    public ProductService.Product refresh(@PathVariable String id, HttpServletRequest req) {
+        return drafts.refresh(clientId(req), id);
+    }
+
+    /** The delete guard: which live products print this Brand kit item. */
+    @GetMapping("/kit-removal/{assetId}")
+    public KitItemRemoval.Check removalCheck(@PathVariable String assetId, HttpServletRequest req) {
+        return removal.check(clientId(req), assetId);
+    }
+
+    /** Removes (archives) a Brand kit item; products using it are retired only with retireProducts=true. */
+    @PostMapping("/kit-removal/{assetId}")
+    public KitItemRemoval.Check remove(@PathVariable String assetId, @RequestParam(defaultValue = "false") boolean retireProducts,
+                                       @RequestParam(required = false) Integer expected, HttpServletRequest req) {
+        return removal.remove(clientId(req), assetId, retireProducts, expected);
     }
 
     @GetMapping("/usage-counts")

@@ -123,6 +123,37 @@ class ProductDraftsTest {
     }
 
     @Test
+    void aRefreshIsANewDraftFromTheCurrentBrandAndLeavesTheOldProductAlone() {
+        designs("a2");
+        ClientResource old = resource("r-old", ClientResource.ORDERED, "a-old");
+        Map<String, Object> content = Map.of("headline", "Hello");
+        when(resources.contentOf("c1", old)).thenReturn(content);
+        when(products.get("c1", "r-old")).thenReturn(new ProductService.Product("r-old", "Logo tee", "t-tee", "T-shirt",
+            "apparel", "ORDERED", "ORDERED", "a-old", List.of("front"), List.of(), null, List.of(), Map.of("colour", "Navy"), 0,
+            List.of(), true, null, java.time.Instant.now(), java.time.Instant.now()));
+        ClientResource fresh = resource("r-new", ClientResource.DRAFT, null);
+        when(resources.createFromTemplate("c1", "t-tee")).thenReturn(fresh);
+        when(resources.replaceArtwork("c1", "r-new", "a2")).thenReturn(fresh);
+
+        drafts.refresh("c1", "r-old");
+
+        InOrder order = inOrder(resources, generation);
+        order.verify(resources).requireDesignRound("c1");
+        order.verify(generation).designForTemplate(tee, "c1", null, ProductDrafts.REFRESH_FEEDBACK, content);
+        verify(resources).setOptions("c1", "r-new", Map.of("colour", "Navy"));
+        verify(resources, never()).replaceArtwork(eq("c1"), eq("r-old"), anyString());
+        assertEquals(ClientAsset.STAGE_DRAFT, stored.get("a2").getStage());
+    }
+
+    @Test
+    void aRetiredProductIsNotRefreshed() {
+        ClientResource old = resource("r-old", ClientResource.ORDERED, "a-old");
+        old.setRetiredAt(java.time.Instant.now());
+        assertThrows(OrderException.class, () -> drafts.refresh("c1", "r-old"));
+        verify(resources, never()).requireDesignRound(any());
+    }
+
+    @Test
     void noDesignWhenTheAllowanceIsSpent() {
         doThrow(new OrderException(429, "used")).when(resources).requireDesignRound("c1");
         OrderException e = assertThrows(OrderException.class, () -> drafts.create("c1", "t-tee", null, "x"));
