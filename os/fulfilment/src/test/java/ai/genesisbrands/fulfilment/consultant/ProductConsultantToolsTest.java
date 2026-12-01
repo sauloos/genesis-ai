@@ -1,0 +1,146 @@
+package ai.genesisbrands.fulfilment.consultant;
+
+import ai.genesisbrands.fulfilment.DesignAllowance;
+import ai.genesisbrands.fulfilment.PrintTemplate;
+import ai.genesisbrands.fulfilment.PrintTemplateRepository;
+import ai.genesisbrands.fulfilment.orders.OrderException;
+import ai.genesisbrands.fulfilment.products.ProductDrafts;
+import ai.genesisbrands.fulfilment.products.ProductService;
+import ai.genesisbrands.fulfilment.resources.ResourceService;
+import ai.genesisbrands.service.AgentCatalogService;
+import ai.genesisbrands.service.ConsultantActionHandler;
+import ai.genesisbrands.service.ConsultantActions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@SuppressWarnings("unchecked")
+class ProductConsultantToolsTest {
+
+    private final ProductService products = mock(ProductService.class);
+    private final ProductDrafts drafts = mock(ProductDrafts.class);
+    private final ResourceService resources = mock(ResourceService.class);
+    private final PrintTemplateRepository templates = mock(PrintTemplateRepository.class);
+    private final AgentCatalogService catalog = mock(AgentCatalogService.class);
+    private final ConsultantActions actions = mock(ConsultantActions.class);
+    private ProductConsultantTools tools;
+
+    @BeforeEach
+    void setUp() {
+        ObjectProvider<ConsultantActions> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(actions);
+        tools = new ProductConsultantTools(products, drafts, resources, templates, catalog, provider);
+        PrintTemplate tee = new PrintTemplate();
+        tee.setId("t-tee");
+        tee.setName("T-shirt");
+        tee.setProducedBy("merch-graphics");
+        when(templates.findById("t-tee")).thenReturn(Optional.of(tee));
+        when(drafts.setup("c1", "t-tee")).thenReturn(new ProductDrafts.Setup("t-tee", "T-shirt", "apparel", null, List.of(),
+            List.of(), true, 4L, 5));
+    }
+
+    private static ProductService.Product product(String id, String status, String workflow) {
+        return new ProductService.Product(id, "Logo tee", "t-tee", "T-shirt", "apparel", status, workflow, "a1", List.of("front"),
+            List.of(), "/api/client/library/assets/a1/preview", List.of("/api/client/library/assets/a1/mockups/t-tee/p1?v=1"),
+            Map.of(), 0, List.of(), false, null, Instant.now(), Instant.now());
+    }
+
+    @Test
+    void createIsOnlyProposedWithTheCostAndTheClientsWords() {
+        when(resources.allowance("c1")).thenReturn(Optional.of(new DesignAllowance.Allowance(4, 5, true)));
+        Object reply = tools.proposeCreate("c1", new ProductConsultantTools.CreateInput("t-tee", "Black", " small chest logo "));
+
+        ArgumentCaptor<ConsultantActions.Proposal> p = ArgumentCaptor.forClass(ConsultantActions.Proposal.class);
+        verify(actions).propose(eq("c1"), p.capture());
+        assertEquals("product", p.getValue().type());
+        assertEquals("Uses 1 of your 4 designs left this month", p.getValue().cost());
+        assertNull(p.getValue().blockedReason());
+        assertEquals(Map.of("op", "create", "templateId", "t-tee", "colour", "Black", "instructions", "small chest logo"),
+            p.getValue().params());
+        verify(drafts, never()).create(any(), any(), any(), any());
+        assertTrue(reply.toString().contains("press Confirm"));
+    }
+
+    @Test
+    void aSpentAllowanceShowsWhyInsteadOfConfirm() {
+        when(resources.allowance("c1")).thenReturn(Optional.of(new DesignAllowance.Allowance(0, 5, true)));
+        tools.proposeCreate("c1", new ProductConsultantTools.CreateInput("t-tee", null, null));
+        ArgumentCaptor<ConsultantActions.Proposal> p = ArgumentCaptor.forClass(ConsultantActions.Proposal.class);
+        verify(actions).propose(eq("c1"), p.capture());
+        assertEquals("You have used all 5 designs for this month. They reset next month.", p.getValue().blockedReason());
+    }
+
+    @Test
+    void aTemplateWhoseAgentIsNotOfferedIsRefused() {
+        doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND)).when(catalog).requireAvailableForCustomerTools("merch-graphics");
+        assertThrows(ResponseStatusException.class,
+            () -> tools.proposeCreate("c1", new ProductConsultantTools.CreateInput("t-tee", null, null)));
+        verify(actions, never()).propose(any(), any());
+    }
+
+    @Test
+    void changesNeedFeedbackAndAnUnorderedProduct() {
+        assertThrows(OrderException.class, () -> tools.proposeChange("c1", new ProductConsultantTools.ChangeInput("r1", " ")));
+        when(products.get("c1", "r1")).thenReturn(product("r1", "ORDERED", "ORDERED"));
+        assertThrows(OrderException.class, () -> tools.proposeChange("c1", new ProductConsultantTools.ChangeInput("r1", "bigger")));
+        verify(actions, never()).propose(any(), any());
+    }
+
+    @Test
+    void acceptingNeedsTheClientsOwnWords() {
+        assertThrows(OrderException.class, () -> tools.accept("c1", new ProductConsultantTools.AcceptInput("r1", "  ")));
+        verify(drafts, never()).accept(any(), any());
+        when(drafts.accept("c1", "r1")).thenReturn(product("r1", "READY", "PROOF_READY"));
+        assertEquals("READY", ((Map<String, Object>) tools.accept("c1", new ProductConsultantTools.AcceptInput("r1", "yes, love it"))).get("status"));
+    }
+
+    @Test
+    void onlyADraftCanBeProposedForDiscarding() {
+        when(products.get("c1", "r1")).thenReturn(product("r1", "READY", "PROOF_READY"));
+        assertThrows(OrderException.class, () -> tools.proposeDiscard("c1", new ProductConsultantTools.ProductInput("r1")));
+        verify(actions, never()).propose(any(), any());
+    }
+
+    @Test
+    void confirmingMakesTheDraftAndLinksToItsReview() {
+        ProductActionHandler handler = new ProductActionHandler(drafts, templates, catalog, "/live/home");
+        when(drafts.create("c1", "t-tee", "Black", "small")).thenReturn(product("r1", "DRAFT", "DRAFT"));
+        ConsultantActionHandler.Done done = handler.complete("c1",
+            Map.of("op", "create", "templateId", "t-tee", "colour", "Black", "instructions", "small"));
+        verify(catalog).requireAvailableForCustomerTools("merch-graphics");
+        assertEquals("/live/home?open=r1", done.url());
+        assertEquals("Review the draft", done.label());
+        assertEquals("/api/client/library/assets/a1/mockups/t-tee/p1?v=1", done.imageUrl());
+    }
+
+    @Test
+    void refusalsAtConfirmTimeBecomeTheCardsMessage() {
+        ProductActionHandler handler = new ProductActionHandler(drafts, templates, catalog, "/live/home");
+        when(drafts.change(eq("c1"), eq("r1"), anyString())).thenThrow(new OrderException(429, "No designs left this month."));
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+            () -> handler.complete("c1", Map.of("op", "change", "productId", "r1", "feedback", "bigger")));
+        assertEquals(429, e.getStatusCode().value());
+        assertEquals("No designs left this month.", e.getReason());
+    }
+}

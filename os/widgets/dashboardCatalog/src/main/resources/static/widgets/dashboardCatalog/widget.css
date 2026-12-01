@@ -30,6 +30,13 @@
 .dcat-name { font-size: 13px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .dcat-size { font-size: 11px; color: var(--theme-text-muted); }
 .dcat-price { font-size: 12px; font-weight: 600; min-height: 1em; }
+.dcat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 10px 10px; margin-top: auto; }
+.dcat-owned { width: 100%; font-size: 11px; font-weight: 700; color: var(--theme-success); }
+.dcat-btn { font: inherit; font-size: 12px; font-weight: 600; min-height: 36px; padding: 6px 10px; cursor: pointer; border-radius: 8px;
+  color: var(--theme-body-bg); background: var(--theme-text-primary); border: 1px solid var(--theme-text-primary); }
+.dcat-btn-quiet { color: var(--theme-text-primary); background: none; border-color: var(--theme-card-border); }
+.dcat-btn:hover { opacity: 0.9; }
+.dcat-btn:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
 .dcat-studio { min-width: 0; }
 .dcat-soon { margin: 14px 0 0; padding: 12px 14px; font-size: 13px; line-height: 1.5; color: var(--theme-text-muted);
   border: 1px dashed var(--theme-card-border); border-radius: 10px; }

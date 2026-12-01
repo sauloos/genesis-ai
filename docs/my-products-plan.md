@@ -98,6 +98,33 @@ the layout engine, product photos, pricing, starter kits and print orders alread
 6. **Entry points** (EntryPoints): "Use it on…" from any kit item, "Make it mine" from the catalogue,
    Consultant `create_product` / `change_product` tools with an inline draft card,
    product and template context chips in the Consultant.
+   - *As built (2026-12-01):*
+     - Consultant tools `list_products`, `create_product`, `change_product`, `accept_product`
+       and `discard_product` (`ProductConsultantTools`, os/fulfilment) live in the fulfilment
+       module, so the core consultant knows nothing about products.
+       - Create, change and discard are only proposed. The card shows the cost ("Uses 1 of your
+         N designs left this month", or why it is blocked), and `ProductActionHandler` runs the
+         action on Confirm with every check repeated.
+       - Accepting needs the client's own words.
+       - The template's agent must pass `requireAvailableForCustomerTools`.
+     - Generic inline result: `ConsultantActionHandler.complete()` returns `Done(message, url,
+       label, imageUrl)`, and the card shows the picture and a "Review the draft" link. Same-origin
+       paths only (`ConsultantActions.local`). The link URL is
+       `genesis.fulfilment.my-products-url` (default `/live/home`) plus `?open=<id>`.
+     - Chat bus events: `consultant.action.done` {type, status} and `consultant.link`
+       {url, handled}. myProducts opens a same-page `?open=` link in place and reloads the shelf
+       after a product card.
+     - The `dashboardCatalog` cards offer "Make it mine" and, when the client has one, "You have
+       this · Open yours".
+       - These emit `product.create` / `product.open`. myProducts answers them and
+         `product.available`.
+       - Otherwise the cards go to the `myProductsUrl` config with `?make=` / `?open=`, which
+         myProducts reads on mount.
+       - New config: `myProductsUrl`, `instructions`.
+     - In the Brand kit, "Use it on…" opens the catalogue in product mode with "Use my <item>."
+       as the starting instruction. A logo also lists the products using it (`used-in`). Without
+       the shelf on the page, it keeps the studio path.
+     - The myProducts "Ask …" buttons pass the product's artwork as the Consultant's asset chip.
 7. **Lifecycle** (Lifecycle): delete guard with "Retire N products and delete" (ordered artwork
    archived, never deleted); "Your logo changed" review that makes drafts; "Product artwork"
    filter in the Brand kit.

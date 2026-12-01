@@ -281,3 +281,5 @@
 .dass-logo-main { color: var(--theme-success); background: color-mix(in srgb, var(--theme-success) 14%, transparent); }
 .dass-logo-rules { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45; }
 @media (max-width: 420px) { .dass-logo-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.dass-used-on { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }

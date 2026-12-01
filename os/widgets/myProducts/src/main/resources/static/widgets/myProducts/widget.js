@@ -4,7 +4,12 @@
 //   drawer -> photos and sides, artwork per side, what it was made from, order (resourceStudio)
 // Backed by /api/client/products and /api/client/resources (os/fulfilment). Ordering mounts the
 // resourceStudio widget in the drawer through ctx.mountWidget, never imports it. Listens for bus
-// `resource.updated` / `order.placed`; "Ask about this" emits `consultant.open` with a prompt.
+// `resource.updated` / `order.placed`; "Ask about this" emits `consultant.open` with a prompt and
+// the product's artwork as the asset. Answers 'product.available' {available}, 'product.create'
+// {templateId, name} and 'product.open' {id} (sets handled), and opens ?make=<templateId> or
+// ?open=<productId> on mount, so the catalogue and Consultant cards can send clients here.
+// A Consultant card link to this page's ?open= opens the product in place ('consultant.link');
+// a confirmed product card ('consultant.action.done', type product) reloads the shelf.
 // Simulate mode (admin preview) shows sample products and sends nothing.
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 
@@ -149,9 +154,10 @@ export async function mount(container, widget, ctx) {
     ctx.bus.emit('consultant.available', probe);
     st.consultant = !!probe.available;
   }
-  const ask = prompt => {
+  const ask = (prompt, p) => {
     if (!ctx.bus) return;
     const payload = { handled: false, prompt };
+    if (p && p.artworkAssetId) payload.asset = { id: p.artworkAssetId, label: p.name };
     ctx.bus.emit('consultant.open', payload);
     if (!payload.handled) live.textContent = 'The Consultant is not available on this page.';
   };
@@ -354,10 +360,10 @@ export async function mount(container, widget, ctx) {
     { label: 'Bold wordmark', text: 'The brand name large and bold in the headline font.' },
   ];
 
-  // Opens the drawer. `start` is { templateId, name } for a new product, or { product } to review a draft.
+  // Opens the drawer. `start` is { templateId, name, instructions? } for a new product, or { product } to review a draft.
   function createFlow(start) {
     if (!ctx.panel) return;
-    const flow = { step: 1, setup: null, colour: null, instructions: '', product: start.product || null, busy: false };
+    const flow = { step: 1, setup: null, colour: null, instructions: start.instructions || '', product: start.product || null, busy: false };
     ctx.panel.open({
       title: start.product ? start.product.name : 'New product',
       mount(body) {
@@ -750,7 +756,7 @@ export async function mount(container, widget, ctx) {
         const note = el('div', 'mp-notice');
         note.appendChild(el('p', null, `Your ${listText(changed)} changed after this product was made. It still prints as it is.`));
         if (st.consultant) note.appendChild(button('Ask for an updated draft', 'mp-btn mp-btn-small',
-          () => ask(`My ${listText(changed)} changed. Please make an updated draft of my ${p.name.toLowerCase()}.`)));
+          () => ask(`My ${listText(changed)} changed. Please make an updated draft of my ${p.name.toLowerCase()}.`, p)));
         made.appendChild(note);
       }
     }
@@ -773,8 +779,8 @@ export async function mount(container, widget, ctx) {
     orderBtn.hidden = p.status === 'RETIRED' || !ctx.mountWidget;
     actions.appendChild(orderBtn);
     if (st.consultant && p.status !== 'RETIRED') {
-      actions.appendChild(button('Ask about this', 'mp-btn', () => ask(`About my ${p.name.toLowerCase()}: `)));
-      actions.appendChild(button('Ask for changes', 'mp-btn', () => ask(`Please change my ${p.name.toLowerCase()}: `)));
+      actions.appendChild(button('Ask about this', 'mp-btn', () => ask(`About my ${p.name.toLowerCase()}: `, p)));
+      actions.appendChild(button('Ask for changes', 'mp-btn', () => ask(`Please change my ${p.name.toLowerCase()}: `, p)));
     }
     const msg = el('p', 'mp-muted');
     msg.setAttribute('role', 'status');
@@ -810,10 +816,74 @@ export async function mount(container, widget, ctx) {
   if (ctx.bus) {
     offs.push(ctx.bus.on('resource.updated', e => { if (!(e && e.simulated)) load(); }));
     offs.push(ctx.bus.on('order.placed', () => load()));
+    offs.push(ctx.bus.on('consultant.ready', e => { if (e && e.available && !st.consultant) { st.consultant = true; } }));
+    offs.push(ctx.bus.on('product.available', e => { if (e && ctx.panel) e.available = true; }));
+    offs.push(ctx.bus.on('product.create', e => {
+      if (!e || e.handled || !e.templateId || !ctx.panel) return;
+      e.handled = true;
+      createFlow({ templateId: String(e.templateId), name: e.name ? String(e.name) : '',
+        instructions: typeof e.instructions === 'string' ? e.instructions.slice(0, 500) : '' });
+    }));
+    offs.push(ctx.bus.on('product.open', e => {
+      if (!e || e.handled || !e.id || !ctx.panel) return;
+      e.handled = true;
+      openById(String(e.id));
+    }));
+    offs.push(ctx.bus.on('consultant.link', e => {
+      if (!e || e.handled || typeof e.url !== 'string' || !ctx.panel) return;
+      const id = ownOpenParam(e.url);
+      if (!id) return;
+      e.handled = true;
+      if (ctx.panel.isOpen && ctx.panel.isOpen()) ctx.panel.close();
+      openById(id, true);
+    }));
+    offs.push(ctx.bus.on('consultant.action.done', e => {
+      if (e && e.type === 'product' && !simulate) load();
+    }));
+    ctx.bus.emit('product.ready', { available: !!ctx.panel });
+  }
+
+  // A link to this same page with ?open=<id>: the product id, else null.
+  function ownOpenParam(url) {
+    try {
+      const u = new URL(url, location.href);
+      if (u.origin !== location.origin || u.pathname !== location.pathname) return null;
+      return u.searchParams.get('open');
+    } catch (_) { return null; }
+  }
+
+  // Opens a product by id, reloading first when it is not on the shelf yet (just made elsewhere).
+  async function openById(id, fresh) {
+    let p = [...st.products, ...st.retired].find(x => x.id === id);
+    if (!p || fresh) {
+      await load();
+      p = [...st.products, ...st.retired].find(x => x.id === id);
+    }
+    if (p) openProduct(p);
+    else live.textContent = 'That product is no longer on your shelf.';
+  }
+
+  // ?make=<templateId> starts a product; ?open=<productId> opens one. Both are removed from the
+  // address afterwards so a reload does not reopen the drawer.
+  function fromAddress() {
+    let params;
+    try { params = new URLSearchParams(location.search); } catch (_) { return; }
+    const make = params.get('make');
+    const open = params.get('open');
+    if (!make && !open) return;
+    try {
+      const u = new URL(location.href);
+      u.searchParams.delete('make');
+      u.searchParams.delete('open');
+      history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    } catch (_) { /* the drawer still opens */ }
+    if (open) openById(open);
+    else if (make && ctx.panel) createFlow({ templateId: make, name: '' });
   }
 
   render();
   await load();
+  if (!simulate) fromAddress();
   return () => { offs.forEach(off => { if (typeof off === 'function') off(); }); images.clear(); };
 }
 

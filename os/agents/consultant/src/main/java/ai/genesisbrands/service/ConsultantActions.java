@@ -51,10 +51,12 @@ public class ConsultantActions {
 
     /** The card, as the chat renders it. */
     public record Card(String id, String type, String title, String detail, String cost, String blockedReason,
-                       String actionUrl, String actionLabel, String status, String resultMessage, Instant createdAt) {
+                       String actionUrl, String actionLabel, String status, String resultMessage,
+                       String resultUrl, String resultLabel, String resultImageUrl, Instant createdAt) {
         static Card of(ConsultantAction a) {
             return new Card(a.getId(), a.getType(), a.getTitle(), a.getDetail(), a.getCost(), a.getBlockedReason(),
-                a.getActionUrl(), a.getActionLabel(), a.getStatus(), a.getResultMessage(), a.getCreatedAt());
+                a.getActionUrl(), a.getActionLabel(), a.getStatus(), a.getResultMessage(),
+                a.getResultUrl(), a.getResultLabel(), a.getResultImageUrl(), a.getCreatedAt());
         }
     }
 
@@ -115,9 +117,14 @@ public class ConsultantActions {
         }
         ConsultantActionHandler handler = handlers.get(a.getType());
         try {
-            String message = handler.perform(clientUserId, read(a.getParamsJson()));
+            ConsultantActionHandler.Done done = handler.complete(clientUserId, read(a.getParamsJson()));
             a.setStatus(ConsultantAction.CONFIRMED);
-            a.setResultMessage(message);
+            a.setResultMessage(done == null ? null : done.message());
+            if (done != null) {
+                a.setResultUrl(local(done.url()));
+                a.setResultLabel(done.url() == null ? null : done.label());
+                a.setResultImageUrl(local(done.imageUrl()));
+            }
         } catch (ResponseStatusException e) {
             a.setStatus(ConsultantAction.FAILED);
             a.setResultMessage(e.getReason() != null ? e.getReason() : "That did not work. Please try again.");
@@ -136,6 +143,12 @@ public class ConsultantActions {
         }
         a.setStatus(ConsultantAction.DECLINED);
         return Card.of(a);
+    }
+
+    /** Only same-origin paths reach the card ("/..." but not "//host"); anything else is dropped. */
+    static String local(String url) {
+        if (url == null || !url.startsWith("/") || url.startsWith("//") || url.startsWith("/\\")) return null;
+        return url;
     }
 
     private ConsultantAction owned(String clientUserId, String id) {

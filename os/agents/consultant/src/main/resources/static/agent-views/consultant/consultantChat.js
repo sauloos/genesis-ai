@@ -72,7 +72,11 @@ async function postAction(id, verb) {
 
 // A card for an action the Consultant proposed (e.g. a regeneration). Only the client's click
 // runs it; the server re-checks ownership and quota on confirm and runs it once.
-function buildActionCard(action) {
+// After a successful confirm the card can show what was made (resultImageUrl) and a next step
+// (resultUrl/resultLabel). The page hears 'consultant.action.done' {type, status}; following the
+// link first emits 'consultant.link' {url, handled}, so a widget already on the page can open the
+// result in place (it sets handled) instead of the browser navigating.
+function buildActionCard(action, bus) {
   const card = document.createElement('div');
   card.className = 'cc-action';
   card.dataset.actionId = action.id;
@@ -107,11 +111,15 @@ function buildActionCard(action) {
   };
   const answer = async (verb, btn) => {
     row.querySelectorAll('button').forEach(b => { b.disabled = true; });
-    btn.textContent = verb === 'confirm' ? 'Starting…' : 'Closing…';
+    btn.textContent = verb === 'confirm' ? 'Working on it…' : 'Closing…';
     try {
       const result = await postAction(action.id, verb);
       if (verb === 'decline') settle('Okay, nothing was changed.');
-      else settle(result.resultMessage || 'Started.', result.status === 'FAILED');
+      else {
+        settle(result.resultMessage || 'Started.', result.status === 'FAILED');
+        if (result.status !== 'FAILED') showResult(card, result, bus);
+        if (bus) bus.emit('consultant.action.done', { type: action.type, status: result.status });
+      }
     } catch (err) {
       settle(err.status === 409 ? 'This request was already answered or has expired. Ask again if you still want it.'
         : 'That did not work. Please try again.', true);
@@ -150,6 +158,34 @@ function buildActionCard(action) {
   }
   card.append(row, status);
   return card;
+}
+
+function showResult(card, result, bus) {
+  if (result.resultImageUrl) {
+    const img = document.createElement('img');
+    img.className = 'cc-action-image';
+    img.src = result.resultImageUrl;
+    img.alt = result.resultLabel ? `Preview: ${result.resultLabel}` : 'Preview of the result';
+    img.loading = 'lazy';
+    img.onerror = () => img.remove();
+    card.appendChild(img);
+  }
+  if (result.resultUrl) {
+    const next = document.createElement('div');
+    next.className = 'cc-action-row';
+    const link = document.createElement('a');
+    link.className = 'cc-action-btn cc-action-primary';
+    link.href = result.resultUrl;
+    link.textContent = result.resultLabel || 'Open it';
+    link.onclick = (e) => {
+      if (!bus) return;
+      const p = { url: result.resultUrl, handled: false };
+      bus.emit('consultant.link', p);
+      if (p.handled) e.preventDefault();
+    };
+    next.appendChild(link);
+    card.appendChild(next);
+  }
 }
 
 function appendMessage(list, role, text) {
@@ -291,7 +327,7 @@ export async function mountConsultantChat(container, options = {}, ctx = {}) {
     actions.forEach(a => {
       if (!a || !a.id || list.querySelector(`[data-action-id="${CSS.escape(a.id)}"]`)) return;
       list.querySelector('.cc-empty')?.remove();
-      list.appendChild(buildActionCard(a));
+      list.appendChild(buildActionCard(a, ctx.bus));
     });
     list.scrollTop = list.scrollHeight;
   }

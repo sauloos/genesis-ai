@@ -62,6 +62,13 @@ public class ConsultantAction {
     @Column(columnDefinition = "TEXT")
     private String resultMessage;
 
+    /** After a successful run: a next step for the client, and a picture of what was made. */
+    @Column(columnDefinition = "TEXT")
+    private String resultUrl;
+    private String resultLabel;
+    @Column(columnDefinition = "TEXT")
+    private String resultImageUrl;
+
     @Column(nullable = false)
     private Instant createdAt;
 

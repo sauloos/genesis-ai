@@ -1,0 +1,96 @@
+package ai.genesisbrands.fulfilment.consultant;
+
+import ai.genesisbrands.fulfilment.PrintTemplate;
+import ai.genesisbrands.fulfilment.PrintTemplateRepository;
+import ai.genesisbrands.fulfilment.orders.OrderException;
+import ai.genesisbrands.fulfilment.products.ProductDrafts;
+import ai.genesisbrands.fulfilment.products.ProductService;
+import ai.genesisbrands.service.AgentCatalogService;
+import ai.genesisbrands.service.ConsultantActionHandler;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+
+/**
+ * Runs the product actions the Consultant proposed ({@link ProductConsultantTools}) once the client
+ * presses Confirm: make a draft, a round of changes, or discard a draft. Every check runs again
+ * here through {@link ProductDrafts} (ownership, status, the design allowance), and the template's
+ * agent must still be offered to clients. The card then shows the draft and a link to review it in
+ * My products ({@code genesis.fulfilment.my-products-url}, opened with {@code ?open=<id>}).
+ */
+@Component
+@ConditionalOnClass(name = "ai.genesisbrands.service.ConsultantActionHandler")
+public class ProductActionHandler implements ConsultantActionHandler {
+
+    public static final String TYPE = "product";
+    static final String CREATE = "create";
+    static final String CHANGE = "change";
+    static final String DISCARD = "discard";
+
+    private final ProductDrafts drafts;
+    private final PrintTemplateRepository templates;
+    private final AgentCatalogService catalog;
+    private final String productsUrl;
+
+    public ProductActionHandler(ProductDrafts drafts, PrintTemplateRepository templates, AgentCatalogService catalog,
+                                @Value("${genesis.fulfilment.my-products-url:/live/home}") String productsUrl) {
+        this.drafts = drafts;
+        this.templates = templates;
+        this.catalog = catalog;
+        this.productsUrl = productsUrl == null || productsUrl.isBlank() ? null : productsUrl.trim();
+    }
+
+    @Override
+    public String type() {
+        return TYPE;
+    }
+
+    @Override
+    public String perform(String clientUserId, Map<String, String> params) {
+        return complete(clientUserId, params).message();
+    }
+
+    @Override
+    public Done complete(String clientUserId, Map<String, String> params) {
+        String op = params.getOrDefault("op", "");
+        try {
+            return switch (op) {
+                case CREATE -> {
+                    String templateId = params.get("templateId");
+                    templates.findById(templateId == null ? "" : templateId).map(PrintTemplate::getProducedBy)
+                        .filter(a -> !a.isBlank()).ifPresent(catalog::requireAvailableForCustomerTools);
+                    ProductService.Product p = drafts.create(clientUserId, templateId, params.get("colour"), params.get("instructions"));
+                    yield review(p, "Your draft " + nameOf(p.name()) + " is ready. Look it over, then accept it or ask me for changes.");
+                }
+                case CHANGE -> {
+                    ProductService.Product p = drafts.change(clientUserId, params.get("productId"), params.get("feedback"));
+                    yield review(p, "Here is the new draft of your " + nameOf(p.name()) + ". Accept it or ask for more changes.");
+                }
+                case DISCARD -> {
+                    drafts.discard(clientUserId, params.get("productId"));
+                    yield Done.of("The draft was discarded.");
+                }
+                default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown request.");
+            };
+        } catch (OrderException e) {
+            throw new ResponseStatusException(HttpStatus.valueOf(e.status()), e.getMessage());
+        }
+    }
+
+    private Done review(ProductService.Product p, String message) {
+        String image = p.photos() != null && !p.photos().isEmpty() ? p.photos().get(0) : p.previewUrl();
+        String url = productsUrl == null ? null
+            : productsUrl + (productsUrl.contains("?") ? "&" : "?") + "open=" + URLEncoder.encode(p.id(), StandardCharsets.UTF_8);
+        return new Done(message, url, url == null ? null : "Review the draft", image);
+    }
+
+    private static String nameOf(String name) {
+        return name == null || name.isBlank() ? "product" : name;
+    }
+}

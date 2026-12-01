@@ -3,6 +3,10 @@
 // "Use it on…" choice: it emits `template.picked` on ctx.bus and, unless config.launch is
 // 'event' (a host such as the Brand kit drawer opens the studio itself), mounts resourceStudio
 // inline, or says it is coming soon when that module is not shipped.
+// Without an asset, each printable card offers "Make it mine" and, when the client already has
+// one, "Open yours". Both ask the page first over the bus ('product.create' {templateId, name},
+// 'product.open' {id}; the myProducts widget answers and sets handled), else go to
+// config.myProductsUrl with ?make=<templateId> or ?open=<productId>.
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 
 const BOX_ICON = '<svg class="dcat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/></svg>';
@@ -30,6 +34,12 @@ function fetchBlobUrl(url) {
       .catch(() => null));
   }
   return imageCache.get(url);
+}
+
+function go(base, key, value) {
+  const u = new URL(base, location.href);
+  u.searchParams.set(key, value);
+  location.href = u.pathname + u.search + u.hash;
 }
 
 function sampleTemplates() {
@@ -70,7 +80,9 @@ export async function mount(container, widget, ctx) {
   const assetId = (typeof cfg.assetId === 'string' && cfg.assetId) || ctx.assetId || '';
   const simulate = !!ctx.simulate;
   const heading = typeof cfg.title === 'string' ? cfg.title : 'Print & merch';
-  const state = { sector: typeof cfg.sector === 'string' ? cfg.sector : '', templates: [] };
+  const state = { sector: typeof cfg.sector === 'string' ? cfg.sector : '', templates: [], owned: new Map(), shelf: false };
+  const startNote = typeof cfg.instructions === 'string' ? cfg.instructions.trim().slice(0, 500) : '';
+  const productsUrl = typeof cfg.myProductsUrl === 'string' && cfg.myProductsUrl.trim().startsWith('/') ? cfg.myProductsUrl.trim() : '';
 
   container.classList.add('dcat-panel');
   container.innerHTML = '';
@@ -131,6 +143,7 @@ export async function mount(container, widget, ctx) {
     if (!assetId) {
       const c = el('div', 'dcat-card');
       body.forEach(b => c.appendChild(b));
+      if (!t.digitalOnly && (state.shelf || productsUrl)) c.appendChild(productActions(t));
       return c;
     }
     const c = el('button', 'dcat-card dcat-card-pick');
@@ -142,6 +155,56 @@ export async function mount(container, widget, ctx) {
       if (cfg.launch !== 'event') launch(ctx, studio, { assetId, templateId: t.id });
     });
     return c;
+  }
+
+  function productActions(t) {
+    const row = el('div', 'dcat-actions');
+    const mine = state.owned.get(t.id);
+    if (mine) {
+      row.appendChild(el('span', 'dcat-owned', 'You have this'));
+      const open = el('button', 'dcat-btn dcat-btn-quiet', 'Open yours');
+      open.type = 'button';
+      open.setAttribute('aria-label', `Open your ${mine.name || t.name}`);
+      open.addEventListener('click', () => {
+        const p = { id: mine.id, handled: false };
+        if (ctx.bus && !simulate) ctx.bus.emit('product.open', p);
+        if (!p.handled && productsUrl && !simulate) go(productsUrl, 'open', mine.id);
+      });
+      row.appendChild(open);
+    }
+    const make = el('button', 'dcat-btn', mine ? 'Make another' : 'Make it mine');
+    make.type = 'button';
+    make.setAttribute('aria-label', `${mine ? 'Make another' : 'Make it mine'}: ${t.name}`);
+    make.addEventListener('click', () => {
+      const p = { templateId: t.id, name: t.name, handled: false };
+      if (startNote) p.instructions = startNote;
+      if (ctx.bus) ctx.bus.emit('product.create', p);
+      if (!p.handled && productsUrl && !simulate) go(productsUrl, 'make', t.id);
+    });
+    row.appendChild(make);
+    return row;
+  }
+
+  // Which templates the client already has a live product for (the newest one per template).
+  async function loadOwned() {
+    if (simulate) {
+      state.owned = new Map([['tee', { id: 'p-tee', name: 'Logo tee' }]]);
+      return;
+    }
+    try {
+      const res = await fetch('/api/client/products', { headers: HEADERS });
+      if (!res.ok) return;
+      const owned = new Map();
+      (await res.json()).forEach(p => { if (p.templateId && !owned.has(p.templateId)) owned.set(p.templateId, { id: p.id, name: p.name }); });
+      state.owned = owned;
+    } catch (_) { /* the cards still offer "Make it mine" */ }
+  }
+
+  // The shelf answers on the bus when it is on this page, so the buttons work without a URL.
+  function probeShelf() {
+    const p = { available: false };
+    if (ctx.bus) ctx.bus.emit('product.available', p);
+    state.shelf = !!p.available || simulate;
   }
 
   function fillSectors() {
@@ -168,6 +231,14 @@ export async function mount(container, widget, ctx) {
     status.textContent = 'Could not load the templates right now.';
     bar.hidden = true;
     return;
+  }
+  if (!assetId) {
+    probeShelf();
+    if (state.shelf || productsUrl) await loadOwned();
+    if (ctx.bus) {
+      ctx.bus.on('resource.updated', () => { if (!assetId) loadOwned().then(render); });
+      ctx.bus.on('product.ready', () => { if (!state.shelf) { state.shelf = true; loadOwned().then(render); } });
+    }
   }
   fillSectors();
   render();

@@ -53,6 +53,27 @@ class ConsultantActionsTest {
     }
 
     @Test
+    void aHandlersNextStepAndPictureReachTheCardOnlyWhenTheyAreLocal() {
+        ConsultantActionHandler withLink = new ConsultantActionHandler() {
+            public String type() { return "regenerate"; }
+            public String perform(String client, Map<String, String> params) { return "unused"; }
+            @Override public Done complete(String client, Map<String, String> params) {
+                return new Done("Made.", "/live/home?open=r1", "Review the draft", "https://evil.example/x.png");
+            }
+        };
+        ConsultantActions withLinks = new ConsultantActions(repo, List.of(withLink), new ObjectMapper());
+        stored("a1", "c1", Instant.now(), null);
+        when(repo.transition(eq("a1"), eq("c1"), eq("PENDING"), eq("CONFIRMED"), any())).thenReturn(1);
+        var card = withLinks.confirm("c1", "a1");
+        assertEquals("Made.", card.resultMessage());
+        assertEquals("/live/home?open=r1", card.resultUrl());
+        assertEquals("Review the draft", card.resultLabel());
+        assertNull(card.resultImageUrl());
+        assertNull(ConsultantActions.local("//evil.example/x"));
+        assertNull(ConsultantActions.local("/\\evil.example"));
+    }
+
+    @Test
     void anotherClientsActionIsNotFound() {
         stored("a1", "c1", Instant.now(), null);
         var e = assertThrows(ResponseStatusException.class, () -> actions.confirm("c2", "a1"));

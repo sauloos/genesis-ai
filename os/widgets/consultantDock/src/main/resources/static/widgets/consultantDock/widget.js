@@ -76,7 +76,7 @@ export async function mount(container, widget, ctx = {}) {
         import('/widgets/agent-loader.js')
           .then(({ mountAgentLiveView }) => mountAgentLiveView(AGENT_ID, inner,
             { agentId: AGENT_ID, engagementId: '', direction: '' },
-            { simulate: false, onClose: () => ctx.panel.close(), ...(asset ? { asset } : {}) }))
+            { simulate: false, onClose: () => ctx.panel.close(), bus: ctx.bus, ...(asset ? { asset } : {}) }))
           .then(() => prefill(inner, prompt))
           .catch(() => { inner.textContent = 'Your consultant could not load. Please try again.'; });
       },

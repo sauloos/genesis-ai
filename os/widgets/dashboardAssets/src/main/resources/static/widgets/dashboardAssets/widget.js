@@ -472,34 +472,77 @@ function versionsBlock(state, entry) {
   return sec;
 }
 
+// "Use it on…". With My products on the page (it answers 'product.available'), the gallery offers
+// "Make it mine" with this item as the starting instruction and the shelf makes the product; a
+// logo also lists the products already using it. Otherwise the gallery designs a template from
+// this asset in the studio, as before.
 function useItOn(state, entry) {
   const sec = el('section', 'dass-section');
   sec.appendChild(el('h3', 'dass-section-title', 'Use it on…'));
   const host = el('div', 'dass-use-host');
-  const open = button('Choose a template', 'dass-btn dass-btn-primary', async () => {
+  const shelf = productShelfOnPage(state);
+  const open = button(shelf ? 'Choose a product' : 'Choose a template', 'dass-btn dass-btn-primary', async () => {
     open.hidden = true;
     host.innerHTML = '';
     const gallery = el('div', 'dass-gallery');
     const studio = el('div', 'dass-studio');
     host.append(gallery, studio);
-    let off = null;
-    // The gallery tells us which template was picked; this widget opens the studio for it.
-    if (state.ctx.bus) {
-      off = state.ctx.bus.on('template.picked', p => {
+    if (!shelf && state.ctx.bus) {
+      // The gallery tells us which template was picked; this widget opens the studio for it.
+      const off = state.ctx.bus.on('template.picked', p => {
         if (!p || p.assetId !== entry.id) return;
         launchStudio(state, studio, { assetId: entry.id, templateId: p.templateId });
       });
       state.drawerCleanups.push(off);
     }
     try {
-      await state.ctx.mountWidget('dashboardCatalog', gallery, { assetId: entry.id, launch: 'event', title: '' });
+      await state.ctx.mountWidget('dashboardCatalog', gallery, shelf
+        ? { title: '', instructions: `Use my ${String(entry.label || 'logo').toLowerCase()}.` }
+        : { assetId: entry.id, launch: 'event', title: '' });
     } catch (err) {
       gallery.innerHTML = '';
       gallery.appendChild(el('p', 'dass-muted', 'The template gallery is not available right now.'));
     }
   });
   sec.append(open, host);
+  if (shelf && isLogoPackage(state, entry)) usedOnProducts(state, sec, 'logo');
   return sec;
+}
+
+function productShelfOnPage(state) {
+  if (!state.ctx.bus) return false;
+  const probe = { available: false };
+  state.ctx.bus.emit('product.available', probe);
+  return !!probe.available;
+}
+
+/** "On 3 of your products": each opens in My products. */
+async function usedOnProducts(state, sec, item) {
+  const box = el('div', 'dass-used-on');
+  sec.appendChild(box);
+  let list;
+  if (state.simulate) {
+    list = [{ id: 'p1', name: 'Logo tee' }, { id: 'p2', name: 'Business card' }];
+  } else {
+    try {
+      const [used, all] = await Promise.all([
+        getJson(`/api/client/products/used-in?item=${encodeURIComponent(item)}`),
+        getJson('/api/client/products'),
+      ]);
+      const ids = new Set((used && used.productIds) || []);
+      list = (Array.isArray(all) ? all : []).filter(p => ids.has(p.id));
+    } catch (_) { return; }
+  }
+  if (!list.length) return;
+  box.appendChild(el('p', 'dass-muted', `On ${list.length} of your product${list.length === 1 ? '' : 's'}:`));
+  const row = el('div', 'dass-actions');
+  list.slice(0, 8).forEach(p => {
+    row.appendChild(button(p.name, 'dass-btn', () => {
+      if (state.simulate) return;
+      state.ctx.bus.emit('product.open', { id: p.id, handled: false });
+    }));
+  });
+  box.appendChild(row);
 }
 
 /** Mounts resourceStudio in `into`, or says it is coming soon when that module is not shipped. */

@@ -38,6 +38,12 @@ public class DashboardCatalogWidget implements WidgetDescriptor {
             new WidgetConfigOption("assetId", "Asset to put on a template (opens the Use it on picker)",
                 OptionType.STRING, List.of(), ""),
             new WidgetConfigOption("sector", "Sector filter to start on (blank = all)",
+                OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("myProductsUrl",
+                "My products page for \"Make it mine\" and \"Open yours\" when that widget is not on this page (blank = only on the same page)",
+                OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("instructions",
+                "Starting instructions for \"Make it mine\" (for example \"Use my logo\")",
                 OptionType.STRING, List.of(), ""));
     }
 }
