@@ -1,4 +1,8 @@
-"""Creates the client-facing brand discovery PageFlow: one public page carrying the
+"""RETIRED 2026-12-01: /live/discovery was replaced by /live/get-started, which carries the redesigned
+questionnaire. This script now refuses to run unless --recreate-retired is passed, so a deploy or a
+re-seed can never bring the old flow back.
+
+Creates the client-facing brand discovery PageFlow: one public page carrying the
 Purpose Playbook discovery questionnaire, ending in CREATE_ENGAGEMENT.
 
 Usage:
@@ -25,6 +29,10 @@ FLAGS = {a for a in sys.argv[1:] if a.startswith('--')}
 if not ARGS:
     print(__doc__)
     sys.exit(2)
+
+if '--recreate-retired' not in FLAGS:
+    sys.exit('The "discovery" flow is retired (replaced by /live/get-started). '
+             'Pass --recreate-retired only if you really mean to bring it back.')
 
 BASE = ARGS[0].rstrip('/')
 AUTH = 'Basic ' + base64.b64encode(f"{os.environ['ADMIN_USER']}:{os.environ['ADMIN_PASS']}".encode()).decode()
