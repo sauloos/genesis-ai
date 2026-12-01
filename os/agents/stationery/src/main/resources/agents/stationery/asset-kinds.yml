@@ -6,8 +6,8 @@ kinds:
     label: "Business card"
     layout: card
     category: stationery
-    hints: "Name, title and contact; one side. Keep type at least 7pt."
-    spec: {"trim": {"w": 3.5, "h": 2, "unit": "in"}, "bleed": 0.125, "safe": 0.125}
+    hints: "Front: name, title and contact. Back: the logo or a motif on a brand colour, maybe the tagline. Keep type at least 7pt."
+    spec: {"trim": {"w": 3.5, "h": 2, "unit": "in"}, "bleed": 0.125, "safe": 0.125, "printAreas": [{"key": "front", "label": "Front", "x": 0, "y": 0, "w": 3.5, "h": 2}, {"key": "back", "label": "Back", "x": 0, "y": 0, "w": 3.5, "h": 2}]}
   letterhead:
     label: "Letterhead"
     layout: document

@@ -10,6 +10,7 @@ import ai.genesisbrands.fulfilment.render.AssetKindCatalog;
 import ai.genesisbrands.fulfilment.render.BrandTokenResolver;
 import ai.genesisbrands.fulfilment.render.BrandTokens;
 import ai.genesisbrands.fulfilment.render.DefaultLayoutRenderer;
+import ai.genesisbrands.fulfilment.render.FaceContent;
 import ai.genesisbrands.fulfilment.render.LayoutContent;
 import ai.genesisbrands.fulfilment.render.LayoutFamily;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
@@ -163,7 +164,7 @@ public class AssetGenerationService {
         }
 
         LayoutContent laid = LayoutContent.from(content);
-        Map<String, Object> clean = laid.toMap();
+        Map<String, Object> clean = FaceContent.clean(content);
         DefaultLayoutRenderer.RenderSet out = renderer.renderAll(template, brand.toMap(), clean, req.proof());
         if (out.pdf() == null) warnings.add("This app has no headless browser, so only HTML was rendered (PDF and PNG need Playwright).");
 
@@ -235,8 +236,12 @@ public class AssetGenerationService {
           "showLogo": true or false,
           "icons": [{"name","svg"}] only for icon sets and graphic elements: simple single-colour SVG
                    using currentColor, viewBox 0 0 24 24, no scripts, no text, no external references,
-          "rationale": one or two sentences on the design choices
+          "rationale": one or two sentences on the design choices,
+          "panels": {"<panel key>": {same fields}} for a folded side: one object per panel,
+          "faces": {"<side key>": {same fields, and "panels"}} for every side after the first
         }
+        The top-level fields are the first side listed under Sides. Design every side and every
+        panel the Sides section lists; a side you leave out is printed with just the logo.
         Use only details given in the brief or the brand. Where a real detail is missing (phone,
         address, price), use an obvious placeholder such as "+1 555 0100" or "hello@yourbrand.com".
         """;
@@ -256,6 +261,7 @@ public class AssetGenerationService {
         if (spec.transparent()) s.append("The design prints on the product itself with no background panel.\n");
         s.append("Layout: ").append(family.name().toLowerCase(Locale.ROOT)).append(", variants: ")
             .append(String.join(", ", family.variants())).append(".\n\n");
+        s.append(sides(spec));
         s.append("# Brand\nName: ").append(b.name()).append('\n');
         if (!b.tagline().isEmpty()) s.append("Tagline: ").append(b.tagline()).append('\n');
         s.append("Colours: primary ").append(b.primary()).append(", secondary ").append(b.secondary()).append(", accent ")
@@ -264,6 +270,31 @@ public class AssetGenerationService {
         s.append("Logo: ").append(b.hasLogo() ? "available, placed by the layout" : "none yet (the layout sets the name as a wordmark)").append("\n\n");
         if (kindHints != null && !kindHints.isBlank()) s.append("# What good looks like for this piece\n").append(kindHints).append("\n\n");
         if (req.hints() != null && !req.hints().isBlank()) s.append("# Client direction\n").append(req.hints().trim()).append("\n\n");
+        return s.toString();
+    }
+
+    /** The printed sides and folded panels, when there is more than one plain side; else empty. */
+    static String sides(PrintSpec spec) {
+        List<PrintSpec.Face> faces = spec.faces();
+        if (faces.size() < 2 && faces.stream().noneMatch(PrintSpec.Face::folded)) return "";
+        String unit = spec.unit().name().toLowerCase(Locale.ROOT);
+        StringBuilder s = new StringBuilder("# Sides\n");
+        for (int i = 0; i < faces.size(); i++) {
+            PrintSpec.Face f = faces.get(i);
+            s.append("- ").append(f.key()).append(" (").append(f.label()).append(')')
+                .append(i == 0 ? ": the top-level fields" : ": faces." + f.key());
+            if (f.folded()) {
+                s.append(", folded into panels, left to right:");
+                for (PrintSpec.Panel p : f.panels()) {
+                    s.append(' ').append(p.key()).append(" (").append(p.label()).append(", ")
+                        .append(num(p.w())).append(' ').append(unit).append(" wide)");
+                }
+                s.append(". Give each panel its own fields under \"panels\"; each is laid out on its own.");
+            }
+            s.append('\n');
+        }
+        s.append("Plan the sides together: one idea across them, the main message on the first side, ")
+            .append("details (contact, lists) on the others, no copy repeated word for word.\n\n");
         return s.toString();
     }
 
@@ -342,6 +373,25 @@ public class AssetGenerationService {
             if (out.printPng() != null) formats.add(new ClientAssetStore.StoredFormat("print-png", "image/png", store.put(client, id, "print-png", out.printPng())));
             formats.add(new ClientAssetStore.StoredFormat("html", "text/html",
                 store.put(client, id, "html", out.html().getBytes(StandardCharsets.UTF_8))));
+            List<DefaultLayoutRenderer.FaceRender> faces = out.faces();
+            boolean several = faces.size() > 1 || out.spec().faces().stream().anyMatch(PrintSpec.Face::folded);
+            if (several) {
+                List<Map<String, String>> index = new ArrayList<>();
+                for (DefaultLayoutRenderer.FaceRender f : faces) {
+                    if (f.previewPng() == null) continue;
+                    String fmt = "face-" + f.key();
+                    formats.add(new ClientAssetStore.StoredFormat(fmt, "image/png", store.put(client, id, fmt + ".png", f.previewPng())));
+                    if (f.printPng() != null && faces.size() > 1) {
+                        String pf = "print-png-" + f.key();
+                        formats.add(new ClientAssetStore.StoredFormat(pf, "image/png", store.put(client, id, pf + ".png", f.printPng())));
+                    }
+                    index.add(Map.of("key", f.key(), "label", f.label(), "format", fmt));
+                }
+                if (!index.isEmpty()) {
+                    formats.add(new ClientAssetStore.StoredFormat("faces", "application/json",
+                        store.put(client, id, "faces.json", mapper.writeValueAsBytes(index))));
+                }
+            }
             formats.add(new ClientAssetStore.StoredFormat("content", "application/json",
                 store.put(client, id, "content.json", mapper.writeValueAsBytes(content))));
         } catch (Exception e) {

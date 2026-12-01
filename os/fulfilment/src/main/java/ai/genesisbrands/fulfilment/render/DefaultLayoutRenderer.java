@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -41,8 +43,16 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
         this.webFonts = webFonts;
     }
 
-    /** Every output of one layout. {@code pdf}, {@code previewPng} and {@code printPng} may be null. */
-    public record RenderSet(String html, byte[] pdf, byte[] previewPng, byte[] printPng, PrintSpec spec, LayoutFamily family) {}
+    /**
+     * Every output of one layout. {@code pdf}, {@code previewPng} and {@code printPng} may be null.
+     * The PDF has one page per side; {@code previewPng} and {@code printPng} are the first side's,
+     * and {@code faces} holds each side's preview (and raster print file) in page order.
+     */
+    public record RenderSet(String html, byte[] pdf, byte[] previewPng, byte[] printPng, PrintSpec spec, LayoutFamily family,
+                            List<FaceRender> faces) {}
+
+    /** One printed side: its key and label from the spec, its preview and, for a raster product, its print file. */
+    public record FaceRender(String key, String label, byte[] previewPng, byte[] printPng) {}
 
     /** True when this app can produce PDF and PNG, not only HTML. */
     public boolean canRasterize() {
@@ -59,16 +69,85 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
         };
     }
 
-    /** All outputs at once (one composition, shared by each format). */
+    /**
+     * All outputs at once. A spec with one flat side renders one composition; a spec with several
+     * sides ({@link PrintSpec#faces()}) renders each from its own content ({@link FaceContent}),
+     * and a folded side whose content names panels renders each panel on its own and joins them.
+     */
     public RenderSet renderAll(PrintTemplate template, Map<String, Object> brandTokens, Map<String, Object> content, boolean proof) {
-        Prepared p = prepare(template, brandTokens, content, proof);
-        if (!canRasterize()) return new RenderSet(p.html, null, null, null, p.spec, p.family);
-        byte[] printPng = null;
-        if (p.spec.rasterPrintFile() && !proof) printPng = printPng(p);
-        return new RenderSet(p.html, pdf(p), preview(p), printPng, p.spec, p.family);
+        Prepared base = prepare(template, brandTokens, content, proof);
+        List<PrintSpec.Face> faces = base.spec.faces();
+        PrintSpec.Face first = faces.get(0);
+        boolean flat = faces.size() == 1 && !(first.folded() && !FaceContent.panels(content).isEmpty());
+        if (!canRasterize()) return new RenderSet(base.html, null, null, null, base.spec, base.family, List.of());
+        boolean raster = base.spec.rasterPrintFile() && !proof;
+        if (flat) {
+            byte[] preview = preview(base);
+            byte[] printPng = raster ? printPng(base) : null;
+            return new RenderSet(base.html, pdf(base), preview, printPng, base.spec, base.family,
+                List.of(new FaceRender(first.key(), first.label(), preview, printPng)));
+        }
+
+        List<byte[]> pages = new ArrayList<>();
+        List<FaceRender> out = new ArrayList<>();
+        String firstHtml = null;
+        for (PrintSpec.Face face : faces) {
+            Map<String, Object> fc = FaceContent.face(content, faces, face.key());
+            if (fc == null) fc = FaceContent.brandSide();
+            Map<String, Map<String, Object>> panelContent = FaceContent.panels(fc);
+            if (face.folded() && !panelContent.isEmpty()) {
+                List<Prepared> parts = new ArrayList<>();
+                List<Double> offsets = new ArrayList<>();
+                for (PrintSpec.Panel panel : face.panels()) {
+                    Map<String, Object> pc = FaceContent.panel(fc, panel.key());
+                    parts.add(prepare(panelSpec(base.spec, panel), base, pc, proof));
+                    offsets.add(base.spec.unit().toMm(panel.x()));
+                }
+                if (firstHtml == null) firstHtml = parts.get(0).html;
+                List<byte[]> pdfs = new ArrayList<>();
+                for (Prepared part : parts) pdfs.add(pdf(part));
+                List<PageGeometry> geoms = parts.stream().map(x -> x.geometry).toList();
+                pages.add(PrintPdfFinisher.stitch(pdfs, geoms, offsets, base.geometry, base.spec, base.label));
+                double scale = base.geometry.previewScale(base.geometry.trim(), PREVIEW_PX);
+                List<byte[]> previews = new ArrayList<>();
+                for (Prepared part : parts) {
+                    previews.add(raster().png(part.html, part.geometry.viewportW(), part.geometry.viewportH(), scale,
+                        clip(part.geometry.trim()), base.spec.transparent()));
+                }
+                byte[] printPng = null;
+                if (raster) {
+                    double ps = printScaleFor(base);
+                    List<byte[]> prints = new ArrayList<>();
+                    for (int i = 0; i < parts.size(); i++) {
+                        PageGeometry g = parts.get(i).geometry;
+                        PageGeometry.Rect t = g.trim(), b = g.bleedBox();
+                        double left = i == 0 ? b.x() : t.x();
+                        double right = i == parts.size() - 1 ? b.right() : t.right();
+                        prints.add(raster().png(parts.get(i).html, g.viewportW(), g.viewportH(), ps,
+                            clip(new PageGeometry.Rect(left, b.y(), right - left, b.h())), base.spec.transparent()));
+                    }
+                    printPng = ImageStrip.join(prints);
+                }
+                out.add(new FaceRender(face.key(), face.label(), ImageStrip.join(previews), printPng));
+            } else {
+                Prepared p = prepare(base.spec, base, fc, proof);
+                if (firstHtml == null) firstHtml = p.html;
+                pages.add(pdf(p));
+                out.add(new FaceRender(face.key(), face.label(), preview(p), raster ? printPng(p) : null));
+            }
+        }
+        byte[] pdf = PrintPdfFinisher.merge(pages, base.geometry, base.spec, base.label);
+        return new RenderSet(firstHtml, pdf, out.get(0).previewPng(), out.get(0).printPng(), base.spec, base.family, List.copyOf(out));
     }
 
-    private record Prepared(String html, PrintSpec spec, PageGeometry geometry, LayoutFamily family, String label) {}
+    /** A panel as a spec of its own: the panel's width, the side's height, no print areas. */
+    static PrintSpec panelSpec(PrintSpec s, PrintSpec.Panel panel) {
+        double safe = Math.min(s.safe(), Math.min(panel.w(), s.trimH()) * 0.45);
+        return new PrintSpec(panel.w(), s.trimH(), s.unit(), s.bleed(), safe, s.dpi(), s.colourMode(), s.cropMarks(),
+            s.layout(), s.printFile(), s.transparent(), List.of());
+    }
+
+    private record Prepared(String html, PrintSpec spec, PageGeometry geometry, LayoutFamily family, String label, BrandTokens brand) {}
 
     private Prepared prepare(PrintTemplate template, Map<String, Object> brandTokens, Map<String, Object> content, boolean proof) {
         if (template == null) throw new IllegalArgumentException("A template is required");
@@ -79,9 +158,18 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
             family = kinds.find(template.getAssetKind()).map(AssetKindCatalog.AssetKind::family).orElse(LayoutFamily.POSTER);
         }
         String label = template.getName() != null ? template.getName() : String.valueOf(template.getAssetKind());
-        String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, family, BrandTokens.fromMap(brandTokens),
+        BrandTokens brand = BrandTokens.fromMap(brandTokens);
+        String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, family, brand,
             LayoutContent.from(content), proof, webFonts, label));
-        return new Prepared(html, spec, g, family, label);
+        return new Prepared(html, spec, g, family, label, brand);
+    }
+
+    /** Another side or panel of the same template: its own spec and content, the base's family, label and brand. */
+    private Prepared prepare(PrintSpec spec, Prepared base, Map<String, Object> content, boolean proof) {
+        PageGeometry g = PageGeometry.of(spec, proof);
+        String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, base.family, base.brand,
+            LayoutContent.from(content), proof, webFonts, base.label));
+        return new Prepared(html, spec, g, base.family, base.label, base.brand);
     }
 
     private HtmlPageRasterizer raster() {
@@ -106,11 +194,17 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
 
     private byte[] printPng(Prepared p) {
         PageGeometry g = p.geometry;
+        return raster().png(p.html, g.viewportW(), g.viewportH(), printScaleFor(p), clip(g.bleedBox()), p.spec.transparent());
+    }
+
+    /** The spec's dpi over the whole bleed box, capped at {@value #MAX_PRINT_PX} px on the longest side. */
+    private static double printScaleFor(Prepared p) {
+        PageGeometry g = p.geometry;
         PageGeometry.Rect region = g.bleedBox();
         double scale = g.printScale(p.spec.dpi());
         double longest = Math.max(PageGeometry.cssPx(region.w()), PageGeometry.cssPx(region.h())) * scale;
         if (longest > MAX_PRINT_PX) scale *= MAX_PRINT_PX / longest;
-        return raster().png(p.html, g.viewportW(), g.viewportH(), scale, clip(region), p.spec.transparent());
+        return scale;
     }
 
     private static double[] clip(PageGeometry.Rect r) {

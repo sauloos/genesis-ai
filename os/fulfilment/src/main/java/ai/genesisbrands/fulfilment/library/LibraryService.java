@@ -331,9 +331,15 @@ public class LibraryService {
     /** {"format": "PDF, PNG"} from the stored formats; empty when there are none. */
     static Map<String, String> formatMeta(List<Format> formats) {
         if (formats == null || formats.isEmpty()) return Map.of();
-        String names = formats.stream().map(f -> f.key().replaceAll("^print-", "").toUpperCase())
+        String names = formats.stream().filter(f -> !isSideFile(f.key()))
+            .map(f -> f.key().replaceAll("^print-", "").toUpperCase())
             .distinct().collect(java.util.stream.Collectors.joining(", "));
         return Map.of("format", names);
+    }
+
+    /** A per-side file of a two-sided or folded asset (its preview, print image or index), not a download. */
+    static boolean isSideFile(String key) {
+        return key != null && (key.startsWith("face-") || key.equals("faces") || key.matches("print-png-.+"));
     }
 
     static String resourceStage(ClientResource r, String orderLineStatus) {

@@ -14,10 +14,20 @@ fonts, logo) and the client's direction.
 - Respect the physical object: trim, bleed and safe zone are handled for you, so keep copy short
   enough to breathe inside the safe area at the given size.
 - A stationery set is a system: the same grid, margins, logo position and accent rule on every piece.
-- Business cards: name and title lead, contact details are quiet and aligned; one idea per side. Never cram.
+- Business cards: on the front, name and title lead and contact details are quiet and aligned; the back is the brand (logo, motif or tagline on a colour). Never cram.
 - Letterhead and compliment slips: the content area is for the client's letter, so brand elements stay in the header/footer band and the body stays paper.
 - Envelopes: logo top-left or on the flap, return address small; leave the address window area clear.
 - Notebook covers and folders are display pieces: a confident logo or tagline on a colour field, or a motif.
+
+# Sides and folds
+When the brief lists Sides, the piece is printed on more than one side or folds into panels.
+- Design every side and panel it lists: the top-level fields are the first side, "faces" holds the
+  others, and "panels" holds a folded side's panels (each laid out on its own, in the side's colours
+  unless you set them).
+- Plan the sides as one piece: the first side carries the idea and the brand, the others carry the
+  details. Never repeat the same copy word for word on two sides.
+- On a fold, the cover panel is what people see first; panels that fold inside must still make sense
+  read on their own.
 
 # Words
 - Write in the brand's voice. Be concrete and short; no filler, no clichés, no exclamation marks

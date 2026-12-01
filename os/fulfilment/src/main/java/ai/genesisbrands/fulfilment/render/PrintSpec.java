@@ -11,7 +11,8 @@ import java.util.Locale;
  * A parsed {@code PrintTemplate.printSpecJson}. Every length is in the spec's own {@link #unit()}.
  * <p>
  * Shape: {@code { trim: {w, h, unit}, bleed, safe, dpi, colourMode, cropMarks, layout, printFile,
- * transparent, printAreas: [{key, x, y, w, h}] }}. Only {@code trim} is required. Defaults:
+ * transparent, printAreas: [{key, x, y, w, h, label, panels: [{key, label, x, w}], face, circumference}] }}.
+ * Each trim-sized print area is one printed side ({@link #faces()}). Only {@code trim} is required. Defaults:
  * {@code unit} mm; {@code bleed} 3 mm for a physical unit and 0 for {@code px}; {@code safe} 3 mm
  * (physical) or 5% of the short side ({@code px}); {@code dpi} 300; {@code colourMode} CMYK
  * (physical) or RGB ({@code px}); {@code cropMarks} on when there is bleed; {@code printFile}
@@ -52,8 +53,62 @@ public record PrintSpec(double trimW, double trimH, Unit unit, double bleed, dou
         }
     }
 
-    /** A named printable region, in spec units, relative to the trim's top-left corner. */
-    public record PrintArea(String key, double x, double y, double w, double h) {}
+    /**
+     * A named printable region, in spec units, relative to the trim's top-left corner.
+     *
+     * @param label         what the client calls it ("Inside", "Back")
+     * @param panels        the folded panels it is made of, left to right (empty when flat)
+     * @param face          false for a region that is not a printed side of its own (a book's pages)
+     * @param circumference the product's circumference, for a design that wraps round a mug or
+     *                      bottle; 0 when it does not wrap
+     */
+    public record PrintArea(String key, double x, double y, double w, double h, String label, List<Panel> panels,
+                            boolean face, double circumference) {
+        public PrintArea {
+            panels = panels == null ? List.of() : List.copyOf(panels);
+        }
+
+        public PrintArea(String key, double x, double y, double w, double h) {
+            this(key, x, y, w, h, null, List.of(), true, 0);
+        }
+    }
+
+    /** One folded panel of a side: from {@code x} across {@code w}, full height, in spec units. */
+    public record Panel(String key, String label, double x, double w) {}
+
+    /**
+     * One physical side of the product (a page of the print PDF): a two-sided card has a front
+     * and a back, a tri-fold an outside and an inside, each with three panels.
+     */
+    public record Face(String key, String label, List<Panel> panels) {
+        public boolean folded() {
+            return panels.size() > 1;
+        }
+    }
+
+    /**
+     * The sides this spec prints, in page order: every print area the size of the trim (within
+     * 1%) that is a face. A spec with none, or whose areas are smaller regions on a garment, has
+     * one face, the trim.
+     */
+    public List<Face> faces() {
+        List<Face> out = new ArrayList<>();
+        for (PrintArea a : printAreas) {
+            if (!a.face() || a.key() == null) continue;
+            if (Math.abs(a.w() - trimW) > trimW * 0.01 || Math.abs(a.h() - trimH) > trimH * 0.01) continue;
+            if (out.stream().anyMatch(f -> f.key().equals(a.key()))) continue;
+            out.add(new Face(a.key(), a.label() != null ? a.label() : label(a.key()), a.panels()));
+        }
+        if (out.isEmpty()) {
+            String key = printAreas.isEmpty() || printAreas.get(0).key() == null ? "front" : printAreas.get(0).key();
+            out.add(new Face(key, label(key), List.of()));
+        }
+        return List.copyOf(out);
+    }
+
+    private static String label(String key) {
+        return key.isEmpty() ? key : Character.toUpperCase(key.charAt(0)) + key.substring(1).replace('-', ' ').replace('_', ' ');
+    }
 
     public PrintSpec {
         if (!(trimW > 0) || !(trimH > 0)) throw new IllegalArgumentException("Print spec trim must be positive");
@@ -114,8 +169,18 @@ public record PrintSpec(double trimW, double trimH, Unit unit, double bleed, dou
         JsonNode pa = n.get("printAreas");
         if (pa != null && pa.isArray()) {
             for (JsonNode a : pa) {
+                List<Panel> panels = new ArrayList<>();
+                JsonNode pn = a.get("panels");
+                if (pn != null && pn.isArray()) {
+                    for (JsonNode p : pn) {
+                        double pw = p.path("w").asDouble();
+                        if (text(p, "key") == null || !(pw > 0)) continue;
+                        panels.add(new Panel(text(p, "key"), text(p, "label"), p.path("x").asDouble(), pw));
+                    }
+                }
                 areas.add(new PrintArea(text(a, "key"), a.path("x").asDouble(), a.path("y").asDouble(),
-                    a.path("w").asDouble(), a.path("h").asDouble()));
+                    a.path("w").asDouble(), a.path("h").asDouble(), text(a, "label"), panels,
+                    a.path("face").asBoolean(true), a.path("circumference").asDouble(0)));
             }
         }
         return new PrintSpec(w, h, unit, bleed, safe, dpi, colour.toUpperCase(Locale.ROOT), marks,

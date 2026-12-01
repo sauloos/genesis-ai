@@ -127,7 +127,7 @@ function sampleLibrary() {
   const entries = [
     e({ id: 's-book', source: 'deliverable', label: 'Brand book', kind: 'pdf', stage: 'Design', group: 'design', inlineSvg: sampleSvg('book'), formats: [f('pdf', 'application/pdf')], chosen: true, versions: [2, 1], workItemId: 'w', direction: 'EVOLVED' }),
     e({ id: 's-logo', source: 'deliverable', label: 'Logo package', kind: 'image', stage: 'Design', group: 'design', inlineSvg: sampleSvg('logo'), formats: [f('zip', 'application/zip')], children: ['s-card', 's-tee', 's-mug'], chosen: true, workItemId: 'w', direction: 'EVOLVED' }),
-    e({ id: 's-card', label: 'Business card', kind: 'business-card', stage: 'Design', group: 'print', inlineSvg: sampleSvg('card'), derivedFrom: 's-logo', formats: [f('pdf', 'application/pdf'), f('png', 'image/png')], fromPrice: usd(14), templateId: 't-card' }),
+    e({ id: 's-card', label: 'Business card', kind: 'business-card', stage: 'Design', group: 'print', inlineSvg: sampleSvg('card'), derivedFrom: 's-logo', formats: [f('pdf', 'application/pdf'), f('png', 'image/png'), f('face-front', 'image/png'), f('face-back', 'image/png')], fromPrice: usd(14), templateId: 't-card' }),
     e({ id: 's-letter', label: 'Letterhead', kind: 'letterhead', stage: 'Draft', group: 'print', inlineSvg: sampleSvg('sheet'), derivedFrom: 's-logo', ready: false, templateId: 't-letter' }),
     e({ id: 's-tee', source: 'resource', label: 'Logo tee', kind: 'apparel-front', stage: 'Ready to order', group: 'print', inlineSvg: sampleSvg('shirt'), derivedFrom: 's-logo', fromPrice: usd(18), templateId: 't-tee' }),
     e({ id: 's-mug', source: 'resource', label: 'Logo mug', kind: 'mug-wrap', stage: 'In production', group: 'print', inlineSvg: sampleSvg('mug'), derivedFrom: 's-logo', templateId: 't-mug' }),
@@ -229,7 +229,7 @@ function openDrawer(state, entry) {
     if (current.formats && current.formats.length && !current.locked) {
       const sec = section(root, 'Downloads');
       const row = el('div', 'dass-actions');
-      current.formats.forEach(fmt => {
+      current.formats.filter(fmt => !isSideFile(fmt.key)).forEach(fmt => {
         const label = `Download ${String(fmt.key).replace(/^print-/, 'print ').toUpperCase()}`;
         const b = button(label, 'dass-btn', () => {
           if (simulate) { b.textContent = 'Downloads are off in preview'; return; }
@@ -516,6 +516,17 @@ function updatedLabel(iso) {
 // back to the tile, the arrow keys move between items, Download sits inside.
 // `list` pages through other entries than the visible kit (an alternate direction's files);
 // those are not in the kit, so they offer no Refine.
+// A two-sided or folded design stores one preview per side as format "face-<side>".
+function isSideFile(key) {
+  return /^face-|^faces$|^print-png-./.test(String(key));
+}
+function sidesOf(entry) {
+  return (entry.formats || []).filter(f => /^face-/.test(String(f.key))).map(f => {
+    const key = String(f.key).slice(5);
+    return { key, url: f.url, label: key.charAt(0).toUpperCase() + key.slice(1).replace(/[-_]+/g, ' ') };
+  });
+}
+
 function openLightbox(state, entry, opener, list) {
   const items = (list || state.shown || []).filter(e => !e.locked && hasImage(e));
   let index = Math.max(0, items.findIndex(e => e.id === entry.id));
@@ -567,24 +578,30 @@ function openLightbox(state, entry, opener, list) {
   let view = 0;
   let colour = null;
 
-  // A product design shows on its product's photos first; "Design" is the flat artwork.
+  // A product design shows on its product's photos first; then the flat artwork, one view per
+  // printed side ("Design" when there is only one).
   function paintView(e) {
     const shots = e.mockups || [];
+    const sides = sidesOf(e);
     stageBox.innerHTML = '';
     const pic = el('div', 'dass-lb-pic');
     const flat = view >= shots.length;
     const swatches = e.mockupColours || [];
     const shot = flat ? null : withColour(shots[view], colour);
+    const side = flat && sides.length ? sides[Math.min(view - shots.length, sides.length - 1)] : null;
     // paintPreview recognises a photo by its URL being one of the entry's mockups.
-    const shown = Object.assign({}, e, { thumbnailUrl: shot, mockups: shot ? shots.concat(shot) : shots });
+    const shown = side
+      ? Object.assign({}, e, { thumbnailUrl: side.url, previewUrl: side.url, inlineSvg: state.simulate ? e.inlineSvg : null, mockups: [] })
+      : Object.assign({}, e, { thumbnailUrl: shot, mockups: shot ? shots.concat(shot) : shots });
     paintPreview(pic, shown, state.simulate);
     stageBox.appendChild(pic);
     views.innerHTML = '';
-    views.hidden = !shots.length;
-    const labels = shots.map((_, i) => (shots.length === 1 ? 'On the product' : `Photo ${i + 1}`)).concat('Design');
+    views.hidden = !shots.length && sides.length < 2;
+    const flats = sides.length > 1 ? sides.map(s => s.label) : ['Design'];
+    const labels = shots.map((_, i) => (shots.length === 1 ? 'On the product' : `Photo ${i + 1}`)).concat(flats);
     labels.forEach((label, i) => {
       const b = button(label, 'dass-lb-view', () => { view = i; paintView(e); b.focus(); });
-      b.setAttribute('aria-pressed', String(i === Math.min(view, shots.length)));
+      b.setAttribute('aria-pressed', String(i === Math.min(view, labels.length - 1)));
       views.appendChild(b);
     });
     colours.innerHTML = '';

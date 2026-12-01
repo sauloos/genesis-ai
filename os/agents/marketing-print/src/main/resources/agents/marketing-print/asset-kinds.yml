@@ -12,8 +12,8 @@ kinds:
     label: "Postcard (6x4 in)"
     layout: card
     category: marketing
-    hints: "One image-led message on the front; a short offer."
-    spec: {"trim": {"w": 6, "h": 4, "unit": "in"}, "bleed": 0.125, "safe": 0.125}
+    hints: "Front: one image-led message. Back: the offer, a short note and contact on the left half; keep the right half clear for the address and stamp."
+    spec: {"trim": {"w": 6, "h": 4, "unit": "in"}, "bleed": 0.125, "safe": 0.125, "printAreas": [{"key": "front", "label": "Front", "x": 0, "y": 0, "w": 6, "h": 4}, {"key": "back", "label": "Address side", "x": 0, "y": 0, "w": 6, "h": 4}]}
   poster:
     label: "Poster (A3)"
     layout: poster
@@ -22,22 +22,22 @@ kinds:
     spec: {"trim": {"w": 297, "h": 420, "unit": "mm"}, "safe": 10}
   brochure-trifold:
     label: "Tri-fold brochure"
-    layout: document
+    layout: poster
     category: marketing
-    hints: "Outside panels: cover, about, contact. Use items for services."
-    spec: {"trim": {"w": 297, "h": 210, "unit": "mm"}, "safe": 8}
+    hints: "Outside: cover (right panel, what the reader sees first), back panel with contact, and the flap that folds in. Inside: three panels that read left to right; use items for services."
+    spec: {"trim": {"w": 297, "h": 210, "unit": "mm"}, "safe": 8, "printAreas": [{"key": "outside", "label": "Outside", "x": 0, "y": 0, "w": 297, "h": 210, "panels": [{"key": "flap", "label": "Fold-in flap", "x": 0, "w": 97}, {"key": "back", "label": "Back panel", "x": 97, "w": 100}, {"key": "cover", "label": "Cover", "x": 197, "w": 100}]}, {"key": "inside", "label": "Inside", "x": 0, "y": 0, "w": 297, "h": 210, "panels": [{"key": "left", "label": "Inside left", "x": 0, "w": 100}, {"key": "middle", "label": "Inside middle", "x": 100, "w": 100}, {"key": "right", "label": "Inside right", "x": 200, "w": 97}]}]}
   rack-card:
     label: "Rack card (4x9 in)"
     layout: poster
     category: marketing
-    hints: "Headline in the top third (it shows above the rack); details below."
-    spec: {"trim": {"w": 4, "h": 9, "unit": "in"}, "bleed": 0.125, "safe": 0.125}
+    hints: "Front: headline in the top third (it shows above the rack). Back: details, items and contact."
+    spec: {"trim": {"w": 4, "h": 9, "unit": "in"}, "bleed": 0.125, "safe": 0.125, "printAreas": [{"key": "front", "label": "Front", "x": 0, "y": 0, "w": 4, "h": 9}, {"key": "back", "label": "Back", "x": 0, "y": 0, "w": 4, "h": 9}]}
   voucher:
     label: "Voucher / gift card"
     layout: card
     category: marketing
-    hints: "The value or offer is the hero; terms small; space for a code."
-    spec: {"trim": {"w": 210, "h": 99, "unit": "mm"}, "safe": 8}
+    hints: "Front: the value or offer is the hero. Back: terms, how to redeem, space for a code."
+    spec: {"trim": {"w": 210, "h": 99, "unit": "mm"}, "safe": 8, "printAreas": [{"key": "front", "label": "Front", "x": 0, "y": 0, "w": 210, "h": 99}, {"key": "back", "label": "Back", "x": 0, "y": 0, "w": 210, "h": 99}]}
   menu:
     label: "Menu (A4)"
     layout: document

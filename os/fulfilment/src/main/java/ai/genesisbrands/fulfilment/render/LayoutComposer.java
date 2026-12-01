@@ -22,6 +22,9 @@ public final class LayoutComposer {
     /** Smallest printed text size. 2.2 mm is about 6.2 pt, the usual floor for legible small print. */
     static final double MIN_TEXT_MM = 2.2;
 
+    /** Content variant for a deliberately empty panel: the background and nothing else. */
+    public static final String BLANK = "blank";
+
     private LayoutComposer() {}
 
     /** Everything one composition needs. */
@@ -52,6 +55,14 @@ public final class LayoutComposer {
 
         // Bleed layer: background, motif and colour panels run to the bleed edge.
         h.append("<div class=\"bleed\">");
+        if (BLANK.equals(c.variant())) {
+            // A folded panel left empty on purpose: background only.
+            h.append("</div>");
+            if (g.marks()) h.append(cropMarks(g));
+            if (k.proof()) h.append(proofOverlay(k));
+            h.append("</div></body></html>");
+            return h.toString();
+        }
         if (family == LayoutFamily.PATTERN) {
             h.append(patternLayer(k, variant));
         } else {

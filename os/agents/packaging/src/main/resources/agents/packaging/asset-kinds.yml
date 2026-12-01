@@ -36,11 +36,11 @@ kinds:
     label: "Thank-you card (A6)"
     layout: card
     category: packaging
-    hints: "One warm line in the brand voice; logo."
-    spec: {"trim": {"w": 148, "h": 105, "unit": "mm"}, "safe": 6}
+    hints: "Front: the logo or a motif. Back: one warm line in the brand voice."
+    spec: {"trim": {"w": 148, "h": 105, "unit": "mm"}, "safe": 6, "printAreas": [{"key": "front", "label": "Front", "x": 0, "y": 0, "w": 148, "h": 105}, {"key": "back", "label": "Back", "x": 0, "y": 0, "w": 148, "h": 105}]}
   hang-tag:
     label: "Hang tag"
     layout: card
     category: packaging
-    hints: "Logo, product name, one line of story."
-    spec: {"trim": {"w": 2, "h": 3.5, "unit": "in"}, "bleed": 0.125, "safe": 0.15}
+    hints: "Front: the logo. Back: product name and one line of story."
+    spec: {"trim": {"w": 2, "h": 3.5, "unit": "in"}, "bleed": 0.125, "safe": 0.15, "printAreas": [{"key": "front", "label": "Front", "x": 0, "y": 0, "w": 2, "h": 3.5}, {"key": "back", "label": "Back", "x": 0, "y": 0, "w": 2, "h": 3.5}]}

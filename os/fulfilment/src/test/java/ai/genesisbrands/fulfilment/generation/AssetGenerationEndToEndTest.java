@@ -104,7 +104,10 @@ class AssetGenerationEndToEndTest {
 
         assertThat(r.pdf()).isNotEmpty();
         try (PDDocument pdf = PDDocument.load(r.pdf())) {
-            assertThat(pdf.getNumberOfPages()).isEqualTo(1);
+            // a business card prints two sides: the front the agent designed, the back as the brand side
+            assertThat(pdf.getNumberOfPages()).isEqualTo(2);
+            PDPage back = pdf.getPage(1);
+            assertThat(back.getTrimBox().getWidth()).isCloseTo(252f, org.assertj.core.data.Offset.offset(0.5f));
             PDPage page = pdf.getPage(0);
             // 3.5 x 2 in trim = 252 x 144 pt
             assertThat(page.getTrimBox().getWidth()).isCloseTo(252f, org.assertj.core.data.Offset.offset(0.5f));

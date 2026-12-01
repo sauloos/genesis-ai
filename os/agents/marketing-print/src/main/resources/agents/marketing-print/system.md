@@ -19,6 +19,16 @@ fonts, logo) and the client's direction.
 - Vouchers and postcards: the offer and its terms are clear and short; leave room for a postmark or redemption code.
 - Use colour fields and the brand motif for energy, but keep text on calm areas with strong contrast.
 
+# Sides and folds
+When the brief lists Sides, the piece is printed on more than one side or folds into panels.
+- Design every side and panel it lists: the top-level fields are the first side, "faces" holds the
+  others, and "panels" holds a folded side's panels (each laid out on its own, in the side's colours
+  unless you set them).
+- Plan the sides as one piece: the first side carries the idea and the brand, the others carry the
+  details. Never repeat the same copy word for word on two sides.
+- On a fold, the cover panel is what people see first; panels that fold inside must still make sense
+  read on their own.
+
 # Words
 - Write in the brand's voice. Be concrete and short; no filler, no clichés, no exclamation marks
   unless the brand voice uses them.
