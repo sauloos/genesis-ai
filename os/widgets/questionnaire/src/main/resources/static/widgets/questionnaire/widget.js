@@ -163,7 +163,7 @@ export async function mount(container, widget, ctx) {
     body.appendChild(row);
 
     if (q.allowVoice) {
-      refs[q.id].voiceStatus = el('div', 'q-embed-voice-status');
+      refs[q.id].voiceStatus = el('div', 'q-embed-voice-status', 'Talk it through if that is easier. We write it down for you.');
       body.appendChild(refs[q.id].voiceStatus);
     }
   };
@@ -303,6 +303,29 @@ export async function mount(container, widget, ctx) {
    * whose word is missing would otherwise pick the nearest one on the list, which quietly
    * replaces their vocabulary with ours.
    */
+  /** "n of max chosen" with a thin meter; just "n chosen" when there is no limit. */
+  const buildCounter = (max) => {
+    const node = el('div', 'q-embed-chip-counter');
+    node.setAttribute('role', 'status');
+    const label = el('span');
+    node.appendChild(label);
+    let fill = null;
+    if (max) {
+      const meter = el('span', 'q-embed-meter');
+      meter.setAttribute('aria-hidden', 'true');
+      fill = el('i');
+      meter.appendChild(fill);
+      node.appendChild(meter);
+    }
+    return {
+      node,
+      update: (n) => {
+        label.textContent = max ? n + ' of ' + max + ' chosen' : n + ' chosen';
+        if (fill) fill.style.width = Math.min(100, (n / max) * 100) + '%';
+      }
+    };
+  };
+
   const renderChips = (body, q) => {
     const config = parseConfig(q);
     const max = config.maxSelect || 0;
@@ -311,14 +334,11 @@ export async function mount(container, widget, ctx) {
     const bank = (config.bank || config.options || []).map(o => (typeof o === 'string' ? o : o.label));
     existing.forEach(v => { if (!bank.includes(v)) bank.push(v); });
 
-    const counter = el('div', 'q-embed-chip-counter');
+    const count = buildCounter(max);
+    const counter = count.node;
     const list = el('div', 'q-embed-chip-list');
 
-    const updateCounter = () => {
-      counter.textContent = max
-        ? chosen.size + ' of up to ' + max + ' chosen'
-        : chosen.size + ' chosen';
-    };
+    const updateCounter = () => count.update(chosen.size);
 
     const addChip = (word) => {
       const chip = el('button', 'q-embed-chip', word);
@@ -487,12 +507,19 @@ export async function mount(container, widget, ctx) {
           setPressed(tile, true);
         }
         showError(q, '');
+        updateCount();
       };
       grid.appendChild(tile);
     });
 
     body.appendChild(grid);
-    if (max > 1) body.appendChild(el('div', 'q-embed-chip-counter', 'Choose up to ' + max + '.'));
+    let updateCount = () => {};
+    if (max > 1) {
+      const count = buildCounter(max);
+      updateCount = () => count.update(chosen.size);
+      updateCount();
+      body.appendChild(count.node);
+    }
     refs[q.id].chosen = chosen;
     refs[q.id].single = max === 1;
   };
@@ -1031,7 +1058,7 @@ export async function mount(container, widget, ctx) {
   const openHelp = (q) => {
     ctx.bus?.emit('questionnaire.help', { questionId: q.id });
     ctx.panel.open({
-      title: 'Need a hand?',
+      title: 'A hand with this question',
       mount(body) {
         body.classList.add('q-help');
         body.appendChild(el('p', 'q-help-prompt', q.prompt));
@@ -1040,6 +1067,7 @@ export async function mount(container, widget, ctx) {
         slot.appendChild(el('p', 'q-help-note', 'Looking…'));
         body.appendChild(slot);
         body.appendChild(el('p', 'q-help-note', 'This is only guidance. It never changes your answer.'));
+        body.appendChild(button('q-help-back', 'Back to my answer', () => ctx.panel.close()));
         fetch(`/api/public/questionnaire/questions/${encodeURIComponent(q.id)}/help`, { headers: HEADERS })
           .then(r => { if (!r.ok) throw new Error('help ' + r.status); return r.json(); })
           .then(help => {
@@ -1095,11 +1123,6 @@ export async function mount(container, widget, ctx) {
       if (q.type !== 'SYNTHESIS') {
         meta.appendChild(el('span', 'q-embed-pill' + (q.required ? ' need' : ''), q.required ? 'Needed' : 'Optional'));
       }
-      if (q.type !== 'SYNTHESIS' && cfgValue('help') !== false && ctx.panel?.open) {
-        const hb = button('q-embed-help-btn', 'Need a hand?', () => openHelp(q, hb));
-        hb.setAttribute('aria-haspopup', 'dialog');
-        meta.appendChild(hb);
-      }
       block.appendChild(meta);
 
       const promptEl = el(i === 0 ? 'h1' : 'h2', 'q-embed-prompt', q.prompt);
@@ -1124,12 +1147,17 @@ export async function mount(container, widget, ctx) {
       refs[q.id].error = el('div', 'q-embed-error');
       refs[q.id].error.setAttribute('role', 'alert');
       block.appendChild(refs[q.id].error);
+      if (q.type !== 'SYNTHESIS' && cfgValue('help') !== false && ctx.panel?.open) {
+        const hb = button('q-embed-help-btn', 'Need a hand with this one?', () => openHelp(q, hb));
+        hb.setAttribute('aria-haspopup', 'dialog');
+        block.appendChild(hb);
+      }
       main.appendChild(block);
     });
 
     // Footer
     const last = state.stepIndex === state.steps.length - 1;
-    const backBtn = el('button', 'q-embed-nav-btn q-embed-nav-secondary', 'Back');
+    const backBtn = el('button', 'q-embed-nav-btn q-embed-nav-ghost', 'Back');
     backBtn.type = 'button';
     backBtn.disabled = state.stepIndex === 0;
     backBtn.onclick = () => { keepDraft(); state.stepIndex--; renderStep(); };
@@ -1240,7 +1268,7 @@ export async function mount(container, widget, ctx) {
   const totalMinutes = (parts, from) => parts.slice(from || 0).reduce((n, p) => n + p.minutes, 0);
 
   const bigHeading = (text) => {
-    const h = el('h1', 'q-embed-prompt', text);
+    const h = el('h1', 'q-embed-prompt q-embed-h1', text);
     h.tabIndex = -1;
     return h;
   };
@@ -1321,15 +1349,33 @@ export async function mount(container, widget, ctx) {
     const cur = Math.max(0, partOfStep(probe, state.stepIndex));
     state.maxPart = Math.max(state.maxPart, cur);
     const { main, footer, parts } = buildFrame({ cur, done: cur, canJump: true });
-    const h = bigHeading(intro.resumeTitle || 'Welcome back');
+    const eyebrow = el('div', 'q-embed-meta');
+    eyebrow.appendChild(el('span', 'q-embed-eyebrow', 'Welcome back'));
+    main.appendChild(eyebrow);
+    const h = bigHeading(intro.resumeTitle || (parts.length ? 'You are in part ' + (cur + 1) + ' of ' + parts.length + ': ' + parts[cur].title : 'Welcome back'));
     main.appendChild(h);
     const left = totalMinutes(parts, cur);
     const where = parts.length
-      ? 'You are in part ' + (cur + 1) + ' of ' + parts.length + ', ' + parts[cur].title
-        + (left ? ', with about ' + left + ' minutes to go.' : '.')
+      ? 'Everything you answered is saved.' + (left ? ' About ' + left + ' minutes of questions to go.' : '')
       : 'Your answers so far are saved.';
     main.appendChild(el('p', 'q-embed-lede', where));
-    const again = button('q-embed-nav-btn q-embed-nav-ghost', 'Start again', async () => {
+    // Where things stand, part by part (done parts can be reopened, as from the rail).
+    const card = el('div', 'q-embed-card');
+    parts.slice(0, cur + 1).forEach((p, i) => {
+      const mine = stepsOfPart(parts, i);
+      const answered = mine.filter(si => state.steps[si].some(q => !isEmpty(state.answers[q.id]))).length;
+      const row = el('div', 'q-embed-rev-row');
+      const dot = el('span', 'q-embed-dot' + (i === cur ? ' current' : ''), i < cur ? '\u2713' : String(i + 1));
+      dot.setAttribute('aria-hidden', 'true');
+      const t = el('div', 'q-embed-rev-text');
+      t.append(el('b', null, p.title), el('span', null, answered + ' of ' + (i === cur ? 'about ' : '') + mine.length + ' screens'));
+      row.append(dot, t);
+      if (i < cur) row.appendChild(button('q-embed-link', 'Review', () => jumpToPart(i)));
+      card.appendChild(row);
+    });
+    if (parts.length) main.appendChild(card);
+    const review = button('q-embed-link q-embed-link-quiet', 'Review all my answers', () => renderReview());
+    const again = button('q-embed-link q-embed-link-quiet', 'Start again from the beginning', async () => {
       if (!again.dataset.sure) {
         again.dataset.sure = '1';
         again.textContent = 'Really start again?';
@@ -1350,9 +1396,11 @@ export async function mount(container, widget, ctx) {
         failNote(footer, "We couldn't start again just now. Check your connection and try again.");
       }
     });
-    const review = button('q-embed-nav-btn q-embed-nav-ghost', 'Review answers', () => renderReview());
-    const go = button('q-embed-nav-btn q-embed-nav-primary', 'Continue', () => renderStep());
-    footer.append(again, review, go);
+    const links = el('div', 'q-embed-links');
+    links.append(review, again);
+    main.appendChild(links);
+    const go = button('q-embed-nav-btn q-embed-nav-primary', parts.length ? 'Continue with ' + parts[cur].title : 'Continue', () => renderStep());
+    footer.append(el('span'), go);
     settle(h);
   };
 
@@ -1372,18 +1420,28 @@ export async function mount(container, widget, ctx) {
     const probe = getParts();
     state.maxPart = Math.max(state.maxPart, probe.length - 1);
     const { main, footer, parts } = buildFrame({ cur: -1, done: probe.length, canJump: true, label: 'Review' });
-    const h = bigHeading('Review your answers');
+    const eyebrow = el('div', 'q-embed-meta');
+    eyebrow.appendChild(el('span', 'q-embed-eyebrow', 'Last step'));
+    main.appendChild(eyebrow);
+    const h = bigHeading('Look it over, then send it to us');
     main.appendChild(h);
     main.appendChild(el('p', 'q-embed-lede',
-      'Nothing is final until you submit. Change anything that is not quite right.'));
+      'Open any part to change an answer. Nothing is final until you press the button.'));
+    let missing = 0, skipped = 0;
+    const card = el('div', 'q-embed-card');
     parts.forEach((p, pi) => {
       const sec = el('section', 'q-embed-review-part');
+      const asked = p.questions.filter(q => q.type !== 'SYNTHESIS');
+      const done = asked.filter(q => !isEmpty(state.answers[q.id])).length;
+      asked.forEach(q => { if (isEmpty(state.answers[q.id])) { if (q.required) missing++; else skipped++; } });
       const head = el('div', 'q-embed-review-head');
-      head.appendChild(el('h2', null, p.title));
-      head.appendChild(button('q-embed-link', 'Edit', () => jumpToPart(pi)));
+      const dot = el('span', 'q-embed-dot' + (done === asked.length ? ' done' : ''), done === asked.length ? '\u2713' : String(pi + 1));
+      dot.setAttribute('aria-hidden', 'true');
+      const t = el('div', 'q-embed-rev-text');
+      t.append(el('h2', null, p.title), el('span', null, done + ' of ' + asked.length + ' answered'));
+      head.append(dot, t, button('q-embed-link', 'Edit', () => jumpToPart(pi)));
       sec.appendChild(head);
-      p.questions.forEach(q => {
-        if (q.type === 'SYNTHESIS') return;
+      asked.forEach(q => {
         const row = el('div', 'q-embed-review-row');
         row.appendChild(el('div', 'q-embed-review-q', q.prompt));
         const v = state.answers[q.id];
@@ -1394,9 +1452,20 @@ export async function mount(container, widget, ctx) {
         }
         sec.appendChild(row);
       });
-      main.appendChild(sec);
+      card.appendChild(sec);
     });
-    const back = button('q-embed-nav-btn q-embed-nav-secondary', 'Back', () => {
+    main.appendChild(card);
+    if (missing || skipped) {
+      const banner = el('div', 'q-embed-banner');
+      banner.setAttribute('role', 'status');
+      banner.append(el('span', null, '\u24D8'),
+        el('span', null, (missing ? missing + ' needed question' + (missing === 1 ? ' is' : 's are') + ' still blank. ' : '')
+          + (skipped ? skipped + ' optional question' + (skipped === 1 ? ' was' : 's were') + ' left blank. You can still add '
+            + (skipped === 1 ? 'it.' : 'them.') : '')));
+      banner.firstChild.setAttribute('aria-hidden', 'true');
+      main.appendChild(banner);
+    }
+    const back = button('q-embed-nav-btn q-embed-nav-ghost', 'Back', () => {
       state.stepIndex = Math.max(0, state.steps.length - 1);
       renderStep();
     });
@@ -1452,9 +1521,9 @@ export async function mount(container, widget, ctx) {
     state.maxPart = Math.max(state.maxPart, partIndex + 1);
     const { main, footer, parts } = buildFrame({ cur: partIndex + 1, done: partIndex + 1, canJump: true });
     const eyebrow = el('div', 'q-embed-meta');
-    eyebrow.appendChild(el('span', 'q-embed-eyebrow', 'Part ' + (partIndex + 1) + ' of ' + parts.length + ' done'));
+    eyebrow.appendChild(el('span', 'q-embed-eyebrow', 'Part ' + (partIndex + 1) + ' of ' + parts.length + ' \u00B7 ' + part.title + ' \u00B7 done'));
     main.appendChild(eyebrow);
-    const h = bigHeading(part.title + ': here is what we heard');
+    const h = bigHeading('Here is what we heard so far');
     main.appendChild(h);
     if (templated) {
       main.appendChild(el('p', 'q-embed-readback', templated));
@@ -1469,8 +1538,12 @@ export async function mount(container, widget, ctx) {
     const next = parts[partIndex + 1];
     if (next) {
       const box = el('div', 'q-embed-next-part');
-      box.appendChild(el('b', null, 'Next: ' + next.title + ' (about ' + next.minutes + ' min)'));
-      if (next.intent) box.appendChild(el('span', null, next.intent));
+      const dot = el('span', 'q-embed-dot', String(partIndex + 2));
+      dot.setAttribute('aria-hidden', 'true');
+      const text = el('div', 'q-embed-next-text');
+      text.appendChild(el('b', null, 'Next: ' + next.title));
+      text.appendChild(el('span', null, (next.intent ? next.intent + ' ' : '') + 'About ' + next.minutes + ' minutes.'));
+      box.append(dot, text);
       main.appendChild(box);
     }
     const change = button('q-embed-nav-btn q-embed-nav-ghost', 'Change it', () => jumpToPart(partIndex));
@@ -1487,6 +1560,9 @@ export async function mount(container, widget, ctx) {
     container.innerHTML = '';
     const box = el('div', 'q-embed-finished');
     box.setAttribute('role', 'status');
+    const mark = el('div', 'q-embed-done-mark', '\u2713');
+    mark.setAttribute('aria-hidden', 'true');
+    box.appendChild(mark);
     const h = bigHeading(fin.title || 'Thank you');
     box.appendChild(h);
     box.appendChild(el('p', 'q-embed-lede', fin.lede || 'That is everything we need from you.'));

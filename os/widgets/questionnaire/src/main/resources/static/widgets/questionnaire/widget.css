@@ -14,7 +14,7 @@
 .widget-questionnaire .q-embed-act.done { background: var(--theme-text-primary); }
 .widget-questionnaire .q-embed-act.current { background: var(--q-accent); }
 .widget-questionnaire .q-embed-act-intent { font-size: var(--theme-text-sm); color: var(--theme-text-muted); line-height: 1.55;
-  margin-bottom: var(--theme-space-5); padding-left: var(--theme-space-3); border-left: 2px solid var(--q-accent); }
+  margin-bottom: var(--theme-space-5); }
 
 .widget-questionnaire .q-embed-question.stacked { margin-top: var(--theme-space-6); padding-top: var(--theme-space-5); border-top: 1px solid var(--theme-divider); }
 .widget-questionnaire .q-embed-prompt { font-size: var(--theme-text-xl); font-weight: 700; line-height: 1.3; letter-spacing: -.01em;
@@ -92,7 +92,9 @@
   padding: var(--theme-space-2) var(--theme-space-4); border-radius: var(--theme-radius-md); border: 1px solid var(--theme-btn-border); background: transparent;
   color: var(--theme-text-primary); font-size: var(--theme-text-sm); font-weight: 600; font-family: inherit; cursor: pointer;
 }
-.widget-questionnaire .q-embed-chip-counter { font-size: var(--theme-text-sm); color: var(--theme-text-muted); margin-top: var(--theme-space-3); }
+.widget-questionnaire .q-embed-chip-counter { display: flex; align-items: center; gap: var(--theme-space-3); font-size: var(--theme-text-sm); color: var(--theme-text-muted); margin-top: var(--theme-space-3); }
+.widget-questionnaire .q-embed-meter { flex: 1; height: 6px; border-radius: 3px; background: var(--theme-btn-border); overflow: hidden; }
+.widget-questionnaire .q-embed-meter > i { display: block; height: 100%; width: 0; background: var(--q-accent); border-radius: 3px; transition: width .2s; }
 
 /* Ranking — click to place, click again to remove */
 .widget-questionnaire .q-embed-rank-list { display: flex; flex-direction: column; gap: var(--theme-space-2); }
@@ -179,7 +181,7 @@
   content: "\2713"; position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%;
   background: var(--theme-text-primary); color: var(--theme-body-bg); display: grid; place-items: center;
   font-size: 12px; font-weight: 700; }
-.widget-questionnaire .q-embed-savestate { font-size: 12px; color: var(--theme-text-muted); flex: 1; text-align: center; }
+.widget-questionnaire .q-embed-savestate { font-size: 12px; color: var(--theme-text-muted); text-align: right; white-space: nowrap; }
 .widget-questionnaire .q-embed-savestate.error { color: var(--theme-danger); font-weight: 600; }
 .widget-questionnaire .q-embed-savestate-retry { background: none; border: 0; padding: 12px 8px; min-height: 44px; font: inherit;
   font-weight: 700; text-decoration: underline; color: inherit; cursor: pointer; }
@@ -203,18 +205,14 @@
   border: 1px solid var(--theme-btn-border); color: var(--theme-text-muted); }
 .widget-questionnaire .q-embed-pill.need { border-color: var(--q-accent); color: var(--theme-text-primary); }
 .widget-questionnaire .q-embed-footer { position: sticky; bottom: 0; z-index: 2; background: var(--theme-card-bg, var(--theme-body-bg)); }
-.widget-questionnaire .q-embed-footer .q-embed-savestate { display: block; }
+.widget-questionnaire .q-embed-footer .q-embed-savestate:not(.error) { display: none; }
 
 @container (min-width: 760px) {
   .widget-questionnaire .q-embed-app.has-rail { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--theme-space-8); align-items: start; }
   .widget-questionnaire .q-embed-app.has-rail .q-embed-rail { display: block; position: sticky; top: var(--theme-space-4); }
   .widget-questionnaire .q-embed-app.has-rail .q-embed-top .q-embed-top-row,
   .widget-questionnaire .q-embed-app.has-rail .q-embed-top .q-embed-acts { display: none; }
-  .widget-questionnaire .q-embed-app.has-rail .q-embed-footer .q-embed-savestate { visibility: hidden; }
   .widget-questionnaire .q-embed-prompt { font-size: var(--theme-text-2xl); }
-}
-@container (max-width: 759px) {
-  .widget-questionnaire .q-embed-footer .q-embed-savestate { visibility: visible; }
 }
 .widget-questionnaire .q-embed-rail-title { font-size: var(--theme-text-sm); font-weight: 700; margin-bottom: var(--theme-space-3); }
 .widget-questionnaire .q-embed-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--theme-space-1); }
@@ -232,6 +230,7 @@
 .widget-questionnaire .q-embed-part[aria-current="step"] .q-embed-dot { border-color: var(--q-accent); }
 .widget-questionnaire .q-embed-rail-saved { margin-top: var(--theme-space-4); padding-left: var(--theme-space-2); }
 .widget-questionnaire .q-embed-rail-saved .q-embed-savestate { text-align: left; }
+.widget-questionnaire .q-embed-top-row .q-embed-savestate { margin-left: auto; }
 
 /* ── Start, resume, review, finished ───────────────────────────────────────────────────── */
 .widget-questionnaire .q-embed-lede { font-size: var(--theme-text-lg); line-height: 1.55; color: var(--theme-text-primary); margin: 0 0 var(--theme-space-4); }
@@ -264,8 +263,8 @@
 .widget-questionnaire .q-embed-next-part b { color: var(--theme-text-primary); font-size: var(--theme-text-md); }
 
 /* ── Help drawer ("Need a hand?"). The drawer lives in <body>, outside the widget, so these are global. */
-.widget-questionnaire .q-embed-help-btn { background: none; border: 0; padding: var(--theme-space-2) var(--theme-space-1); min-height: 44px; font: inherit;
-  font-size: var(--theme-text-sm); font-weight: 600; color: var(--theme-text-primary); text-decoration: underline; cursor: pointer; margin-left: auto; }
+.widget-questionnaire .q-embed-help-btn { background: none; border: 0; padding: var(--theme-space-2) 0; min-height: 44px; font: inherit;
+  font-size: var(--theme-text-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; justify-self: center; color: var(--theme-section-label); }
 .q-help { font-family: inherit; color: var(--theme-text-primary); }
 .q-help .q-help-prompt { font-size: var(--theme-text-lg); font-weight: 700; line-height: 1.35; margin: 0 0 var(--theme-space-4); }
 .q-help .q-help-text { font-size: var(--theme-text-md); line-height: 1.6; margin: 0 0 var(--theme-space-4); }
@@ -273,3 +272,93 @@
 .q-help .q-help-example { margin: 0 0 var(--theme-space-4); padding-left: var(--theme-space-4); border-left: 3px solid var(--theme-accent, var(--theme-text-primary));
   font-size: var(--theme-text-md); line-height: 1.6; }
 .q-help .q-help-note { font-size: var(--theme-text-xs); color: var(--theme-text-muted); margin: 0 0 var(--theme-space-3); }
+
+/* ── Mockup parity ─────────────────────────────────────────────────────────────────────── */
+.widget-questionnaire .q-embed-main { display: grid; gap: var(--theme-space-5); max-width: 560px; margin-inline: auto; align-content: start; }
+.widget-questionnaire .q-embed-main > *, .widget-questionnaire .q-embed-question > * { margin-top: 0; margin-bottom: 0; }
+.widget-questionnaire .q-embed-question { display: grid; gap: var(--theme-space-5); }
+.widget-questionnaire .q-embed-question.stacked { margin-top: 0; padding-top: var(--theme-space-5); }
+.widget-questionnaire .q-embed-prompt { font-size: 22px; line-height: 1.3; }
+.widget-questionnaire .q-embed-h1 { font-size: var(--theme-text-2xl); line-height: 1.2; letter-spacing: -.015em; }
+.widget-questionnaire .q-embed-help { color: var(--theme-text-muted); }
+.widget-questionnaire .q-embed-eyebrow { font-weight: 600; }
+.widget-questionnaire .q-embed-meta { margin-bottom: 0; }
+.widget-questionnaire .q-embed-pill { font-weight: 600; padding: 3px 10px; border-color: var(--theme-card-border); background: var(--theme-card-bg); }
+.widget-questionnaire .q-embed-pill.need { color: var(--theme-section-label); border-color: color-mix(in srgb, var(--q-accent) 35%, transparent); }
+.widget-questionnaire .q-embed-lede { color: var(--theme-text-muted); font-size: var(--theme-text-md); margin: 0; }
+.widget-questionnaire .q-embed-bullets, .widget-questionnaire .q-embed-intro-meta { margin: 0; }
+.widget-questionnaire .q-embed-card { background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: var(--theme-radius-lg);
+  padding: var(--theme-space-5); box-shadow: 0 1px 2px color-mix(in srgb, var(--theme-text-primary) 6%, transparent); }
+.widget-questionnaire .q-embed-text-row input, .widget-questionnaire .q-embed-text-row textarea, .widget-questionnaire .q-embed-chip-add input,
+.widget-questionnaire .q-embed-synthesis { padding: 12px 14px; }
+.widget-questionnaire .q-embed-text-row input:focus-visible, .widget-questionnaire .q-embed-text-row textarea:focus-visible { outline-offset: 0; border-color: var(--q-accent); }
+.widget-questionnaire .q-embed-voice-status { margin-top: var(--theme-space-2); font-size: 13px; }
+.widget-questionnaire .q-embed-chip { padding: 8px 16px; font-size: 15px; background: var(--theme-card-bg); }
+.widget-questionnaire .q-embed-choice-btn { font-size: 15px; }
+
+/* Footer: full-bleed rule, Back as a ghost button, primary on the right */
+.widget-questionnaire .q-embed-footer { margin-top: var(--theme-space-6); padding: 14px 0; background: var(--theme-card-bg, var(--theme-body-bg)); border-top: 1px solid var(--theme-divider); }
+.widget-questionnaire .q-embed-footer .q-embed-nav-btn { font-size: 15px; border-radius: var(--theme-radius-md); }
+.widget-questionnaire .q-embed-nav-ghost { border-color: transparent; color: var(--theme-text-muted); padding-inline: 12px; }
+.widget-questionnaire .q-embed-nav-ghost:hover:not(:disabled) { border-color: var(--theme-btn-border-hover); }
+.widget-questionnaire .q-embed-nav-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--theme-text-primary) 86%, var(--theme-body-bg)); }
+@media (min-width: 641px) { .widget-questionnaire .q-embed-footer { position: sticky; } }
+
+/* Rail: brand-less list, current part raised on a card, done dots inked, minutes at the end */
+.widget-questionnaire .q-embed-rail-title { font-weight: 700; font-size: 17px; letter-spacing: -.01em; margin-bottom: var(--theme-space-5); }
+.widget-questionnaire .q-embed-part { grid-template-columns: 22px 1fr auto; column-gap: 10px; font-size: var(--theme-text-sm); }
+.widget-questionnaire .q-embed-part small { grid-column: auto; grid-row: auto; margin-left: auto; font-weight: 500; color: var(--theme-text-label); }
+.widget-questionnaire .q-embed-part:not(:disabled) { color: var(--theme-text-muted); }
+.widget-questionnaire .q-embed-part:not(:disabled):hover { background: var(--theme-card-bg-hover); }
+.widget-questionnaire .q-embed-part[aria-current="step"] { background: var(--theme-card-bg); color: var(--theme-text-primary); font-weight: 600;
+  box-shadow: 0 0 0 1px var(--theme-card-border); }
+.widget-questionnaire .q-embed-dot { grid-row: auto; flex: none; width: 22px; height: 22px; border-width: 1.5px; font-size: 11px; font-weight: 700; }
+.widget-questionnaire .q-embed-part[aria-current="step"] .q-embed-dot, .widget-questionnaire .q-embed-dot.current { border-color: var(--q-accent); color: var(--q-accent); }
+.widget-questionnaire .q-embed-dot.done { background: var(--theme-text-primary); border-color: var(--theme-text-primary); color: var(--theme-body-bg); }
+.widget-questionnaire .q-embed-rail-saved { margin-top: var(--theme-space-6); }
+
+/* Narrow top bar */
+.widget-questionnaire .q-embed-top { padding-bottom: var(--theme-space-3); border-bottom: 1px solid var(--theme-divider); margin-bottom: var(--theme-space-5); }
+.widget-questionnaire .q-embed-top-row { align-items: baseline; }
+.widget-questionnaire .q-embed-top-row b { font-size: 13px; }
+.widget-questionnaire .q-embed-top .q-embed-acts { margin-top: var(--theme-space-2); }
+.widget-questionnaire .q-embed-act.current { background: var(--q-accent); }
+
+/* Links, review rows, banner, next card, done mark */
+.widget-questionnaire .q-embed-link { padding: 10px 0; text-underline-offset: 3px; color: var(--theme-section-label); }
+.widget-questionnaire .q-embed-link-quiet { color: var(--theme-text-muted); }
+.widget-questionnaire .q-embed-links { display: flex; flex-wrap: wrap; gap: 0 var(--theme-space-5); }
+.widget-questionnaire .q-embed-rev-row, .widget-questionnaire .q-embed-review-head { display: flex; align-items: center; gap: var(--theme-space-3); }
+.widget-questionnaire .q-embed-rev-row { min-height: 56px; padding: var(--theme-space-2) 0; border-top: 1px solid var(--theme-divider); }
+.widget-questionnaire .q-embed-rev-row:first-child { border-top: 0; }
+.widget-questionnaire .q-embed-rev-text { flex: 1; min-width: 0; }
+.widget-questionnaire .q-embed-rev-text b, .widget-questionnaire .q-embed-rev-text h2 { display: block; font-size: 15px; font-weight: 700; margin: 0; }
+.widget-questionnaire .q-embed-rev-text span { font-size: 13px; color: var(--theme-text-muted); }
+.widget-questionnaire .q-embed-card .q-embed-review-part { border-top: 1px solid var(--theme-divider); padding: var(--theme-space-3) 0; }
+.widget-questionnaire .q-embed-card .q-embed-review-part:first-child { border-top: 0; padding-top: 0; }
+.widget-questionnaire .q-embed-card .q-embed-review-part:last-child { padding-bottom: 0; }
+.widget-questionnaire .q-embed-review-row { padding: var(--theme-space-2) 0 var(--theme-space-2) 34px; }
+.widget-questionnaire .q-embed-review-a.blank { color: var(--theme-warning); }
+.widget-questionnaire .q-embed-banner { display: flex; gap: var(--theme-space-3); align-items: flex-start; padding: 12px 14px; border-radius: var(--theme-radius-md);
+  background: color-mix(in srgb, var(--theme-warning) 12%, var(--theme-card-bg)); border: 1px solid color-mix(in srgb, var(--theme-warning) 35%, transparent); font-size: var(--theme-text-sm); }
+.widget-questionnaire .q-embed-next-part { flex-direction: row; align-items: center; gap: 14px; margin-top: 0; padding: 0; background: none; }
+.widget-questionnaire .q-embed-next-part .q-embed-dot { width: 36px; height: 36px; font-size: 14px; }
+.widget-questionnaire .q-embed-next-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.widget-questionnaire .q-embed-quote { margin: 0; padding: 4px 0 4px var(--theme-space-4); border-left: 3px solid var(--q-accent); }
+.widget-questionnaire .q-embed-quote blockquote { font-size: var(--theme-text-lg); }
+.widget-questionnaire .q-embed-readback { margin: 0; }
+.widget-questionnaire .q-embed-finished { display: grid; gap: var(--theme-space-5); padding: var(--theme-space-6) 0; }
+.widget-questionnaire .q-embed-finished > * { margin: 0; }
+.widget-questionnaire .q-embed-done-mark { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; font-weight: 700;
+  background: color-mix(in srgb, var(--theme-success) 16%, var(--theme-card-bg)); color: var(--theme-success); }
+.widget-questionnaire .q-embed-next { display: grid; gap: var(--theme-space-3); list-style: none; padding: 0; margin: 0; color: var(--theme-text-muted); }
+
+/* Help drawer content */
+.q-help .q-help-example { background: color-mix(in srgb, var(--theme-text-primary) 4%, transparent); padding: var(--theme-space-3) var(--theme-space-4); border-radius: 0 var(--theme-radius-md) var(--theme-radius-md) 0; }
+.q-help .q-help-back { display: block; width: 100%; min-height: 48px; margin-top: var(--theme-space-4); padding: 10px 20px; border-radius: var(--theme-radius-md);
+  border: 1px solid var(--theme-btn-border); background: transparent; color: var(--theme-text-primary); font: inherit; font-weight: 600; cursor: pointer; }
+.q-help .q-help-back:hover { border-color: var(--theme-btn-border-hover); }
+@media (max-width: 640px) {
+  .widget-questionnaire .q-embed-prompt { font-size: 20px; }
+  .widget-questionnaire .q-embed-h1 { font-size: 24px; }
+}
