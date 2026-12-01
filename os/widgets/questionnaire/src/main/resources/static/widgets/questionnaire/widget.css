@@ -256,3 +256,14 @@
   border-radius: var(--theme-radius-lg); background: color-mix(in srgb, var(--theme-text-primary) 5%, transparent);
   font-size: var(--theme-text-sm); color: var(--theme-text-muted); margin-top: var(--theme-space-5); }
 .widget-questionnaire .q-embed-next-part b { color: var(--theme-text-primary); font-size: var(--theme-text-md); }
+
+/* ── Help drawer ("Need a hand?"). The drawer lives in <body>, outside the widget, so these are global. */
+.widget-questionnaire .q-embed-help-btn { background: none; border: 0; padding: var(--theme-space-2) var(--theme-space-1); min-height: 44px; font: inherit;
+  font-size: var(--theme-text-sm); font-weight: 600; color: var(--theme-text-primary); text-decoration: underline; cursor: pointer; margin-left: auto; }
+.q-help { font-family: inherit; color: var(--theme-text-primary); }
+.q-help .q-help-prompt { font-size: var(--theme-text-lg); font-weight: 700; line-height: 1.35; margin: 0 0 var(--theme-space-4); }
+.q-help .q-help-text { font-size: var(--theme-text-md); line-height: 1.6; margin: 0 0 var(--theme-space-4); }
+.q-help .q-help-sub { font-size: var(--theme-text-sm); color: var(--theme-text-muted); font-weight: 600; margin: var(--theme-space-4) 0 var(--theme-space-2); }
+.q-help .q-help-example { margin: 0 0 var(--theme-space-4); padding-left: var(--theme-space-4); border-left: 3px solid var(--theme-accent, var(--theme-text-primary));
+  font-size: var(--theme-text-md); line-height: 1.6; }
+.q-help .q-help-note { font-size: var(--theme-text-xs); color: var(--theme-text-muted); margin: 0 0 var(--theme-space-3); }

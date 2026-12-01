@@ -43,6 +43,8 @@ public class QuestionnaireWidget implements WidgetDescriptor {
             new WidgetConfigOption("readBack",
                 "Say the client's own answers back after each part (false to turn off)",
                 OptionType.BOOLEAN, List.of(), "true"),
+            new WidgetConfigOption("help", "Show a \"Need a hand?\" help drawer on each question (false to hide)",
+                OptionType.BOOLEAN, List.of(), "true"),
             new WidgetConfigOption("finished",
                 "Finished screen: false to move on at once, or JSON {title, lede, nextTitle, next[], button}",
                 OptionType.STRING, List.of(), "")

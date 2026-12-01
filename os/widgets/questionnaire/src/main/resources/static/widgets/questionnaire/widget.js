@@ -1026,6 +1026,44 @@ export async function mount(container, widget, ctx) {
     paintSave();
   };
 
+  // ── Help drawer: the host's panel, content from the core help endpoint. Never touches an answer ──
+
+  const openHelp = (q) => {
+    ctx.bus?.emit('questionnaire.help', { questionId: q.id });
+    ctx.panel.open({
+      title: 'Need a hand?',
+      mount(body) {
+        body.classList.add('q-help');
+        body.appendChild(el('p', 'q-help-prompt', q.prompt));
+        const slot = el('div', 'q-help-body');
+        slot.setAttribute('aria-live', 'polite');
+        slot.appendChild(el('p', 'q-help-note', 'Looking…'));
+        body.appendChild(slot);
+        body.appendChild(el('p', 'q-help-note', 'This is only guidance. It never changes your answer.'));
+        fetch(`/api/public/questionnaire/questions/${encodeURIComponent(q.id)}/help`, { headers: HEADERS })
+          .then(r => { if (!r.ok) throw new Error('help ' + r.status); return r.json(); })
+          .then(help => {
+            slot.innerHTML = '';
+            const hasText = help && help.explanation && help.explanation.trim();
+            const hasExample = help && help.example && help.example.trim();
+            if (hasText) slot.appendChild(el('p', 'q-help-text', help.explanation));
+            if (hasExample) {
+              slot.appendChild(el('h3', 'q-help-sub', 'An example, to show the shape rather than to copy'));
+              slot.appendChild(el('blockquote', 'q-help-example', help.example));
+            }
+            if (!hasText && !hasExample) {
+              slot.appendChild(el('p', 'q-help-text',
+                'There is no extra guidance for this one. Say it in your own words; there is no wrong answer.'));
+            }
+          })
+          .catch(() => {
+            slot.innerHTML = '';
+            slot.appendChild(el('p', 'q-help-text', "We couldn't load help just now. Say it in your own words and carry on."));
+          });
+      }
+    });
+  };
+
   const renderStep = () => {
     const step = state.steps[state.stepIndex];
     if (!step) {
@@ -1056,6 +1094,11 @@ export async function mount(container, widget, ctx) {
       }
       if (q.type !== 'SYNTHESIS') {
         meta.appendChild(el('span', 'q-embed-pill' + (q.required ? ' need' : ''), q.required ? 'Needed' : 'Optional'));
+      }
+      if (q.type !== 'SYNTHESIS' && cfgValue('help') !== false && ctx.panel?.open) {
+        const hb = button('q-embed-help-btn', 'Need a hand?', () => openHelp(q, hb));
+        hb.setAttribute('aria-haspopup', 'dialog');
+        meta.appendChild(hb);
       }
       block.appendChild(meta);
 
