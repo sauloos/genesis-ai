@@ -125,17 +125,17 @@ SPECIMEN_OPTIONS = [{"value": t["value"], "label": t["label"], "fontFamily": t["
 # ── Sections ──────────────────────────────────────────────────────────────────
 
 SECTIONS = [
-    {"key": "setup",   "title": "Identity",
+    {"key": "setup",   "minutes": 2, "title": "Identity",
      "intent": "Who you are and where to find you. Two minutes."},
-    {"key": "purpose", "title": "Purpose",
+    {"key": "purpose", "minutes": 6, "title": "Purpose",
      "intent": "Why this business exists, where it's going, and what you won't trade away."},
-    {"key": "audience","title": "Audience",
+    {"key": "audience","minutes": 4, "title": "Audience",
      "intent": "Who it's for and what already failed them."},
-    {"key": "best",    "title": "What you offer",
+    {"key": "best",    "minutes": 3, "title": "What you offer",
      "intent": "The claim, assembled — and what makes you the only ones."},
-    {"key": "look",    "title": "Look and feel",
+    {"key": "look",    "minutes": 3, "title": "Look and feel",
      "intent": "No design words needed. Just point at what you prefer."},
-    {"key": "beyond",  "title": "Beyond",
+    {"key": "beyond",  "minutes": 2, "title": "Beyond",
      "intent": "What this stands for, long after the work is done."},
 ]
 
