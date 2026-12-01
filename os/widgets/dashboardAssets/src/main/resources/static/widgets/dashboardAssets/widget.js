@@ -490,7 +490,7 @@ function unlockLink(state, entry, cls) {
   if (offer) {
     a.href = offer.url;
   } else {
-    const base = state.upgradeUrl || '/live/upgrade';
+    const base = state.upgradeUrl || '/live/subscribe';
     a.href = `${base}${base.includes('?') ? '&' : '?'}item=${encodeURIComponent(entry.workItemId)}&direction=${encodeURIComponent(entry.direction)}`;
   }
   a.setAttribute('aria-label', `${a.textContent} (${name})`);
@@ -1411,7 +1411,7 @@ export async function mount(container, widget, ctx) {
   const state = {
     ctx, simulate: !!ctx.simulate, root: container, data: null, showAll: false,
     filter: defaultFilter, stage: null, cleanups: [], drawerCleanups: [], pollTimer: null,
-    upgradeUrl: typeof cfg.upgradeUrl === 'string' ? cfg.upgradeUrl.trim() : '/live/upgrade',
+    upgradeUrl: typeof cfg.upgradeUrl === 'string' ? cfg.upgradeUrl.trim() : '/live/subscribe',
     showPrices: cfg.showPrices !== false && cfg.showPrices !== 'false',
     supportEmail: typeof cfg.supportEmail === 'string' ? cfg.supportEmail.trim() : '',
     supportUrl: typeof cfg.supportUrl === 'string' ? cfg.supportUrl.trim() : '',

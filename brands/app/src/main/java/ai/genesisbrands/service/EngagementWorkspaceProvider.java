@@ -65,7 +65,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
     private String disruptiveDescriptor;
 
     // Where a locked direction is bought; the item and direction are appended as query parameters.
-    @Value("${genesis.brands.directions.upgrade-url:/live/upgrade}")
+    @Value("${genesis.brands.directions.upgrade-url:/live/subscribe}")
     private String upgradeUrl;
 
     static final String STAGE_READING = "Reading your answers";

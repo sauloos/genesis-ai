@@ -34,7 +34,7 @@ public class DashboardAssetsWidget implements WidgetDescriptor {
     public List<WidgetConfigOption> configOptions() {
         return List.of(
             new WidgetConfigOption("upgradeUrl", "Unlock link (page for buying a locked variant)",
-                OptionType.STRING, List.of(), "/live/upgrade"),
+                OptionType.STRING, List.of(), "/live/subscribe"),
             new WidgetConfigOption("title", "Heading", OptionType.STRING, List.of(), "Your brand kit"),
             new WidgetConfigOption("defaultFilter", "Filter to start on", OptionType.SELECT,
                 List.of("all", "designs", "print"), "all"),
