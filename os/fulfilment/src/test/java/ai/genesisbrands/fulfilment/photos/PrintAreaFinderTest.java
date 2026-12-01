@@ -77,4 +77,16 @@ class PrintAreaFinderTest {
     void promptNamesTheProductsSurface() {
         assertThat(PrintAreaFinder.prompt("CAP", null, 1536, 1024)).contains("the front panel").contains("1536x1024");
     }
+
+    @Test
+    void promptGivesThePartnersRealAreaAndMethod() throws Exception {
+        var spec = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+            "{\"trim\":{\"w\":114,\"h\":44,\"unit\":\"mm\"},\"decoration\":\"embroidery\","
+                + "\"printAreas\":[{\"key\":\"front\",\"x\":0,\"y\":0,\"w\":114,\"h\":44}]}");
+        PrintAreaFinder.RealArea real = PrintAreaFinder.RealArea.of(spec);
+        assertThat(real).isEqualTo(new PrintAreaFinder.RealArea(114, 44, "mm", true));
+        assertThat(PrintAreaFinder.prompt("CAP", null, 1536, 1024, real))
+            .contains("embroiders an area of exactly 114 x 44 mm").contains("114:44");
+        assertThat(PrintAreaFinder.RealArea.of(null)).isNull();
+    }
 }

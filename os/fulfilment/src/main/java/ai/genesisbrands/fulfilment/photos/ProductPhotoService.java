@@ -1,6 +1,7 @@
 package ai.genesisbrands.fulfilment.photos;
 
 import ai.genesisbrands.fulfilment.PrintTemplate;
+import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ProductPhoto;
 import ai.genesisbrands.fulfilment.ProductPhotoRepository;
 import ai.genesisbrands.fulfilment.render.Decoration;
@@ -52,6 +53,7 @@ public class ProductPhotoService {
     private final BlobStorageService blobs;
     private final ObjectProvider<OpenAiImageClient> images;
     private final ObjectMapper json;
+    private final PrintTemplateRepository templates;
     private final ExecutorService generator = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "product-photo-generator");
         t.setDaemon(true);
@@ -71,11 +73,13 @@ public class ProductPhotoService {
     };
 
     public ProductPhotoService(ProductPhotoRepository photos, BlobStorageService blobs,
-                               ObjectProvider<OpenAiImageClient> images, ObjectMapper json) {
+                               ObjectProvider<OpenAiImageClient> images, ObjectMapper json,
+                               PrintTemplateRepository templates) {
         this.photos = photos;
         this.blobs = blobs;
         this.images = images;
         this.json = json;
+        this.templates = templates;
     }
 
     @PreDestroy
@@ -311,6 +315,23 @@ public class ProductPhotoService {
         return saved;
     }
 
+    /** What the partner really decorates on a per-template photo's product; null for a shared photo. */
+    private PrintAreaFinder.RealArea realArea(ProductPhoto p) {
+        if (p.getTemplateId() == null) return null;
+        try {
+            return templates.findById(p.getTemplateId())
+                .map(t -> {
+                    try {
+                        return t.getPrintSpecJson() == null ? null : PrintAreaFinder.RealArea.of(json.readTree(t.getPrintSpecJson()));
+                    } catch (IOException e) {
+                        return null;
+                    }
+                }).orElse(null);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     private void findArea(OpenAiImageClient client, String id) {
         ProductPhoto p = photos.findById(id).orElse(null);
         if (p == null) return;
@@ -319,7 +340,7 @@ public class ProductPhotoService {
             PrintAreaFinder.Sent sent = PrintAreaFinder.shrink(base);
             BufferedImage img = sent.image();
             JsonNode answer = client.askAboutImage(
-                PrintAreaFinder.prompt(p.getAssetKind(), p.getLabel(), img.getWidth(), img.getHeight()),
+                PrintAreaFinder.prompt(p.getAssetKind(), p.getLabel(), img.getWidth(), img.getHeight(), realArea(p)),
                 MockupCompositor.encode(img, "jpg"), "image/jpeg", "print_area", PrintAreaFinder.schema());
             Map<String, Object> area = PrintAreaFinder.toArea(answer, sent.scale(), base.getWidth(), base.getHeight());
             ProductPhoto fresh = photos.findById(id).orElse(null);

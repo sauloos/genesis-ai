@@ -34,7 +34,8 @@ class ProductPhotoServiceTest {
     @SuppressWarnings("unchecked")
     private final ObjectProvider<OpenAiImageClient> images = mock(ObjectProvider.class);
     private final ObjectMapper json = new ObjectMapper();
-    private final ProductPhotoService service = new ProductPhotoService(repo, blobs, images, json);
+    private final ProductPhotoService service = new ProductPhotoService(repo, blobs, images, json,
+        mock(ai.genesisbrands.fulfilment.PrintTemplateRepository.class));
 
     @Test
     void aTemplatesOwnPhotosWinOverItsKinds() {

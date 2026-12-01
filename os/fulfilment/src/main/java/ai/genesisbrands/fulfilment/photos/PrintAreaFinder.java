@@ -25,13 +25,50 @@ final class PrintAreaFinder {
 
     private PrintAreaFinder() {}
 
+    /**
+     * The area the print partner really decorates on the photo's product, from its template's print
+     * spec: width and height in the spec's unit, and whether it is embroidered.
+     */
+    record RealArea(double w, double h, String unit, boolean embroidery) {
+
+        /** The first print area of a print spec (else its trim); null when the spec has neither. */
+        static RealArea of(JsonNode spec) {
+            if (spec == null || !spec.isObject()) return null;
+            JsonNode a = spec.path("printAreas").path(0);
+            if (!a.isObject()) a = spec.path("trim");
+            double w = a.path("w").asDouble(0), h = a.path("h").asDouble(0);
+            if (w <= 0 || h <= 0) return null;
+            return new RealArea(w, h, spec.path("trim").path("unit").asText("mm"),
+                "embroidery".equalsIgnoreCase(spec.path("decoration").asText("")));
+        }
+
+        String describe() {
+            String n = fmt(w) + " x " + fmt(h) + " " + unit;
+            return "The print partner " + (embroidery ? "embroiders" : "prints") + " an area of exactly " + n
+                + " (width x height) on this product. Mark that area at its real size: judge the scale from the "
+                + "product's real dimensions, so the marked area covers as much of the product as " + n
+                + " really would, and keep its width-to-height ratio at about " + fmt(w) + ":" + fmt(h)
+                + " (measured along the surface, before perspective or curvature). Centre it where the partner "
+                + "places it on " + "this product.\n";
+        }
+
+        private static String fmt(double d) {
+            return d == Math.rint(d) ? String.valueOf((long) d) : String.valueOf(d);
+        }
+    }
+
     static String prompt(String assetKind, String label, int width, int height) {
+        return prompt(assetKind, label, width, height, null);
+    }
+
+    static String prompt(String assetKind, String label, int width, int height, RealArea real) {
         PhotoPrompts.Product p = PhotoPrompts.product(assetKind, label);
         return "This is a product photo of " + p.subject() + ". It is " + width + "x" + height
             + " pixels; x grows to the right and y downwards from the top-left corner.\n"
             + "Mark the print area: where a printer would put a customer's logo or design on " + p.surface()
             + ". Use the usual printable area for this product, not the whole item: keep clear of seams, edges, "
             + "folds, straps, handles, brims and anything covering the surface (hands, other objects). "
+            + (real == null ? "" : "\n" + real.describe())
             + "When several of these products are visible, use the largest, most front-facing one.\n"
             + "Give the four corners in order top-left, top-right, bottom-right, bottom-left, as they appear in the photo.\n"
             + "shape: \"box\" when the surface is flat and faces the camera squarely; \"perspective\" when it is flat "
