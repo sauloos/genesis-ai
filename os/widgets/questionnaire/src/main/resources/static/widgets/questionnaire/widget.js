@@ -112,6 +112,8 @@ export async function mount(container, widget, ctx) {
     questionIdBySignal: {},
     mediaRecorder: null,
     recordingFor: null,
+    title: '',
+    maxPart: 0,         // furthest part reached: finished parts up to here can be reopened
     save: 'idle',       // idle | saving | saved | error
     dirty: new Set(),   // answers kept locally whose save has not gone through yet
     retry: null
@@ -874,8 +876,9 @@ export async function mount(container, widget, ctx) {
 
   /** Re-asks the server which questions still apply, keeping the client where it was. */
   const refreshActive = async (anchorQuestionId) => {
-    const active = await fetch(`/api/questionnaires/responses/${state.responseId}/active-questions`,
-      { headers: HEADERS }).then(r => r.json());
+    const res = await fetch(`/api/questionnaires/responses/${state.responseId}/active-questions`, { headers: HEADERS });
+    if (!res.ok) throw new Error('active-questions ' + res.status);
+    const active = await res.json();
     state.questions = Array.isArray(active) ? active : [];
     state.steps = buildSteps(state.questions);
 
@@ -896,52 +899,172 @@ export async function mount(container, widget, ctx) {
     ctx.advance?.('next');
   };
 
-  // ── Chrome ────────────────────────────────────────────────────────────────
+  // ── Parts: derived from the questionnaire's own sections, never hardcoded ─────────────
+
+  // Rough minutes a question takes, used only when a section does not state its own `minutes`.
+  const MINUTES = {
+    LONG_TEXT: 2, SHORT_TEXT: 0.5, URL: 0.5, SLIDER: 0.3, SINGLE_SELECT: 0.3, MULTI_SELECT: 0.5, CHIP_PICK: 1,
+    RANKING: 0.7, ICON_GRID: 0.7, IMAGE_CHOICE: 0.3, PALETTE_CHOICE: 0.5, TYPE_SPECIMEN: 0.5,
+    IMAGE_UPLOAD: 0.7, FILE_UPLOAD: 0.7, SYNTHESIS: 0.7
+  };
+
+  // Before a response exists nothing is "active" yet, so the full set stands in for it.
+  const currentQuestions = () => (state.responseId && state.questions.length ? state.questions : state.allQuestions);
+
+  const getParts = () => state.sections.map(s => {
+    const questions = currentQuestions().filter(q => q.sectionKey === s.key);
+    const estimate = Math.max(1, Math.round(questions.reduce((n, q) => n + (MINUTES[q.type] || 0.5), 0)));
+    return {
+      key: s.key, title: s.title || s.key, intent: s.intent, reflect: s.reflect, questions,
+      minutes: Number(s.minutes) > 0 ? Number(s.minutes) : estimate
+    };
+  }).filter(p => p.questions.length);
+
+  const partOfStep = (parts, stepIndex) => {
+    const step = state.steps[stepIndex];
+    return step ? parts.findIndex(p => p.key === step[0].sectionKey) : -1;
+  };
+  const stepsOfPart = (parts, partIndex) => {
+    const out = [];
+    state.steps.forEach((step, i) => { if (parts[partIndex] && step[0].sectionKey === parts[partIndex].key) out.push(i); });
+    return out;
+  };
 
   /**
-   * Progress is shown by act, not by question count. With conditional questions the total is
-   * not knowable up front, and a counter that revises itself downwards mid-questionnaire
-   * reads as a fault. The acts are fixed, so they can be stated honestly.
+   * One frame for every screen: a parts rail on a wide container, a segmented bar on a narrow one
+   * (the switch is a container query in widget.css), the screen's own content, and a sticky footer.
+   * pos = { cur, done, canJump, label }: the part shown as current, how many are finished, whether
+   * finished parts can be reopened from the rail, and the top-bar text when there is no current part.
    */
-  const appendProgress = () => {
+  const buildFrame = (pos) => {
+    container.innerHTML = '';
+    refs = {};
+    const parts = getParts();
+    const app = el('div', 'q-embed-app' + (parts.length ? ' has-rail' : ''));
+
+    if (parts.length) {
+      const rail = el('nav', 'q-embed-rail');
+      rail.setAttribute('aria-label', 'Your progress');
+      if (state.title) rail.appendChild(el('div', 'q-embed-rail-title', state.title));
+      const list = el('ol', 'q-embed-parts');
+      parts.forEach((p, i) => {
+        const done = i < pos.done;
+        const item = el('li');
+        const btn = el('button', 'q-embed-part' + (done ? ' done' : ''));
+        btn.type = 'button';
+        if (i === pos.cur) btn.setAttribute('aria-current', 'step');
+        const dot = el('span', 'q-embed-dot', done ? '✓' : String(i + 1));
+        dot.setAttribute('aria-hidden', 'true');
+        btn.append(dot, document.createTextNode(p.title), el('small', null, done ? 'Done' : p.minutes + ' min'));
+        if (pos.canJump && i <= state.maxPart && i !== pos.cur) btn.onclick = () => jumpToPart(i);
+        else btn.disabled = i !== pos.cur;
+        item.appendChild(btn);
+        list.appendChild(item);
+      });
+      rail.appendChild(list);
+      const saved = el('div', 'q-embed-rail-saved');
+      saved.appendChild(saveStateNode());
+      rail.appendChild(saved);
+      app.appendChild(rail);
+    }
+
+    const col = el('div', 'q-embed-col');
+    const top = el('div', 'q-embed-top');
+    const row = el('div', 'q-embed-top-row');
+    if (parts.length && pos.cur >= 0 && pos.cur < parts.length) {
+      const label = el('span');
+      label.append(el('b', null, 'Part ' + (pos.cur + 1) + ' of ' + parts.length), document.createTextNode(' · ' + parts[pos.cur].title));
+      row.append(label, saveStateNode());
+      top.appendChild(row);
+      const segs = el('div', 'q-embed-acts');
+      segs.setAttribute('aria-hidden', 'true');
+      parts.forEach((p, i) => segs.appendChild(el('span', 'q-embed-act' + (i < pos.done ? ' done' : '') + (i === pos.cur ? ' current' : ''))));
+      top.appendChild(segs);
+    } else {
+      row.append(el('b', null, state.title || ''), el('span', null, pos.label || ''));
+      top.appendChild(row);
+    }
+    col.appendChild(top);
+    const main = el('div', 'q-embed-main');
+    col.appendChild(main);
+    const footer = el('footer', 'q-embed-footer');
+    col.appendChild(footer);
+    app.appendChild(col);
+    container.appendChild(app);
+    return { main, footer, parts };
+  };
+
+  /** A new screen starts at its heading: focus it (so it is read out) and bring it into view. */
+  const settle = (heading) => {
+    if (heading) {
+      heading.tabIndex = -1;
+      if (state.rendered) heading.focus({ preventScroll: true });
+    }
+    if (state.rendered && container.getBoundingClientRect().top < 0) container.scrollIntoView({ block: 'start' });
+    state.rendered = true;
+    paintSave();
+  };
+
+  const renderStep = () => {
     const step = state.steps[state.stepIndex];
-    if (!state.sections.length) {
-      container.appendChild(el('div', 'q-embed-progress',
-        'Question ' + (state.stepIndex + 1) + ' of ' + state.steps.length));
+    if (!step) {
+      release('Nothing further to answer.');
       return;
     }
+    const probe = getParts();
+    const cur = partOfStep(probe, state.stepIndex);
+    if (cur > state.maxPart) state.maxPart = cur;
+    const { main, footer, parts } = buildFrame({ cur, done: Math.max(cur, 0), canJump: true });
+    const part = parts[cur];
 
-    const sectionKey = step[0].sectionKey;
-    const current = state.sections.findIndex(s => s.key === sectionKey);
-    const section = state.sections[current];
-
-    container.appendChild(el('div', 'q-embed-progress', section
-      ? 'Part ' + (current + 1) + ' of ' + state.sections.length + ' · ' + section.title
-      : 'Part ' + (state.stepIndex + 1)));
-
-    const track = el('div', 'q-embed-acts');
-    state.sections.forEach((s, i) => {
-      const bar = el('span', 'q-embed-act'
-        + (i < current ? ' done' : '') + (i === current ? ' current' : ''));
-      bar.title = s.title;
-      track.appendChild(bar);
-    });
-    container.appendChild(track);
-
-    if (section && section.intent && isFirstStepOfSection(current)) {
-      container.appendChild(el('div', 'q-embed-act-intent', section.intent));
+    if (part && part.intent && stepsOfPart(parts, cur)[0] === state.stepIndex) {
+      main.appendChild(el('div', 'q-embed-act-intent', part.intent));
     }
-  };
 
-  const isFirstStepOfSection = (sectionIndex) => {
-    const key = state.sections[sectionIndex].key;
-    return state.steps.findIndex(step => step[0].sectionKey === key) === state.stepIndex;
-  };
+    step.forEach((q, i) => {
+      refs[q.id] = {};
+      const block = el('div', 'q-embed-question' + (i > 0 ? ' stacked' : ''));
 
-  const appendFooter = () => {
-    const footer = el('div', 'q-embed-footer');
+      const meta = el('div', 'q-embed-meta');
+      if (i === 0 && part) {
+        const mine = stepsOfPart(parts, cur);
+        meta.appendChild(el('span', 'q-embed-eyebrow',
+          part.title + ' · ' + (mine.indexOf(state.stepIndex) + 1) + ' of about ' + mine.length));
+      } else if (i === 0 && !parts.length) {
+        meta.appendChild(el('span', 'q-embed-eyebrow', 'Question ' + (state.stepIndex + 1) + ' of ' + state.steps.length));
+      }
+      if (q.type !== 'SYNTHESIS') {
+        meta.appendChild(el('span', 'q-embed-pill' + (q.required ? ' need' : ''), q.required ? 'Needed' : 'Optional'));
+      }
+      block.appendChild(meta);
+
+      const promptEl = el(i === 0 ? 'h1' : 'h2', 'q-embed-prompt', q.prompt);
+      promptEl.id = `${uid}-prompt-${q.id}`;
+      block.setAttribute('role', 'group');
+      block.setAttribute('aria-labelledby', promptEl.id);
+      block.appendChild(promptEl);
+      if (q.helpText) block.appendChild(el('div', 'q-embed-help', q.helpText));
+
+      const body = el('div', 'q-embed-body');
+      block.appendChild(body);
+      (TYPES[q.type] ? TYPES[q.type].render : renderUnsupported)(body, q);
+
+      // The prompt names each field, so a screen reader hears the question, not "edit text".
+      body.querySelectorAll('input:not([type=file]):not([type=hidden]), textarea').forEach(ctl => {
+        if (!ctl.hasAttribute('aria-label') && !ctl.hasAttribute('aria-labelledby')) {
+          ctl.setAttribute('aria-labelledby', promptEl.id);
+        }
+        if (q.required) ctl.setAttribute('aria-required', 'true');
+      });
+
+      refs[q.id].error = el('div', 'q-embed-error');
+      refs[q.id].error.setAttribute('role', 'alert');
+      block.appendChild(refs[q.id].error);
+      main.appendChild(block);
+    });
+
+    // Footer
     const last = state.stepIndex === state.steps.length - 1;
-
     const backBtn = el('button', 'q-embed-nav-btn q-embed-nav-ghost', 'Back');
     backBtn.type = 'button';
     backBtn.disabled = state.stepIndex === 0;
@@ -980,60 +1103,15 @@ export async function mount(container, widget, ctx) {
     nextBtn.onclick = goNext;
     state.retry = goNext;
     footer.append(backBtn, saveStateNode(), nextBtn);
-    container.appendChild(footer);
-    paintSave();
+    settle(main.querySelector('.q-embed-prompt'));
   };
 
-  const renderStep = () => {
-    container.innerHTML = '';
-    refs = {};
-    const step = state.steps[state.stepIndex];
-    if (!step) {
-      release('Nothing further to answer.');
-      return;
-    }
-
-    appendProgress();
-
-    step.forEach((q, i) => {
-      refs[q.id] = {};
-      const block = el('div', 'q-embed-question' + (i > 0 ? ' stacked' : ''));
-      const promptEl = el('div', 'q-embed-prompt', q.prompt + (q.required ? ' *' : ''));
-      promptEl.id = `${uid}-prompt-${q.id}`;
-      promptEl.tabIndex = -1;  // focus lands here on every screen change
-      block.setAttribute('role', 'group');
-      block.setAttribute('aria-labelledby', promptEl.id);
-      block.appendChild(promptEl);
-      if (q.helpText) block.appendChild(el('div', 'q-embed-help', q.helpText));
-
-      const body = el('div', 'q-embed-body');
-      block.appendChild(body);
-      (TYPES[q.type] ? TYPES[q.type].render : renderUnsupported)(body, q);
-
-      // The prompt names each field, so a screen reader hears the question, not "edit text".
-      body.querySelectorAll('input:not([type=file]):not([type=hidden]), textarea').forEach(ctl => {
-        if (!ctl.hasAttribute('aria-label') && !ctl.hasAttribute('aria-labelledby')) {
-          ctl.setAttribute('aria-labelledby', promptEl.id);
-        }
-        if (q.required) ctl.setAttribute('aria-required', 'true');
-      });
-
-      refs[q.id].error = el('div', 'q-embed-error');
-      refs[q.id].error.setAttribute('role', 'alert');
-      block.appendChild(refs[q.id].error);
-      container.appendChild(block);
-    });
-
-    appendFooter();
-
-    // A new screen starts at its question: focus the heading (so a screen reader reads it) and put
-    // it in view. Skipped for the very first paint, which must not steal focus from the page.
-    if (state.rendered) {
-      const first = container.querySelector('.q-embed-prompt');
-      if (first) first.focus({ preventScroll: true });
-      if (container.getBoundingClientRect().top < 0) container.scrollIntoView({ block: 'start' });
-    }
-    state.rendered = true;
+  const jumpToPart = (partIndex) => {
+    keepDraft();
+    const idx = stepsOfPart(getParts(), partIndex)[0];
+    if (idx === undefined) return;
+    state.stepIndex = idx;
+    renderStep();
   };
 
   // A type this build has no renderer for. Says so rather than showing an empty step, because
@@ -1089,8 +1167,9 @@ export async function mount(container, widget, ctx) {
   renderStatus(container, 'Loading…');
   try {
     const detail = await fetch(`/api/questionnaires/${state.questionnaireId}`, { headers: HEADERS })
-      .then(r => r.json());
+      .then(r => { if (!r.ok) throw new Error('questionnaire ' + r.status); return r.json(); });
 
+    state.title = (detail.questionnaire || {}).title || '';
     state.allQuestions = detail.questions || [];
     state.allQuestions.forEach(q => {
       if (q.signalKey) state.questionIdBySignal[q.signalKey] = q.id;
