@@ -38,6 +38,12 @@ SHELL = [
 ]
 REDIRECT = ('main', 'redirect', 'Moved to Home', {'targetUrl': '/live/home'})
 FIELDS = ('slotKey', 'widgetType', 'label', 'config')
+MY_PRODUCTS_CFG = {'title': 'My products', 'catalogueUrl': '/live/deliverables', 'ordersUrl': '/live/orders'}
+# Config keys forced onto a widget that already exists (merged over its current config), by widget type.
+ENSURE = {
+    'myProducts': MY_PRODUCTS_CFG,
+    'dashboardCatalog': {'myProductsUrl': '/live/home'},
+}
 
 
 def build_plan(dashboard_cfg=None):
@@ -54,6 +60,8 @@ def build_plan(dashboard_cfg=None):
                          'that feels like you. Everything we make next follows it.'}),
             ('main', 'nextSteps', 'Next steps', {}),
             ('main', 'brandSnapshot', 'Your brand', {}),
+            # The shelf "Make it mine" / "Open yours" land on; the catalogue lives on /live/deliverables.
+            ('main', 'myProducts', 'My products', dict(MY_PRODUCTS_CFG)),
         ]),
         ('deliverables', 'Deliverables', [
             ('main', 'dashboardAssets', 'Brand kit', cfg.get('dashboardAssets', {})),
@@ -72,7 +80,8 @@ def build_plan(dashboard_cfg=None):
             ('main', 'channelConnections', 'Social accounts', {}),
         ]),
     ]
-    return [{'slug': s, 'name': n, 'widgets': [dict(zip(FIELDS, w)) for w in extra]}
+    return [{'slug': s, 'name': n, 'widgets': [
+                 dict(zip(FIELDS, w), ensure=ENSURE.get(w[1], {})) for w in extra]}
             for s, n, extra in pages]
 
 
@@ -118,6 +127,7 @@ def main():
         return call(method, path, body) if live else {'id': 'dry'}
 
     def add_widget(page_id, w):
+        w = dict(w, config={**w['config'], **w.get('ensure', {})})
         return do('POST', f'/api/admin/pages/{page_id}/widgets', {
             'slotKey': w['slotKey'], 'widgetType': w['widgetType'], 'label': w['label'],
             'configJson': json.dumps(w['config'])})
@@ -172,6 +182,18 @@ def main():
                 if (w['slotKey'], w['widgetType']) not in have:
                     add_widget(page['id'], w)
                     added = True
+                elif w.get('ensure'):
+                    for cur in page_widgets:
+                        if (cur['slotKey'], cur['widgetType']) != (w['slotKey'], w['widgetType']):
+                            continue
+                        try:
+                            conf = json.loads(cur.get('configJson') or '{}')
+                        except ValueError:
+                            conf = {}
+                        if any(conf.get(k) != v for k, v in w['ensure'].items()):
+                            do('PUT', f"/api/admin/pages/{page['id']}/widgets/{cur['id']}", {
+                                'slotKey': cur['slotKey'], 'orderInSlot': cur.get('orderInSlot', 0),
+                                'label': cur.get('label'), 'configJson': json.dumps({**conf, **w['ensure']})})
             if added:
                 reorder(page['id'], p['widgets'])
             if live:
