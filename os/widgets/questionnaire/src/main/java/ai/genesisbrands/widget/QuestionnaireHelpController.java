@@ -15,8 +15,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The questionnaire widget's own backend for its "Need a hand?" drawer. Read-only: it returns what
- * the {@link QuestionHelpProvider} says about one question of a published questionnaire and never
- * touches an answer. A question of any other questionnaire is a 404, so drafts do not leak.
+ * the {@link QuestionHelpProvider} says about one question of a released (not draft) questionnaire and never
+ * touches an answer. A draft's questions are a 404. An archived questionnaire still counts: the
+ * live instrument may be archived while its flow keeps serving it.
  */
 @RestController
 @RequestMapping("/api/public/questionnaire/questions/{questionId}")
@@ -37,9 +38,9 @@ public class QuestionnaireHelpController {
     public QuestionHelp help(@PathVariable String questionId) {
         QuestionnaireQuestion question = questions.findById(questionId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such question"));
-        boolean published = questionnaires.findById(question.getQuestionnaireId())
-            .map(q -> q.getStatus() == Questionnaire.Status.PUBLISHED).orElse(false);
-        if (!published) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such question");
+        boolean released = questionnaires.findById(question.getQuestionnaireId())
+            .map(q -> q.getStatus() != Questionnaire.Status.DRAFT).orElse(false);
+        if (!released) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such question");
         QuestionHelp help = provider.helpFor(question);
         return help == null ? QuestionHelp.NONE : help;
     }

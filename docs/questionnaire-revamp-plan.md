@@ -35,8 +35,9 @@ flow is `/live/get-started`; `/live/discovery` is retired.
    on `ctx.bus`. Content comes from the new core SPI `QuestionHelpProvider` (os/runtime), whose
    default serves the question's `helpText` plus an optional `example` string read from the
    question's `configJson`. A tenant replaces it by declaring its own bean. Served by the widget's
-   own read-only endpoint `GET /api/public/questionnaire/questions/{id}/help`, which only answers
-   for questions of a PUBLISHED questionnaire and never touches an answer.
+   own read-only endpoint `GET /api/public/questionnaire/questions/{id}/help`, which answers
+   for any questionnaire that is not a draft (the live instrument is ARCHIVED yet still served) and
+   never touches an answer.
 
 ## Decisions
 

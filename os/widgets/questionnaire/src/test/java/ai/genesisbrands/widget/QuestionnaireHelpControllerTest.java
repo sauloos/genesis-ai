@@ -60,6 +60,14 @@ class QuestionnaireHelpControllerTest {
     }
 
     @Test
+    void anArchivedQuestionnaireStillServesHelpBecauseItsFlowMayStillRunIt() {
+        when(questions.findById("q1")).thenReturn(Optional.of(question("Hint", null)));
+        questionnaire(Questionnaire.Status.ARCHIVED);
+
+        assertThat(controller.help("q1").explanation()).isEqualTo("Hint");
+    }
+
+    @Test
     void configWithoutAnExampleOrNotJsonHasNoExample() {
         when(questions.findById("q1")).thenReturn(Optional.of(question("Hint", "not json")));
         questionnaire(Questionnaire.Status.PUBLISHED);
