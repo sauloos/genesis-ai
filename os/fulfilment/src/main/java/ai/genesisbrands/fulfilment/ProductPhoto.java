@@ -73,6 +73,10 @@ public class ProductPhoto {
     @Column(name = "mask_status", length = 20)
     private String maskStatus;
 
+    /** Null, or {@link #GENERATING} / {@link #FAILED} while the vision model finds the print area. */
+    @Column(name = "place_status", length = 20)
+    private String placeStatus;
+
     @Column(name = "print_area_json", columnDefinition = "TEXT")
     private String printAreaJson;
 

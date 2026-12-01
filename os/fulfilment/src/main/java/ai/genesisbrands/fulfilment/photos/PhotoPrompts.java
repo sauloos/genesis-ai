@@ -92,7 +92,7 @@ public final class PhotoPrompts {
         return assetKind != null && PRODUCTS.containsKey(assetKind.toUpperCase(Locale.ROOT));
     }
 
-    private static Product product(String assetKind, String fallbackLabel) {
+    static Product product(String assetKind, String fallbackLabel) {
         Product p = assetKind == null ? null : PRODUCTS.get(assetKind.toUpperCase(Locale.ROOT));
         if (p != null) return p;
         String name = fallbackLabel == null || fallbackLabel.isBlank()

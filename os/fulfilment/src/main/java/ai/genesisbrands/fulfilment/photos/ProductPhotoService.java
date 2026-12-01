@@ -8,6 +8,7 @@ import ai.genesisbrands.fulfilment.render.ProductMask;
 import ai.genesisbrands.platform.OpenAiImageClient;
 import ai.genesisbrands.service.BlobStorageService;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -281,6 +282,49 @@ public class ProductPhotoService {
         }
     }
 
+    /**
+     * Asks the vision model where the design goes on this photo, in the background; the print area
+     * is replaced when it answers. One vision call: a fraction of a cent.
+     */
+    public ProductPhoto placeWithModel(ProductPhoto p) {
+        OpenAiImageClient client = images.getIfAvailable();
+        if (client == null) throw new IllegalStateException("No vision model is configured");
+        p.setPlaceStatus(ProductPhoto.GENERATING);
+        p.setError(null);
+        ProductPhoto saved = photos.save(p);
+        String id = saved.getId();
+        generator.submit(() -> findArea(client, id));
+        return saved;
+    }
+
+    private void findArea(OpenAiImageClient client, String id) {
+        ProductPhoto p = photos.findById(id).orElse(null);
+        if (p == null) return;
+        try {
+            BufferedImage base = base(p);
+            PrintAreaFinder.Sent sent = PrintAreaFinder.shrink(base);
+            BufferedImage img = sent.image();
+            JsonNode answer = client.askAboutImage(
+                PrintAreaFinder.prompt(p.getAssetKind(), p.getLabel(), img.getWidth(), img.getHeight()),
+                MockupCompositor.encode(img, "jpg"), "image/jpeg", "print_area", PrintAreaFinder.schema());
+            Map<String, Object> area = PrintAreaFinder.toArea(answer, sent.scale(), base.getWidth(), base.getHeight());
+            ProductPhoto fresh = photos.findById(id).orElse(null);
+            if (fresh == null) return;
+            fresh.setPrintAreaJson(json.writeValueAsString(area));
+            fresh.setPlaceStatus(null);
+            fresh.setError(null);
+            photos.save(fresh);
+        } catch (Exception e) {
+            log.warn("Finding the print area in photo {} failed: {}", id, e.toString());
+            photos.findById(id).ifPresent(f -> {
+                f.setPlaceStatus(ProductPhoto.FAILED);
+                String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+                f.setError(msg.length() > 480 ? msg.substring(0, 480) + "…" : msg);
+                photos.save(f);
+            });
+        }
+    }
+
     private void deleteQuietly(String key) {
         try {
             blobs.delete(key);
@@ -333,6 +377,13 @@ public class ProductPhotoService {
     }
 
     private void draw(OpenAiImageClient client, String id) {
+        drawPhoto(client, id);
+        // A freshly drawn photo gets its print area from the vision model straight away.
+        photos.findById(id).filter(f -> ProductPhoto.GENERATING.equals(f.getPlaceStatus()))
+            .ifPresent(f -> findArea(client, id));
+    }
+
+    private void drawPhoto(OpenAiImageClient client, String id) {
         ProductPhoto p = photos.findById(id).orElse(null);
         if (p == null) return;
         try {
@@ -352,6 +403,7 @@ public class ProductPhotoService {
             if (fresh.getPrintAreaJson() == null) fresh.setPrintAreaJson(json.writeValueAsString(PhotoPrompts.guessArea(fresh.getAssetKind(), img.getWidth(), img.getHeight())));
             fresh.setStatus(ProductPhoto.READY);
             fresh.setError(null);
+            fresh.setPlaceStatus(ProductPhoto.GENERATING);
             photos.save(fresh);
         } catch (Exception e) {
             log.warn("Generating product photo {} failed: {}", id, e.toString());
@@ -378,6 +430,13 @@ public class ProductPhotoService {
             if (p.getUpdatedAt() != null && p.getUpdatedAt().isBefore(cutoff)) {
                 p.setMaskStatus(ProductPhoto.FAILED);
                 p.setError("Finding the product was interrupted. Try again.");
+                photos.save(p);
+            }
+        }
+        for (ProductPhoto p : photos.findByPlaceStatus(ProductPhoto.GENERATING)) {
+            if (p.getUpdatedAt() != null && p.getUpdatedAt().isBefore(cutoff)) {
+                p.setPlaceStatus(ProductPhoto.FAILED);
+                p.setError("Placing the print area was interrupted. Try again.");
                 photos.save(p);
             }
         }

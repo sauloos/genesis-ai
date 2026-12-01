@@ -16,4 +16,6 @@ public interface ProductPhotoRepository extends JpaRepository<ProductPhoto, Stri
     List<ProductPhoto> findByStatus(String status);
 
     List<ProductPhoto> findByMaskStatus(String maskStatus);
+
+    List<ProductPhoto> findByPlaceStatus(String placeStatus);
 }

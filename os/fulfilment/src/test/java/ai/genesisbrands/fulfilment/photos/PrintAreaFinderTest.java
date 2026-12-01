@@ -1,0 +1,80 @@
+package ai.genesisbrands.fulfilment.photos;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+
+import java.awt.image.BufferedImage;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class PrintAreaFinderTest {
+
+    private final ObjectMapper json = new ObjectMapper();
+
+    private JsonNode answer(String s) throws Exception {
+        return json.readTree(s);
+    }
+
+    @Test
+    void boxBecomesBoundsOnly() throws Exception {
+        Map<String, Object> a = PrintAreaFinder.toArea(answer("""
+            {"found":true,"shape":"box","corners":[[100,50],[300,50],[300,250],[100,250]],"bends":[[200,50],[300,150],[200,250],[100,150]]}"""),
+            1, 1536, 1024);
+        assertThat(a).containsEntry("x", 100L).containsEntry("y", 50L).containsEntry("w", 200L).containsEntry("h", 200L)
+            .doesNotContainKeys("corners", "bends");
+    }
+
+    @Test
+    void perspectiveScalesBackAndDropsBends() throws Exception {
+        Map<String, Object> a = PrintAreaFinder.toArea(answer("""
+            {"found":true,"shape":"perspective","corners":[[100,50],[300,60],[290,240],[110,250]],"bends":[[200,40],[300,150],[200,260],[100,150]]}"""),
+            2, 3072, 2048);
+        assertThat(a.get("corners")).isEqualTo(List.of(List.of(200L, 100L), List.of(600L, 120L), List.of(580L, 480L), List.of(220L, 500L)));
+        assertThat(a).doesNotContainKey("bends").containsEntry("x", 200L).containsEntry("w", 400L);
+    }
+
+    @Test
+    void curvedKeepsBendsAndBoundsFollowTheBulge() throws Exception {
+        Map<String, Object> a = PrintAreaFinder.toArea(answer("""
+            {"found":true,"shape":"curved","corners":[[100,100],[300,100],[300,200],[100,200]],"bends":[[200,80],[300,150],[200,220],[100,150]]}"""),
+            1, 1536, 1024);
+        assertThat(a).containsKey("bends");
+        assertThat((long) a.get("y")).isLessThan(100L);
+        assertThat((long) a.get("y") + (long) a.get("h")).isGreaterThan(200L);
+    }
+
+    @Test
+    void pointsAreClampedIntoThePhoto() throws Exception {
+        Map<String, Object> a = PrintAreaFinder.toArea(answer("""
+            {"found":true,"shape":"perspective","corners":[[-20,10],[500,10],[500,300],[-5,300]],"bends":[[0,0],[0,0],[0,0],[0,0]]}"""),
+            1, 400, 280);
+        assertThat(a.get("corners")).isEqualTo(List.of(List.of(0L, 10L), List.of(400L, 10L), List.of(400L, 280L), List.of(0L, 280L)));
+    }
+
+    @Test
+    void notFoundOrTooSmallIsRefused() {
+        assertThatThrownBy(() -> PrintAreaFinder.toArea(answer("""
+            {"found":false,"shape":"box","corners":[],"bends":[]}"""), 1, 100, 100)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> PrintAreaFinder.toArea(answer("""
+            {"found":true,"shape":"box","corners":[[1,1],[5,1],[5,5],[1,5]],"bends":[]}"""), 1, 100, 100)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> PrintAreaFinder.toArea(answer("""
+            {"found":true,"shape":"box","corners":[[1,1],[5,1]],"bends":[]}"""), 1, 100, 100)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shrinkKeepsSmallPhotosAndScalesLargeOnes() {
+        assertThat(PrintAreaFinder.shrink(new BufferedImage(1536, 1024, BufferedImage.TYPE_INT_RGB)).scale()).isEqualTo(1);
+        PrintAreaFinder.Sent s = PrintAreaFinder.shrink(new BufferedImage(3072, 2048, BufferedImage.TYPE_INT_RGB));
+        assertThat(s.image().getWidth()).isEqualTo(1536);
+        assertThat(s.scale()).isEqualTo(2.0);
+    }
+
+    @Test
+    void promptNamesTheProductsSurface() {
+        assertThat(PrintAreaFinder.prompt("CAP", null, 1536, 1024)).contains("the front panel").contains("1536x1024");
+    }
+}

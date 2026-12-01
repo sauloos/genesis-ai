@@ -34,4 +34,14 @@ public class ImageModelProperties {
     public String getModel() { return model; }
 
     public void setModel(String model) { this.model = model; }
+
+    /**
+     * The chat model that looks at pictures ({@code genesis.images.vision-model}), e.g. to find
+     * where a design goes on a product photo. On Azure this is the deployment name.
+     */
+    private String visionModel = "gpt-5.5";
+
+    public String getVisionModel() { return visionModel; }
+
+    public void setVisionModel(String visionModel) { this.visionModel = visionModel; }
 }

@@ -71,7 +71,7 @@ public class ProductPhotoAdminController {
     public record PhotoBody(String id, String assetKind, String templateId, String label, Integer width, Integer height,
                             JsonNode printArea, JsonNode transform, int sortOrder, boolean active, String source,
                             String prompt, String status, String error, String imageUrl, long version,
-                            String maskUrl, String maskStatus) {}
+                            String maskUrl, String maskStatus, String placeStatus) {}
 
     public record PointBody(Integer x, Integer y, Double tolerance, Boolean add) {}
 
@@ -335,6 +335,16 @@ public class ProductPhotoAdminController {
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(toBody(service.maskWithModel(p)));
     }
 
+    /** The vision model finds where the design goes (one vision call, in the background): 202. */
+    @PostMapping("/{id}/area/find")
+    public ResponseEntity<PhotoBody> findArea(@PathVariable String id, HttpServletRequest req) {
+        admin.require(req);
+        ProductPhoto p = ready(id);
+        if (!service.canGenerate()) throw bad("No vision model is configured on this server.");
+        if (ProductPhoto.GENERATING.equals(p.getPlaceStatus())) throw bad("The print area is already being placed.");
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(toBody(service.placeWithModel(p)));
+    }
+
     /** Selects the product from a clicked point (free); {@code add} extends the current selection. */
     @PostMapping("/{id}/mask/point")
     public PhotoBody maskPoint(@PathVariable String id, @RequestBody PointBody body, HttpServletRequest req) throws IOException {
@@ -463,7 +473,7 @@ public class ProductPhotoAdminController {
             p.getImageKey() == null ? null : "/api/admin/fulfilment/product-photos/" + p.getId() + "/image?v=" + p.version(),
             p.version(),
             ProductPhotoService.recolourable(p) ? "/api/admin/fulfilment/product-photos/" + p.getId() + "/mask?v=" + p.version() : null,
-            p.getMaskStatus());
+            p.getMaskStatus(), p.getPlaceStatus());
     }
 
     private JsonNode parse(String s) {

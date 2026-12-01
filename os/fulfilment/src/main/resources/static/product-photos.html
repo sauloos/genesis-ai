@@ -135,7 +135,7 @@ async function loadPhotos() {
   catch (e) { $('photos').innerHTML = `<div class="as-empty">${esc(e.message)}</div>`; return; }
   renderPhotos();
   clearTimeout(poll);
-  if (photos.some(p => p.status === 'GENERATING' || p.maskStatus === 'GENERATING')) poll = setTimeout(async () => { await loadPhotos(); await loadKinds(); }, 6000);
+  if (photos.some(p => p.status === 'GENERATING' || p.maskStatus === 'GENERATING' || p.placeStatus === 'GENERATING')) poll = setTimeout(async () => { await loadPhotos(); await loadKinds(); }, 6000);
 }
 
 function renderPhotos() {
@@ -438,6 +438,10 @@ function photoCard(p) {
       <option value="quad" ${mode === 'quad' ? 'selected' : ''}>Perspective (flat surface at an angle)</option>
       <option value="curve" ${mode === 'curve' ? 'selected' : ''}>Curved (cap, mug, bottle, worn clothing)</option></select></div>
     <div class="fa-help" id="${tid}-area"></div>
+    <div class="fa-row"><button class="as-btn as-btn-sm" data-act="place" ${meta.canGenerate && p.placeStatus !== 'GENERATING' ? '' : 'disabled'}>Place with AI</button>
+      <span class="fa-help" role="status" data-out="place">${p.placeStatus === 'GENERATING' ? 'Finding where the design goes…'
+        : p.placeStatus === 'FAILED' ? esc('Placing failed: ' + (p.error || 'unknown error') + '. Try again, or mark it by hand.')
+        : 'Finds the printable surface and its shape (a fraction of a cent). Replaces the saved print area.'}</span></div>
     <div class="fa-fields">
       <div class="as-field"><label for="${tid}-fit">Fit</label><select id="${tid}-fit">
         <option value="contain" ${tr.fit !== 'cover' ? 'selected' : ''}>Whole design shows</option>
@@ -471,6 +475,16 @@ function photoCard(p) {
     draw();
   };
   right.querySelector('[data-act=del]').onclick = () => remove(p);
+  right.querySelector('[data-act=place]').onclick = async e => {
+    const out = right.querySelector('[data-out=place]');
+    errors.innerHTML = '';
+    e.target.disabled = true;
+    out.textContent = 'Finding where the design goes…';
+    try {
+      Object.assign(p, await api(`${BASE}/${encodeURIComponent(p.id)}/area/find`, { method: 'POST' }));
+      loadPhotos();
+    } catch (err) { e.target.disabled = false; out.textContent = ''; showErrors(errors, err); }
+  };
   function currentArea() {
     const rc = c => [Math.round(c[0]), Math.round(c[1])];
     const area = mode === 'box' ? roundRect(rect)

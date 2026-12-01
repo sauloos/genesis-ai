@@ -119,16 +119,58 @@ public class OpenAiImageClient {
         });
     }
 
+    /**
+     * Asks the vision model ({@link ImageModelProperties#getVisionModel()}) about one image and
+     * returns its answer as JSON matching {@code schema} (strict structured output).
+     */
+    public JsonNode askAboutImage(String prompt, byte[] image, String mimeType, String schemaName,
+                                  Map<String, Object> schema) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", imageModels.getVisionModel());
+        body.put("max_completion_tokens", 8000);
+        body.put("reasoning_effort", "low");
+        body.put("response_format", Map.of("type", "json_schema",
+            "json_schema", Map.of("name", schemaName, "strict", true, "schema", schema)));
+        String dataUri = "data:" + mimeType + ";base64," + Base64.getEncoder().encodeToString(image);
+        body.put("messages", List.of(Map.of("role", "user", "content", List.of(
+            Map.of("type", "text", "text", prompt),
+            Map.of("type", "image_url", "image_url", Map.of("url", dataUri, "detail", "high"))))));
+        String raw = withRetries("v1/chat/completions", imageModels.getVisionModel(), () -> restClient.post()
+            .uri(baseUrl + "v1/chat/completions")
+            .header("Authorization", "Bearer " + apiKey)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(body)
+            .retrieve()
+            .body(String.class));
+        try {
+            JsonNode msg = objectMapper.readTree(raw).path("choices").path(0).path("message");
+            String content = msg.path("content").asText("");
+            if (content.isBlank()) {
+                String refusal = msg.path("refusal").asText("");
+                throw new IllegalStateException(refusal.isBlank() ? "The vision model gave no answer" : "The vision model refused: " + refusal);
+            }
+            return objectMapper.readTree(content);
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("Unreadable vision response: " + e.getMessage(), e);
+        }
+    }
+
     private List<byte[]> call(String path, java.util.function.Supplier<String> request) {
+        return decode(withRetries(path, model(), request));
+    }
+
+    private String withRetries(String path, String model, java.util.function.Supplier<String> request) {
         long backoffMs = 10_000;
         for (int attempt = 1; ; attempt++) {
             try {
-                return decode(request.get());
+                return request.get();
             } catch (RestClientResponseException e) {
                 HttpStatusCode status = e.getStatusCode();
                 boolean retryable = status.value() == 429 || status.is5xxServerError();
                 if (!retryable || attempt >= MAX_ATTEMPTS) {
-                    throw new IllegalStateException("Image call " + path + " failed (" + model() + "): "
+                    throw new IllegalStateException("Image call " + path + " failed (" + model + "): "
                         + status.value() + " " + abbreviate(e.getResponseBodyAsString()), e);
                 }
                 long waitMs = Math.max(backoffMs, retryAfterMs(e));

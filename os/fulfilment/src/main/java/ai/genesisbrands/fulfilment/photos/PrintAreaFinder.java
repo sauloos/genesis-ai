@@ -1,0 +1,135 @@
+package ai.genesisbrands.fulfilment.photos;
+
+import ai.genesisbrands.fulfilment.render.MockupCompositor;
+import com.fasterxml.jackson.databind.JsonNode;
+
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Asks a vision model where a design goes on a product photo, and turns its answer into a print
+ * area the compositor reads ({@code {x, y, w, h, corners?, bends?}} in the photo's pixels).
+ *
+ * <p>The photo is sent at most {@link #MAX_SIDE} pixels on its long side and the answer is scaled
+ * back. The model picks the shape: a box for a flat surface facing the camera, perspective for a
+ * flat surface at an angle, curved for one that bends (a cap's front, a mug, a worn shirt).
+ */
+final class PrintAreaFinder {
+
+    static final int MAX_SIDE = 1536;
+
+    private PrintAreaFinder() {}
+
+    static String prompt(String assetKind, String label, int width, int height) {
+        PhotoPrompts.Product p = PhotoPrompts.product(assetKind, label);
+        return "This is a product photo of " + p.subject() + ". It is " + width + "x" + height
+            + " pixels; x grows to the right and y downwards from the top-left corner.\n"
+            + "Mark the print area: where a printer would put a customer's logo or design on " + p.surface()
+            + ". Use the usual printable area for this product, not the whole item: keep clear of seams, edges, "
+            + "folds, straps, handles, brims and anything covering the surface (hands, other objects). "
+            + "When several of these products are visible, use the largest, most front-facing one.\n"
+            + "Give the four corners in order top-left, top-right, bottom-right, bottom-left, as they appear in the photo.\n"
+            + "shape: \"box\" when the surface is flat and faces the camera squarely; \"perspective\" when it is flat "
+            + "but seen at an angle; \"curved\" when the surface bends (a cap's front panel, a mug or bottle, a worn "
+            + "garment). bends: the point halfway along the top, right, bottom and left edges that each edge passes "
+            + "through; for a straight edge it is simply the edge's midpoint.\n"
+            + "found: false if the product or its printable surface cannot be seen.";
+    }
+
+    static Map<String, Object> schema() {
+        Map<String, Object> point = Map.of("type", "array", "items", Map.of("type", "number"));
+        Map<String, Object> four = Map.of("type", "array", "items", point);
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("found", Map.of("type", "boolean"));
+        props.put("shape", Map.of("type", "string", "enum", List.of("box", "perspective", "curved")));
+        props.put("corners", four);
+        props.put("bends", four);
+        return Map.of("type", "object", "additionalProperties", false,
+            "required", List.of("found", "shape", "corners", "bends"), "properties", props);
+    }
+
+    /** The photo as sent: no larger than {@link #MAX_SIDE}, with the factor that maps back to the original. */
+    record Sent(BufferedImage image, double scale) {}
+
+    static Sent shrink(BufferedImage src) {
+        int longSide = Math.max(src.getWidth(), src.getHeight());
+        if (longSide <= MAX_SIDE) return new Sent(src, 1);
+        double f = (double) MAX_SIDE / longSide;
+        int w = Math.max(1, (int) Math.round(src.getWidth() * f));
+        int h = Math.max(1, (int) Math.round(src.getHeight() * f));
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = out.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g.drawImage(src, 0, 0, w, h, null);
+        g.dispose();
+        return new Sent(out, (double) src.getWidth() / w);
+    }
+
+    /**
+     * The model's answer as a print area in the original photo's pixels, clamped inside it.
+     *
+     * @throws IllegalArgumentException when nothing usable was found
+     */
+    static Map<String, Object> toArea(JsonNode answer, double scale, int width, int height) {
+        if (answer == null || !answer.path("found").asBoolean(false)) {
+            throw new IllegalArgumentException("The vision model could not find the printable surface in this photo.");
+        }
+        List<List<Long>> corners = points(answer.path("corners"), scale, width, height);
+        if (corners == null) throw new IllegalArgumentException("The vision model did not return four corners.");
+        String shape = answer.path("shape").asText("box");
+        List<List<Long>> bends = "curved".equals(shape) ? points(answer.path("bends"), scale, width, height) : null;
+
+        double[] c = flat(corners);
+        double[] b = bends == null ? null : flat(bends);
+        double[] bb = MockupCompositor.Area.bounds(c, b);
+        // A curve can bow past the photo's edge even with its points inside; drop the bends then.
+        if (b != null && (bb[0] < 0 || bb[1] < 0 || bb[0] + bb[2] > width || bb[1] + bb[3] > height)) {
+            bends = null;
+            b = null;
+            bb = MockupCompositor.Area.bounds(c, null);
+        }
+        if (bb[2] < 16 || bb[3] < 16) throw new IllegalArgumentException("The print area the vision model found is too small.");
+
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("x", Math.round(bb[0]));
+        m.put("y", Math.round(bb[1]));
+        m.put("w", Math.round(bb[2]));
+        m.put("h", Math.round(bb[3]));
+        if ("box".equals(shape)) return m;
+        m.put("corners", corners);
+        if (bends != null) m.put("bends", bends);
+        try {
+            MockupCompositor.Area.from(m);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("The corners the vision model found do not form a surface.");
+        }
+        return m;
+    }
+
+    private static List<List<Long>> points(JsonNode arr, double scale, int width, int height) {
+        if (!arr.isArray() || arr.size() != 4) return null;
+        List<List<Long>> out = new ArrayList<>();
+        for (JsonNode pt : arr) {
+            if (!pt.isArray() || pt.size() != 2 || !pt.get(0).isNumber() || !pt.get(1).isNumber()) return null;
+            long x = Math.round(Math.max(0, Math.min(width, pt.get(0).asDouble() * scale)));
+            long y = Math.round(Math.max(0, Math.min(height, pt.get(1).asDouble() * scale)));
+            out.add(List.of(x, y));
+        }
+        return out;
+    }
+
+    private static double[] flat(List<List<Long>> pts) {
+        double[] d = new double[8];
+        for (int i = 0; i < 4; i++) {
+            d[i * 2] = pts.get(i).get(0);
+            d[i * 2 + 1] = pts.get(i).get(1);
+        }
+        return d;
+    }
+}
