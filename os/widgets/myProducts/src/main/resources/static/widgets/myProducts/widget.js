@@ -304,28 +304,326 @@ export async function mount(container, widget, ctx) {
     ideasBox.appendChild(all);
   }
 
-  async function design(templateId, name, btn, msg) {
-    if (simulate) { msg.textContent = `Preview: a ${name.toLowerCase()} would be made in your brand.`; return; }
-    btn.disabled = true;
-    msg.textContent = `Making your ${name.toLowerCase()}…`;
-    try {
-      const res = await fetch('/api/client/resources/design', { method: 'POST', headers: HEADERS, body: JSON.stringify({ templateId }) });
-      if (!res.ok) {
-        let text = '';
-        try { text = (await res.json()).message || ''; } catch (_) { /* no body */ }
-        msg.textContent = res.status === 429
-          ? (text || 'You have used this month\'s designs. More become available next month.')
-          : 'That product could not be made right now. Try again in a moment.';
-        btn.disabled = false;
-        return;
-      }
-      msg.textContent = `Your ${name.toLowerCase()} is on your shelf as a draft.`;
-      if (ctx.bus) ctx.bus.emit('resource.updated', { templateId });
-      else await load();
-    } catch (_) {
-      msg.textContent = 'That product could not be made right now. Try again in a moment.';
-      btn.disabled = false;
+  // "Make it" from an idea or the catalogue opens the creation drawer on that product.
+  function design(templateId, name) {
+    createFlow({ templateId, name });
+  }
+
+  // ── Creation drawer: choose → what it should look like → review the draft ───────────
+  // Backed by /api/client/products/new/{templateId}, POST /drafts, /{id}/changes, /{id}/accept
+  // and DELETE /{id}. Each design and each round of changes uses one design from the allowance.
+  async function send(method, url, payload) {
+    const res = await fetch(url, { method, headers: HEADERS, body: payload ? JSON.stringify(payload) : undefined });
+    if (res.ok) return res.status === 204 ? null : res.json();
+    let text = '';
+    try { text = (await res.json()).message || ''; } catch (_) { /* no body */ }
+    const err = new Error(text);
+    err.status = res.status;
+    throw err;
+  }
+  const failText = (e, what) => (e && (e.status === 429 || e.status === 409 || e.status === 400) && e.message)
+    ? e.message
+    : e && e.status === 429 ? 'You have used this month\'s designs. More become available next month.'
+      : `${what} did not work. Try again in a moment.`;
+
+  function sampleSetup(templateId, name) {
+    return {
+      templateId, name: name || 'Classic tee', category: 'merch', size: '300 × 400 mm',
+      sides: [{ key: 'front', label: 'Front', size: '300 × 400 mm' }, { key: 'back', label: 'Back', size: '300 × 400 mm' }],
+      colours: [{ key: 'white', label: 'White' }, { key: 'black', label: 'Black' }, { key: 'navy', label: 'Navy' }],
+      designable: true, designsRemaining: 4, designsPerMonth: 5,
+    };
+  }
+  function sampleDraft(setup) {
+    return { id: 'sd', templateId: setup.templateId, name: setup.name, templateName: setup.name, status: 'DRAFT',
+      sides: setup.sides.map(s => s.key), files: [], photos: [], previewUrl: null, usages: [], outdated: false };
+  }
+
+  function roundsText(setup, verb) {
+    if (setup.designsRemaining == null) return '';
+    return setup.designsRemaining > 0
+      ? `${verb} uses 1 design round (${setup.designsRemaining} left this month).`
+      : `You have used all ${setup.designsPerMonth} design rounds for this month. More become available next month.`;
+  }
+  const spent = setup => setup.designsRemaining != null && setup.designsRemaining <= 0;
+
+  const STARTERS = [
+    { label: 'Logo only', text: 'Just the logo, centred, with plenty of space around it.' },
+    { label: 'Logo + tagline', text: 'The logo with the tagline underneath it.' },
+    { label: 'Pattern from palette', text: 'A pattern made from the brand colours, with the logo small.' },
+    { label: 'Bold wordmark', text: 'The brand name large and bold in the headline font.' },
+  ];
+
+  // Opens the drawer. `start` is { templateId, name } for a new product, or { product } to review a draft.
+  function createFlow(start) {
+    if (!ctx.panel) return;
+    const flow = { step: 1, setup: null, colour: null, instructions: '', product: start.product || null, busy: false };
+    ctx.panel.open({
+      title: start.product ? start.product.name : 'New product',
+      mount(body) {
+        body.classList.add('mp-drawer', 'mp-create');
+        let gone = false;
+        const draw = () => { if (!gone) paintStep(body, flow); };
+        body.appendChild(el('p', 'mp-muted', 'Loading…'));
+        (async () => {
+          const templateId = start.product ? start.product.templateId : start.templateId;
+          try {
+            flow.setup = simulate ? sampleSetup(templateId, start.name)
+              : await send('GET', `/api/client/products/new/${encodeURIComponent(templateId)}`);
+          } catch (e) {
+            flow.setup = null;
+            flow.error = e && e.status === 404 ? 'That product is no longer in the catalogue.' : 'The product could not be loaded. Try again in a moment.';
+          }
+          if (flow.setup && !flow.colour) {
+            const cs = Array.isArray(flow.setup.colours) ? flow.setup.colours : [];
+            flow.colour = cs.length ? cs[0].key : null;
+          }
+          if (flow.product) flow.step = 3;
+          flow.redraw = draw;
+          draw();
+        })();
+        return () => { gone = true; };
+      },
+    });
+  }
+
+  function paintStep(body, flow) {
+    body.innerHTML = '';
+    if (!flow.setup) {
+      const p = el('p', 'mp-error', flow.error || 'The product could not be loaded.');
+      p.setAttribute('role', 'alert');
+      body.appendChild(p);
+      return;
     }
+    const top = el('div', 'mp-steps');
+    const dots = el('span', 'mp-dots');
+    dots.setAttribute('aria-hidden', 'true');
+    [1, 2, 3].forEach(n => dots.appendChild(el('span', 'mp-dot' + (n <= flow.step ? ' mp-dot-on' : ''))));
+    top.append(dots, el('span', 'mp-muted', `${flow.step} of 3`));
+    body.appendChild(top);
+    const msg = el('p', 'mp-muted');
+    msg.setAttribute('role', 'status');
+    if (flow.step === 1) stepChoose(body, flow, msg);
+    else if (flow.step === 2) stepLook(body, flow, msg);
+    else stepReview(body, flow, msg);
+    body.appendChild(msg);
+    const h = body.querySelector('h3');
+    if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  }
+
+  function stepChoose(body, flow, msg) {
+    const s = flow.setup;
+    body.appendChild(el('h3', 'mp-subtitle', 'Choose the product'));
+    const pick = el('div', 'mp-picked');
+    pick.append(el('span', 'mp-card-name', s.name), el('span', 'mp-card-sub', [cap(s.category), s.size].filter(Boolean).join(' · ')));
+    const other = button('Choose another', 'mp-link', () => { if (ctx.panel) ctx.panel.close(); openCatalogue(); });
+    pick.appendChild(other);
+    body.appendChild(pick);
+
+    const colours = Array.isArray(s.colours) ? s.colours : [];
+    if (colours.length) {
+      const sec = section(body, 'Colour');
+      const row = el('div', 'mp-chips');
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', 'Colour');
+      colours.forEach(c => {
+        const b = button(c.label || c.key, 'mp-chip', () => {
+          flow.colour = c.key;
+          row.querySelectorAll('.mp-chip').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        });
+        b.setAttribute('aria-pressed', String(flow.colour === c.key));
+        row.appendChild(b);
+      });
+      sec.append(row, el('p', 'mp-muted', 'Only colours our printers stock.'));
+    }
+    if (s.sides && s.sides.length) {
+      const sec = section(body, 'Printed on');
+      const row = el('div', 'mp-kit');
+      s.sides.forEach(x => row.appendChild(el('span', 'mp-kit-chip', x.label || cap(x.key))));
+      sec.appendChild(row);
+    }
+    const actions = el('div', 'mp-actions');
+    actions.appendChild(button('Continue', 'mp-btn mp-btn-primary', () => { flow.step = 2; flow.redraw(); }));
+    body.appendChild(actions);
+  }
+
+  function stepLook(body, flow, msg) {
+    const s = flow.setup;
+    body.appendChild(el('h3', 'mp-subtitle', 'What should it look like?'));
+    let area = null;
+    if (s.designable) {
+      body.appendChild(el('p', 'mp-muted', 'Optional. Leave it blank and the designer follows your brand book.'));
+      const starters = el('div', 'mp-chips');
+      starters.setAttribute('role', 'group');
+      starters.setAttribute('aria-label', 'Starting points');
+      const id = `mp-instr-${Math.random().toString(36).slice(2, 8)}`;
+      area = el('textarea', 'mp-textarea');
+      area.id = id;
+      area.rows = 4;
+      area.maxLength = 2000;
+      area.placeholder = 'For example: small logo on the left chest, tagline across the back.';
+      area.value = flow.instructions;
+      area.addEventListener('input', () => { flow.instructions = area.value; });
+      STARTERS.forEach(x => starters.appendChild(button(x.label, 'mp-chip', () => {
+        area.value = x.text;
+        flow.instructions = x.text;
+        area.focus();
+      })));
+      const label = el('label', 'mp-heading', 'Instructions');
+      label.htmlFor = id;
+      body.append(starters, label, area);
+    } else {
+      body.appendChild(el('p', 'mp-muted', 'This product is laid out from your brand automatically.'));
+    }
+    if (s.sides && s.sides.length) {
+      const sec = section(body, 'Print areas we design for');
+      const grid = el('div', 'mp-areas');
+      s.sides.forEach(x => {
+        const box = el('div', 'mp-side');
+        box.append(el('span', 'mp-side-name', x.label || cap(x.key)), el('span', 'mp-card-sub', x.size || ''));
+        grid.appendChild(box);
+      });
+      sec.appendChild(grid);
+    }
+    const rounds = roundsText(s, 'Making it');
+    if (rounds) body.appendChild(el('p', 'mp-muted', rounds));
+    const actions = el('div', 'mp-actions');
+    actions.appendChild(button('Back', 'mp-btn', () => { flow.step = 1; flow.redraw(); }));
+    const make = button('Make it', 'mp-btn mp-btn-primary', async () => {
+      if (simulate) { flow.product = sampleDraft(s); flow.step = 3; flow.redraw(); return; }
+      make.disabled = true;
+      msg.textContent = `Designing your ${s.name.toLowerCase()}. This can take a minute…`;
+      try {
+        flow.product = await send('POST', '/api/client/products/drafts',
+          { templateId: s.templateId, colour: flow.colour, instructions: area ? area.value : null });
+        if (s.designsRemaining != null) s.designsRemaining = Math.max(0, s.designsRemaining - 1);
+        flow.step = 3;
+        changed(flow.product);
+        flow.redraw();
+      } catch (e) {
+        msg.textContent = failText(e, 'Making it');
+        make.disabled = false;
+      }
+    });
+    make.disabled = spent(s);
+    actions.appendChild(make);
+    body.appendChild(actions);
+  }
+
+  function stepReview(body, flow, msg) {
+    const s = flow.setup;
+    const p = flow.product;
+    const head = el('div', 'mp-drawer-top');
+    head.append(el('h3', 'mp-subtitle', p.name), pill(p.status));
+    body.appendChild(head);
+    const draft = p.status === 'DRAFT';
+    body.appendChild(el('p', 'mp-muted', draft
+      ? 'Saved in My products as a draft. Accept it to make it ready to order.'
+      : 'Accepted. It is ready to order from My products.'));
+    const stage = el('div', 'mp-stage');
+    const first = (p.photos && p.photos[0]) || p.previewUrl;
+    paint(stage, first, images, simulate, `${p.name}`);
+    if (!first) stage.appendChild(el('span', 'mp-card-sub', 'The preview is made when you accept.'));
+    body.appendChild(stage);
+
+    const faces = new Set((p.files || []).map(f => f.key));
+    const sides = (s.sides && s.sides.length) ? s.sides : (p.sides || []).map(k => ({ key: k, label: cap(k) }));
+    if (sides.length) {
+      const sec = section(body, 'Artwork made');
+      const grid = el('div', 'mp-areas');
+      sides.forEach(x => {
+        const box = el('div', 'mp-side');
+        const thumb = el('div', 'mp-thumb');
+        const url = faces.has(`face-${x.key}`) && p.artworkAssetId
+          ? `/api/client/library/assets/${encodeURIComponent(p.artworkAssetId)}/files/face-${encodeURIComponent(x.key)}?download=false`
+          : null;
+        paint(thumb, url, images, simulate, `${p.name}, ${x.label || x.key}`);
+        box.append(thumb, el('span', 'mp-side-name', x.label || cap(x.key)));
+        grid.appendChild(box);
+      });
+      sec.appendChild(grid);
+    }
+    if (!draft) {
+      const actions = el('div', 'mp-actions');
+      actions.appendChild(button('Done', 'mp-btn mp-btn-primary', () => { if (ctx.panel) ctx.panel.close(); }));
+      body.appendChild(actions);
+      return;
+    }
+
+    let area = null;
+    if (s.designable) {
+      const sec = section(body, 'Ask for changes');
+      const id = `mp-fb-${Math.random().toString(36).slice(2, 8)}`;
+      area = el('textarea', 'mp-textarea');
+      area.id = id;
+      area.rows = 3;
+      area.maxLength = 2000;
+      area.placeholder = 'For example: make the tagline bigger and use the darker blue.';
+      area.setAttribute('aria-label', 'What should change');
+      sec.appendChild(area);
+      const rounds = roundsText(s, 'Each round of changes');
+      if (rounds) sec.appendChild(el('p', 'mp-muted', rounds));
+    }
+    const actions = el('div', 'mp-actions');
+    const all = [];
+    const lock = on => all.forEach(b => { b.disabled = on || (b === changeBtn && spent(s)); });
+    const accept = button('Accept', 'mp-btn mp-btn-primary', async () => {
+      if (simulate) { msg.textContent = 'Preview: nothing changes.'; return; }
+      lock(true);
+      msg.textContent = 'Making the proof…';
+      try {
+        flow.product = await send('POST', `/api/client/products/${encodeURIComponent(p.id)}/accept`);
+        changed(flow.product);
+        if (ctx.panel) ctx.panel.close();
+        live.textContent = `Your ${p.name.toLowerCase()} is ready to order.`;
+      } catch (e) {
+        msg.textContent = failText(e, 'Accepting');
+        lock(false);
+      }
+    });
+    let changeBtn = null;
+    if (area) {
+      changeBtn = button('Send changes', 'mp-btn', async () => {
+        if (!area.value.trim()) { msg.textContent = 'Say what to change first.'; area.focus(); return; }
+        if (simulate) { msg.textContent = 'Preview: nothing changes.'; return; }
+        lock(true);
+        msg.textContent = 'Making the changes. This can take a minute…';
+        try {
+          flow.product = await send('POST', `/api/client/products/${encodeURIComponent(p.id)}/changes`, { feedback: area.value });
+          if (s.designsRemaining != null) s.designsRemaining = Math.max(0, s.designsRemaining - 1);
+          changed(flow.product);
+          flow.redraw();
+        } catch (e) {
+          msg.textContent = failText(e, 'Changing it');
+          lock(false);
+        }
+      });
+    }
+    const discard = button('Discard', 'mp-btn mp-btn-quiet', async () => {
+      if (simulate) { msg.textContent = 'Preview: nothing changes.'; return; }
+      if (!window.confirm(`Discard this ${p.name.toLowerCase()} draft?`)) return;
+      lock(true);
+      try {
+        await send('DELETE', `/api/client/products/${encodeURIComponent(p.id)}`);
+        changed(null);
+        if (ctx.panel) ctx.panel.close();
+        live.textContent = 'Draft discarded.';
+      } catch (e) {
+        msg.textContent = failText(e, 'Discarding');
+        lock(false);
+      }
+    });
+    all.push(accept, discard);
+    if (changeBtn) all.push(changeBtn);
+    lock(false);
+    actions.append(discard, ...(changeBtn ? [changeBtn] : []), accept);
+    body.appendChild(actions);
+  }
+
+  // Tells the page a product changed; the shelf reloads through its own bus subscription.
+  function changed(product) {
+    if (ctx.bus) ctx.bus.emit('resource.updated', { resourceId: product && product.id });
+    else load();
   }
 
   // ── Catalogue (Add a product) ──────────────────────────────────────────────────────
@@ -374,6 +672,7 @@ export async function mount(container, widget, ctx) {
   // ── Product drawer ──────────────────────────────────────────────────────────────────
   function openProduct(p) {
     if (!ctx.panel) return;
+    if (p.status === 'DRAFT') { createFlow({ product: p }); return; }
     ctx.panel.open({ title: p.name, mount: body => drawer(body, p) });
   }
 

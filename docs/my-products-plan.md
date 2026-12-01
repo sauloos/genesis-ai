@@ -77,6 +77,24 @@ the layout engine, product photos, pricing, starter kits and print orders alread
        monthly allowance.
 5. **One creation drawer** (CreateFlow): choose → instructions → draft review
    (Accept / Ask for changes / Discard). Design rounds count against the quota.
+   - *As built (2026-12-01):*
+     - `ProductDrafts` (os/fulfilment) backs `/api/client/products`:
+       - `GET new/{templateId}`: sides, stocked colours, `designable` and rounds left
+       - `POST drafts`
+       - `POST {id}/changes`
+       - `POST {id}/accept`
+       - `DELETE {id}`: drafts only
+     - A product is designed by its template's own asset agent (`PrintTemplate.producedBy`)
+       through `AssetGenerationService.designForTemplate`, with the template's print spec and the
+       brand resolved server-side. The agent must be offered to clients (`availableForLiveView`).
+       Otherwise the product is laid out from the brand and takes no instructions.
+     - The allowance is checked before any AI call. A draft and each round of changes use one
+       design; accepting and discarding are free.
+     - Draft artwork stays out of the Brand kit (asset stage `DRAFT`) until it is accepted.
+       Replaced rounds are archived, never deleted.
+     - Proofs now render with the agent's content (`content.json`).
+     - In the `myProducts` widget, "Make it" (ideas, catalogue) opens the 3-step drawer, and a
+       draft card opens straight on its review step. Starter chips fill in the instructions.
 6. **Entry points** (EntryPoints): "Use it on…" from any kit item, "Make it mine" from the catalogue,
    Consultant `create_product` / `change_product` tools with an inline draft card,
    product and template context chips in the Consultant.

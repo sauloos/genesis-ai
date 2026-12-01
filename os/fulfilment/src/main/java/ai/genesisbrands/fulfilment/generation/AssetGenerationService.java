@@ -127,13 +127,51 @@ public class AssetGenerationService {
         if (req.kind() == null || !agent.producesAssetKinds().contains(req.kind())) {
             throw new IllegalArgumentException("Agent " + agent.agentId() + " does not make " + req.kind());
         }
-        List<String> warnings = new ArrayList<>();
         PrintTemplate template = template(req.kind(), req.templateId());
-        PrintSpec spec = PrintSpec.parse(template.getPrintSpecJson(), mapper);
         Optional<AssetKindCatalog.AssetKind> kindInfo = kinds.find(req.kind());
+        return run(agent, template, kindInfo, kindInfo.map(AssetKindCatalog.AssetKind::label).orElse(req.kind()), req);
+    }
+
+    /**
+     * Designs a client's product on a catalogue template: the template's own agent
+     * ({@code producedBy}) writes the content for the template's own print spec, and the result is
+     * stored as a print-ready {@link ClientAsset} of the template's kind. Catalogue kinds
+     * ({@code TSHIRT}) need not be one of the agent's kinds ({@code apparel-front}); the agent's
+     * design hints apply only when they are.
+     *
+     * @throws IllegalArgumentException when the template has no asset agent or no print spec
+     */
+    public AssetResult designForTemplate(PrintTemplate template, String clientRef, String hints, String feedback,
+                                         Map<String, Object> previousContent) {
+        if (template.getProducedBy() == null || template.getPrintSpecJson() == null || template.getPrintSpecJson().isBlank()) {
+            throw new IllegalArgumentException("Template " + template.getId() + " cannot be designed");
+        }
+        CoreAgent agent = assetAgent(template.getProducedBy());
+        String kind = template.getAssetKind() == null ? "product" : template.getAssetKind();
+        Optional<AssetKindCatalog.AssetKind> kindInfo = kinds.find(kind);
+        AssetRequest req = new AssetRequest(agent.agentId(), kind, template.getId(), clientRef, hints, feedback,
+            previousContent, true, false);
+        return run(agent, template, kindInfo, template.getName() == null ? kind : template.getName(), req);
+    }
+
+    /** True when {@link #designForTemplate} can run for this template: it names an installed asset agent. */
+    public boolean canDesign(PrintTemplate template) {
+        if (template == null || template.getProducedBy() == null || template.getPrintSpecJson() == null
+            || template.getPrintSpecJson().isBlank()) return false;
+        try {
+            assetAgent(template.getProducedBy());
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private AssetResult run(CoreAgent agent, PrintTemplate template, Optional<AssetKindCatalog.AssetKind> kindInfo,
+                            String label, AssetRequest req) {
+        List<String> warnings = new ArrayList<>();
+        PrintSpec spec = PrintSpec.parse(template.getPrintSpecJson(), mapper);
         LayoutFamily family = Optional.ofNullable(LayoutFamily.parse(spec.layout()))
             .orElse(kindInfo.map(AssetKindCatalog.AssetKind::family).orElse(LayoutFamily.POSTER));
-        String label = kindInfo.map(AssetKindCatalog.AssetKind::label).orElse(req.kind());
 
         BrandTokens brand;
         if (req.clientRef() == null || req.clientRef().isBlank()) {

@@ -85,6 +85,21 @@
 .mp-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 14px; border-top: 1px solid var(--theme-card-border); }
 .mp-actions .mp-btn-quiet { margin-left: auto; }
 
+/* Creation drawer */
+.mp-steps { display: flex; align-items: center; gap: 10px; }
+.mp-dots { display: inline-flex; gap: 6px; }
+.mp-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--theme-card-border); }
+.mp-dot-on { background: var(--theme-text-primary); }
+.mp-create h3:focus { outline: none; }
+.mp-picked { display: grid; gap: 2px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--theme-card-border); }
+.mp-picked .mp-link { padding-bottom: 0; }
+.mp-areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.mp-areas .mp-thumb { border-radius: 8px; }
+.mp-textarea { box-sizing: border-box; width: 100%; font: inherit; font-size: 14px; padding: 10px 12px; resize: vertical;
+  color: var(--theme-text-primary); background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 10px; }
+.mp-textarea:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 1px; }
+.mp-create .mp-actions .mp-btn-quiet { margin-left: 0; margin-right: auto; }
+
 @media (max-width: 480px) {
   .mp-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 }

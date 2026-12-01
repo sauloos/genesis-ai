@@ -1,0 +1,208 @@
+package ai.genesisbrands.fulfilment.products;
+
+import ai.genesisbrands.fulfilment.ClientAsset;
+import ai.genesisbrands.fulfilment.ClientAssetRepository;
+import ai.genesisbrands.fulfilment.ClientResource;
+import ai.genesisbrands.fulfilment.ClientResourceRepository;
+import ai.genesisbrands.fulfilment.PrintTemplate;
+import ai.genesisbrands.fulfilment.PrintTemplateRepository;
+import ai.genesisbrands.fulfilment.ProductUsageRepository;
+import ai.genesisbrands.fulfilment.generation.AssetGenerationService;
+import ai.genesisbrands.fulfilment.orders.OrderException;
+import ai.genesisbrands.fulfilment.resources.ResourceService;
+import ai.genesisbrands.service.AgentCatalogService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.springframework.beans.factory.ObjectProvider;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@SuppressWarnings("unchecked")
+class ProductDraftsTest {
+
+    private final ResourceService resources = mock(ResourceService.class);
+    private final ClientResourceRepository rows = mock(ClientResourceRepository.class);
+    private final ClientAssetRepository assets = mock(ClientAssetRepository.class);
+    private final PrintTemplateRepository templates = mock(PrintTemplateRepository.class);
+    private final ProductUsageRepository usages = mock(ProductUsageRepository.class);
+    private final ProductService products = mock(ProductService.class);
+    private final AssetGenerationService generation = mock(AssetGenerationService.class);
+    private final AgentCatalogService catalog = mock(AgentCatalogService.class);
+    private final Map<String, ClientAsset> stored = new HashMap<>();
+    private ProductDrafts drafts;
+    private PrintTemplate tee;
+
+    @BeforeEach
+    void setUp() {
+        ObjectProvider<AssetGenerationService> gen = mock(ObjectProvider.class);
+        when(gen.getIfAvailable()).thenReturn(generation);
+        ObjectProvider<AgentCatalogService> cat = mock(ObjectProvider.class);
+        when(cat.getIfAvailable()).thenReturn(catalog);
+        drafts = new ProductDrafts(resources, rows, assets, templates, usages, products, gen, cat);
+
+        tee = new PrintTemplate();
+        tee.setId("t-tee");
+        tee.setName("T-shirt");
+        tee.setAssetKind("TSHIRT");
+        tee.setProducedBy("merch-graphics");
+        tee.setActive(true);
+        tee.setPrintSpecJson("{\"trim\":{\"w\":300,\"h\":400,\"unit\":\"mm\"}}");
+        when(templates.findById("t-tee")).thenReturn(Optional.of(tee));
+        when(generation.canDesign(tee)).thenReturn(true);
+        when(catalog.isAvailableForLiveView("merch-graphics")).thenReturn(true);
+        when(assets.findByIdAndClientRef(anyString(), eq("c1"))).thenAnswer(inv -> Optional.ofNullable(stored.get(inv.<String>getArgument(0))));
+        when(assets.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(products.get(eq("c1"), anyString())).thenReturn(null);
+    }
+
+    private ClientAsset asset(String id, String stage) {
+        ClientAsset a = new ClientAsset();
+        a.setId(id);
+        a.setClientRef("c1");
+        a.setTemplateId("t-tee");
+        a.setProducedBy("merch-graphics");
+        a.setStage(stage);
+        stored.put(id, a);
+        return a;
+    }
+
+    private ClientResource resource(String id, String status, String assetId) {
+        ClientResource r = new ClientResource();
+        r.setId(id);
+        r.setClientRef("c1");
+        r.setTemplateId("t-tee");
+        r.setStatus(status);
+        r.setAssetId(assetId);
+        when(resources.get("c1", id)).thenReturn(r);
+        when(resources.templateOf(r)).thenReturn(tee);
+        return r;
+    }
+
+    private void designs(String assetId) {
+        when(generation.designForTemplate(eq(tee), eq("c1"), any(), any(), any())).thenAnswer(inv -> {
+            asset(assetId, ClientAsset.STAGE_READY);
+            return new AssetGenerationService.AssetResult(assetId, "merch-graphics", "TSHIRT", "T-shirt", Map.of(), "",
+                null, null, null, List.of(), List.of());
+        });
+    }
+
+    @Test
+    void createDesignsWithTheInstructionsAfterCheckingTheAllowance() {
+        designs("a1");
+        ClientResource r = resource("r1", ClientResource.DRAFT, null);
+        when(resources.createFromTemplate("c1", "t-tee")).thenReturn(r);
+        when(resources.replaceArtwork("c1", "r1", "a1")).thenReturn(r);
+
+        drafts.create("c1", "t-tee", "Black", "  Small logo on the left chest  ");
+
+        InOrder order = inOrder(resources, generation);
+        order.verify(resources).requireDesignRound("c1");
+        order.verify(generation).designForTemplate(tee, "c1", "Small logo on the left chest", null, null);
+        order.verify(resources).createFromTemplate("c1", "t-tee");
+        verify(resources).replaceArtwork("c1", "r1", "a1");
+        verify(resources).setOptions("c1", "r1", Map.of("colour", "Black"));
+        assertEquals(ClientAsset.STAGE_DRAFT, stored.get("a1").getStage());
+    }
+
+    @Test
+    void noDesignWhenTheAllowanceIsSpent() {
+        doThrow(new OrderException(429, "used")).when(resources).requireDesignRound("c1");
+        OrderException e = assertThrows(OrderException.class, () -> drafts.create("c1", "t-tee", null, "x"));
+        assertEquals(429, e.status());
+        verify(generation, never()).designForTemplate(any(), any(), any(), any(), any());
+        verify(resources, never()).createFromTemplate(any(), any());
+    }
+
+    @Test
+    void aTemplateWhoseAgentIsHiddenIsLaidOutFromTheBrand() {
+        when(catalog.isAvailableForLiveView("merch-graphics")).thenReturn(false);
+        ClientResource r = resource("r1", ClientResource.DRAFT, null);
+        when(resources.createFromTemplate("c1", "t-tee")).thenReturn(r);
+
+        drafts.create("c1", "t-tee", null, "ignored");
+
+        verify(generation, never()).designForTemplate(any(), any(), any(), any(), any());
+        verify(resources, never()).replaceArtwork(any(), any(), any());
+    }
+
+    @Test
+    void changesReviseTheCurrentDesignAndArchiveTheOldRound() {
+        asset("a1", ClientAsset.STAGE_DRAFT);
+        designs("a2");
+        ClientResource r = resource("r1", ClientResource.DRAFT, "a1");
+        Map<String, Object> before = Map.of("headline", "Baked by the tide");
+        when(resources.contentOf("c1", r)).thenReturn(before);
+        when(resources.list("c1")).thenReturn(List.of());
+
+        drafts.change("c1", "r1", "make the tagline bigger");
+
+        verify(generation).designForTemplate(tee, "c1", null, "make the tagline bigger", before);
+        verify(resources).useDesignRound("c1");
+        verify(resources).replaceArtwork("c1", "r1", "a2");
+        assertEquals(ClientAsset.STAGE_ARCHIVED, stored.get("a1").getStage());
+    }
+
+    @Test
+    void changesNeedFeedbackAndAnUnorderedProduct() {
+        resource("r1", ClientResource.ORDERED, "a1");
+        assertEquals(400, assertThrows(OrderException.class, () -> drafts.change("c1", "r1", "  ")).status());
+        assertEquals(409, assertThrows(OrderException.class, () -> drafts.change("c1", "r1", "bigger")).status());
+        verify(resources, never()).useDesignRound(any());
+    }
+
+    @Test
+    void acceptMakesTheProofAndMovesTheArtworkIntoTheKit() {
+        asset("a1", ClientAsset.STAGE_DRAFT);
+        resource("r1", ClientResource.DRAFT, "a1");
+
+        drafts.accept("c1", "r1");
+
+        verify(resources).proof(eq("c1"), eq("r1"), any());
+        assertEquals(ClientAsset.STAGE_READY, stored.get("a1").getStage());
+    }
+
+    @Test
+    void onlyADraftCanBeDiscarded() {
+        resource("r1", ClientResource.PROOF_READY, "a1");
+        assertEquals(409, assertThrows(OrderException.class, () -> drafts.discard("c1", "r1")).status());
+        verify(rows, never()).delete(any());
+    }
+
+    @Test
+    void discardRemovesTheDraftAndArchivesItsArtwork() {
+        asset("a1", ClientAsset.STAGE_DRAFT);
+        ClientResource r = resource("r1", ClientResource.DRAFT, "a1");
+        when(usages.findByResourceId("r1")).thenReturn(List.of());
+        when(resources.list("c1")).thenReturn(List.of());
+
+        drafts.discard("c1", "r1");
+
+        verify(rows).delete(r);
+        assertEquals(ClientAsset.STAGE_ARCHIVED, stored.get("a1").getStage());
+    }
+
+    @Test
+    void instructionsAreTrimmedAndCapped() {
+        assertNull(ProductDrafts.text("   "));
+        assertEquals(ProductDrafts.MAX_TEXT, ProductDrafts.text("x".repeat(5000)).length());
+        verify(resources, never()).setOptions(any(), any(), isNull());
+    }
+}

@@ -8,10 +8,12 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,13 +32,19 @@ public class ClientProductController {
 
     private final ProductService products;
     private final ProductIdeas ideas;
+    private final ProductDrafts drafts;
     private final ClientAuthHelper clientAuth;
 
-    public ClientProductController(ProductService products, ProductIdeas ideas, ClientAuthHelper clientAuth) {
+    public ClientProductController(ProductService products, ProductIdeas ideas, ProductDrafts drafts, ClientAuthHelper clientAuth) {
         this.products = products;
         this.ideas = ideas;
+        this.drafts = drafts;
         this.clientAuth = clientAuth;
     }
+
+    public record DraftBody(String templateId, String colour, String instructions) {}
+
+    public record ChangeBody(String feedback) {}
 
     public record UsedIn(String item, int count, List<String> productIds) {}
 
@@ -60,6 +68,37 @@ public class ClientProductController {
             .header(HttpHeaders.CACHE_CONTROL, "private, max-age=3600")
             .header("X-Content-Type-Options", "nosniff")
             .body(jpg);
+    }
+
+    /** The creation drawer's first step: sides, colours and whether instructions apply. */
+    @GetMapping("/new/{templateId}")
+    public ProductDrafts.Setup setup(@PathVariable String templateId, HttpServletRequest req) {
+        return drafts.setup(clientId(req), templateId);
+    }
+
+    /** Makes a draft product (one design from the monthly allowance). */
+    @PostMapping("/drafts")
+    public ProductService.Product draft(@RequestBody DraftBody body, HttpServletRequest req) {
+        if (body == null) throw OrderException.invalid("Choose a product to design.");
+        return drafts.create(clientId(req), body.templateId(), body.colour(), body.instructions());
+    }
+
+    /** A round of changes on a product's design (one design from the monthly allowance). */
+    @PostMapping("/{id}/changes")
+    public ProductService.Product change(@PathVariable String id, @RequestBody ChangeBody body, HttpServletRequest req) {
+        return drafts.change(clientId(req), id, body == null ? null : body.feedback());
+    }
+
+    @PostMapping("/{id}/accept")
+    public ProductService.Product accept(@PathVariable String id, HttpServletRequest req) {
+        return drafts.accept(clientId(req), id);
+    }
+
+    /** Discards a draft that was never accepted. */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> discard(@PathVariable String id, HttpServletRequest req) {
+        drafts.discard(clientId(req), id);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}")

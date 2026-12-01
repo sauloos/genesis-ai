@@ -210,13 +210,7 @@ public class ResourceService {
         PrintTemplate t = templates.findById(templateId).filter(PrintTemplate::isActive)
             .orElseThrow(() -> OrderException.notFound("Template not found."));
         if (t.isDigitalOnly()) throw OrderException.invalid("That template is digital only and cannot be printed.");
-        if (designAllowance != null) {
-            try {
-                designAllowance.consume(clientRef);
-            } catch (IllegalStateException e) {
-                throw new OrderException(429, e.getMessage());
-            }
-        }
+        useDesignRound(clientRef);
         ClientResource r = new ClientResource();
         r.setClientRef(clientRef);
         r.setTemplateId(t.getId());
@@ -224,6 +218,45 @@ public class ResourceService {
         r.setStatus(ClientResource.DRAFT);
         r.setWorkspaceId(activeWorkspace(clientRef));
         return pinned(resources.save(r));
+    }
+
+    /**
+     * Uses one design round from the client's monthly allowance (a new design or a round of
+     * changes). Refused with 429 when none are left; free when designs are not limited.
+     */
+    public void useDesignRound(String clientRef) {
+        if (designAllowance == null) return;
+        try {
+            designAllowance.consume(clientRef);
+        } catch (IllegalStateException e) {
+            throw new OrderException(429, e.getMessage());
+        }
+    }
+
+    /** Refuses with 429 before any work is done when the client has no design rounds left. */
+    public void requireDesignRound(String clientRef) {
+        allowance(clientRef).filter(a -> a.enforced() && a.remaining() <= 0).ifPresent(a -> {
+            throw new OrderException(429, "You have used this month's " + a.perMonth() + " designs.");
+        });
+    }
+
+    /**
+     * Puts new artwork on a product (a round of changes): it goes back to DRAFT, the approval is
+     * withdrawn and old proofs are dropped. Refused once ordered or retired.
+     */
+    public ClientResource replaceArtwork(String clientRef, String id, String assetId) {
+        ClientResource r = live(clientRef, id);
+        if (ClientResource.ORDERED.equals(r.getStatus())) {
+            throw OrderException.conflict("This item has been ordered and can no longer be changed.");
+        }
+        assets.findByIdAndClientRef(assetId == null ? "" : assetId, clientRef)
+            .orElseThrow(() -> OrderException.notFound("Asset not found."));
+        r.setAssetId(assetId);
+        r.setStatus(ClientResource.DRAFT);
+        r.setProofApprovedAt(null);
+        r = resources.save(r);
+        dropProofs(clientRef, id);
+        return pinned(r);
     }
 
     public ClientResource setOptions(String clientRef, String id, Map<String, Object> options) {
@@ -322,7 +355,8 @@ public class ResourceService {
             if (rr == null) throw new OrderException(503, "Rendering is not available right now.");
             PrintTemplate t = templateOf(r);
             try {
-                var out = rr.render(new LayoutRenderer.RenderRequest(t, brand.forClient(clientRef), optionsOf(r), format, true));
+                var out = rr.render(new LayoutRenderer.RenderRequest(t, brand.forClient(clientRef), optionsOf(r), format, true,
+                    contentOf(clientRef, r)));
                 bytes = out.bytes();
                 mime = out.mime();
                 store.put(clientRef, r.getId(), formatKey, bytes);
@@ -416,6 +450,27 @@ public class ResourceService {
         } catch (Exception e) {
             return new LinkedHashMap<>();
         }
+    }
+
+    /**
+     * The layout content an asset agent wrote for the product's artwork ({@code content.json}), so
+     * its proof shows that design; empty for a product laid out from the brand alone.
+     */
+    public Map<String, Object> contentOf(String clientRef, ClientResource r) {
+        if (r.getAssetId() == null) return Map.of();
+        try {
+            ClientAsset a = assets.findByIdAndClientRef(r.getAssetId(), clientRef).orElse(null);
+            if (a == null || a.getFormatsJson() == null) return Map.of();
+            for (JsonNode f : JSON.readTree(a.getFormatsJson())) {
+                if (!"content".equals(f.path("key").asText())) continue;
+                byte[] bytes = store.get(clientRef, f.path("storageKey").asText());
+                if (bytes == null || bytes.length == 0) return Map.of();
+                return JSON.readValue(bytes, new TypeReference<LinkedHashMap<String, Object>>() {});
+            }
+        } catch (Exception e) {
+            log.warn("Could not read the design content of resource {}: {}", r.getId(), e.getMessage());
+        }
+        return Map.of();
     }
 
     private void dropProofs(String clientRef, String id) {
