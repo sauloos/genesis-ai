@@ -1106,6 +1106,7 @@ export async function mount(container, widget, ctx) {
       // Answering this step may have brought later questions into play or taken them out,
       // so the next step is whatever follows *this* step in the list the server just gave us.
       const anchor = state.steps[state.stepIndex][0].id;
+      const partKey = state.steps[state.stepIndex][0].sectionKey;
       try {
         await refreshActive(anchor);
         state.stepIndex++;
@@ -1124,6 +1125,9 @@ export async function mount(container, widget, ctx) {
         setSave('error');
         return;
       }
+      // Crossing into a new part: say back what this one told us before moving on.
+      const entering = state.steps[state.stepIndex][0].sectionKey;
+      if (entering !== partKey && renderReadBack(getParts().findIndex(p => p.key === partKey))) return;
       renderStep();
     };
     nextBtn.onclick = goNext;
@@ -1364,6 +1368,74 @@ export async function mount(container, widget, ctx) {
     });
     footer.append(back, el('span'), send);
     settle(h);
+  };
+
+  // ── Part read-back: the client's own words, said back. Templates and quotes only, no model call ──
+
+  /** The part's own `reflect` template when every {signal} in it has an answer; otherwise null. */
+  const templatedReadBack = (part) => {
+    if (!part.reflect || typeof part.reflect !== 'string') return null;
+    const signals = [...part.reflect.matchAll(/\{([^{}]+)\}/g)].map(m => m[1].trim());
+    if (signals.some(k => isEmpty(signalValue(k)))) return null;
+    return fillTemplate(part.reflect, '');
+  };
+
+  /** Up to three short answers from the part, quoted back as given. */
+  const quotedReadBack = (part) => {
+    const quotes = [];
+    part.questions.forEach(q => {
+      if (quotes.length >= 3) return;
+      const v = state.answers[q.id];
+      if (isEmpty(v)) return;
+      if (['SHORT_TEXT', 'LONG_TEXT', 'SINGLE_SELECT'].includes(q.type) && typeof v === 'string') {
+        quotes.push({ prompt: q.prompt, text: summarise(v) });
+      } else if (['CHIP_PICK', 'MULTI_SELECT'].includes(q.type) && Array.isArray(v) && v.length) {
+        quotes.push({ prompt: q.prompt, text: summarise(v) });
+      }
+    });
+    return quotes;
+  };
+
+  /** Shown after a finished part. Returns false (nothing shown) when there is nothing honest to say. */
+  const renderReadBack = (partIndex) => {
+    if (cfgValue('readBack') === false) return false;
+    const probe = getParts();
+    const part = probe[partIndex];
+    if (!part) return false;
+    const templated = templatedReadBack(part);
+    const quotes = templated ? [] : quotedReadBack(part);
+    if (!templated && !quotes.length) return false;
+
+    state.maxPart = Math.max(state.maxPart, partIndex + 1);
+    const { main, footer, parts } = buildFrame({ cur: partIndex + 1, done: partIndex + 1, canJump: true });
+    const eyebrow = el('div', 'q-embed-meta');
+    eyebrow.appendChild(el('span', 'q-embed-eyebrow', 'Part ' + (partIndex + 1) + ' of ' + parts.length + ' done'));
+    main.appendChild(eyebrow);
+    const h = bigHeading(part.title + ': here is what we heard');
+    main.appendChild(h);
+    if (templated) {
+      main.appendChild(el('p', 'q-embed-readback', templated));
+    } else {
+      quotes.forEach(qt => {
+        const fig = el('figure', 'q-embed-quote');
+        fig.appendChild(el('blockquote', null, '“' + qt.text + '”'));
+        fig.appendChild(el('figcaption', null, qt.prompt));
+        main.appendChild(fig);
+      });
+    }
+    const next = parts[partIndex + 1];
+    if (next) {
+      const box = el('div', 'q-embed-next-part');
+      box.appendChild(el('b', null, 'Next: ' + next.title + ' (about ' + next.minutes + ' min)'));
+      if (next.intent) box.appendChild(el('span', null, next.intent));
+      main.appendChild(box);
+    }
+    const change = button('q-embed-nav-btn q-embed-nav-ghost', 'Change it', () => jumpToPart(partIndex));
+    const go = button('q-embed-nav-btn q-embed-nav-primary', 'Continue', () => renderStep());
+    footer.append(change, el('span'), go);
+    settle(h);
+    ctx.bus?.emit('questionnaire.readback', { part: part.key });
+    return true;
   };
 
   const renderFinished = () => {

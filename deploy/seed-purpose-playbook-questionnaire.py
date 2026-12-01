@@ -97,20 +97,20 @@ SPECTRA = KIT.get("spectra", {})
 # ── Acts ──────────────────────────────────────────────────────────────────────
 
 SECTIONS = [
-    {"key": "setup", "title": "Get ready",
-     "intent": "Who you are and where to look. Thirty seconds."},
-    {"key": "belief", "title": "Belief",
+    {"key": "setup", "minutes": 3, "title": "Get ready",
+     "intent": "Who you are and where to look. A few minutes."},
+    {"key": "belief", "minutes": 12, "title": "Belief",
      "intent": "Why this business exists, where it's going, and what you won't trade away."},
-    {"key": "belong", "title": "Belong",
+    {"key": "belong", "minutes": 8, "title": "Belong",
      "intent": "Who it's for, who holds you up, and where you draw the line."},
-    {"key": "best", "title": "Best",
+    {"key": "best", "minutes": 8, "title": "Best",
      "intent": "What makes you stand out — as a claim, and as a story."},
-    {"key": "beyond", "title": "Beyond",
+    {"key": "beyond", "minutes": 5, "title": "Beyond",
      "intent": "What this stands for past the people in it."},
-    {"key": "look", "title": "Look and feel",
+    {"key": "look", "minutes": 6, "title": "Look and feel",
      "intent": "No design words needed. Just point at what you prefer — "
                "we're reading your taste, not taking instructions."},
-    {"key": "reflect", "title": "Reflect back",
+    {"key": "reflect", "minutes": 4, "title": "Reflect back",
      "intent": "Here's what we heard. Tell us what we got wrong."},
 ]
 
