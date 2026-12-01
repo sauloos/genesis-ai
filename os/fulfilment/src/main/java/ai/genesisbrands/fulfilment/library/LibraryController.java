@@ -8,7 +8,9 @@ import ai.genesisbrands.fulfilment.ProductPhoto;
 import ai.genesisbrands.fulfilment.photos.MockupColours;
 import ai.genesisbrands.fulfilment.photos.ProductPhotoService;
 import ai.genesisbrands.fulfilment.resources.ResourceService;
+import ai.genesisbrands.fulfilment.render.Cylinder;
 import ai.genesisbrands.fulfilment.render.Decoration;
+import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.fulfilment.render.ProductSketch;
 import ai.genesisbrands.model.ClientUser;
 import ai.genesisbrands.security.ClientAuthHelper;
@@ -90,8 +92,17 @@ public class LibraryController {
             colours = swatches(e.templateId()).stream()
                 .map(s -> new LibraryEntry.Colour(s.key(), s.label(), s.hex())).toList();
         }
+        List<Integer> turns = cylinder(e.templateId()) == null ? List.of()
+            : java.util.Arrays.stream(Cylinder.TURNS).boxed().toList();
         return e.withMockups(ps.stream().map(p -> "/api/client/library/assets/" + assetId + "/mockups/"
-            + e.templateId() + "/" + p.getId() + "?v=" + p.version()).toList(), colours.size() > 1 ? colours : List.of());
+            + e.templateId() + "/" + p.getId() + "?v=" + p.version()).toList(), colours.size() > 1 ? colours : List.of(),
+            turns);
+    }
+
+    /** The wrap a template prints round its product (a mug), or null. */
+    private Cylinder cylinder(String templateId) {
+        return templates.findById(templateId).map(t -> t.getPrintSpecJson() == null ? null
+            : Cylinder.of(PrintSpec.parse(t.getPrintSpecJson(), json))).orElse(null);
     }
 
     private List<MockupColours.Swatch> swatches(String templateId) {
@@ -105,6 +116,7 @@ public class LibraryController {
     public ResponseEntity<byte[]> designMockup(@PathVariable String assetId, @PathVariable String templateId,
                                                @PathVariable String photoId,
                                                @RequestParam(required = false) String colour,
+                                               @RequestParam(required = false) Integer turn,
                                                HttpServletRequest req) throws IOException {
         String clientRef = clientId(req);
         ClientAsset a = owned(clientRef, assetId);
@@ -118,14 +130,17 @@ public class LibraryController {
         String hex = ProductPhotoService.recolourable(p) && colour != null
             ? MockupColours.find(swatches(t.getId()), colour).map(MockupColours.Swatch::hex).orElse(null) : null;
         Decoration decoration = Decoration.of(t.getPrintSpecJson());
+        Cylinder cyl = t.getPrintSpecJson() == null ? null : Cylinder.of(PrintSpec.parse(t.getPrintSpecJson(), json));
+        int view = cyl == null ? 0 : Cylinder.view(turn);
         String formatKey = "mockup-" + p.getId() + "-" + p.version() + "-" + designVersion
-            + (hex == null ? "" : "-" + hex.substring(1)) + decoration.cacheTag();
+            + (hex == null ? "" : "-" + hex.substring(1)) + decoration.cacheTag()
+            + (cyl == null ? "" : "-w" + view);
         String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
         byte[] jpg;
         try {
             jpg = store.get(clientRef, key);
         } catch (IOException | RuntimeException miss) {
-            jpg = photos.composite(p, store.get(clientRef, a.getPreviewKey()), hex, decoration);
+            jpg = photos.composite(p, store.get(clientRef, a.getPreviewKey()), hex, decoration, cyl, view);
             try {
                 store.put(clientRef, a.getId(), formatKey, jpg);
             } catch (IOException ignored) {

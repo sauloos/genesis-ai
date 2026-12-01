@@ -575,8 +575,15 @@ function openLightbox(state, entry, opener, list) {
   colours.setAttribute('role', 'group');
   colours.setAttribute('aria-label', 'Product colour');
   views.after(colours);
+  // A product printed as a wrap (a mug) turns to show the rest of it (?turn=deg).
+  const turns = el('div', 'dass-lb-views dass-lb-turns');
+  turns.setAttribute('role', 'group');
+  turns.setAttribute('aria-label', 'Turn the product');
+  colours.after(turns);
+  const TURN_LABELS = { '-90': 'Left side', '0': 'Front', '90': 'Right side' };
   let view = 0;
   let colour = null;
+  let turn = 0;
 
   // A product design shows on its product's photos first; then the flat artwork, one view per
   // printed side ("Design" when there is only one).
@@ -587,7 +594,7 @@ function openLightbox(state, entry, opener, list) {
     const pic = el('div', 'dass-lb-pic');
     const flat = view >= shots.length;
     const swatches = e.mockupColours || [];
-    const shot = flat ? null : withColour(shots[view], colour);
+    const shot = flat ? null : withParam(withColour(shots[view], colour), 'turn', turn ? String(turn) : null);
     const side = flat && sides.length ? sides[Math.min(view - shots.length, sides.length - 1)] : null;
     // paintPreview recognises a photo by its URL being one of the entry's mockups.
     const shown = side
@@ -626,6 +633,27 @@ function openLightbox(state, entry, opener, list) {
       });
       colours.appendChild(name);
     }
+    const angles = e.mockupTurns || [];
+    turns.innerHTML = '';
+    turns.hidden = flat || angles.length < 2;
+    if (!turns.hidden) {
+      angles.forEach(a => {
+        const b = button(TURN_LABELS[String(a)] || `${a}\u00b0`, 'dass-lb-view', () => {
+          turn = a;
+          paintView(e);
+          const again = turns.querySelector(`[data-turn="${a}"]`);
+          if (again) again.focus();
+        });
+        b.dataset.turn = String(a);
+        b.setAttribute('aria-pressed', String(a === turn));
+        turns.appendChild(b);
+      });
+    }
+  }
+
+  function withParam(url, name, value) {
+    if (!url || !value) return url;
+    return url + (url.indexOf('?') >= 0 ? '&' : '?') + name + '=' + encodeURIComponent(value);
   }
 
   function withColour(url, key) {
@@ -638,6 +666,7 @@ function openLightbox(state, entry, opener, list) {
     title.textContent = e.label;
     view = 0;
     colour = null;
+    turn = 0;
     paintView(e);
     const bits = [e.stage, updatedLabel(e.updatedAt)];
     if (e.meta) Object.keys(e.meta).forEach(k => bits.push(e.meta[k]));

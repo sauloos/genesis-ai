@@ -4,6 +4,7 @@ import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ProductPhoto;
 import ai.genesisbrands.fulfilment.ProductPhotoRepository;
+import ai.genesisbrands.fulfilment.render.Cylinder;
 import ai.genesisbrands.fulfilment.render.Decoration;
 import ai.genesisbrands.fulfilment.render.EmbroideryLook;
 import ai.genesisbrands.fulfilment.render.EngravingLook;
@@ -151,9 +152,26 @@ public class ProductPhotoService {
     public byte[] composite(ProductPhoto p, byte[] designPng, String colour,
                             MockupCompositor.Area area, MockupCompositor.Transform transform,
                             Decoration decoration) throws IOException {
+        return composite(p, designPng, colour, area, transform, decoration, null, 0);
+    }
+
+    /** As above for a wrap ({@code cylinder}, may be null): the side seen at {@code turn} degrees. */
+    public byte[] composite(ProductPhoto p, byte[] designPng, String colour, Decoration decoration,
+                            Cylinder cylinder, int turn) throws IOException {
+        return composite(p, designPng, colour, area(p), transform(p), decoration, cylinder, turn);
+    }
+
+    /**
+     * The full form. A wrap is cut to the side the photo sees before anything else, so stitching
+     * or engraving looks are made at the size they show.
+     */
+    public byte[] composite(ProductPhoto p, byte[] designPng, String colour,
+                            MockupCompositor.Area area, MockupCompositor.Transform transform,
+                            Decoration decoration, Cylinder cylinder, int turn) throws IOException {
         Color c = recolourable(p) ? parseHex(colour) : null;
         BufferedImage base = c == null ? base(p) : recoloured(p, c);
         BufferedImage design = MockupCompositor.read(designPng);
+        if (cylinder != null) design = cylinder.face(design, turn);
         MockupCompositor.Transform tr = transform;
         if (decoration != null && decoration.embroidery()) {
             design = EmbroideryLook.apply(design, decoration.threads());

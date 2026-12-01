@@ -5,7 +5,9 @@ import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ProductPhoto;
 import ai.genesisbrands.fulfilment.ProductPhotoRepository;
 import ai.genesisbrands.fulfilment.admin.CommerceAdminGuard;
+import ai.genesisbrands.fulfilment.render.Cylinder;
 import ai.genesisbrands.fulfilment.render.Decoration;
+import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.fulfilment.render.MockupCompositor;
 import ai.genesisbrands.service.BlobStorageService;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -281,14 +283,16 @@ public class ProductPhotoAdminController {
     /** The sample design on the photo; {@code colour} (hex) recolours the product when it has a mask. */
     @GetMapping("/{id}/preview")
     public ResponseEntity<byte[]> preview(@PathVariable String id, @RequestParam(required = false) String colour,
-                                          @RequestParam(required = false) String finish, HttpServletRequest req) throws IOException {
+                                          @RequestParam(required = false) String finish,
+                                          @RequestParam(required = false) Integer turn, HttpServletRequest req) throws IOException {
         admin.require(req);
         ProductPhoto p = photos.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (p.getImageKey() == null || p.getPrintAreaJson() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         MockupCompositor.Area a = service.area(p);
-        double ratio = a.w() > 0 && a.h() > 0 ? a.w() / a.h() : 1;
+        Cylinder cyl = cylinder(p);
         return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).cacheControl(CacheControl.noCache())
-            .body(service.composite(p, sampleDesign(ratio), colour, decoration(p, finish)));
+            .body(service.composite(p, sampleDesign(sampleRatio(a, cyl, p)), colour, a, service.transform(p),
+                decoration(p, finish), cyl, Cylinder.view(turn)));
     }
 
     public record PreviewBody(JsonNode printArea, JsonNode transform) {}
@@ -297,6 +301,7 @@ public class ProductPhotoAdminController {
     @PostMapping("/{id}/preview")
     public ResponseEntity<byte[]> previewUnsaved(@PathVariable String id, @RequestParam(required = false) String colour,
                                                  @RequestParam(required = false) String finish,
+                                                 @RequestParam(required = false) Integer turn,
                                                  @RequestBody PreviewBody body, HttpServletRequest req) throws IOException {
         admin.require(req);
         ProductPhoto p = photos.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -314,9 +319,28 @@ public class ProductPhotoAdminController {
         MockupCompositor.Transform tr = body.transform() != null && body.transform().isObject()
             ? MockupCompositor.transform(json.convertValue(body.transform(), new TypeReference<Map<String, Object>>() {}))
             : service.transform(p);
-        double ratio = a.w() > 0 && a.h() > 0 ? a.w() / a.h() : 1;
+        Cylinder cyl = cylinder(p);
         return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).cacheControl(CacheControl.noStore())
-            .body(service.composite(p, sampleDesign(ratio), colour, a, tr, decoration(p, finish)));
+            .body(service.composite(p, sampleDesign(sampleRatio(a, cyl, p)), colour, a, tr, decoration(p, finish),
+                cyl, Cylinder.view(turn)));
+    }
+
+    /** The wrap the photo's own template prints round its product, or null. */
+    private Cylinder cylinder(ProductPhoto p) {
+        if (p.getTemplateId() == null) return null;
+        return templates.findById(p.getTemplateId())
+            .map(t -> t.getPrintSpecJson() == null ? null : Cylinder.of(PrintSpec.parse(t.getPrintSpecJson(), json)))
+            .orElse(null);
+    }
+
+    /** The sample is shaped like the real artwork: the whole wrap for a wrapped product, else the area. */
+    private double sampleRatio(MockupCompositor.Area a, Cylinder cyl, ProductPhoto p) {
+        if (cyl != null) {
+            PrintSpec spec = PrintSpec.parse(templates.findById(p.getTemplateId()).orElseThrow().getPrintSpecJson(), json);
+            PrintSpec.PrintArea wrap = spec.printAreas().stream().filter(x -> x.circumference() > 0).findFirst().orElseThrow();
+            if (wrap.h() > 0) return wrap.w() / wrap.h();
+        }
+        return a.w() > 0 && a.h() > 0 ? a.w() / a.h() : 1;
     }
 
     /**

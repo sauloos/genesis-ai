@@ -157,7 +157,7 @@
   color: var(--theme-text-primary); border-color: color-mix(in srgb, var(--theme-text-primary) 40%, transparent); }
 .dass-lb-view:focus-visible, .dass-dot:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
 .dass-lb-colours { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.dass-lb-colours[hidden] { display: none; }
+.dass-lb-colours[hidden], .dass-lb-turns[hidden] { display: none; }
 .dass-lb-swatch { width: 24px; height: 24px; padding: 0; border-radius: 50%; cursor: pointer;
   background: var(--dass-swatch, var(--theme-card-bg));
   border: 1px solid color-mix(in srgb, var(--theme-text-primary) 25%, transparent); }

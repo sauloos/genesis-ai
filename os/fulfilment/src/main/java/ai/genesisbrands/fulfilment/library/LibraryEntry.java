@@ -37,6 +37,8 @@ import java.util.Map;
  * @param offer       for a locked deliverable: price and link to unlock it, or null
  * @param mockups     the design on photos of the product it will be printed on (print entries), in order;
  *                    empty when the product has no photos yet
+ * @param mockupColours colours the mockups can be shown in ({@code ?colour=key})
+ * @param mockupTurns  for a wrapped product (a mug), the angles it can be turned to ({@code ?turn=deg}); else empty
  */
 public record LibraryEntry(
     String id,
@@ -63,12 +65,26 @@ public record LibraryEntry(
     Map<String, String> meta,
     ClientWorkItem.Offer offer,
     List<String> mockups,
-    List<Colour> mockupColours
+    List<Colour> mockupColours,
+    List<Integer> mockupTurns
 ) {
     public LibraryEntry {
         meta = meta == null ? Map.of() : Map.copyOf(meta);
         mockups = mockups == null ? List.of() : List.copyOf(mockups);
         mockupColours = mockupColours == null ? List.of() : List.copyOf(mockupColours);
+        mockupTurns = mockupTurns == null ? List.of() : List.copyOf(mockupTurns);
+    }
+
+    /** The shape before turns; a product that does not wrap has none. */
+    public LibraryEntry(String id, String source, String label, String kind, String stage, String group,
+                        String previewUrl, String inlineSvg, List<Format> formats, String derivedFrom,
+                        List<String> children, Price fromPrice, String templateId, boolean ready, boolean locked,
+                        String workItemId, String direction, List<Integer> versions, boolean chosen,
+                        String thumbnailUrl, Instant updatedAt, Map<String, String> meta, ClientWorkItem.Offer offer,
+                        List<String> mockups, List<Colour> mockupColours) {
+        this(id, source, label, kind, stage, group, previewUrl, inlineSvg, formats, derivedFrom, children,
+            fromPrice, templateId, ready, locked, workItemId, direction, versions, chosen, thumbnailUrl, updatedAt,
+            meta, offer, mockups, mockupColours, List.of());
     }
 
     /** A colour the product is sold in: adding {@code ?colour=key} to a mockup URL shows it in that colour. */
@@ -126,7 +142,7 @@ public record LibraryEntry(
     public LibraryEntry withChildren(List<String> kids) {
         return new LibraryEntry(id, source, label, kind, stage, group, previewUrl, inlineSvg, formats,
             derivedFrom, kids, fromPrice, templateId, ready, locked, workItemId, direction, versions, chosen,
-            thumbnailUrl, updatedAt, meta, offer, mockups, mockupColours);
+            thumbnailUrl, updatedAt, meta, offer, mockups, mockupColours, mockupTurns);
     }
 
     /** The same entry with product mockups; the tile then shows the first one. */
@@ -136,9 +152,17 @@ public record LibraryEntry(
 
     /** As {@link #withMockups(List)}, with the colours the mockups can be shown in. */
     public LibraryEntry withMockups(List<String> urls, List<Colour> colours) {
+        return withMockups(urls, colours, List.of());
+    }
+
+    /**
+     * As above for a product printed as a wrap: {@code turns} are the angles (degrees) it can be
+     * turned to; adding {@code ?turn=deg} to a mockup URL shows that side.
+     */
+    public LibraryEntry withMockups(List<String> urls, List<Colour> colours, List<Integer> turns) {
         if (urls == null || urls.isEmpty()) return this;
         return new LibraryEntry(id, source, label, kind, stage, group, previewUrl, inlineSvg, formats,
             derivedFrom, children, fromPrice, templateId, ready, locked, workItemId, direction, versions, chosen,
-            urls.get(0), updatedAt, meta, offer, urls, colours);
+            urls.get(0), updatedAt, meta, offer, urls, colours, turns);
     }
 }
