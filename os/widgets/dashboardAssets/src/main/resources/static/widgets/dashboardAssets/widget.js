@@ -4,6 +4,7 @@
 // drawer, and a picked template opens resourceStudio if that module exists.
 import { getJson } from '../client-data.js';
 import { renderLoading, renderEmpty, renderError } from '../states.js';
+import { identityTiles } from './identity.js';
 
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 
@@ -154,7 +155,25 @@ function sampleLibrary() {
       previewUrl: null, colour: null, assetCount: 0, locked: true,
       offer: { priceLabel: '$49', priceCents: 4900, currency: 'usd', url: '#' }, chosenKey: 'EVOLVED', chosenLabel: 'Evolved' },
   ];
-  return { entries, hiddenCount: 0, showAll: false, inProgress: false, statusNote: null, pending, alternates };
+  const identity = {
+    colours: [
+      { name: 'Harbour Green', hex: '#2F5D50', role: 'Primary', usage: 'Headlines, the logo and large areas.', rgb: '47 93 80', cmyk: '72 30 55 35', pantone: '7477 C' },
+      { name: 'Sand', hex: '#E8DCC4', role: 'Background', usage: 'Page grounds and packaging.', rgb: '232 220 196', cmyk: '8 11 24 0', pantone: '7527 C' },
+      { name: 'Ember', hex: '#D9643A', role: 'Accent', usage: 'One call to action per page.', rgb: '217 100 58', cmyk: '9 71 82 1', pantone: '7578 C' },
+    ],
+    typography: { headlineFont: 'Fraunces', bodyFont: 'Work Sans', notes: 'A warm serif for headlines over a plain sans that stays readable small.' },
+    voice: {
+      tagline: 'Made slowly, kept for years.', elevatorPitch: 'We make kitchen goods that last a lifetime, by hand, in small batches.',
+      mission: 'To make fewer, better things.', story: null,
+      principles: [
+        { name: 'Warm, not chummy', say: 'Glad you found us.', not: 'Hey bestie!!' },
+        { name: 'Plain, not plain-boring', say: 'It takes three weeks because we fire it twice.', not: 'Artisanal excellence in every piece.' },
+      ],
+      values: [{ name: 'Patience', text: 'We take the time the work needs.' }],
+      words: [{ name: 'Kept', text: 'What we call a product that has been in use for years.' }],
+    },
+  };
+  return { entries, hiddenCount: 0, showAll: false, inProgress: false, statusNote: null, pending, alternates, identity };
 }
 
 // ── The asset drawer ────────────────────────────────────────────────────────────────────
@@ -1100,6 +1119,19 @@ function renderView(state) {
   const shown = scoped.filter(e => !state.stage || e.stage === state.stage);
   state.shown = shown;
   shown.forEach(e => grid.appendChild(buildCard(state, e)));
+  // Colours, type and voice sit with the designs: after the logo and the book, before print.
+  if (state.filter !== 'print' && (!state.stage || state.stage === 'Design')) {
+    const tiles = identityTiles(state.data.identity, {
+      panel: state.ctx.panel,
+      simulate: state.simulate,
+      brand: state.data.brandName || '',
+      ask: consultantOnPage(state)
+        ? prompt => state.ctx.bus.emit('consultant.open', { handled: false, prompt })
+        : null,
+    });
+    const firstPrint = Array.from(grid.children).find((n, i) => shown[i] && shown[i].group === 'print');
+    tiles.forEach(t => grid.insertBefore(t, firstPrint || null));
+  }
 
   const pend = root.querySelector('.dass-pending');
   pend.innerHTML = '';

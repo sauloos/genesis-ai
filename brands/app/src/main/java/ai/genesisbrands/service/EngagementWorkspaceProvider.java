@@ -228,7 +228,9 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
 
         ClientWorkItem.Decision decision = withDecision ? decisionOf(engagementId, dir) : null;
         ClientWorkItem.Offer offer = owned ? null : offerFor(engagementId, dir.direction());
-        return new ClientWorkItem.Variant(dir.direction(), chosen, assets, versions, decision, !owned, offer);
+        // Colours, type and voice are part of what the client bought, like the files.
+        ClientWorkItem.Identity identity = owned ? DirectionIdentity.of(dir) : null;
+        return new ClientWorkItem.Variant(dir.direction(), chosen, assets, versions, decision, !owned, offer, identity);
     }
 
     /**

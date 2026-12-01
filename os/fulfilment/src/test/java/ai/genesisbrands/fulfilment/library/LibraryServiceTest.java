@@ -35,6 +35,31 @@ class LibraryServiceTest {
     }
 
     @Test
+    void identityShowsOnlyWhenOneDirectionIsOnShow() {
+        var identity = new ClientWorkItem.Identity(
+            List.of(new ClientWorkItem.Colour("Green", "#2F5D50", "Primary", null, null, null, null)), null, null);
+        List<ClientWorkItem.Variant> vs = List.of("ANCHORED", "EVOLVED").stream()
+            .map(k -> new ClientWorkItem.Variant(k, k.equals("EVOLVED"), List.of(asset("Brand book")), List.of(),
+                null, false, null, identity))
+            .toList();
+        var chosen = new ClientWorkItem("w", "Brand", true, vs, false, null, false, null);
+        assertEquals(identity, LibraryService.identityOf(LibraryService.visibleVariants(List.of(chosen), false)));
+
+        // no choice yet: every direction shows, so no one identity is "the" brand's
+        List<ClientWorkItem.Variant> open = vs.stream()
+            .map(x -> new ClientWorkItem.Variant(x.key(), false, x.assets(), x.versions(), null, false, null, identity))
+            .toList();
+        var unchosen = new ClientWorkItem("w", "Brand", true, open, false, null, false, null);
+        assertEquals(null, LibraryService.identityOf(LibraryService.visibleVariants(List.of(unchosen), false)));
+
+        // an empty identity is the same as none
+        var empty = new ClientWorkItem.Variant("EVOLVED", true, List.of(asset("Brand book")), List.of(), null, false, null,
+            new ClientWorkItem.Identity(List.of(), null, null));
+        var e = new ClientWorkItem("w", "Brand", true, List.of(empty), false, null, false, null);
+        assertEquals(null, LibraryService.identityOf(LibraryService.visibleVariants(List.of(e), false)));
+    }
+
+    @Test
     void alternateCarriesNameColourChosenAndOffer() {
         var offer = new ClientWorkItem.Offer("$49", 4900, "usd", "/buy");
         var dec = new ClientWorkItem.Decision("Bold", "Louder", null, null, null, null, List.of("nope", "#112233"),

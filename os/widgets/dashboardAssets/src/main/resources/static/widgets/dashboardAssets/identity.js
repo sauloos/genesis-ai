@@ -1,0 +1,404 @@
+// The brand kit's identity items: Colours, Typography and Voice. Facts, not files: each is a
+// tile in the kit grid and opens a drawer with the values a client copies or downloads.
+// Data comes from the library's `identity` (ClientWorkItem.Identity), present only when one
+// variant is on show.
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const FONT = /^[A-Za-z0-9 ]{1,60}$/;
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+function button(label, cls, onclick) {
+  const b = el('button', cls || 'dass-btn', label);
+  b.type = 'button';
+  if (onclick) b.addEventListener('click', onclick);
+  return b;
+}
+
+function section(root, heading) {
+  const s = el('section', 'dass-section');
+  s.appendChild(el('h3', 'dass-section-title', heading));
+  root.appendChild(s);
+  return s;
+}
+
+/** A small button that copies `text` and says so for a moment. */
+function copyButton(text, label, cls) {
+  const b = button(label || 'Copy', cls || 'dass-btn dass-btn-small', async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      b.textContent = 'Copied';
+    } catch (_) {
+      b.textContent = 'Could not copy';
+    }
+    setTimeout(() => { if (b.isConnected) b.textContent = label || 'Copy'; }, 1600);
+  });
+  b.setAttribute('aria-label', `${label || 'Copy'}: ${text.length > 60 ? text.slice(0, 57) + '…' : text}`);
+  return b;
+}
+
+// ── Fonts ─────────────────────────────────────────────────────────────────────────────────
+// Brand fonts come from Google Fonts only, and only names that are plain words.
+const loadedFonts = new Set();
+
+function useFont(name) {
+  if (!name || !FONT.test(name) || loadedFonts.has(name)) return;
+  loadedFonts.add(name);
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(name).replace(/%20/g, '+')}:wght@400;700&display=swap`;
+  document.head.appendChild(link);
+}
+
+function fontStack(name) {
+  return name && FONT.test(name) ? `"${name}", system-ui, sans-serif` : '';
+}
+
+function fontLink(name) {
+  return `https://fonts.google.com/specimen/${encodeURIComponent(name).replace(/%20/g, '+')}`;
+}
+
+// ── Files made in the browser ─────────────────────────────────────────────────────────────
+
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+const cssName = c => (c.name || c.role || 'colour').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'colour';
+
+export function coloursCss(colours) {
+  const seen = new Map();
+  const lines = colours.map(c => {
+    let n = cssName(c);
+    const count = (seen.get(n) || 0) + 1;
+    seen.set(n, count);
+    if (count > 1) n = `${n}-${count}`;
+    return `  --brand-${n}: ${c.hex};${c.name ? ` /* ${c.name.replace(/\*\//g, '')} */` : ''}`;
+  });
+  return `:root {\n${lines.join('\n')}\n}\n`;
+}
+
+/** Adobe Swatch Exchange (version 1.0): one RGB global colour per brand colour. */
+export function coloursAse(colours) {
+  const blocks = colours.map(c => {
+    const name = (c.name || c.hex).slice(0, 60);
+    const nameLen = name.length + 1;
+    const len = 2 + nameLen * 2 + 4 + 12 + 2;
+    const buf = new DataView(new ArrayBuffer(6 + len));
+    let o = 0;
+    buf.setUint16(o, 0x0001); o += 2;
+    buf.setUint32(o, len); o += 4;
+    buf.setUint16(o, nameLen); o += 2;
+    for (let i = 0; i < name.length; i++) { buf.setUint16(o, name.charCodeAt(i)); o += 2; }
+    buf.setUint16(o, 0); o += 2;
+    'RGB '.split('').forEach(ch => { buf.setUint8(o, ch.charCodeAt(0)); o += 1; });
+    [1, 3, 5].forEach(i => { buf.setFloat32(o, parseInt(c.hex.slice(i, i + 2), 16) / 255); o += 4; });
+    buf.setUint16(o, 0);
+    return buf.buffer;
+  });
+  const head = new DataView(new ArrayBuffer(12));
+  'ASEF'.split('').forEach((ch, i) => head.setUint8(i, ch.charCodeAt(0)));
+  head.setUint16(4, 1);
+  head.setUint16(6, 0);
+  head.setUint32(8, blocks.length);
+  return new Blob([head.buffer, ...blocks], { type: 'application/octet-stream' });
+}
+
+export function voiceGuideText(brand, v) {
+  const out = [`${brand ? brand + ' ' : ''}voice guide`, ''];
+  if (v.tagline) out.push(`Tagline: ${v.tagline}`, '');
+  if (v.elevatorPitch) out.push('Elevator pitch', v.elevatorPitch, '');
+  if (v.mission) out.push('Mission', v.mission, '');
+  if (v.principles.length) {
+    out.push('How we sound');
+    v.principles.forEach(p => {
+      out.push(`- ${p.name}`);
+      if (p.say) out.push(`  Say: ${p.say}`);
+      if (p.not) out.push(`  Not: ${p.not}`);
+    });
+    out.push('');
+  }
+  if (v.values.length) {
+    out.push('Values');
+    v.values.forEach(x => out.push(`- ${x.name}${x.text ? `: ${x.text}` : ''}`));
+    out.push('');
+  }
+  if (v.words.length) {
+    out.push('Our words');
+    v.words.forEach(x => out.push(`- ${x.name}${x.text ? `: ${x.text}` : ''}`));
+    out.push('');
+  }
+  if (v.story) out.push('Brand story', v.story, '');
+  return out.join('\n').trim() + '\n';
+}
+
+// ── Normalising what the server sent ─────────────────────────────────────────────────────
+
+export function normalise(identity) {
+  if (!identity) return null;
+  const colours = (identity.colours || []).filter(c => c && HEX.test(c.hex || ''));
+  const t = identity.typography;
+  const typography = t && (t.headlineFont || t.bodyFont) ? t : null;
+  const v = identity.voice;
+  const voice = v ? {
+    tagline: v.tagline || null, elevatorPitch: v.elevatorPitch || null, mission: v.mission || null,
+    story: v.story || null, principles: v.principles || [], values: v.values || [], words: v.words || [],
+  } : null;
+  const hasVoice = voice && (voice.tagline || voice.elevatorPitch || voice.mission || voice.story
+    || voice.principles.length || voice.values.length || voice.words.length);
+  if (!colours.length && !typography && !hasVoice) return null;
+  return { colours, typography, voice: hasVoice ? voice : null };
+}
+
+// ── Tiles ─────────────────────────────────────────────────────────────────────────────────
+
+function tile(label, note, paint, open) {
+  const card = el('button', 'dass-card dass-id-tile');
+  card.type = 'button';
+  card.setAttribute('aria-label', `${label}: ${note}`);
+  const thumb = el('div', 'dass-thumb dass-id-thumb');
+  paint(thumb);
+  card.appendChild(thumb);
+  const body = el('div', 'dass-card-body');
+  body.appendChild(el('div', 'dass-card-label', label));
+  const row = el('div', 'dass-card-row');
+  row.appendChild(el('span', 'dass-pill dass-id-pill', note));
+  body.appendChild(row);
+  card.appendChild(body);
+  card.addEventListener('click', open);
+  return card;
+}
+
+/**
+ * The identity tiles for the kit grid, in the order the brand book uses: colours, type, voice.
+ * `opts.ask(prompt)` opens the Consultant on a question, or is null when there is none.
+ */
+export function identityTiles(identity, opts) {
+  const id = normalise(identity);
+  if (!id) return [];
+  const tiles = [];
+  if (id.colours.length) {
+    tiles.push(tile('Colours', `${id.colours.length} colour${id.colours.length === 1 ? '' : 's'}`, thumb => {
+      const strip = el('div', 'dass-id-swatches');
+      id.colours.slice(0, 6).forEach(c => {
+        const s = el('span', 'dass-id-swatch');
+        s.style.background = c.hex;
+        strip.appendChild(s);
+      });
+      thumb.appendChild(strip);
+    }, () => openColours(id, opts)));
+  }
+  if (id.typography) {
+    const t = id.typography;
+    useFont(t.headlineFont);
+    useFont(t.bodyFont);
+    const note = [t.headlineFont, t.bodyFont].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(' + ');
+    tiles.push(tile('Typography', note, thumb => {
+      const box = el('div', 'dass-id-type');
+      const big = el('span', 'dass-id-type-big', 'Aa');
+      big.style.fontFamily = fontStack(t.headlineFont || t.bodyFont);
+      box.appendChild(big);
+      const small = el('span', 'dass-id-type-small', t.headlineFont || t.bodyFont);
+      small.style.fontFamily = fontStack(t.bodyFont || t.headlineFont);
+      box.appendChild(small);
+      thumb.appendChild(box);
+    }, () => openTypography(id, opts)));
+  }
+  if (id.voice) {
+    const v = id.voice;
+    const count = v.principles.length;
+    tiles.push(tile('Voice', count ? `${count} principle${count === 1 ? '' : 's'}` : 'How you sound', thumb => {
+      const q = el('blockquote', 'dass-id-quote', v.tagline || v.mission || v.elevatorPitch || (v.principles[0] && v.principles[0].name) || '');
+      if (id.typography) q.style.fontFamily = fontStack(id.typography.headlineFont);
+      thumb.appendChild(q);
+    }, () => openVoice(id, opts)));
+  }
+  return tiles;
+}
+
+// ── Drawers ───────────────────────────────────────────────────────────────────────────────
+
+function openPanel(opts, title, fill) {
+  opts.panel.open({
+    title,
+    mount(body) {
+      const root = el('div', 'dass-drawer dass-id-drawer');
+      body.appendChild(root);
+      fill(root);
+    },
+  });
+}
+
+function askRow(root, opts, prompt) {
+  if (!opts.ask) return;
+  const row = el('div', 'dass-actions');
+  row.appendChild(button('Ask about this', 'dass-btn dass-btn-refine', () => {
+    opts.panel.close();
+    opts.ask(prompt);
+  }));
+  section(root, 'Questions?').appendChild(row);
+}
+
+function preview(opts, b, label) {
+  if (!opts.simulate) return false;
+  b.textContent = `${label} is off in preview`;
+  return true;
+}
+
+function openColours(id, opts) {
+  openPanel(opts, 'Colours', root => {
+    const list = el('ul', 'dass-id-colours');
+    id.colours.forEach(c => {
+      const li = el('li', 'dass-id-colour');
+      const chip = el('span', 'dass-id-chip');
+      chip.style.background = c.hex;
+      li.appendChild(chip);
+      const info = el('div', 'dass-id-colour-info');
+      const head = el('div', 'dass-id-colour-head');
+      head.appendChild(el('strong', null, c.name || c.hex));
+      if (c.role) head.appendChild(el('span', 'dass-pill', c.role));
+      info.appendChild(head);
+      if (c.usage) info.appendChild(el('p', 'dass-muted', c.usage));
+      const values = el('dl', 'dass-id-values');
+      [['HEX', c.hex], ['RGB', c.rgb], ['CMYK', c.cmyk], ['Pantone', c.pantone]].forEach(([k, val]) => {
+        if (!val) return;
+        const row = el('div', 'dass-id-value');
+        row.appendChild(el('dt', null, k));
+        const dd = el('dd');
+        dd.appendChild(el('code', null, val));
+        dd.appendChild(copyButton(val, 'Copy', 'dass-link dass-id-copy'));
+        row.appendChild(dd);
+        values.appendChild(row);
+      });
+      info.appendChild(values);
+      li.appendChild(info);
+      list.appendChild(li);
+    });
+    root.appendChild(list);
+    root.appendChild(el('p', 'dass-muted',
+      'Print values are close matches. Ask your printer for a proof before a large run.'));
+
+    const sec = section(root, 'Downloads');
+    const row = el('div', 'dass-actions');
+    const slug = (opts.brand || 'brand').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'brand';
+    const css = button('Download CSS', 'dass-btn', () => {
+      if (preview(opts, css, 'Downloading')) return;
+      saveBlob(new Blob([coloursCss(id.colours)], { type: 'text/css' }), `${slug}-colours.css`);
+    });
+    const ase = button('Download swatches (ASE)', 'dass-btn', () => {
+      if (preview(opts, ase, 'Downloading')) return;
+      saveBlob(coloursAse(id.colours), `${slug}-colours.ase`);
+    });
+    row.append(css, ase, copyButton(id.colours.map(c => `${c.name || c.role || 'Colour'} ${c.hex}`).join('\n'), 'Copy all', 'dass-btn'));
+    sec.appendChild(row);
+    sec.appendChild(el('p', 'dass-muted', 'ASE swatches open in Adobe Illustrator, Photoshop, InDesign and Affinity.'));
+    askRow(root, opts, 'About my brand colours: ');
+  });
+}
+
+function openTypography(id, opts) {
+  const t = id.typography;
+  openPanel(opts, 'Typography', root => {
+    [['Headlines', t.headlineFont, 'Big ideas, said plainly'], ['Body text', t.bodyFont,
+      'Everyday words people read without noticing the type: emails, labels, captions and long pages.']]
+      .forEach(([role, name, sample]) => {
+        if (!name) return;
+        const box = el('div', 'dass-id-font');
+        const head = el('div', 'dass-id-colour-head');
+        head.appendChild(el('span', 'dass-section-title', role));
+        head.appendChild(el('strong', null, name));
+        box.appendChild(head);
+        const s = el('p', role === 'Headlines' ? 'dass-id-font-big' : 'dass-id-font-body', sample);
+        s.style.fontFamily = fontStack(name);
+        box.appendChild(s);
+        const row = el('div', 'dass-actions');
+        row.appendChild(copyButton(name, 'Copy name', 'dass-btn dass-btn-small'));
+        if (FONT.test(name)) {
+          const a = el('a', 'dass-btn dass-btn-small', 'Get the font');
+          a.href = fontLink(name);
+          a.target = '_blank';
+          a.rel = 'noopener';
+          row.appendChild(a);
+        }
+        box.appendChild(row);
+        root.appendChild(box);
+      });
+    if (t.notes) section(root, 'Why this pairing').appendChild(el('p', 'dass-muted', t.notes));
+    askRow(root, opts, 'About my brand fonts: ');
+  });
+}
+
+function openVoice(id, opts) {
+  const v = id.voice;
+  openPanel(opts, 'Voice', root => {
+    const lines = [['Tagline', v.tagline], ['Elevator pitch', v.elevatorPitch], ['Mission', v.mission]];
+    lines.forEach(([label, text]) => {
+      if (!text) return;
+      const sec = section(root, label);
+      const p = el('p', label === 'Tagline' ? 'dass-id-tagline' : 'dass-id-text', text);
+      if (label === 'Tagline' && id.typography) p.style.fontFamily = fontStack(id.typography.headlineFont);
+      sec.appendChild(p);
+      const row = el('div', 'dass-actions');
+      row.appendChild(copyButton(text, 'Copy', 'dass-btn dass-btn-small'));
+      sec.appendChild(row);
+    });
+    if (v.principles.length) {
+      const sec = section(root, 'How you sound');
+      const list = el('ul', 'dass-id-principles');
+      v.principles.forEach(p => {
+        const li = el('li', 'dass-id-principle');
+        li.appendChild(el('strong', null, p.name));
+        if (p.say) {
+          const say = el('p', 'dass-id-say');
+          say.appendChild(el('span', 'dass-id-tag dass-id-tag-say', 'Say'));
+          say.append(p.say);
+          li.appendChild(say);
+        }
+        if (p.not) {
+          const not = el('p', 'dass-id-not');
+          not.appendChild(el('span', 'dass-id-tag dass-id-tag-not', 'Not'));
+          not.append(p.not);
+          li.appendChild(not);
+        }
+        list.appendChild(li);
+      });
+      sec.appendChild(list);
+    }
+    [['Values', v.values], ['Your words', v.words]].forEach(([label, items]) => {
+      if (!items.length) return;
+      const sec = section(root, label);
+      const dl = el('dl', 'dass-id-terms');
+      items.forEach(x => {
+        dl.appendChild(el('dt', null, x.name));
+        if (x.text) dl.appendChild(el('dd', 'dass-muted', x.text));
+      });
+      sec.appendChild(dl);
+    });
+    if (v.story) {
+      const sec = section(root, 'Brand story');
+      const d = el('details', 'dass-id-story');
+      d.appendChild(el('summary', null, 'Read the story'));
+      v.story.split(/\n{2,}/).forEach(par => d.appendChild(el('p', 'dass-id-text', par)));
+      sec.appendChild(d);
+    }
+    const sec = section(root, 'Share it');
+    const row = el('div', 'dass-actions');
+    row.appendChild(copyButton(voiceGuideText(opts.brand, v), 'Copy voice guide', 'dass-btn dass-btn-primary'));
+    sec.appendChild(row);
+    sec.appendChild(el('p', 'dass-muted', 'Paste it into a brief for a writer, an agency or another AI tool.'));
+    askRow(root, opts, 'About my brand voice: ');
+  });
+}

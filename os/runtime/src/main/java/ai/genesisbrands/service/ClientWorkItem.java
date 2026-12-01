@@ -81,6 +81,8 @@ public record ClientWorkItem(
      *                 but has no assets, and the dashboard offers an upgrade instead
      * @param offer    for a locked variant: the price and link to unlock it, or null when the
      *                 tenant has none (the dashboard then falls back to its own unlock link)
+     * @param identity the variant's identity facts (colours, type, voice) the brand kit shows as
+     *                 their own items, or null when the tenant has none
      */
     public record Variant(
         String key,
@@ -89,8 +91,13 @@ public record ClientWorkItem(
         List<VersionRef> versions,
         Decision decision,
         boolean locked,
-        Offer offer
+        Offer offer,
+        Identity identity
     ) {
+        public Variant(String key, boolean chosen, List<Asset> assets, List<VersionRef> versions,
+                       Decision decision, boolean locked, Offer offer) {
+            this(key, chosen, assets, versions, decision, locked, offer, null);
+        }
         public Variant(String key, boolean chosen, List<Asset> assets, List<VersionRef> versions,
                        Decision decision, boolean locked) {
             this(key, chosen, assets, versions, decision, locked, null);
@@ -102,6 +109,64 @@ public record ClientWorkItem(
             this(key, chosen, assets, versions, decision, false);
         }
     }
+
+    /**
+     * A variant's identity as facts, not files: what the brand kit shows as the Colours, Typography
+     * and Voice items. Generic on purpose (any brand has colours, type and a voice); the tenant
+     * decides what fills it. Every part is optional.
+     */
+    public record Identity(List<Colour> colours, Typography typography, Voice voice) {
+        public Identity {
+            colours = colours == null ? List.of() : List.copyOf(colours);
+        }
+
+        public boolean isEmpty() {
+            return colours.isEmpty() && (typography == null || typography.isEmpty())
+                && (voice == null || voice.isEmpty());
+        }
+    }
+
+    /**
+     * One brand colour with the values printers and developers ask for.
+     *
+     * @param hex     {@code #rrggbb}
+     * @param role    what it is for ("Primary", "Accent"), or null
+     * @param usage   one plain line on how to use it, or null
+     * @param rgb     "47 93 80", or null
+     * @param cmyk    "72 30 55 35", or null
+     * @param pantone a Pantone reference, or null
+     */
+    public record Colour(String name, String hex, String role, String usage, String rgb, String cmyk,
+                         String pantone) {}
+
+    /** The brand's typefaces, as plain font-family names. */
+    public record Typography(String headlineFont, String bodyFont, String notes) {
+        public boolean isEmpty() { return headlineFont == null && bodyFont == null; }
+    }
+
+    /**
+     * How the brand speaks and the lines a client pastes most often.
+     *
+     * @param principles how it sounds, each with a "say" and a "not" example where there is one
+     * @param words      the brand's own words and what they mean
+     */
+    public record Voice(String tagline, String elevatorPitch, String mission, String story,
+                        List<Principle> principles, List<NamedText> values, List<NamedText> words) {
+        public Voice {
+            principles = principles == null ? List.of() : List.copyOf(principles);
+            values = values == null ? List.of() : List.copyOf(values);
+            words = words == null ? List.of() : List.copyOf(words);
+        }
+
+        public boolean isEmpty() {
+            return tagline == null && elevatorPitch == null && mission == null && story == null
+                && principles.isEmpty() && values.isEmpty() && words.isEmpty();
+        }
+    }
+
+    public record Principle(String name, String say, String not) {}
+
+    public record NamedText(String name, String text) {}
 
     /**
      * The comparison card for one variant, consumed by the core {@code variantChooser} widget.

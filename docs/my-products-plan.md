@@ -1,0 +1,53 @@
+# My products and the full Brand kit — plan
+
+Approved by the founder on 2026-12-01 from the design canvas (frames: Main, ProductDetail,
+CreateFlow, EntryPoints, Lifecycle, BrandKit). Builds on `docs/fulfilment-plan.md`: templates,
+the layout engine, product photos, pricing, starter kits and print orders already exist.
+
+## Concepts
+
+- **Brand kit** = the identity, one item per thing a product can depend on:
+  logo versions, each colour, typography, voice and words, brand book, imagery.
+- **Product template** = the catalogue (exists).
+- **My product** = template + artwork (one file per printed side) + options + status
+  (`DRAFT`, `READY`, `INCLUDED`, `ORDERED`, `RETIRED`). The word "resource" never shows to a client.
+- **Usage link** = product → Brand kit item, pinned to the item's version. It drives
+  "Used in N products", the delete guard and the "your logo changed" review.
+
+## Slices
+
+1. **Brand kit identity (core SPI + widget).**
+   - `ClientWorkspaceProvider` gains identity items with a structured payload per kind:
+     `logo` (versions × colour ways), `colours` (name, role, HEX/RGB/CMYK/Pantone, AA pairs),
+     `typography` (faces, sample, font link), `voice` (tagline, pitch, mission, story,
+     principles with say/not, vocabulary).
+   - Core shapes stay generic; brands/app fills them from `DirectionOutput`. Chosen direction only
+     (dashboard default filtering).
+   - `dashboardAssets` renders one tile per kind; each opens in the host panel with copy buttons
+     and downloads (ASE + CSS for colours, ZIP for the logo).
+2. **Logo family (deterministic, no AI cost).**
+   - From the symbol + the brand name set in the headline font and palette:
+     full horizontal, stacked, symbol, wordmark, app icon/favicon.
+   - Colour ways: full colour, one colour, reversed. Rendered by the `os/fulfilment` layout engine
+     (PNG, PDF, SVG where the source is vector). `LogoKnockout`/`LogoTrim` move from brand-book into
+     the logo module so the book and the kit share them.
+   - Clear-space and minimum-size notes. The logo ZIP carries every version.
+   - Regenerated when the logo or the visual identity changes (version bump).
+3. **My products model.**
+   - Product entity in `os/fulfilment` (client, template, options, status, sides → artwork asset,
+     source version).
+   - `ProductUsage` (product → kit item + version). Existing library entries made for a template
+     migrate into products.
+   - Package starter kits create `INCLUDED` products.
+4. **My products shelf + product drawer** (Main, ProductDetail frames): status filters,
+   "+ Add a product", "Ideas for your brand" from the compositor, order from the drawer.
+5. **One creation drawer** (CreateFlow): choose → instructions → draft review
+   (Accept / Ask for changes / Discard). Design rounds count against the quota.
+6. **Entry points** (EntryPoints): "Use it on…" from any kit item, "Make it mine" from the catalogue,
+   Consultant `create_product` / `change_product` tools with an inline draft card,
+   product and template context chips in the Consultant.
+7. **Lifecycle** (Lifecycle): delete guard with "Retire N products and delete" (ordered artwork
+   archived, never deleted); "Your logo changed" review that makes drafts; "Product artwork"
+   filter in the Brand kit.
+
+Connectors: products and kit items are exposed as REST + MCP like the library today.

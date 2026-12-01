@@ -72,7 +72,7 @@ public class LibraryController {
         Map<String, List<ProductPhoto>> byTemplate = new HashMap<>();
         List<LibraryEntry> entries = lib.entries().stream().map(e -> withMockups(e, byTemplate)).toList();
         return new LibraryService.Library(entries, lib.hiddenCount(), lib.showAll(), lib.inProgress(),
-            lib.statusNote(), lib.pending(), lib.alternates());
+            lib.statusNote(), lib.pending(), lib.alternates(), lib.identity());
     }
 
     /**

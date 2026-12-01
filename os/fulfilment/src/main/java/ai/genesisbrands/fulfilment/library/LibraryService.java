@@ -45,12 +45,23 @@ public class LibraryService {
     private static final Logger log = LoggerFactory.getLogger(LibraryService.class);
     static final String BASE = "/api/client/library";
 
-    /** The library and what the default view hid. */
+    /**
+     * The library and what the default view hid.
+     *
+     * @param identity the colours, type and voice of the one variant on show (the chosen one, or
+     *                 the only one), shown as their own brand kit items; null when several variants
+     *                 show side by side or the tenant has none
+     */
     public record Library(List<LibraryEntry> entries, int hiddenCount, boolean showAll, boolean inProgress,
-                          String statusNote, List<Pending> pending, List<Alternate> alternates) {
+                          String statusNote, List<Pending> pending, List<Alternate> alternates,
+                          ClientWorkItem.Identity identity) {
         public Library {
             pending = pending == null ? List.of() : pending;
             alternates = alternates == null ? List.of() : alternates;
+        }
+        public Library(List<LibraryEntry> entries, int hiddenCount, boolean showAll, boolean inProgress,
+                       String statusNote, List<Pending> pending, List<Alternate> alternates) {
+            this(entries, hiddenCount, showAll, inProgress, statusNote, pending, alternates, null);
         }
         public Library(List<LibraryEntry> entries, int hiddenCount, boolean showAll, boolean inProgress,
                        String statusNote, List<Pending> pending) {
@@ -122,6 +133,7 @@ public class LibraryService {
         String note = null;
         List<Pending> pending = List.of();
         List<Alternate> alternates = List.of();
+        ClientWorkItem.Identity identity = null;
 
         ClientWorkspaceProvider provider = workspace.getIfAvailable();
         if (provider != null) {
@@ -134,6 +146,7 @@ public class LibraryService {
             hidden += v.hidden;
             for (VariantRef ref : v.variants) out.addAll(deliverableEntries(ref));
             alternates = v.alternates.stream().map(LibraryService::alternate).toList();
+            identity = identityOf(v);
             PendingResult pr = pendingItems(items, showAll);
             pending = pr.items;
             hidden += pr.hidden;
@@ -189,7 +202,14 @@ public class LibraryService {
                 r.getUpdatedAt(), Map.of(), null));
         }
 
-        return new Library(link(out), hidden, showAll, inProgress, note, pending, alternates);
+        return new Library(link(out), hidden, showAll, inProgress, note, pending, alternates, identity);
+    }
+
+    /** The identity of the one variant on show; none while several show side by side. */
+    static ClientWorkItem.Identity identityOf(Visible v) {
+        if (v.variants.size() != 1) return null;
+        ClientWorkItem.Identity id = v.variants.get(0).variant.identity();
+        return id == null || id.isEmpty() ? null : id;
     }
 
     // ── Merge rules, kept free of storage so they are unit-testable ──
