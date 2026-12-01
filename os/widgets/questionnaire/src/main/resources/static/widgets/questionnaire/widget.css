@@ -148,14 +148,17 @@
 .widget-questionnaire .q-embed-nav-primary { background: var(--theme-text-primary); color: var(--theme-body-bg); }
 .widget-questionnaire .q-embed-nav-primary:disabled { background: var(--theme-btn-border); color: var(--theme-text-muted); cursor: default; }
 .widget-questionnaire .q-embed-nav-ghost { background: none; color: var(--theme-text-muted); }
+.widget-questionnaire .q-embed-nav-secondary { background: transparent; color: var(--theme-text-primary); border-color: var(--theme-btn-border); }
+.widget-questionnaire .q-embed-nav-secondary:hover { border-color: var(--theme-btn-border-hover); }
 .widget-questionnaire .q-embed-nav-ghost:disabled { opacity: 0.3; cursor: default; }
 .widget-questionnaire .q-embed-done { font-size: var(--theme-text-md); color: var(--theme-text-primary); font-weight: 600; }
 
 @media (max-width: 640px) {
   .widget-questionnaire .q-embed-tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .widget-questionnaire .q-embed-prompt { font-size: var(--theme-text-lg); }
-  /* The footer stays in reach on a long screen. */
-  .widget-questionnaire .q-embed-footer { position: sticky; bottom: 0; z-index: 2; background: var(--theme-body-bg);
+  .widget-questionnaire .q-embed-prompt { font-size: 20px; }
+  /* The footer stays in reach on a long screen. It sits opaque at the end of the widget, so the last
+     content is never under it, and clears the home indicator. */
+  .widget-questionnaire .q-embed-footer { position: sticky; bottom: 0; z-index: 2; background: var(--theme-card-bg, var(--theme-body-bg));
     padding: var(--theme-space-3) 0 calc(var(--theme-space-3) + env(safe-area-inset-bottom)); border-top: 1px solid var(--theme-divider); }
   .widget-questionnaire .q-embed-nav-primary { flex: 1; }
 }
@@ -182,7 +185,10 @@
   font-weight: 700; text-decoration: underline; color: inherit; cursor: pointer; }
 
 /* ── Orientation: parts rail (wide container) or segmented bar (narrow) ───────────────── */
-.widget-questionnaire { max-width: 920px; margin-inline: auto; container-type: inline-size; }
+/* width:100% is load-bearing. A size container has no intrinsic inline size, so as a flex item with
+   auto margins (the host slot is a flex column) it shrink-wrapped to ~0 and the content squeezed
+   into a sliver. max-width + auto margins then centre it on a wide screen. */
+.widget-questionnaire { width: 100%; max-width: 920px; margin-inline: auto; container-type: inline-size; }
 .widget-questionnaire .q-embed-app { display: block; }
 .widget-questionnaire .q-embed-rail { display: none; }
 .widget-questionnaire .q-embed-col { min-width: 0; }
@@ -196,7 +202,7 @@
 .widget-questionnaire .q-embed-pill { font-size: var(--theme-text-xs); padding: 2px var(--theme-space-2); border-radius: var(--theme-radius-pill);
   border: 1px solid var(--theme-btn-border); color: var(--theme-text-muted); }
 .widget-questionnaire .q-embed-pill.need { border-color: var(--q-accent); color: var(--theme-text-primary); }
-.widget-questionnaire .q-embed-footer { position: sticky; bottom: 0; z-index: 2; background: var(--theme-body-bg); }
+.widget-questionnaire .q-embed-footer { position: sticky; bottom: 0; z-index: 2; background: var(--theme-card-bg, var(--theme-body-bg)); }
 .widget-questionnaire .q-embed-footer .q-embed-savestate { display: block; }
 
 @container (min-width: 760px) {

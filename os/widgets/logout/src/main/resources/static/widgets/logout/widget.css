@@ -6,3 +6,7 @@
 }
 .widget-logout .wlo-btn:hover { color: var(--theme-text-primary); border-color: var(--theme-text-primary); }
 .widget-logout .wlo-btn:disabled { opacity: 0.5; cursor: default; }
+
+/* The account menu's avatar is a fixed 40px circle at the top right of the viewport. When it is on
+   the page, keep the button clear of it instead of sliding underneath. */
+body:has(.am-trigger) .widget-logout { padding-inline-end: 52px; }

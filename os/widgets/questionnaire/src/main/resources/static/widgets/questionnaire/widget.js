@@ -1129,7 +1129,7 @@ export async function mount(container, widget, ctx) {
 
     // Footer
     const last = state.stepIndex === state.steps.length - 1;
-    const backBtn = el('button', 'q-embed-nav-btn q-embed-nav-ghost', 'Back');
+    const backBtn = el('button', 'q-embed-nav-btn q-embed-nav-secondary', 'Back');
     backBtn.type = 'button';
     backBtn.disabled = state.stepIndex === 0;
     backBtn.onclick = () => { keepDraft(); state.stepIndex--; renderStep(); };
@@ -1396,7 +1396,7 @@ export async function mount(container, widget, ctx) {
       });
       main.appendChild(sec);
     });
-    const back = button('q-embed-nav-btn q-embed-nav-ghost', 'Back', () => {
+    const back = button('q-embed-nav-btn q-embed-nav-secondary', 'Back', () => {
       state.stepIndex = Math.max(0, state.steps.length - 1);
       renderStep();
     });
