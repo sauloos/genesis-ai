@@ -120,8 +120,8 @@ TEMPLATES = [
     # signage
     t('Standup banner', 'signage', 'STANDUP_BANNER', 'signage', spec(850, 2000, bleed=10, dpi=150), 38.0,
       opts(['850x2000 mm', '33x80 in (US)'], ['Premium roll-up stand', 'Economy roll-up stand'], tiers=[1, 2, 5])),
-    t('Window decal', 'signage', 'WINDOW_DECAL', 'signage', spec(600, 400, bleed=5, dpi=150), 14.0,
-      opts(['600x400 mm', '24x16 in (US)'], ['Cut vinyl', 'Frosted vinyl'], tiers=[1, 2, 5]), tags=['cafe', 'retail', 'services']),
+    t('Window decal', 'signage', 'WINDOW_DECAL', 'signage', spec(610, 457, bleed=0, dpi=300), 14.0,
+      opts(['24x18 in (61x46 cm)'], ['Opaque vinyl film'], tiers=[1, 2, 5]), tags=['cafe', 'retail', 'services']),
     t('A-frame sign insert', 'signage', 'A_FRAME', 'signage', spec(594, 841, bleed=5, dpi=150), 11.0,
       opts(['A1', '24x36 in (US)'], ['Weatherproof poster'], tiers=[1, 2, 5]), tags=['cafe', 'retail']),
     t('PVC banner', 'signage', 'VINYL_BANNER', 'signage', spec(2000, 1000, bleed=10, dpi=100), 24.0,

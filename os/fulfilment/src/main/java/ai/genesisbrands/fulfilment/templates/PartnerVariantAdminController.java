@@ -173,9 +173,11 @@ public class PartnerVariantAdminController {
         Map<String, Choice> sizes = new LinkedHashMap<>();
         List<Variant> variants = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
+        String onlySize = onlySizeKey(ourSizes, found);
         for (PartnerVariant v : found) {
             String colourKey = match(ourColours, v.colourKey(), v.colourLabel());
-            String sizeKey = match(ourSizes, v.sizeKey(), v.sizeLabel());
+            String sizeKey = onlySize != null && (v.sizeKey() != null || v.sizeLabel() != null) ? onlySize
+                : matchSize(ourSizes, v.sizeKey(), v.sizeLabel());
             if (sizeKey != null) {
                 sizes.putIfAbsent(sizeKey, new Choice(sizeKey, label(ourSizes, sizeKey, v.sizeLabel()), null));
             }
@@ -214,6 +216,53 @@ public class PartnerVariantAdminController {
             }
         }
         return slug;
+    }
+
+    /**
+     * Our size key for a partner size. Compares letters and digits only, case-blind, over our key
+     * and label against the partner's key and label, with the usual aliases (small = S, medium = M,
+     * extra large = XL, 2XL = XXL, one size = OSFA). Falls back to a key made from the partner's label.
+     */
+    static String matchSize(List<Choice> ours, String partnerKey, String partnerLabel) {
+        Set<String> theirs = new LinkedHashSet<>();
+        for (String t : new String[] {partnerKey, partnerLabel}) {
+            String n = sizeForm(t);
+            if (n != null) theirs.add(n);
+        }
+        for (Choice c : ours) {
+            for (String o : new String[] {c.key(), c.label()}) {
+                String n = sizeForm(o);
+                if (n != null && theirs.contains(n)) return c.key();
+            }
+        }
+        return match(ours, partnerKey, partnerLabel);
+    }
+
+    /** When the template sells exactly one size and the partner makes exactly one, they are the same size. */
+    private static String onlySizeKey(List<Choice> ours, List<PartnerVariant> found) {
+        if (ours.size() != 1) return null;
+        Set<String> distinct = new LinkedHashSet<>();
+        for (PartnerVariant v : found) {
+            if (v.sizeKey() != null || v.sizeLabel() != null) distinct.add(v.sizeKey() + "|" + v.sizeLabel());
+        }
+        return distinct.size() == 1 ? ours.get(0).key() : null;
+    }
+
+    private static final Map<String, String> SIZE_ALIASES = Map.ofEntries(
+        Map.entry("xsmall", "xs"), Map.entry("extrasmall", "xs"), Map.entry("small", "s"),
+        Map.entry("medium", "m"), Map.entry("large", "l"), Map.entry("xlarge", "xl"), Map.entry("extralarge", "xl"),
+        Map.entry("xxlarge", "2xl"), Map.entry("xxl", "2xl"), Map.entry("2xlarge", "2xl"), Map.entry("extraextralarge", "2xl"),
+        Map.entry("xxxlarge", "3xl"), Map.entry("xxxl", "3xl"), Map.entry("3xlarge", "3xl"),
+        Map.entry("xxxxl", "4xl"), Map.entry("4xlarge", "4xl"), Map.entry("xxxxxl", "5xl"), Map.entry("5xlarge", "5xl"),
+        Map.entry("onesize", "onesize"), Map.entry("osfa", "onesize"), Map.entry("onesizefitsall", "onesize"),
+        Map.entry("sm", "s-m"), Map.entry("lxl", "l-xl"));
+
+    /** Letters and digits only, lower case, with size aliases applied; null when nothing is left. */
+    private static String sizeForm(String text) {
+        if (text == null) return null;
+        String n = text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        if (n.isEmpty()) return null;
+        return SIZE_ALIASES.getOrDefault(n, n);
     }
 
     private static String label(List<Choice> ours, String key, String partnerLabel) {

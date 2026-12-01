@@ -130,16 +130,29 @@ public class GelatoPartner implements PrintPartner {
         Map<String, String> base = GelatoCatalogue.attributes(GelatoMapping.read(pr.body()));
         if (base.isEmpty()) throw PrintPartnerException.permanent("Gelato returned no attributes for " + sku + ".");
 
-        String catalogUid = catalogue;
+        String catalogUid = catalogue == null || catalogue.isBlank() ? null : catalogue.trim();
         GelatoCatalogue.Attributes cat = null;
-        if (catalogUid != null && !catalogUid.isBlank()) {
+        if (catalogUid != null) {
             cat = catalog(catalogUid);
+            if (cat.values().isEmpty()) {
+                throw PrintPartnerException.permanent("Gelato has no catalogue \"" + catalogUid + "\" (or it lists no attributes); list the catalogues and choose one.");
+            }
         } else {
-            for (PartnerCatalogue c : catalogues()) {
-                GelatoCatalogue.Attributes a = catalog(c.id());
+            PrintPartnerException lastFailure = null;
+            for (PartnerCatalogue c : GelatoCatalogue.likelyFirst(catalogues(), sku)) {
+                GelatoCatalogue.Attributes a;
+                try {
+                    a = catalog(c.id());
+                } catch (PrintPartnerException e) {
+                    lastFailure = e; // one unreadable catalogue must not stop the search
+                    continue;
+                }
                 if (GelatoCatalogue.holds(a, base)) { cat = a; catalogUid = c.id(); break; }
             }
-            if (cat == null) throw PrintPartnerException.permanent("Could not find the Gelato catalog for " + sku + "; choose one.");
+            if (cat == null) {
+                if (lastFailure != null) throw lastFailure;
+                throw PrintPartnerException.permanent("Could not find the Gelato catalog for " + sku + "; choose one.");
+            }
         }
         String colourAttr = GelatoCatalogue.colourAttribute(base.keySet());
         String sizeAttr = GelatoCatalogue.sizeAttribute(base.keySet());
@@ -148,7 +161,7 @@ public class GelatoPartner implements PrintPartner {
         int limit = 100;
         for (int page = 0; page < 30; page++) {
             PartnerHttp.Response r = http.postJson(productUrl("/v3/catalogs/" + enc(catalogUid) + "/products:search"),
-                GelatoCatalogue.searchBody(base, colourAttr, sizeAttr, limit, page * limit), headers());
+                GelatoCatalogue.searchBody(base, cat, colourAttr, sizeAttr, limit, page * limit), headers());
             if (!r.ok()) throw PartnerHttp.failure("Gelato", r);
             List<com.fasterxml.jackson.databind.JsonNode> found = GelatoCatalogue.products(GelatoMapping.read(r.body()));
             for (var p : found) {

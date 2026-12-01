@@ -3768,5 +3768,76 @@
     }
    ]
   }
+ },
+ {
+  "name": "Window decal",
+  "category": "signage",
+  "assetKind": "WINDOW_DECAL",
+  "producedBy": "signage",
+  "sectorTags": [
+   "cafe",
+   "retail",
+   "services"
+  ],
+  "baseCost": {
+   "USD": 14.0,
+   "GBP": 11.2
+  },
+  "printSpec": {
+   "trim": {
+    "w": 610,
+    "h": 457,
+    "unit": "mm"
+   },
+   "bleed": 0,
+   "dpi": 300,
+   "colourMode": "RGB",
+   "printAreas": [
+    {
+     "key": "front",
+     "x": 0,
+     "y": 0,
+     "w": 610,
+     "h": 457
+    }
+   ],
+   "decoration": "print"
+  },
+  "optionsSchema": {
+   "sizes": [
+    {
+     "key": "24x18-in-us",
+     "label": "24x18 in (61x46 cm)"
+    }
+   ],
+   "stocks": [
+    {
+     "key": "Opaque vinyl film",
+     "label": "Opaque vinyl film"
+    }
+   ],
+   "quantityTiers": [
+    1,
+    2,
+    5
+   ]
+  },
+  "partnerSkus": {
+   "printify": "1679/228/front"
+  },
+  "variants": {
+   "printify": [
+    {
+     "sku": "1679/228/115621/front",
+     "colour": null,
+     "size": "24x18-in-us",
+     "options": {},
+     "countries": [
+      "US",
+      "CA"
+     ]
+    }
+   ]
+  }
  }
 ]

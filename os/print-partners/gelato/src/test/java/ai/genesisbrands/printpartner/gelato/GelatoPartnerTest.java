@@ -180,4 +180,65 @@ class GelatoPartnerTest {
         assertFalse(assertThrows(PrintPartnerException.class,
             () -> new GelatoPartner(props(), s.http()).variants("x", null)).retryable());
     }
+
+    private static final String TOTE_BASE = "{\"productUid\":\"bag_product_bsc_tote-bag_bqa_clc_bsi_std-t_bco_natural_bpr_4-0\",\"attributes\":{"
+        + "\"BagColor\":\"natural\",\"BagSize\":\"std-t\",\"BagPrint\":\"4-0\",\"State\":\"published\",\"Legacy\":\"x\"}}";
+    private static final String TOTE_CATALOG = "{\"productAttributes\":["
+        + "{\"productAttributeUid\":\"BagColor\",\"values\":[{\"productAttributeValueUid\":\"natural\",\"title\":\"Natural\"},{\"productAttributeValueUid\":\"black\",\"title\":\"Black\"}]},"
+        + "{\"productAttributeUid\":\"BagSize\",\"values\":[{\"productAttributeValueUid\":\"std-t\",\"title\":\"Standard sized tote bag\"}]},"
+        + "{\"productAttributeUid\":\"BagPrint\",\"values\":[{\"productAttributeValueUid\":\"4-0\",\"title\":\"Print on the front\"}]},"
+        + "{\"productAttributeUid\":\"State\",\"values\":[{\"productAttributeValueUid\":\"published\",\"title\":\"Published\"}]}]}";
+    private static final String TOTE_FOUND = "{\"products\":["
+        + "{\"productUid\":\"tote_natural\",\"attributes\":{\"BagColor\":\"natural\",\"BagSize\":\"std-t\"}},"
+        + "{\"productUid\":\"tote_black\",\"attributes\":{\"BagColor\":\"black\",\"BagSize\":\"std-t\"}}]}";
+
+    @Test
+    void anExplicitCatalogueIsReadDirectlyAndOnlyItsOwnAttributesFilter() {
+        Script s = new Script().reply(200, TOTE_BASE).reply(200, TOTE_CATALOG).reply(200, TOTE_FOUND);
+        var variants = new GelatoPartner(props(), s.http()).variants("bag_product_bsc_tote-bag_bqa_clc_bsi_std-t_bco_natural_bpr_4-0", "tote-bags");
+
+        assertEquals(3, s.sent.size()); // product, the catalogue, the search: no scan of every catalogue
+        assertTrue(s.sent.get(1).url().endsWith("/v3/catalogs/tote-bags"));
+        PartnerHttp.Request search = s.sent.get(2);
+        assertTrue(search.url().endsWith("/v3/catalogs/tote-bags/products:search"));
+        assertTrue(search.body().contains("BagPrint"));
+        assertFalse(search.body().contains("Legacy")); // the catalogue does not define it
+        assertEquals(List.of("natural", "black"), variants.stream().map(v -> v.colourKey()).toList());
+        assertEquals("std-t", variants.get(0).sizeKey());
+        assertEquals("Standard sized tote bag", variants.get(0).sizeLabel());
+    }
+
+    @Test
+    void anUnknownExplicitCatalogueIsAPermanentError() {
+        Script s = new Script().reply(200, TOTE_BASE).reply(200, "{\"productAttributes\":[]}");
+        assertFalse(assertThrows(PrintPartnerException.class,
+            () -> new GelatoPartner(props(), s.http()).variants("x", "nope")).retryable());
+    }
+
+    @Test
+    void theSearchTriesTheCatalogueNamedLikeTheProductFirstAndSkipsOnesItCannotRead() {
+        String catalogs = "{\"data\":[{\"catalogUid\":\"cards\",\"title\":\"Cards\"},{\"catalogUid\":\"tote-bags\",\"title\":\"Tote Bags\"}]}";
+        Script s = new Script().reply(200, TOTE_BASE).reply(200, catalogs).reply(200, TOTE_CATALOG).reply(200, TOTE_FOUND);
+        // "Legacy" is not in the catalogue, so it does not hold; the search then reports no catalogue.
+        assertThrows(PrintPartnerException.class,
+            () -> new GelatoPartner(props(), s.http()).variants("bag_product_bsc_tote-bag_x", null));
+        assertTrue(s.sent.get(2).url().endsWith("/v3/catalogs/tote-bags")); // read before "cards"
+
+        String base = TOTE_BASE.replace(",\"Legacy\":\"x\"", "");
+        Script t = new Script().reply(200, base).reply(200, catalogs).reply(500, "boom").reply(200, TOTE_CATALOG).reply(200, TOTE_FOUND);
+        // tote-bags first (500 here), then cards would be next; script it so the first read fails and the second holds.
+        var variants = new GelatoPartner(props(), t.http()).variants("bag_product_bsc_tote-bag_x", null);
+        assertEquals(2, variants.size());
+        assertTrue(t.sent.get(3).url().endsWith("/v3/catalogs/cards"));
+    }
+
+    @Test
+    void likelyFirstOrdersByWordsSharedWithTheProductUid() {
+        var all = List.of(new ai.genesisbrands.platform.print.PartnerCatalogue("cards", "Cards"),
+            new ai.genesisbrands.platform.print.PartnerCatalogue("hoodies", "Hoodies"),
+            new ai.genesisbrands.platform.print.PartnerCatalogue("tote-bags", "Tote Bags"));
+        assertEquals("tote-bags", GelatoCatalogue.likelyFirst(all, "bag_product_bsc_tote-bag_x").get(0).id());
+        assertEquals(List.of("cards", "hoodies", "tote-bags"),
+            GelatoCatalogue.likelyFirst(all, "zzz").stream().map(c -> c.id()).toList());
+    }
 }

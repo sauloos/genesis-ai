@@ -64,4 +64,47 @@ class PartnerVariantAdminControllerTest {
         assertThat(ColourSwatches.hex("Moonbeam")).isNull();
         assertThat(ColourSwatches.key("Heather Grey / Navy")).isEqualTo("heather-grey-navy");
     }
+
+    @Test
+    void partnerSizeNamesMapOntoOurSizeKeys() throws Exception {
+        var schema = new ObjectMapper().readTree("{\"sizes\":[{\"key\":\"S\",\"label\":\"S\"},{\"key\":\"M\",\"label\":\"M\"},"
+            + "{\"key\":\"L\",\"label\":\"L\"},{\"key\":\"XL\",\"label\":\"XL\"},{\"key\":\"2XL\",\"label\":\"2XL\"},"
+            + "{\"key\":\"s-m\",\"label\":\"S/M\"}]}");
+        var found = List.of(
+            new PartnerVariant("a", null, null, "S", "Small", Map.of(), List.of()),
+            new PartnerVariant("b", null, null, "m", "Medium", Map.of(), List.of()),
+            new PartnerVariant("c", null, null, "large", "Large", Map.of(), List.of()),
+            new PartnerVariant("d", null, null, "XL", "Extra Large", Map.of(), List.of()),
+            new PartnerVariant("e", null, null, "xxl", "2XL", Map.of(), List.of()),
+            new PartnerVariant("f", null, null, "s-m", "S/M", Map.of(), List.of()),
+            new PartnerVariant("g", null, null, "4xl", "4XL", Map.of(), List.of()));
+        var f = PartnerVariantAdminController.map("gelato", "a", found, schema);
+        assertThat(f.variants()).extracting(Variant::size).containsExactly("S", "M", "L", "XL", "2XL", "s-m", "4xl");
+    }
+
+    @Test
+    void aSingleSizeOnBothSidesIsTheSameSizeWhateverItIsCalled() throws Exception {
+        var schema = new ObjectMapper().readTree("{\"sizes\":[{\"key\":\"38x42-cm\",\"label\":\"38x42 cm\"}]}");
+        var tote = List.of(
+            new PartnerVariant("n", "natural", "Natural", "std-t", "Standard sized tote bag", Map.of(), List.of()),
+            new PartnerVariant("k", "black", "Black", "std-t", "Standard sized tote bag", Map.of(), List.of()));
+        var f = PartnerVariantAdminController.map("gelato", "n", tote, schema);
+        assertThat(f.variants()).extracting(Variant::size).containsExactly("38x42-cm", "38x42-cm");
+        assertThat(f.sizes()).extracting(Choice::key).containsExactly("38x42-cm");
+        assertThat(PartnerVariantAdminController.keep(f.variants(), Set.of("natural", "black"), Set.of("38x42-cm"))).hasSize(2);
+
+        // two partner sizes against one of ours: no guessing
+        var two = List.of(
+            new PartnerVariant("a", null, null, "std-t", "Standard", Map.of(), List.of()),
+            new PartnerVariant("b", null, null, "big", "Big", Map.of(), List.of()));
+        assertThat(PartnerVariantAdminController.map("gelato", "a", two, schema).variants())
+            .extracting(Variant::size).containsExactly("standard", "big");
+    }
+
+    @Test
+    void dimensionSizesMatchWhateverTheSpacing() {
+        var ours = List.of(new Choice("38x42-cm", "38x42 cm", null), new Choice("a4", "A4", null));
+        assertThat(PartnerVariantAdminController.matchSize(ours, "38-x-42-cm", "38 x 42 cm")).isEqualTo("38x42-cm");
+        assertThat(PartnerVariantAdminController.matchSize(ours, "A4", "a4")).isEqualTo("a4");
+    }
 }

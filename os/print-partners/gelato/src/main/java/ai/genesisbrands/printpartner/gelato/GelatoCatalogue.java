@@ -88,11 +88,12 @@ final class GelatoCatalogue {
     }
 
     /** {@code POST /v3/catalogs/{uid}/products:search}: every product sharing the base's other attributes. */
-    static String searchBody(Map<String, String> base, String colourAttr, String sizeAttr, int limit, int offset) {
+    static String searchBody(Map<String, String> base, Attributes cat, String colourAttr, String sizeAttr, int limit, int offset) {
         ObjectNode n = JSON.createObjectNode();
         ObjectNode f = n.putObject("attributeFilters");
         base.forEach((k, v) -> {
-            if (!k.equals(colourAttr) && !k.equals(sizeAttr)) f.putArray(k).add(v);
+            // Only attributes the catalog defines can filter it (a chosen catalogue may know fewer than the product).
+            if (!k.equals(colourAttr) && !k.equals(sizeAttr) && cat.values().containsKey(k)) f.putArray(k).add(v);
         });
         n.put("limit", limit);
         n.put("offset", offset);
@@ -114,9 +115,33 @@ final class GelatoCatalogue {
             size, size == null ? null : cat.title(sizeAttr, size), Map.of(), countries);
     }
 
-    /** True when every attribute of the product is defined by the catalog. */
+    /** True when the catalog defines every attribute of the product, and each value the product has. */
     static boolean holds(Attributes cat, Map<String, String> productAttrs) {
-        return !cat.values().isEmpty() && cat.values().keySet().containsAll(productAttrs.keySet());
+        if (cat.values().isEmpty() || !cat.values().keySet().containsAll(productAttrs.keySet())) return false;
+        return productAttrs.entrySet().stream().allMatch(e -> {
+            Map<String, String> vals = cat.values().get(e.getKey());
+            return vals.isEmpty() || vals.containsKey(e.getValue());
+        });
+    }
+
+    /**
+     * Catalogues ordered so the ones whose uid shares a word with the product uid come first
+     * ({@code bag_product_bsc_tote-bag_...} tries {@code tote-bags} early), so the search usually
+     * reads one or two catalogues, not all of them.
+     */
+    static List<PartnerCatalogue> likelyFirst(List<PartnerCatalogue> all, String productUid) {
+        Set<String> words = new java.util.HashSet<>();
+        for (String w : (productUid == null ? "" : productUid.toLowerCase(Locale.ROOT)).split("[^a-z0-9]+")) {
+            if (w.length() > 2) words.add(stem(w));
+        }
+        List<PartnerCatalogue> out = new ArrayList<>(all);
+        out.sort(java.util.Comparator.comparingLong((PartnerCatalogue c) -> -java.util.Arrays.stream(c.id().toLowerCase(Locale.ROOT).split("[^a-z0-9]+"))
+            .filter(w -> w.length() > 2 && words.contains(stem(w))).count()));
+        return out; // stable: ties keep Gelato's order
+    }
+
+    private static String stem(String w) {
+        return w.endsWith("s") && w.length() > 3 ? w.substring(0, w.length() - 1) : w;
     }
 
     private static List<JsonNode> list(JsonNode root, String... wrappers) {
