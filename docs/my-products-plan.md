@@ -39,6 +39,21 @@ the layout engine, product photos, pricing, starter kits and print orders alread
    - `ProductUsage` (product → kit item + version). Existing library entries made for a template
      migrate into products.
    - Package starter kits create `INCLUDED` products.
+   - *As built (2026-12-01):*
+     - A product is the existing `ClientResource`, so proofs, quotes and orders keep their routes.
+       `retiredAt` was added to it.
+     - `ProductStatus` derives the client-facing status from the order workflow. A starter-kit
+       perk with `freeQty > 0` shows as `INCLUDED` until it is ordered.
+     - The sides come from the artwork's `face-<side>` files.
+     - `ProductUsage` rows (`product_usages`) are pinned to `BrandKitVersions`: a content
+       fingerprint per item (`logo`, `colours`, `typography`, `words`) taken from the generic
+       `ClientBrand`, so a new logo marks only the logo out of date.
+     - Usages are pinned on create (asset, template, starter kit) and again on each fresh proof.
+     - A retired product refuses option changes, proof approval, quotes and orders. The library
+       hides it unless "show all" is on.
+     - API: `/api/client/products` (list, get, `used-in`, `usage-counts`, retire, restore).
+     - Admin: `POST /api/admin/fulfilment/products/migrate-template-assets`. It is a dry run by
+       default; `dryRun=false` makes the products and needs the founder's yes on prod.
 4. **My products shelf + product drawer** (Main, ProductDetail frames): status filters,
    "+ Add a product", "Ideas for your brand" from the compositor, order from the drawer.
 5. **One creation drawer** (CreateFlow): choose → instructions → draft review

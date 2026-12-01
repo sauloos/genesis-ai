@@ -31,7 +31,7 @@ import java.util.Optional;
  * {@link StarterKitApplication} rows (unique per client, kit and item):
  * <ul>
  *   <li>Items are filtered by the tenant's {@link StarterKitSelector} (fallback: all).</li>
- *   <li>DRAFT item: a DRAFT {@link ClientResource} whose options carry the perk,
+ *   <li>DRAFT item: a DRAFT {@link ClientResource} whose options carry the perk (an INCLUDED product in My products),
  *       {@code {"kitItemId": "...", "freeQty": n}}. The mockup is rendered by the library from the
  *       template (stream E); nothing is rendered here.</li>
  *   <li>DIGITAL item: a PENDING application row, then {@link KitAssetGenerator} when a bean
@@ -62,6 +62,14 @@ public class StarterKitServiceImpl implements StarterKitService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setWorkspaceScope(ai.genesisbrands.fulfilment.WorkspaceScope workspaceScope) {
         this.workspaceScope = workspaceScope;
+    }
+
+    /** Pins each included product's usage links to the Brand kit; absent in plain unit tests. */
+    private ai.genesisbrands.fulfilment.products.ProductService products;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setProducts(ai.genesisbrands.fulfilment.products.ProductService products) {
+        this.products = products;
     }
 
     private String activeWorkspace(String clientRef) {
@@ -131,6 +139,7 @@ public class StarterKitServiceImpl implements StarterKitService {
                         r.setOptionsJson(json.writeValueAsString(Map.of("kitItemId", item.getId(), "freeQty", item.getFreeQty())));
                         r.setWorkspaceId(activeWorkspace(clientRef));
                         r = resources.save(r);
+                        if (products != null) products.pinUsages(r);
                         app.setResourceId(r.getId());
                         app.setStatus(StarterKitApplication.DONE);
                         applications.saveAndFlush(app);

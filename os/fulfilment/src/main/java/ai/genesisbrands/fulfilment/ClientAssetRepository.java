@@ -11,4 +11,5 @@ public interface ClientAssetRepository extends JpaRepository<ClientAsset, String
     List<ClientAsset> findByClientRefOrderByCreatedAtDesc(String clientRef);
     Optional<ClientAsset> findByIdAndClientRef(String id, String clientRef);
     List<ClientAsset> findByDerivedFrom(String derivedFrom);
+    List<ClientAsset> findByTemplateIdIsNotNull();
 }

@@ -222,6 +222,9 @@ public class PrintOrderService {
     }
 
     private static void requireApproved(ClientResource r) {
+        if (r.getRetiredAt() != null) {
+            throw OrderException.conflict("A product in this order is retired. Restore it to order it.");
+        }
         // An ordered resource keeps its approved proof (options are locked once ordered), so Reorder works.
         boolean approved = ClientResource.APPROVED.equals(r.getStatus()) || ClientResource.ORDERED.equals(r.getStatus());
         if (!approved || r.getProofApprovedAt() == null) {

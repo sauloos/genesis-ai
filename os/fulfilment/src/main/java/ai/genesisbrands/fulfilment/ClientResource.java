@@ -62,6 +62,13 @@ public class ClientResource {
     @Column(name = "proof_approved_at")
     private Instant proofApprovedAt;
 
+    /**
+     * Set when the client retires the product (My products): it leaves the shelf and can no longer
+     * change or be ordered. Nothing is deleted; ordered artwork stays for the order history.
+     */
+    @Column(name = "retired_at")
+    private Instant retiredAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

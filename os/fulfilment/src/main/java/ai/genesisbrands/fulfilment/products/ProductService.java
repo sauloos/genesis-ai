@@ -1,0 +1,290 @@
+package ai.genesisbrands.fulfilment.products;
+
+import ai.genesisbrands.fulfilment.ClientAsset;
+import ai.genesisbrands.fulfilment.ClientAssetRepository;
+import ai.genesisbrands.fulfilment.ClientResource;
+import ai.genesisbrands.fulfilment.ClientResourceRepository;
+import ai.genesisbrands.fulfilment.PrintTemplate;
+import ai.genesisbrands.fulfilment.PrintTemplateRepository;
+import ai.genesisbrands.fulfilment.ProductUsage;
+import ai.genesisbrands.fulfilment.ProductUsageRepository;
+import ai.genesisbrands.fulfilment.WorkspaceScope;
+import ai.genesisbrands.fulfilment.orders.OrderException;
+import ai.genesisbrands.service.ClientBrandProvider;
+import ai.genesisbrands.service.ClientWorkspaceProvider;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * My products: a product is a {@link ClientResource} (template + artwork + options + status),
+ * seen through the client's words. This service adds what the order workflow does not need:
+ * the client-facing status ({@link ProductStatus}), the printed sides of its artwork, the usage
+ * links to Brand kit items pinned to the version the artwork was made from, retiring, and the
+ * one-off migration of template-made library assets into products.
+ */
+@Service
+public class ProductService {
+
+    private static final Logger log = LoggerFactory.getLogger(ProductService.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
+    static final String LIBRARY = "/api/client/library";
+
+    private final ClientResourceRepository resources;
+    private final ClientAssetRepository assets;
+    private final PrintTemplateRepository templates;
+    private final ProductUsageRepository usages;
+    private final ObjectProvider<ClientBrandProvider> brands;
+    private final WorkspaceScope workspaces;
+
+    public ProductService(ClientResourceRepository resources, ClientAssetRepository assets,
+                          PrintTemplateRepository templates, ProductUsageRepository usages,
+                          ObjectProvider<ClientBrandProvider> brands,
+                          ObjectProvider<ClientWorkspaceProvider> workspaces) {
+        this.resources = resources;
+        this.assets = assets;
+        this.templates = templates;
+        this.usages = usages;
+        this.brands = brands;
+        this.workspaces = new WorkspaceScope(workspaces);
+    }
+
+    /** One Brand kit item a product uses; {@code current} is false when the item has changed since. */
+    public record Usage(String item, String version, boolean current) {}
+
+    public record Product(String id, String name, String templateId, String templateName, String category,
+                          String status, String workflowStatus, String artworkAssetId, List<String> sides,
+                          String previewUrl, Map<String, Object> options, int freeQty, List<Usage> usages,
+                          boolean outdated, Instant retiredAt, Instant createdAt, Instant updatedAt) {}
+
+    /** What the migration would do, or did: the assets turned into products. */
+    public record Migration(boolean dryRun, int clients, List<String> assetIds) {}
+
+    // ------------------------------------------------------------ read
+
+    /** The client's products in the open workspace, newest first; retired ones only with {@code includeRetired}. */
+    public List<Product> list(String clientRef, boolean includeRetired) {
+        List<ClientWorkspaceProvider.Space> spaces = workspaces.spaces(clientRef);
+        String active = spaces.size() > 1 ? WorkspaceScope.activeId(spaces) : null;
+        Map<String, String> current = currentVersions(clientRef);
+        Map<String, List<ProductUsage>> byResource = new HashMap<>();
+        for (ProductUsage u : usages.findByClientRef(clientRef)) {
+            byResource.computeIfAbsent(u.getResourceId(), k -> new ArrayList<>()).add(u);
+        }
+        Map<String, PrintTemplate> tpl = new HashMap<>();
+        List<Product> out = new ArrayList<>();
+        for (ClientResource r : resources.findByClientRefOrderByCreatedAtDesc(clientRef)) {
+            if (r.getRetiredAt() != null && !includeRetired) continue;
+            ClientAsset art = artwork(r);
+            if (active != null) {
+                String tag = r.getWorkspaceId() != null ? r.getWorkspaceId() : art == null ? null : art.getWorkspaceId();
+                if (!active.equals(spaceOf(tag, art != null ? art.getCreatedAt() : r.getCreatedAt(), spaces))) continue;
+            }
+            PrintTemplate t = tpl.computeIfAbsent(r.getTemplateId(), id -> templates.findById(id).orElse(null));
+            out.add(view(r, t, art, byResource.getOrDefault(r.getId(), List.of()), current));
+        }
+        return out;
+    }
+
+    public Product get(String clientRef, String id) {
+        ClientResource r = own(clientRef, id);
+        PrintTemplate t = templates.findById(r.getTemplateId()).orElse(null);
+        return view(r, t, artwork(r), usages.findByResourceId(r.getId()), currentVersions(clientRef));
+    }
+
+    /** The ids of the client's live (not retired) products that use a Brand kit item. */
+    public List<String> usedIn(String clientRef, String item) {
+        Set<String> live = liveIds(clientRef);
+        return usages.findByClientRefAndKitItem(clientRef, item).stream()
+            .map(ProductUsage::getResourceId).filter(live::contains).distinct().toList();
+    }
+
+    /** "Used in N products" for every item at once. */
+    public Map<String, Integer> usageCounts(String clientRef) {
+        Set<String> live = liveIds(clientRef);
+        Map<String, Set<String>> by = new LinkedHashMap<>();
+        for (ProductUsage u : usages.findByClientRef(clientRef)) {
+            if (live.contains(u.getResourceId())) by.computeIfAbsent(u.getKitItem(), k -> new HashSet<>()).add(u.getResourceId());
+        }
+        Map<String, Integer> out = new LinkedHashMap<>();
+        by.forEach((k, v) -> out.put(k, v.size()));
+        return out;
+    }
+
+    // ------------------------------------------------------------ write
+
+    /**
+     * Pins the product's usage links to the Brand kit as it is now. Called when its artwork is
+     * made: on creation, and again whenever a fresh proof is rendered. Never fails the caller, so
+     * it runs outside a transaction of its own: each save commits (or fails) where it is caught.
+     */
+    public void pinUsages(ClientResource r) {
+        if (r == null || r.getId() == null) return;
+        try {
+            Map<String, String> now = currentVersions(r.getClientRef());
+            if (now.isEmpty()) return;
+            Map<String, ProductUsage> have = new HashMap<>();
+            usages.findByResourceId(r.getId()).forEach(u -> have.put(u.getKitItem(), u));
+            for (Map.Entry<String, String> e : now.entrySet()) {
+                ProductUsage u = have.get(e.getKey());
+                if (u == null) {
+                    u = new ProductUsage();
+                    u.setClientRef(r.getClientRef());
+                    u.setResourceId(r.getId());
+                    u.setKitItem(e.getKey());
+                } else if (e.getValue().equals(u.getItemVersion())) {
+                    continue;
+                }
+                u.setItemVersion(e.getValue());
+                usages.save(u);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not record what product {} uses: {}", r.getId(), e.getMessage());
+        }
+    }
+
+    /** Takes a product off the shelf. Nothing is deleted; an ordered product keeps its artwork. */
+    public Product retire(String clientRef, String id) {
+        ClientResource r = own(clientRef, id);
+        if (r.getRetiredAt() == null) {
+            r.setRetiredAt(Instant.now());
+            r = resources.save(r);
+        }
+        return get(clientRef, r.getId());
+    }
+
+    public Product restore(String clientRef, String id) {
+        ClientResource r = own(clientRef, id);
+        if (r.getRetiredAt() != null) {
+            r.setRetiredAt(null);
+            r = resources.save(r);
+        }
+        return get(clientRef, r.getId());
+    }
+
+    /**
+     * Turns library assets made for a printable template, and not yet any product's artwork, into
+     * DRAFT products with that asset as artwork. Idempotent: a second run finds nothing to do.
+     * {@code dryRun} only reports.
+     */
+    @Transactional
+    public Migration migrateTemplateAssets(boolean dryRun) {
+        Set<String> used = new HashSet<>();
+        resources.findByAssetIdIsNotNull().forEach(r -> used.add(r.getAssetId()));
+        Map<String, PrintTemplate> tpl = new HashMap<>();
+        List<String> ids = new ArrayList<>();
+        Set<String> clients = new HashSet<>();
+        for (ClientAsset a : assets.findByTemplateIdIsNotNull()) {
+            if (used.contains(a.getId()) || !ClientAsset.STAGE_READY.equals(a.getStage())) continue;
+            PrintTemplate t = tpl.computeIfAbsent(a.getTemplateId(), id -> templates.findById(id).orElse(null));
+            if (t == null || t.isDigitalOnly()) continue;
+            ids.add(a.getId());
+            clients.add(a.getClientRef());
+            if (dryRun) continue;
+            ClientResource r = new ClientResource();
+            r.setClientRef(a.getClientRef());
+            r.setAssetId(a.getId());
+            r.setTemplateId(t.getId());
+            r.setOptionsJson("{}");
+            r.setStatus(ClientResource.DRAFT);
+            r.setWorkspaceId(a.getWorkspaceId());
+            r.setCreatedAt(a.getCreatedAt());
+            pinUsages(resources.save(r));
+        }
+        return new Migration(dryRun, clients.size(), ids);
+    }
+
+    // ------------------------------------------------------------ helpers
+
+    private ClientResource own(String clientRef, String id) {
+        return resources.findByIdAndClientRef(id == null ? "" : id, clientRef)
+            .orElseThrow(() -> OrderException.notFound("Product not found."));
+    }
+
+    private Set<String> liveIds(String clientRef) {
+        Set<String> live = new HashSet<>();
+        for (ClientResource r : resources.findByClientRefOrderByCreatedAtDesc(clientRef)) {
+            if (r.getRetiredAt() == null) live.add(r.getId());
+        }
+        return live;
+    }
+
+    private ClientAsset artwork(ClientResource r) {
+        return r.getAssetId() == null ? null : assets.findByIdAndClientRef(r.getAssetId(), r.getClientRef()).orElse(null);
+    }
+
+    Map<String, String> currentVersions(String clientRef) {
+        ClientBrandProvider p = brands.getIfAvailable();
+        if (p == null || clientRef == null) return Map.of();
+        try {
+            return p.brandFor(clientRef).map(BrandKitVersions::of).orElse(Map.of());
+        } catch (RuntimeException e) {
+            log.warn("Could not read the brand for product usages: {}", e.getMessage());
+            return Map.of();
+        }
+    }
+
+    static Product view(ClientResource r, PrintTemplate t, ClientAsset art, List<ProductUsage> links, Map<String, String> current) {
+        Map<String, Object> options = options(r.getOptionsJson());
+        List<Usage> used = new ArrayList<>();
+        boolean outdated = false;
+        for (ProductUsage u : links) {
+            String now = current.get(u.getKitItem());
+            boolean same = now == null || now.equals(u.getItemVersion());
+            if (!same) outdated = true;
+            used.add(new Usage(u.getKitItem(), u.getItemVersion(), same));
+        }
+        String templateName = t == null ? null : t.getName();
+        String name = art != null && art.getLabel() != null && !art.getLabel().isBlank() ? art.getLabel()
+            : templateName != null ? templateName : "Product";
+        String preview = art == null || art.getPreviewKey() == null ? null : LIBRARY + "/assets/" + art.getId() + "/preview";
+        String status = ProductStatus.of(r, options);
+        return new Product(r.getId(), name, r.getTemplateId(), templateName, t == null ? null : t.getCategory(),
+            status, r.getStatus(), r.getAssetId(), sides(art), preview, options, ProductStatus.freeQty(options),
+            used, outdated && !ProductStatus.ORDERED.equals(status) && !ProductStatus.RETIRED.equals(status),
+            r.getRetiredAt(), r.getCreatedAt(), r.getUpdatedAt());
+    }
+
+    /** The printed sides of the artwork, from its {@code face-<side>} files; one unnamed side otherwise. */
+    static List<String> sides(ClientAsset art) {
+        if (art == null || art.getFormatsJson() == null || art.getFormatsJson().isBlank()) return List.of();
+        List<String> out = new ArrayList<>();
+        try {
+            for (JsonNode f : JSON.readTree(art.getFormatsJson())) {
+                String key = f.path("key").asText("");
+                if (key.startsWith("face-") && key.length() > 5 && !out.contains(key.substring(5))) out.add(key.substring(5));
+            }
+        } catch (Exception e) {
+            return List.of();
+        }
+        return out.isEmpty() ? List.of("front") : out;
+    }
+
+    private static Map<String, Object> options(String json) {
+        if (json == null || json.isBlank()) return new LinkedHashMap<>();
+        try {
+            return JSON.readValue(json, new TypeReference<LinkedHashMap<String, Object>>() {});
+        } catch (Exception e) {
+            return new LinkedHashMap<>();
+        }
+    }
+
+    static String spaceOf(String tag, Instant createdAt, List<ClientWorkspaceProvider.Space> spaces) {
+        if (tag != null && spaces.stream().anyMatch(sp -> sp.id().equals(tag))) return tag;
+        return WorkspaceScope.inferFor(createdAt, spaces);
+    }
+}

@@ -186,6 +186,7 @@ public class LibraryService {
                 String tag = r.getWorkspaceId() != null ? r.getWorkspaceId() : base == null ? null : base.getWorkspaceId();
                 if (!activeSpace.equals(spaceOf(tag, base != null ? base.getCreatedAt() : r.getCreatedAt(), spaces))) continue;
             }
+            if (r.getRetiredAt() != null && !showAll) { hidden++; continue; }
             String stage = resourceStage(r, orderStage.get(r.getId()));
             String label = base != null && base.getLabel() != null
                 ? base.getLabel() + (t == null ? "" : " · " + t.getName())

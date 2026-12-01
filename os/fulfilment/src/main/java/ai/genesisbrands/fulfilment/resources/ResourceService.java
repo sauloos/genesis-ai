@@ -106,6 +106,26 @@ public class ResourceService {
         this.designAllowance = designAllowance;
     }
 
+    /** Pins each new product's usage links to the Brand kit; absent in plain unit tests. */
+    private ai.genesisbrands.fulfilment.products.ProductService products;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setProducts(ai.genesisbrands.fulfilment.products.ProductService products) {
+        this.products = products;
+    }
+
+    private ClientResource pinned(ClientResource r) {
+        if (products != null) products.pinUsages(r);
+        return r;
+    }
+
+    /** A product the client can still change or order: not retired. */
+    private ClientResource live(String clientRef, String id) {
+        ClientResource r = get(clientRef, id);
+        if (r.getRetiredAt() != null) throw OrderException.conflict("This product is retired. Restore it to change or order it.");
+        return r;
+    }
+
     private String activeWorkspace(String clientRef) {
         return workspaceScope == null ? null : workspaceScope.activeId(clientRef);
     }
@@ -165,7 +185,7 @@ public class ResourceService {
         r.setOptionsJson("{}");
         r.setStatus(ClientResource.DRAFT);
         r.setWorkspaceId(asset.getWorkspaceId() != null ? asset.getWorkspaceId() : activeWorkspace(clientRef));
-        return resources.save(r);
+        return pinned(resources.save(r));
     }
 
     /** What designing one more product costs the client: their monthly design quota. Empty = unlimited. */
@@ -203,11 +223,11 @@ public class ResourceService {
         r.setOptionsJson("{}");
         r.setStatus(ClientResource.DRAFT);
         r.setWorkspaceId(activeWorkspace(clientRef));
-        return resources.save(r);
+        return pinned(resources.save(r));
     }
 
     public ClientResource setOptions(String clientRef, String id, Map<String, Object> options) {
-        ClientResource r = get(clientRef, id);
+        ClientResource r = live(clientRef, id);
         if (ClientResource.ORDERED.equals(r.getStatus())) {
             throw OrderException.conflict("This item has been ordered and can no longer be changed.");
         }
@@ -306,6 +326,7 @@ public class ResourceService {
                 bytes = out.bytes();
                 mime = out.mime();
                 store.put(clientRef, r.getId(), formatKey, bytes);
+                pinned(r); // a fresh proof is made from the Brand kit as it is now
             } catch (IllegalArgumentException e) {
                 throw OrderException.invalid(e.getMessage());
             } catch (Exception e) {
@@ -321,7 +342,7 @@ public class ResourceService {
     }
 
     public ClientResource approveProof(String clientRef, String id) {
-        ClientResource r = get(clientRef, id);
+        ClientResource r = live(clientRef, id);
         if (ClientResource.APPROVED.equals(r.getStatus())) return r;
         if (!ClientResource.PROOF_READY.equals(r.getStatus())) {
             throw OrderException.conflict("Look at the proof before approving it.");
@@ -359,7 +380,7 @@ public class ResourceService {
      * then 1; country to the client's default address, then "US".
      */
     public Quote quote(String clientRef, String id, Integer quantity, String country) {
-        ClientResource r = get(clientRef, id);
+        ClientResource r = live(clientRef, id);
         int qty = quantity != null ? quantity : (optionsOf(r).get("quantity") instanceof Number n ? n.intValue() : 1);
         if (qty < 1) throw OrderException.invalid("Quantity must be at least 1.");
         String cc = country != null && country.trim().length() == 2 ? country.trim().toUpperCase()
@@ -374,7 +395,7 @@ public class ResourceService {
 
     /** Places the order through {@link PrintOrderService}; the quote must be for this resource. */
     public PrintOrder order(String clientRef, String id, String quoteId, String shippingAddressId, String idempotencyKey) {
-        ClientResource r = get(clientRef, id);
+        ClientResource r = live(clientRef, id);
         Quote q = pricing.findQuote(quoteId == null ? "" : quoteId)
             .orElseThrow(() -> OrderException.notFound("That quote is no longer available."));
         if (q.lines() == null || q.lines().stream().noneMatch(l -> r.getId().equals(l.resourceId()))) {

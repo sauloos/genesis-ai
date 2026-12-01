@@ -10,4 +10,5 @@ public interface ClientResourceRepository extends JpaRepository<ClientResource, 
 
     List<ClientResource> findByClientRefOrderByCreatedAtDesc(String clientRef);
     Optional<ClientResource> findByIdAndClientRef(String id, String clientRef);
+    List<ClientResource> findByAssetIdIsNotNull();
 }
