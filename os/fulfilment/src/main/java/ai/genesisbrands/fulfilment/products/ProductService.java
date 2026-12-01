@@ -39,7 +39,7 @@ import java.util.Set;
  * links to Brand kit items pinned to the version the artwork was made from, retiring, and the
  * one-off migration of template-made library assets into products.
  */
-@Service
+@Service("clientProductService")
 public class ProductService {
 
     private static final Logger log = LoggerFactory.getLogger(ProductService.class);
