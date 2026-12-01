@@ -34,7 +34,15 @@ public class QuestionnaireWidget implements WidgetDescriptor {
     @Override
     public List<WidgetConfigOption> configOptions() {
         return List.of(
-            new WidgetConfigOption("questionnaireId", "Questionnaire", OptionType.STRING, List.of(), "")
+            new WidgetConfigOption("questionnaireId", "Questionnaire", OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("intro",
+                "Start screen: false to begin at once, or JSON {title, lede, eyebrow, bullets[], begin, resumeTitle}",
+                OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("reviewBeforeSubmit", "Show a review screen before the final submit",
+                OptionType.BOOLEAN, List.of(), "false"),
+            new WidgetConfigOption("finished",
+                "Finished screen: false to move on at once, or JSON {title, lede, nextTitle, next[], button}",
+                OptionType.STRING, List.of(), "")
         );
     }
 }

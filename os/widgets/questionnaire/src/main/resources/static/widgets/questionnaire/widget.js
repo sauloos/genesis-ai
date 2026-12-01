@@ -113,6 +113,7 @@ export async function mount(container, widget, ctx) {
     mediaRecorder: null,
     recordingFor: null,
     title: '',
+    description: '',
     maxPart: 0,         // furthest part reached: finished parts up to here can be reopened
     save: 'idle',       // idle | saving | saved | error
     dirty: new Set(),   // answers kept locally whose save has not gone through yet
@@ -889,14 +890,34 @@ export async function mount(container, widget, ctx) {
     if (state.stepIndex > state.steps.length) state.stepIndex = state.steps.length;
   };
 
+  // Config values may arrive as an object, a JSON string (the admin form) or a boolean.
+  const cfg = widget.config || {};
+  const cfgValue = (key) => {
+    let v = cfg[key];
+    if (typeof v === 'string') {
+      const t = v.trim();
+      if (t === 'true') return true;
+      if (t === 'false') return false;
+      if (t.startsWith('{') || t.startsWith('[')) { try { v = JSON.parse(t); } catch (e) { /* keep text */ } }
+    }
+    return v;
+  };
+  const cfgObject = (key) => {
+    const v = cfgValue(key);
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  };
+
   const submit = async () => {
     const res = await fetch(`/api/questionnaires/responses/${state.responseId}/submit`,
       { method: 'POST', headers: HEADERS });
     if (!res.ok) throw new Error('submit ' + res.status);
-    ctx.complete?.();
-    container.innerHTML = '';
-    container.appendChild(el('div', 'q-embed-done', '✓ Completed — thank you.'));
-    ctx.advance?.('next');
+    if (cfgValue('finished') === false) {
+      ctx.complete?.();
+      container.innerHTML = '';
+      ctx.advance?.('next');
+      return;
+    }
+    renderFinished();
   };
 
   // ── Parts: derived from the questionnaire's own sections, never hardcoded ─────────────
@@ -1070,7 +1091,7 @@ export async function mount(container, widget, ctx) {
     backBtn.disabled = state.stepIndex === 0;
     backBtn.onclick = () => { keepDraft(); state.stepIndex--; renderStep(); };
 
-    const nextBtn = el('button', 'q-embed-nav-btn q-embed-nav-primary', last ? 'Submit' : 'Next');
+    const nextBtn = el('button', 'q-embed-nav-btn q-embed-nav-primary', last ? (cfgValue('reviewBeforeSubmit') === true ? 'Review' : 'Submit') : 'Next');
     nextBtn.type = 'button';
     const goNext = async () => {
       nextBtn.disabled = true;
@@ -1089,7 +1110,12 @@ export async function mount(container, widget, ctx) {
         await refreshActive(anchor);
         state.stepIndex++;
         if (state.stepIndex >= state.steps.length) {
-          await submit();
+          if (cfgValue('reviewBeforeSubmit') === true) {
+            state.stepIndex = state.steps.length - 1;
+            renderReview();
+          } else {
+            await submit();
+          }
           return;
         }
       } catch (e) {
@@ -1162,6 +1188,205 @@ export async function mount(container, widget, ctx) {
     }
   };
 
+  // ── Start, resume, review and finished screens ────────────────────────────────────────
+
+  const totalMinutes = (parts, from) => parts.slice(from || 0).reduce((n, p) => n + p.minutes, 0);
+
+  const bigHeading = (text) => {
+    const h = el('h1', 'q-embed-prompt', text);
+    h.tabIndex = -1;
+    return h;
+  };
+
+  const button = (cls, text, onclick) => {
+    const b = el('button', cls, text);
+    b.type = 'button';
+    b.onclick = onclick;
+    return b;
+  };
+
+  /** Create the response only now: a visit that never presses Begin leaves nothing behind. */
+  const ensureResponse = async () => {
+    if (state.responseId) return;
+    const res = await fetch(
+      `/api/questionnaires/${state.questionnaireId}/responses${ctx.simulate ? '?simulated=true' : ''}`,
+      { method: 'POST', headers: HEADERS });
+    if (!res.ok) throw new Error('start ' + res.status);
+    state.responseId = (await res.json()).id;
+    try {
+      await ctx.saveContext?.({ ['__questionnaireResponse:' + widget.id]: state.responseId });
+    } catch (e) { /* best effort: the server can still find the response by its id */ }
+    await refreshActive();
+    if (!state.steps.length) throw new Error('no applicable questions');
+  };
+
+  const failNote = (footer, message) => {
+    let n = footer.parentNode.querySelector('.q-embed-error.screen');
+    if (!n) {
+      n = el('div', 'q-embed-error screen');
+      n.setAttribute('role', 'alert');
+      footer.parentNode.insertBefore(n, footer);
+    }
+    n.textContent = message;
+  };
+
+  const renderStart = () => {
+    const intro = cfgObject('intro');
+    const probe = getParts();
+    const { main, footer, parts } = buildFrame({ cur: -1, done: 0, canJump: false,
+      label: probe.length ? 'About ' + totalMinutes(probe) + ' minutes' : '' });
+    const eyebrow = el('div', 'q-embed-meta');
+    eyebrow.appendChild(el('span', 'q-embed-eyebrow', intro.eyebrow || 'Before you begin'));
+    main.appendChild(eyebrow);
+    const h = bigHeading(intro.title || state.title || 'Welcome');
+    main.appendChild(h);
+    const lede = intro.lede || state.description;
+    if (lede) main.appendChild(el('p', 'q-embed-lede', lede));
+    if (parts.length) {
+      main.appendChild(el('p', 'q-embed-intro-meta',
+        parts.length + ' parts · about ' + totalMinutes(parts) + ' minutes'));
+    }
+    const bullets = Array.isArray(intro.bullets) ? intro.bullets
+      : ['Your answers save as you go.', 'Questions marked Optional can be skipped.',
+         'You can leave and come back on this device.'];
+    if (bullets.length) {
+      const ul = el('ul', 'q-embed-bullets');
+      bullets.forEach(b => ul.appendChild(el('li', null, String(b))));
+      main.appendChild(ul);
+    }
+    const begin = button('q-embed-nav-btn q-embed-nav-primary', intro.begin || 'Begin', async () => {
+      begin.disabled = true;
+      try {
+        await ensureResponse();
+        renderStep();
+      } catch (e) {
+        begin.disabled = false;
+        failNote(footer, "We couldn't start just now. Check your connection and try again.");
+      }
+    });
+    footer.append(el('span'), begin);
+    settle(h);
+  };
+
+  const renderResume = () => {
+    const intro = cfgObject('intro');
+    const probe = getParts();
+    const cur = Math.max(0, partOfStep(probe, state.stepIndex));
+    state.maxPart = Math.max(state.maxPart, cur);
+    const { main, footer, parts } = buildFrame({ cur, done: cur, canJump: true });
+    const h = bigHeading(intro.resumeTitle || 'Welcome back');
+    main.appendChild(h);
+    const left = totalMinutes(parts, cur);
+    const where = parts.length
+      ? 'You are in part ' + (cur + 1) + ' of ' + parts.length + ', ' + parts[cur].title
+        + (left ? ', with about ' + left + ' minutes to go.' : '.')
+      : 'Your answers so far are saved.';
+    main.appendChild(el('p', 'q-embed-lede', where));
+    const again = button('q-embed-nav-btn q-embed-nav-ghost', 'Start again', async () => {
+      if (!again.dataset.sure) {
+        again.dataset.sure = '1';
+        again.textContent = 'Really start again?';
+        return;
+      }
+      again.disabled = true;
+      try {
+        state.responseId = null;
+        state.answers = {};
+        state.maxPart = 0;
+        state.stepIndex = 0;
+        state.questions = [];
+        state.steps = [];
+        await ensureResponse();
+        renderStep();
+      } catch (e) {
+        again.disabled = false;
+        failNote(footer, "We couldn't start again just now. Check your connection and try again.");
+      }
+    });
+    const review = button('q-embed-nav-btn q-embed-nav-ghost', 'Review answers', () => renderReview());
+    const go = button('q-embed-nav-btn q-embed-nav-primary', 'Continue', () => renderStep());
+    footer.append(again, review, go);
+    settle(h);
+  };
+
+  /** A short, honest rendering of a saved answer for the review list. */
+  const summarise = (value) => {
+    if (typeof value === 'string' || typeof value === 'number') {
+      const t = String(value).trim();
+      return t.length > 140 ? t.slice(0, 140).trimEnd() + '…' : t;
+    }
+    if (Array.isArray(value) && value.every(v => typeof v === 'string' || typeof v === 'number')) {
+      return joinWords(value);
+    }
+    return 'Answered';
+  };
+
+  const renderReview = () => {
+    const probe = getParts();
+    state.maxPart = Math.max(state.maxPart, probe.length - 1);
+    const { main, footer, parts } = buildFrame({ cur: -1, done: probe.length, canJump: true, label: 'Review' });
+    const h = bigHeading('Review your answers');
+    main.appendChild(h);
+    main.appendChild(el('p', 'q-embed-lede',
+      'Nothing is final until you submit. Change anything that is not quite right.'));
+    parts.forEach((p, pi) => {
+      const sec = el('section', 'q-embed-review-part');
+      const head = el('div', 'q-embed-review-head');
+      head.appendChild(el('h2', null, p.title));
+      head.appendChild(button('q-embed-link', 'Edit', () => jumpToPart(pi)));
+      sec.appendChild(head);
+      p.questions.forEach(q => {
+        if (q.type === 'SYNTHESIS') return;
+        const row = el('div', 'q-embed-review-row');
+        row.appendChild(el('div', 'q-embed-review-q', q.prompt));
+        const v = state.answers[q.id];
+        if (isEmpty(v)) {
+          row.appendChild(el('div', 'q-embed-review-a blank', q.required ? 'Needed' : 'Skipped (optional)'));
+        } else {
+          row.appendChild(el('div', 'q-embed-review-a', summarise(v)));
+        }
+        sec.appendChild(row);
+      });
+      main.appendChild(sec);
+    });
+    const back = button('q-embed-nav-btn q-embed-nav-ghost', 'Back', () => {
+      state.stepIndex = Math.max(0, state.steps.length - 1);
+      renderStep();
+    });
+    const send = button('q-embed-nav-btn q-embed-nav-primary', 'Submit', async () => {
+      send.disabled = true;
+      try {
+        await submit();
+      } catch (e) {
+        send.disabled = false;
+        failNote(footer, "We couldn't submit just now. Your answers are saved: try again.");
+      }
+    });
+    footer.append(back, el('span'), send);
+    settle(h);
+  };
+
+  const renderFinished = () => {
+    const fin = cfgObject('finished');
+    ctx.complete?.();
+    container.innerHTML = '';
+    const box = el('div', 'q-embed-finished');
+    box.setAttribute('role', 'status');
+    const h = bigHeading(fin.title || 'Thank you');
+    box.appendChild(h);
+    box.appendChild(el('p', 'q-embed-lede', fin.lede || 'That is everything we need from you.'));
+    if (Array.isArray(fin.next) && fin.next.length) {
+      box.appendChild(el('h2', 'q-embed-next-title', fin.nextTitle || 'What happens next'));
+      const ol = el('ol', 'q-embed-next');
+      fin.next.forEach(n => ol.appendChild(el('li', null, String(n))));
+      box.appendChild(ol);
+    }
+    box.appendChild(button('q-embed-nav-btn q-embed-nav-primary', fin.button || 'Continue', () => ctx.advance?.('next')));
+    container.appendChild(box);
+    h.focus({ preventScroll: true });
+    if (container.getBoundingClientRect().top < 0) container.scrollIntoView({ block: 'start' });
+  };
+
   // ── Boot ──────────────────────────────────────────────────────────────────
 
   renderStatus(container, 'Loading…');
@@ -1170,6 +1395,7 @@ export async function mount(container, widget, ctx) {
       .then(r => { if (!r.ok) throw new Error('questionnaire ' + r.status); return r.json(); });
 
     state.title = (detail.questionnaire || {}).title || '';
+    state.description = (detail.questionnaire || {}).description || '';
     state.allQuestions = detail.questions || [];
     state.allQuestions.forEach(q => {
       if (q.signalKey) state.questionIdBySignal[q.signalKey] = q.id;
@@ -1199,36 +1425,33 @@ export async function mount(container, widget, ctx) {
       } catch (e) { /* no resume available: start a new response below */ }
     }
 
+    const introOn = cfgValue('intro') !== false;
     if (resumed) {
       state.responseId = resumed.responseId;
       (resumed.answers || []).forEach(a => {
         try { state.answers[a.questionId] = JSON.parse(a.valueJson); } catch (e) { /* skip unreadable */ }
       });
-    } else {
-      const startRes = await fetch(
-        `/api/questionnaires/${state.questionnaireId}/responses${ctx.simulate ? '?simulated=true' : ''}`,
-        { method: 'POST', headers: HEADERS }
-      ).then(r => r.json());
-      state.responseId = startRes.id;
-
-      try {
-        await ctx.saveContext?.({ ['__questionnaireResponse:' + widget.id]: state.responseId });
-      } catch (e) { /* best effort — the server can still find the response by its id */ }
-    }
-
-    await refreshActive();
-    if (!state.steps.length) {
-      release('This questionnaire has no questions that apply right now.');
-      return;
-    }
-    if (resumed) {
+      await refreshActive();
+      if (!state.steps.length) {
+        release('This questionnaire has no questions that apply right now.');
+        return;
+      }
       // Answers are saved when a part is completed, so any part with an answer was finished: carry on
       // at the part after the last of those (optional questions left blank never pull a visitor back).
       let last = -1;
       state.steps.forEach((step, i) => { if (step.some(q => !isEmpty(state.answers[q.id]))) last = i; });
       state.stepIndex = Math.min(last + 1, state.steps.length - 1);
+      if (introOn && last >= 0) renderResume(); else renderStep();
+      return;
     }
-    renderStep();
+
+    // No response exists until the visitor presses Begin (or at once when the intro is switched off).
+    if (introOn) {
+      renderStart();
+    } else {
+      await ensureResponse();
+      renderStep();
+    }
   } catch (e) {
     release('This questionnaire is not available right now.');
   }
