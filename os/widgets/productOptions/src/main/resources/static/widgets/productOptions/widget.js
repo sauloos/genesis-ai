@@ -5,6 +5,8 @@
  */
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 
+import { chosenLabel } from '../journey-choice.js';
+
 function formatMoney(cents, currency) {
   const amount = (cents || 0) / 100;
   const symbol = (currency || 'usd').toLowerCase() === 'usd' ? '$' : '';
@@ -49,6 +51,7 @@ export async function mount(container, widget, ctx) {
 
   const simulate = !!ctx.simulate;
   const compare = config.layout === 'compare';
+  const showSummary = config.showSummary === true || config.showSummary === 'true';
 
   let product, options;
   try {
@@ -209,7 +212,7 @@ export async function mount(container, widget, ctx) {
     heading.textContent = config.heading || product.name;
     container.appendChild(heading);
 
-    if (compare) { container.appendChild(renderCompare()); return; }
+    if (compare) { container.appendChild(renderCompare()); appendSummary(); return; }
     const grid = document.createElement('div');
     grid.className = 'po-cards';
     options.forEach(o => {
@@ -262,6 +265,31 @@ export async function mount(container, widget, ctx) {
       grid.appendChild(card);
     });
     container.appendChild(grid);
+    appendSummary();
+  };
+
+  // Order summary: the direction chosen earlier, the package selected now and its price.
+  const appendSummary = () => {
+    if (!showSummary) return;
+    const box = document.createElement('div');
+    box.className = 'po-summary';
+    box.setAttribute('role', 'status');
+    const picked = options.find(o => o.id === selectedOptionId);
+    const dir = chosenLabel();
+    const rows = [];
+    if (dir) rows.push(['Your direction', dir]);
+    rows.push(['Package', picked ? picked.name : 'Choose a package above']);
+    if (picked) rows.push(['Price', formatMoney(picked.priceCents, picked.currency)
+      + (picked.billingInterval ? ' / ' + picked.billingInterval : '')]);
+    rows.forEach(([k, v]) => {
+      const r = document.createElement('div');
+      r.className = 'po-summary-row';
+      const a = document.createElement('span'); a.className = 'po-summary-k'; a.textContent = k;
+      const b = document.createElement('span'); b.className = 'po-summary-v'; b.textContent = v;
+      r.append(a, b);
+      box.appendChild(r);
+    });
+    container.appendChild(box);
   };
 
   render();

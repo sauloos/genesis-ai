@@ -48,3 +48,13 @@
 @media (max-width: 600px) {
   .widget-product-options .po-compare { grid-template-columns: 1fr; }
 }
+
+/* Order summary (showSummary). */
+.widget-product-options .po-summary {
+  width: 100%; max-width: 420px; margin-top: 18px; padding: 12px 16px; text-align: left; box-sizing: border-box;
+  border: 1px solid var(--theme-card-border); border-radius: 12px;
+  background: color-mix(in srgb, var(--theme-text-primary) 4%, var(--theme-card-bg, var(--theme-body-bg)));
+}
+.widget-product-options .po-summary-row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 13px; }
+.widget-product-options .po-summary-k { color: var(--theme-text-muted); }
+.widget-product-options .po-summary-v { color: var(--theme-text-primary); font-weight: 600; text-align: right; overflow-wrap: anywhere; }

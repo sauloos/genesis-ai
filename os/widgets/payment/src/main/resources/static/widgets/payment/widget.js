@@ -4,6 +4,8 @@
  * come back to this page; mock mode succeeds at once. A successful payment advances the flow
  * itself, because nothing else on its page does.
  */
+import { chosenLabel } from '../journey-choice.js';
+
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 
 function formatMoney(cents, currency) {
@@ -42,9 +44,11 @@ export async function mount(container, widget, ctx) {
       el('div', 'pay-success-icon', '✓'),
       el('div', 'pay-success-text', 'Payment complete'),
       el('div', 'pay-success-sub', formatMoney(paid.amountCents, paid.currency) + ' — thank you!'));
+    if (config.successMessage) box.appendChild(el('div', 'pay-success-sub', config.successMessage));
     container.appendChild(box);
     // Brief pause so the visitor sees the confirmation before the page navigates away.
-    setTimeout(() => ctx.advance?.('next'), 1200);
+    const seconds = Number(config.successSeconds);
+    setTimeout(() => ctx.advance?.('next'), (seconds > 0 ? seconds : 1.2) * 1000);
   };
 
   const pay = async (btn, errDiv) => {
@@ -81,6 +85,12 @@ export async function mount(container, widget, ctx) {
   }
 
   const summary = el('div', 'pay-summary');
+  const direction = (config.showChosen === true || config.showChosen === 'true') ? chosenLabel() : '';
+  if (direction) {
+    const line = el('div', 'pay-summary-line');
+    line.append(el('div', 'pay-summary-line-label', 'Your direction'), el('div', 'pay-summary-line-price', direction));
+    summary.appendChild(line);
+  }
   cart.items.forEach(item => {
     const line = el('div', 'pay-summary-line');
     line.appendChild(el('div', 'pay-summary-line-label', (item.productName || '') + ' — ' + (item.optionName || '')));

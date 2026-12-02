@@ -1,1 +1,11 @@
 .widget-redirect { font-size: 12px; color: var(--theme-text-muted); }
+.widget-redirect.redirect-card { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
+  padding: 28px 20px; font-size: 14px; color: var(--theme-text-primary); }
+.redirect-tick { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 22px; color: var(--theme-success, var(--theme-text-primary));
+  background: color-mix(in srgb, var(--theme-success, var(--theme-text-primary)) 14%, var(--theme-body-bg)); }
+.redirect-heading { margin: 4px 0 0; font-size: 20px; font-weight: 700; color: var(--theme-text-primary); }
+.redirect-message { margin: 0; max-width: 420px; line-height: 1.5; color: var(--theme-text-muted); }
+.redirect-go { margin-top: 8px; padding: 10px 20px; border-radius: 9px; border: 1px solid var(--theme-text-primary);
+  background: var(--theme-text-primary); color: var(--theme-body-bg); font: inherit; font-weight: 600; cursor: pointer; }
+.redirect-note { font-size: 12px; color: var(--theme-text-muted); }

@@ -54,3 +54,6 @@
 .bsnap-change:hover { border-color: var(--theme-text-primary); }
 .bsnap-change:focus-visible { outline: 2px solid var(--theme-focus, var(--theme-text-primary)); outline-offset: 2px; }
 .bsnap-change[hidden] { display: none; }
+.bsnap-welcome { margin: 0 0 16px; padding: 10px 14px; border-radius: 10px; font-size: 14px; line-height: 1.4;
+  background: color-mix(in srgb, var(--theme-success, var(--theme-text-primary)) 12%, var(--theme-card-bg));
+  color: var(--theme-text-primary); }

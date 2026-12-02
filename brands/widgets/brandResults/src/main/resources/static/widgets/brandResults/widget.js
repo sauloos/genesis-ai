@@ -6,6 +6,8 @@
  * looking inside and choosing. A failure is shown by workProgress with a Contact us link: a client
  * can never start a retry. Blocks the page until a direction is chosen, then advances.
  */
+import { saveChoice } from '../journey-choice.js';
+
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 
 function el(tag, className, text) {
@@ -63,6 +65,7 @@ export function mount(container, widget, ctx) {
   // A short landing after a pick: saved, then a package, or change it. The chooser owns the heading
   // while choosing; this landing is its own single heading.
   const renderChosen = (p) => {
+    saveChoice({ label: p.label });
     ctx.saveContext?.({ chosenDirection: p.key, chosenDirectionLabel: p.label, chosenWorkItemId: p.itemId });
     const wrap = el('div', 'br-chosen');
     wrap.append(el('h2', 'br-heading', 'Your pick is saved'));

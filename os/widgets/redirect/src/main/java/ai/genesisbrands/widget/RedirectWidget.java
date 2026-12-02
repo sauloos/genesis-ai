@@ -32,7 +32,13 @@ public class RedirectWidget implements WidgetDescriptor {
     @Override
     public List<WidgetConfigOption> configOptions() {
         return List.of(
-            new WidgetConfigOption("targetUrl", "Target URL", OptionType.STRING, List.of(), "")
+            new WidgetConfigOption("targetUrl", "Target URL", OptionType.STRING, List.of(), ""),
+            // With a heading or message the widget shows a success card (a tick, the text and a Go now
+            // button) and redirects after delaySeconds, instead of forwarding at once.
+            new WidgetConfigOption("heading", "Success heading (optional, shows a success card)", OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("message", "Success message (optional)", OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("buttonLabel", "Go-now button label (success card)", OptionType.STRING, List.of(), "Continue"),
+            new WidgetConfigOption("delaySeconds", "Seconds before redirecting (success card)", OptionType.STRING, List.of(), "4")
         );
     }
 }
