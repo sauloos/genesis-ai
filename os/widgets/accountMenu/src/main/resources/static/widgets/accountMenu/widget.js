@@ -70,6 +70,53 @@ export async function mount(container, widget, ctx = {}) {
   header.appendChild(closeBtn);
   drawer.appendChild(header);
 
+  // Non-blocking "Email not confirmed" notice. Hidden until /api/auth/me says the account is
+  // unconfirmed; nothing in the product waits on it.
+  const showNotice = cfg.showEmailNotice !== false && cfg.showEmailNotice !== 'false';
+  const notice = document.createElement('div');
+  notice.className = 'am-email-notice';
+  notice.hidden = true;
+  notice.setAttribute('role', 'status');
+  const noticeText = document.createElement('span');
+  noticeText.className = 'am-email-notice-text';
+  noticeText.textContent = 'Email not confirmed.';
+  const resendBtn = document.createElement('button');
+  resendBtn.type = 'button';
+  resendBtn.className = 'am-email-resend';
+  resendBtn.textContent = 'Resend';
+  notice.appendChild(noticeText);
+  notice.appendChild(resendBtn);
+  drawer.appendChild(notice);
+  const dot = document.createElement('span');
+  dot.className = 'am-trigger-dot';
+  dot.hidden = true;
+  dot.setAttribute('aria-hidden', 'true');
+  btn.appendChild(dot);
+
+  function showUnconfirmed() {
+    notice.hidden = false;
+    dot.hidden = false;
+  }
+  resendBtn.addEventListener('click', async () => {
+    if (ctx.simulate) { noticeText.textContent = 'Confirmation email sent.'; return; }
+    resendBtn.disabled = true;
+    try {
+      const r = await fetch('/api/auth/confirm-email/resend', { method: 'POST', credentials: 'same-origin', headers: HEADERS });
+      if (r.status === 429) noticeText.textContent = 'Please wait a few minutes before asking again.';
+      else if (r.ok) {
+        const body = await r.json().catch(() => ({}));
+        if (body.status === 'confirmed') { notice.hidden = true; dot.hidden = true; return; }
+        noticeText.textContent = 'Confirmation email sent. Check your inbox.';
+        resendBtn.hidden = true;
+        return;
+      } else noticeText.textContent = 'Could not send it just now.';
+    } catch (_) {
+      noticeText.textContent = 'Could not send it just now.';
+    }
+    resendBtn.disabled = false;
+  });
+  if (showNotice && ctx.simulate) showUnconfirmed();
+
   const nav = document.createElement('nav');
   nav.className = 'am-nav';
 
@@ -138,6 +185,13 @@ export async function mount(container, widget, ctx = {}) {
 
   // --- fetch profile (skip in simulate mode) ---
   if (ctx.simulate) return;
+
+  if (showNotice) {
+    fetch('/api/auth/me', { credentials: 'same-origin', headers: HEADERS })
+      .then(r => (r && r.ok ? r.json() : null))
+      .then(me => { if (me && me.authenticated && me.emailConfirmed === false) showUnconfirmed(); })
+      .catch(() => { /* non-fatal: no notice */ });
+  }
 
   try {
     const res = await fetch('/api/client/account/profile', { credentials: 'same-origin', headers: HEADERS });

@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import ai.genesisbrands.service.EmailConfirmationService;
 import ai.genesisbrands.service.PasswordResetService;
 
 import java.util.Map;
@@ -25,9 +26,11 @@ public class ClientAuthController {
 
     private final ClientAuthService authService;
     private final PasswordResetService resetService;
+    private final EmailConfirmationService confirmService;
 
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@RequestBody AuthRequest req,
+                                                  HttpServletRequest httpReq,
                                                   HttpServletResponse res) {
         // The login widget checks these too; the server is the one that counts.
         String email = req.email() == null ? "" : req.email().trim();
@@ -45,6 +48,7 @@ public class ClientAuthController {
             ClientUser user = authService.register(email, req.name(), req.password());
             String token = authService.createSession(user.getId());
             setSessionCookie(res, token);
+            confirmService.sendConfirmation(user, origin(httpReq));
             return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new AuthResponse(user.getId(), user.getEmail(), user.getName(), null));
         } catch (IllegalArgumentException e) {
@@ -101,8 +105,40 @@ public class ClientAuthController {
     public ResponseEntity<MeResponse> me(HttpServletRequest req) {
         String token = ClientAuthFilter.extractSessionCookie(req);
         return authService.validateSession(token)
-            .map(u -> ResponseEntity.ok(new MeResponse(true, u.getId(), u.getEmail(), u.getName())))
-            .orElseGet(() -> ResponseEntity.ok(new MeResponse(false, null, null, null)));
+            .map(u -> ResponseEntity.ok(new MeResponse(true, u.getId(), u.getEmail(), u.getName(), u.emailConfirmed())))
+            .orElseGet(() -> ResponseEntity.ok(new MeResponse(false, null, null, null, false)));
+    }
+
+    /**
+     * The link in the confirmation email. Public (no session, no API key: it is opened from a mail
+     * client); the signed token is the credential. Always lands on Home.
+     */
+    @GetMapping("/confirm-email")
+    public ResponseEntity<Void> confirmEmail(@RequestParam(required = false) String token) {
+        boolean ok = confirmService.confirm(token).isPresent();
+        return ResponseEntity.status(HttpStatus.FOUND)
+            .location(java.net.URI.create(ok ? "/live/home?emailConfirmed=1" : "/live/home?emailConfirmError=1"))
+            .build();
+    }
+
+    /** Signed-in clients ask for the confirmation mail again. 429 when asked too often. */
+    @PostMapping("/confirm-email/resend")
+    public ResponseEntity<Map<String, String>> resendConfirmation(HttpServletRequest req) {
+        Optional<ClientUser> user = authService.validateSession(ClientAuthFilter.extractSessionCookie(req));
+        if (user.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Sign in first."));
+        }
+        if (user.get().emailConfirmed()) return ResponseEntity.ok(Map.of("status", "confirmed"));
+        if (!confirmService.resend(user.get(), origin(req))) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(Map.of("error", "Please wait a few minutes before asking again."));
+        }
+        return ResponseEntity.accepted().body(Map.of("status", "sent"));
+    }
+
+    private static String origin(HttpServletRequest http) {
+        return http.getScheme() + "://" + http.getServerName()
+            + (http.getServerPort() == 80 || http.getServerPort() == 443 ? "" : ":" + http.getServerPort());
     }
 
     /** Always 202 with the same body, whether or not the account exists. */
@@ -141,7 +177,7 @@ public class ClientAuthController {
     }
 
     /** Anonymous visitors get 200 with authenticated=false, so a plain visit never logs a 401. */
-    public record MeResponse(boolean authenticated, String id, String email, String name) {}
+    public record MeResponse(boolean authenticated, String id, String email, String name, boolean emailConfirmed) {}
     public record ResetRequest(String email) {}
     public record ResetConfirm(String token, String password) {}
     public record AuthRequest(String email, String name, String password) {}

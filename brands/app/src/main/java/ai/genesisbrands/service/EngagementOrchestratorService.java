@@ -347,7 +347,25 @@ public class EngagementOrchestratorService {
                 name = user.get().getName();
             }
         }
-        emailService.sendDirectionsReady(email, name, engagement.getId());
+        String tagline = null;
+        String taglineDirection = null;
+        try {
+            java.util.Map<String, String> taglines = new java.util.LinkedHashMap<>();
+            if (engagement.getResultsJson() != null) {
+                EngagementResults results = objectMapper.readValue(engagement.getResultsJson(), EngagementResults.class);
+                for (DirectionOutput d : results.directions()) {
+                    if (d.copy() != null) taglines.put(d.direction(), d.copy().tagline());
+                }
+            }
+            var picked = ClientJourneyEmails.pickTagline(taglines);
+            if (picked != null) {
+                taglineDirection = picked.getKey();
+                tagline = picked.getValue();
+            }
+        } catch (Exception e) {
+            log.debug("Engagement {}: no tagline for the directions-ready email ({})", engagement.getId(), e.getMessage());
+        }
+        emailService.sendDirectionsReady(email, name, engagement.getId(), tagline, taglineDirection);
     }
 
     /**

@@ -90,6 +90,14 @@ public class Engagement {
     @Column(name = "hand_finish_at")
     private Instant handFinishAt;
 
+    /** When the "taking longer than usual" email went out; set once, so it is never sent twice. */
+    @Column(name = "slow_notice_sent_at")
+    private Instant slowNoticeSentAt;
+
+    /** When the "we are finishing it by hand" email went out to the client; set once. */
+    @Column(name = "problem_notice_sent_at")
+    private Instant problemNoticeSentAt;
+
     /** JSON array of one-line read-backs of the client's own answers, resolved when the engagement was created. */
     @Column(name = "read_back_json", columnDefinition = "TEXT")
     private String readBackJson;
