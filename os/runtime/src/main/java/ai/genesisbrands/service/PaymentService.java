@@ -84,7 +84,7 @@ public class PaymentService {
         if (mixedCurrency) {
             throw new IllegalStateException("Cart items must share a single currency");
         }
-        long totalCents = cart.stream().mapToLong(CartItem::priceCents).sum();
+        long totalCents = dueToday(cart);
         boolean recurring = cart.stream().anyMatch(i -> i.billingInterval() != null && !i.billingInterval().isBlank());
 
         Payment payment = new Payment();
@@ -135,6 +135,15 @@ public class PaymentService {
                 .setQuantity(1L)
                 .setPriceData(priceData.build())
                 .build());
+        }
+
+        // A plan bought with a package (or during its honeymoon) is free until the honeymoon ends.
+        // One-time items in the same Checkout are still charged now, on the first invoice.
+        int trialDays = cart.stream().filter(CartItem::recurring)
+            .map(CartItem::trialDays).filter(java.util.Objects::nonNull).mapToInt(Integer::intValue).max().orElse(0);
+        if (recurring && trialDays > 0) {
+            paramsBuilder.setSubscriptionData(SessionCreateParams.SubscriptionData.builder()
+                .setTrialPeriodDays((long) trialDays).build());
         }
 
         SessionCreateParams params = paramsBuilder.build();
@@ -400,6 +409,12 @@ public class PaymentService {
             case "day", "daily" -> SessionCreateParams.LineItem.PriceData.Recurring.Interval.DAY;
             default -> SessionCreateParams.LineItem.PriceData.Recurring.Interval.MONTH;
         };
+    }
+
+    /** What the client pays now: every item, except a recurring one still in its free trial. */
+    public static long dueToday(List<CartItem> cart) {
+        return cart.stream().filter(i -> !(i.recurring() && i.trialDays() != null && i.trialDays() > 0))
+            .mapToLong(CartItem::priceCents).sum();
     }
 
     public record CheckoutOutcome(Payment payment, String checkoutUrl) {}

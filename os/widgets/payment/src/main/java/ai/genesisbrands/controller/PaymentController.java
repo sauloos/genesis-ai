@@ -43,16 +43,17 @@ public class PaymentController {
     }
 
     @GetMapping("/api/public/flow-sessions/{token}/cart")
-    public ResponseEntity<?> cart(@PathVariable String token) {
+    public ResponseEntity<?> cart(@PathVariable String token, HttpServletRequest req) {
         List<CartItem> cart;
         try {
-            cart = cartService.getCart(token);
+            cart = cartService.priced(token, clientUserId(req));
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(e.getMessage()));
         }
-        long totalCents = cart.stream().mapToLong(CartItem::priceCents).sum();
         String currency = cart.isEmpty() ? null : cart.get(0).currency();
-        return ResponseEntity.ok(new CartResponse(cart, totalCents, currency));
+        return ResponseEntity.ok(new CartResponse(cart, PaymentService.dueToday(cart), currency));
     }
 
     @PostMapping("/api/public/flow-sessions/{token}/widgets/{widgetId}/checkout")
@@ -62,9 +63,11 @@ public class PaymentController {
         List<CartItem> cart;
         try {
             session = flowSessionService.get(token);
-            cart = cartService.getCart(token);
+            cart = cartService.priced(token, clientUserId(req)); // the server sets every price
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(e.getMessage()));
         }
         if (cart.isEmpty()) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResponse("Your cart is empty"));
@@ -77,7 +80,7 @@ public class PaymentController {
         String successUrl = baseUrl + "?payment=success";
         String cancelUrl = baseUrl + "?payment=canceled";
 
-        String clientUserId = clientAuthHelper.resolve(req).map(ClientUser::getId).orElse(null);
+        String clientUserId = clientUserId(req);
 
         try {
             PaymentService.CheckoutOutcome outcome = paymentService.startCheckout(
@@ -99,6 +102,10 @@ public class PaymentController {
         }
         Payment payment = paymentService.status(token, widgetId);
         return ResponseEntity.ok(payment == null ? Map.of("status", "NONE") : toResponse(payment, null));
+    }
+
+    private String clientUserId(HttpServletRequest req) {
+        return clientAuthHelper.resolve(req).map(ClientUser::getId).orElse(null);
     }
 
     private PaymentResponse toResponse(Payment payment, String checkoutUrl) {

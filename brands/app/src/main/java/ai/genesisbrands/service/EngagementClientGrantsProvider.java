@@ -5,6 +5,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -23,5 +26,15 @@ public class EngagementClientGrantsProvider implements ClientGrantsProvider {
             .filter(g -> g.getExpiresAt() == null || g.getExpiresAt().isAfter(now))
             .map(ClientGrant::getGrantKey)
             .collect(Collectors.toSet());
+    }
+
+    @Override
+    public Optional<Instant> grantedAt(String clientUserId, String key) {
+        Instant now = Instant.now();
+        return grants.forClient(clientUserId).stream()
+            .filter(g -> Objects.equals(key, g.getGrantKey()))
+            .filter(g -> g.getExpiresAt() == null || g.getExpiresAt().isAfter(now))
+            .map(ClientGrant::getGrantedAt).filter(Objects::nonNull)
+            .min(Comparator.naturalOrder());
     }
 }

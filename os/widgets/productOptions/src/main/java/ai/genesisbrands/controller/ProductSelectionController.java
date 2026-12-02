@@ -1,7 +1,10 @@
 package ai.genesisbrands.controller;
 
+import ai.genesisbrands.model.ClientUser;
+import ai.genesisbrands.security.ClientAuthHelper;
 import ai.genesisbrands.service.CartService;
 import ai.genesisbrands.service.CartService.CartItem;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +28,7 @@ import java.util.NoSuchElementException;
 public class ProductSelectionController {
 
     private final CartService cartService;
+    private final ClientAuthHelper clientAuthHelper;
 
     @GetMapping
     public ResponseEntity<?> get(@PathVariable String token, @PathVariable String widgetId) {
@@ -38,12 +42,12 @@ public class ProductSelectionController {
             .filter(item -> item.widgetId().equals(widgetId))
             .findFirst()
             .map(this::toResponse)
-            .orElse(new SelectionResponse(null, null, null, null, null, null, null)));
+            .orElse(new SelectionResponse(null, null, null, null, null, null, null, null, null, null)));
     }
 
     @PostMapping
     public ResponseEntity<?> select(@PathVariable String token, @PathVariable String widgetId,
-                                     @RequestBody SelectRequest body) {
+                                     @RequestBody SelectRequest body, HttpServletRequest req) {
         if (body.optionId() == null || body.optionId().isBlank()) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResponse("optionId is required"));
         }
@@ -53,7 +57,8 @@ public class ProductSelectionController {
 
         List<CartItem> cart;
         try {
-            cart = cartService.upsert(token, widgetId, body.productId(), body.optionId());
+            cart = cartService.upsert(token, widgetId, body.productId(), body.optionId(),
+                clientAuthHelper.resolve(req).map(ClientUser::getId).orElse(null));
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
         } catch (IllegalStateException e) {
@@ -68,11 +73,13 @@ public class ProductSelectionController {
 
     private SelectionResponse toResponse(CartItem item) {
         return new SelectionResponse(item.optionId(), item.productId(), item.priceCents(),
-            item.currency(), item.billingInterval(), item.optionName(), item.productName());
+            item.currency(), item.billingInterval(), item.optionName(), item.productName(),
+            item.listPriceCents(), item.creditCents(), item.trialDays());
     }
 
     public record SelectRequest(String productId, String optionId) {}
     public record SelectionResponse(String optionId, String productId, Long priceCents, String currency,
-                                     String billingInterval, String optionName, String productName) {}
+                                     String billingInterval, String optionName, String productName,
+                                     Long listPriceCents, Long creditCents, Integer trialDays) {}
     public record ErrorResponse(String message) {}
 }

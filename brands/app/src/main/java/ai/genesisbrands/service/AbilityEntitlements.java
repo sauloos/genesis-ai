@@ -68,42 +68,54 @@ public class AbilityEntitlements {
         Instant now = Instant.now();
 
         // 1. Active (non-expired) subscription grant
+        Optional<SubscriptionTier> plan = Optional.empty();
         for (ClientGrant g : clientGrants) {
             if (g.getGrantKey() == null || !g.getGrantKey().startsWith("plan.")) continue;
             if (g.getExpiresAt() != null && !g.getExpiresAt().isAfter(now)) continue; // lapsed
             String tierKey = props.getGrantTiers().get(g.getGrantKey());
             if (tierKey != null) {
-                Optional<SubscriptionTier> tier = tiers.findById(tierKey);
-                if (tier.isPresent()) return tier;
+                plan = tiers.findById(tierKey);
+                if (plan.isPresent()) break;
             }
         }
 
-        // 2. Package grant — check honeymoon
+        // 2. Newest package grant — its honeymoon tier while it lasts. During the honeymoon the
+        //    client gets the better of the honeymoon tier and their plan (a Starter plan bought with
+        //    Professional must not cut the 30 days of Pro short); afterwards the plan alone counts.
         for (ClientGrant g : clientGrants) {
             if (g.getGrantKey() != null && g.getGrantKey().startsWith("package.")) {
-                // Find the product option that carries this grant key to get honeymoon settings
+                long daysOld = ChronoUnit.DAYS.between(g.getGrantedAt(), now);
                 Optional<SubscriptionTier> honeymoon = options.findByGrantKey(g.getGrantKey())
                         .stream()
                         .filter(o -> o.getHoneymoonTierKey() != null)
-                        .filter(o -> {
-                            long daysOld = ChronoUnit.DAYS.between(g.getGrantedAt(), Instant.now());
-                            return daysOld < o.getHoneymoonDays();
-                        })
+                        .filter(o -> daysOld < o.getHoneymoonDays())
                         .findFirst()
                         .flatMap(o -> tiers.findById(o.getHoneymoonTierKey()));
-                if (honeymoon.isPresent()) return honeymoon;
+                if (honeymoon.isPresent()) {
+                    return plan.isPresent() && !isBetter(honeymoon.get(), plan.get()) ? plan : honeymoon;
+                }
+                if (plan.isPresent()) return plan;
 
                 // 3. Past honeymoon — grace tier if still within grace period
-                long daysOld = ChronoUnit.DAYS.between(g.getGrantedAt(), Instant.now());
                 if (daysOld < props.getGraceDays()) {
                     // Return a synthetic grace tier (not persisted)
                     return Optional.of(graceTier());
                 }
+                break; // only the newest package counts
             }
         }
+        if (plan.isPresent()) return plan;
 
         // 4. No grants or all expired
         return Optional.empty();
+    }
+
+    /** Whether {@code a} gives more than {@code b}: Consultant rounds first, then runs, then assets. */
+    static boolean isBetter(SubscriptionTier a, SubscriptionTier b) {
+        int c = Integer.compare(a.getConsultantRoundsPerWeek(), b.getConsultantRoundsPerWeek());
+        if (c == 0) c = Integer.compare(a.getImprovementRunsPerMonth(), b.getImprovementRunsPerMonth());
+        if (c == 0) c = Integer.compare(a.getSocialAssetsPerMonth(), b.getSocialAssetsPerMonth());
+        return c > 0;
     }
 
     // ── Quota status ──────────────────────────────────────────────────────────
