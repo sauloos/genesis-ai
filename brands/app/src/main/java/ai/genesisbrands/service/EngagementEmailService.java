@@ -1,5 +1,6 @@
 package ai.genesisbrands.service;
 
+import ai.genesisbrands.contacts.TeamContacts;
 import ai.genesisbrands.model.Engagement;
 import ai.genesisbrands.repository.ClientUserRepository;
 import ai.genesisbrands.service.mail.EmailLayout;
@@ -28,19 +29,26 @@ public class EngagementEmailService {
     private final String from;
     private final String baseUrl;
     private final String progressPath;
-    private final String supportEmail;
+    private static final String DEFAULT_SUPPORT = "support@genesisbrands.ai";
+    private final TeamContacts contacts;
 
     public EngagementEmailService(ObjectProvider<JavaMailSender> mail, ClientUserRepository clientUsers,
                                    @Value("${genesis.email.from:noreply@genesisbrands.ai}") String from,
                                    @Value("${genesis.email.base-url:https://www.genesisbrands.ai}") String baseUrl,
                                    @Value("${genesis.email.progress-path:/live/home}") String progressPath,
-                                   @Value("${genesis.email.support:support@genesisbrands.ai}") String supportEmail) {
+                                   TeamContacts contacts) {
         this.mail = mail;
         this.clientUsers = clientUsers;
         this.from = from;
         this.baseUrl = baseUrl.replaceAll("/+$", "");
         this.progressPath = progressPath;
-        this.supportEmail = supportEmail;
+        this.contacts = contacts;
+    }
+
+    /** Read per send so an admin change applies at once. */
+    private String supportEmail() {
+        String s = contacts.email("support");
+        return s == null || s.isBlank() ? DEFAULT_SUPPORT : s;
     }
 
     /**
@@ -72,7 +80,7 @@ public class EngagementEmailService {
     public void sendRunProblem(Engagement e) {
         String[] c = contactOf(e);
         if (c == null) return;
-        send(c[0], "run-problem", e.getId(), ClientJourneyEmails.problem(c[1], "mailto:" + supportEmail));
+        send(c[0], "run-problem", e.getId(), ClientJourneyEmails.problem(c[1], "mailto:" + supportEmail()));
     }
 
     /** Tells the team something needs a person. Inert without Spring Mail and a recipient; never throws. */

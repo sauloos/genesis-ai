@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -124,6 +125,27 @@ public class ClientManagementController {
                 latest != null ? latest.getId() : null,
                 packageKey
         );
+    }
+
+    /**
+     * Marks every account whose email was never confirmed as confirmed now (accounts that existed
+     * before email confirmation shipped). Dry run by default: counts without writing.
+     */
+    @PostMapping("/email-confirmed/backfill")
+    @Operation(summary = "Backfill emailConfirmedAt for accounts with none (dryRun defaults to true)")
+    public ResponseEntity<Map<String, Object>> backfillEmailConfirmed(
+            @RequestParam(defaultValue = "true") boolean dryRun, HttpServletRequest req) {
+        if (!adminAuth.isAdminRequest(req) && !adminSession.hasValidSession(req)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        List<ClientUser> pending = clientUserRepo.findAll().stream()
+                .filter(u -> u.getEmailConfirmedAt() == null).toList();
+        if (!dryRun && !pending.isEmpty()) {
+            Instant now = Instant.now();
+            pending.forEach(u -> u.setEmailConfirmedAt(now));
+            clientUserRepo.saveAll(pending);
+        }
+        return ResponseEntity.ok(Map.of("count", pending.size(), "dryRun", dryRun));
     }
 
     public record ClientRow(

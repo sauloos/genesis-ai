@@ -31,6 +31,7 @@
     ['Subscription tiers', '/dashboard/subscription-tiers'],
     ['RSS feeds', '/dashboard/rss-feeds'],
     ['Quotas', '/dashboard/quotas'],
+    ['Team contacts', '/dashboard/team-contacts'],
     ['Onboarding', '/dashboard/onboarding']
   ];
 

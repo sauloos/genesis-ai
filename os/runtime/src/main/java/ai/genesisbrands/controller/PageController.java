@@ -168,6 +168,9 @@ public class PageController {
     @GetMapping("/dashboard/subscription-tiers")
     public String subscriptionTiersPage() { return "forward:/subscription-tiers.html"; }
 
+    @GetMapping("/dashboard/team-contacts")
+    public String teamContactsPage() { return "forward:/team-contacts.html"; }
+
     @GetMapping("/dashboard/rss-feeds")
     public String rssFeedsPage() { return "forward:/rss-feeds.html"; }
     @GetMapping("/rss-feeds")
