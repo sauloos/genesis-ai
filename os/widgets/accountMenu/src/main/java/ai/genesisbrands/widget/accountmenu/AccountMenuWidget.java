@@ -30,7 +30,9 @@ public class AccountMenuWidget implements WidgetDescriptor {
         return List.of(
             new WidgetConfigOption("supportEmail", "Support email", OptionType.STRING, List.of(), "support@genesisbrands.ai"),
             new WidgetConfigOption("placement", "Placement (inline sits in the header slot)",
-                OptionType.SELECT, List.of("floating", "inline"), "floating")
+                OptionType.SELECT, List.of("floating", "inline"), "floating"),
+            new WidgetConfigOption("showEmailNotice", "Show \"Email not confirmed\" with a Resend link when the account is unconfirmed",
+                OptionType.BOOLEAN, null, "true")
         );
     }
 

@@ -99,6 +99,8 @@ public class ClientAuthService {
                 return u;
             });
         user.setGoogleSub(sub);
+        // Google has verified the address; that counts as confirmed.
+        if (user.getEmailConfirmedAt() == null) user.setEmailConfirmedAt(java.time.Instant.now());
         return userRepo.save(user);
     }
 

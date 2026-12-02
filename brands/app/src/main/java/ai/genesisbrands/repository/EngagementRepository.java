@@ -51,6 +51,23 @@ public interface EngagementRepository extends JpaRepository<Engagement, String> 
     @Query("select e.id from Engagement e where e.status in :active and e.heartbeatAt is not null and e.heartbeatAt < :cutoff")
     List<String> findDeadRunIds(@Param("active") Collection<Engagement.Status> active, @Param("cutoff") Instant cutoff);
 
+    /** Active client runs that have not yet had the "taking longer" email. */
+    @Query("select e from Engagement e where e.status in :active and e.source = :source and e.slowNoticeSentAt is null")
+    List<Engagement> findRunsWithoutSlowNotice(@Param("active") Collection<Engagement.Status> active,
+                                               @Param("source") Engagement.Source source);
+
+    /** Claims the one-time "taking longer" email: true for exactly one caller, whichever replica. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Engagement e set e.slowNoticeSentAt = :now where e.id = :id and e.slowNoticeSentAt is null")
+    int claimSlowNotice(@Param("id") String id, @Param("now") Instant now);
+
+    /** Claims the one-time "finishing by hand" email to the client. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Engagement e set e.problemNoticeSentAt = :now where e.id = :id and e.problemNoticeSentAt is null")
+    int claimProblemNotice(@Param("id") String id, @Param("now") Instant now);
+
     /** One replica wins the right to handle a dead run: its heartbeat is bumped only if still stale. */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)

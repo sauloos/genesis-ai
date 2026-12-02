@@ -1,65 +1,78 @@
 package ai.genesisbrands.service;
 
+import ai.genesisbrands.model.Engagement;
+import ai.genesisbrands.repository.ClientUserRepository;
+import ai.genesisbrands.service.mail.EmailLayout;
+import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
 /**
- * Lifecycle emails for client engagements. Off until Spring Mail is configured:
+ * Lifecycle emails for client engagements, as HTML with a plain-text alternative (copy in
+ * {@link ClientJourneyEmails}, layout in {@link EmailLayout}). Off until Spring Mail is configured:
  * set {@code spring.mail.host} (e.g. Azure Communication Services SMTP endpoint)
  * and optionally {@code genesis.email.from} to activate. Until then every send
- * is a no-op — the engagement pipeline is unaffected.
+ * is a no-op: the engagement pipeline is unaffected.
  */
 @Slf4j
 @Service
 public class EngagementEmailService {
 
     private final ObjectProvider<JavaMailSender> mail;
+    private final ClientUserRepository clientUsers;
     private final String from;
     private final String baseUrl;
+    private final String progressPath;
+    private final String supportEmail;
 
-    public EngagementEmailService(ObjectProvider<JavaMailSender> mail,
+    public EngagementEmailService(ObjectProvider<JavaMailSender> mail, ClientUserRepository clientUsers,
                                    @Value("${genesis.email.from:noreply@genesisbrands.ai}") String from,
-                                   @Value("${genesis.email.base-url:https://www.genesisbrands.ai}") String baseUrl) {
+                                   @Value("${genesis.email.base-url:https://www.genesisbrands.ai}") String baseUrl,
+                                   @Value("${genesis.email.progress-path:/live/home}") String progressPath,
+                                   @Value("${genesis.email.support:support@genesisbrands.ai}") String supportEmail) {
         this.mail = mail;
+        this.clientUsers = clientUsers;
         this.from = from;
-        this.baseUrl = baseUrl;
+        this.baseUrl = baseUrl.replaceAll("/+$", "");
+        this.progressPath = progressPath;
+        this.supportEmail = supportEmail;
     }
 
     /**
      * Called when the questionnaire answers are saved and the engagement pipeline starts.
-     * Never throws — a mail failure must not disrupt the client journey.
+     * Never throws: a mail failure must not disrupt the client journey.
      */
     public void sendJourneyStarted(String toEmail, String toName, String engagementId) {
-        if (toEmail == null || toEmail.isBlank()) return;
-        JavaMailSender sender = mail.getIfAvailable();
-        if (sender == null) {
-            log.debug("Email not configured; skipping journey-started email for engagement {}", engagementId);
-            return;
-        }
-        try {
-            SimpleMailMessage m = new SimpleMailMessage();
-            m.setFrom(from);
-            m.setTo(toEmail);
-            m.setSubject("Your brand journey has begun");
-            String greeting = (toName != null && !toName.isBlank())
-                ? "Hello " + toName.trim() + ","
-                : "Hello,";
-            m.setText(greeting + "\n\n"
-                + "Your brand discovery journey has started. We're working on your personalised brand directions — "
-                + "Anchored, Evolved, and Disruptive — each grounded in your answers.\n\n"
-                + "You can follow progress and view your results here:\n"
-                + baseUrl + "/your-brand/" + engagementId + "\n\n"
-                + "We'll send you another email as soon as your brand directions are ready.\n");
-            sender.send(m);
-            log.info("Journey-started email sent to {} for engagement {}", toEmail, engagementId);
-        } catch (RuntimeException e) {
-            log.warn("Could not send journey-started email to {} for engagement {}: {}",
-                toEmail, engagementId, e.getMessage());
-        }
+        send(toEmail, "journey-started", engagementId, ClientJourneyEmails.journeyStarted(toName, progressUrl()));
+    }
+
+    /**
+     * Called when the engagement reaches {@code DONE}. {@code tagline}/{@code taglineDirection} (nullable)
+     * are the suggested direction's tagline. Never throws.
+     */
+    public void sendDirectionsReady(String toEmail, String toName, String engagementId,
+                                    String tagline, String taglineDirection) {
+        send(toEmail, "directions-ready", engagementId,
+            ClientJourneyEmails.directionsReady(toName, tagline, taglineDirection, baseUrl + "/live/home?choose=1"));
+    }
+
+    /** A run passed twice its estimate. Resolves the client's address from the engagement. Never throws. */
+    public void sendTakingLonger(Engagement e) {
+        String[] c = contactOf(e);
+        if (c == null) return;
+        send(c[0], "taking-longer", e.getId(), ClientJourneyEmails.takingLonger(c[1], progressUrl()));
+    }
+
+    /** A person is finishing the run by hand. There is no retry for the client. Never throws. */
+    public void sendRunProblem(Engagement e) {
+        String[] c = contactOf(e);
+        if (c == null) return;
+        send(c[0], "run-problem", e.getId(), ClientJourneyEmails.problem(c[1], "mailto:" + supportEmail));
     }
 
     /** Tells the team something needs a person. Inert without Spring Mail and a recipient; never throws. */
@@ -82,37 +95,46 @@ public class EngagementEmailService {
         }
     }
 
-    /**
-     * Called when the engagement reaches {@code DONE} status.
-     * Never throws — a mail failure must not mark the engagement as failed.
-     */
-    public void sendDirectionsReady(String toEmail, String toName, String engagementId) {
+    private String progressUrl() {
+        return baseUrl + progressPath;
+    }
+
+    /** {email, name} from the engagement, falling back to the client account; null when there is none. */
+    private String[] contactOf(Engagement e) {
+        String email = e.getClientEmail();
+        String name = e.getClientName();
+        if ((email == null || email.isBlank()) && e.getClientUserId() != null) {
+            try {
+                var user = clientUsers.findById(e.getClientUserId());
+                if (user.isPresent()) {
+                    email = user.get().getEmail();
+                    name = user.get().getName();
+                }
+            } catch (RuntimeException ex) {
+                log.warn("Could not look up the client for engagement {}: {}", e.getId(), ex.getMessage());
+            }
+        }
+        return email == null || email.isBlank() ? null : new String[] {email, name};
+    }
+
+    private void send(String toEmail, String kind, String engagementId, EmailLayout.Rendered r) {
         if (toEmail == null || toEmail.isBlank()) return;
         JavaMailSender sender = mail.getIfAvailable();
         if (sender == null) {
-            log.debug("Email not configured; skipping directions-ready email for engagement {}", engagementId);
+            log.debug("Email not configured; skipping {} email for engagement {}", kind, engagementId);
             return;
         }
         try {
-            SimpleMailMessage m = new SimpleMailMessage();
-            m.setFrom(from);
-            m.setTo(toEmail);
-            m.setSubject("Your brand directions are ready");
-            String greeting = (toName != null && !toName.isBlank())
-                ? "Hello " + toName.trim() + ","
-                : "Hello,";
-            m.setText(greeting + "\n\n"
-                + "Your brand directions are ready to explore.\n\n"
-                + "We've developed three creative directions for your brand — Anchored, Evolved, and Disruptive — "
-                + "each with its own strategy, copy, visual identity, and brand book.\n\n"
-                + "View your brand directions here:\n"
-                + baseUrl + "/your-brand/" + engagementId + "\n\n"
-                + "Take your time reviewing them, and let us know which direction feels right for your brand.\n");
-            sender.send(m);
-            log.info("Directions-ready email sent to {} for engagement {}", toEmail, engagementId);
-        } catch (RuntimeException e) {
-            log.warn("Could not send directions-ready email to {} for engagement {}: {}",
-                toEmail, engagementId, e.getMessage());
+            MimeMessage message = sender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(from);
+            helper.setTo(toEmail);
+            helper.setSubject(r.subject());
+            helper.setText(r.text(), r.html());
+            sender.send(message);
+            log.info("{} email sent for engagement {}", kind, engagementId);
+        } catch (Exception ex) {
+            log.warn("Could not send {} email for engagement {}: {}", kind, engagementId, ex.getMessage());
         }
     }
 }

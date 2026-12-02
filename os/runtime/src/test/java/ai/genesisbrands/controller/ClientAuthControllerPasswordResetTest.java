@@ -23,7 +23,8 @@ class ClientAuthControllerPasswordResetTest {
     @BeforeEach
     void setUp() {
         reset = mock(PasswordResetService.class);
-        mvc = MockMvcBuilders.standaloneSetup(new ClientAuthController(mock(ClientAuthService.class), reset)).build();
+        mvc = MockMvcBuilders.standaloneSetup(new ClientAuthController(mock(ClientAuthService.class), reset,
+            mock(ai.genesisbrands.service.EmailConfirmationService.class))).build();
     }
 
     @Test

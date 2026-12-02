@@ -65,6 +65,8 @@ public class EngagementFailureHandler {
             e.setHandFinishAt(now);
             repo.save(e);
             alert(e, error);
+            // Tell the client a person is finishing it, once.
+            if (repo.claimProblemNotice(e.getId(), now) > 0) email.sendRunProblem(e);
         }
         return decision;
     }

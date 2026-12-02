@@ -39,6 +39,13 @@ public class ClientUser {
     @Column(name = "active_workspace_at")
     private Instant activeWorkspaceAt;
 
+    /** When the address was confirmed through the emailed link; null until then. Nothing is gated on it. */
+    @Column(name = "email_confirmed_at")
+    private Instant emailConfirmedAt;
+
+    /** Confirmed by link, or signed in with Google (which has already verified the address). */
+    public boolean emailConfirmed() { return emailConfirmedAt != null || googleSub != null; }
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 }

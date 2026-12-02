@@ -97,6 +97,7 @@ public class EmailVerificationService {
         }
 
         client.setEmail(newEmail);
+        client.setEmailConfirmedAt(Instant.now());   // they just proved they can read it
         userRepo.save(client);
 
         ev.setUsedAt(Instant.now());
