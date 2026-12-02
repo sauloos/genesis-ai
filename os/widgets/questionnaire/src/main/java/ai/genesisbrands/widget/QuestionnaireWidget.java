@@ -47,6 +47,10 @@ public class QuestionnaireWidget implements WidgetDescriptor {
                 OptionType.BOOLEAN, List.of(), "true"),
             new WidgetConfigOption("finished",
                 "Finished screen: false to move on at once, or JSON {title, lede, nextTitle, next[], button}",
+                OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("railEyebrow", "Small label above the parts panel title (wide screens), e.g. Brand discovery",
+                OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("railTitle", "Parts panel title (wide screens); the questionnaire's title when empty",
                 OptionType.STRING, List.of(), "")
         );
     }

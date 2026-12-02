@@ -993,7 +993,14 @@ export async function mount(container, widget, ctx) {
     if (parts.length) {
       const rail = el('nav', 'q-embed-rail');
       rail.setAttribute('aria-label', 'Your progress');
-      if (state.title) rail.appendChild(el('div', 'q-embed-rail-title', state.title));
+      const eyebrow = String(widget.config?.railEyebrow || '').trim();
+      const railTitle = String(widget.config?.railTitle || '').trim() || state.title;
+      if (eyebrow || railTitle) {
+        const head = el('div', 'q-embed-rail-head');
+        if (eyebrow) head.appendChild(el('div', 'q-embed-rail-eyebrow', eyebrow));
+        if (railTitle) head.appendChild(el('div', 'q-embed-rail-title', railTitle));
+        rail.appendChild(head);
+      }
       const list = el('ol', 'q-embed-parts');
       parts.forEach((p, i) => {
         const done = i < pos.done;

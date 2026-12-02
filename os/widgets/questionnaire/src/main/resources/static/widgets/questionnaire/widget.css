@@ -190,7 +190,7 @@
 /* width:100% is load-bearing. A size container has no intrinsic inline size, so as a flex item with
    auto margins (the host slot is a flex column) it shrink-wrapped to ~0 and the content squeezed
    into a sliver. max-width + auto margins then centre it on a wide screen. */
-.widget-questionnaire { width: 100%; max-width: 920px; margin-inline: auto; container-type: inline-size; }
+.widget-questionnaire { width: 100%; max-width: 1320px; margin-inline: auto; container-type: inline-size; }
 .widget-questionnaire .q-embed-app { display: block; }
 .widget-questionnaire .q-embed-rail { display: none; }
 .widget-questionnaire .q-embed-col { min-width: 0; }
@@ -208,13 +208,26 @@
 .widget-questionnaire .q-embed-footer .q-embed-savestate:not(.error) { display: none; }
 
 @container (min-width: 760px) {
-  .widget-questionnaire .q-embed-app.has-rail { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--theme-space-8); align-items: start; }
-  .widget-questionnaire .q-embed-app.has-rail .q-embed-rail { display: block; position: sticky; top: var(--theme-space-4); }
+  /* The revamp's two-pane frame: a tinted parts panel the height of the screen (title on top, save
+     state at its foot) and the questions beside it, with the footer set off by a rule. */
+  .widget-questionnaire .q-embed-app.has-rail { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--theme-space-8); align-items: start; }
+  .widget-questionnaire .q-embed-app.has-rail .q-embed-rail { display: flex; flex-direction: column; position: sticky; top: var(--theme-space-4);
+    min-height: min(600px, calc(100vh - 2 * var(--theme-space-4))); padding: var(--theme-space-6) var(--theme-space-4);
+    border-radius: var(--theme-radius-lg); background: color-mix(in srgb, var(--theme-text-primary) 4%, transparent); }
+  .widget-questionnaire .q-embed-app.has-rail .q-embed-rail-saved { margin-top: auto; padding-top: var(--theme-space-6); }
+  .widget-questionnaire .q-embed-app.has-rail .q-embed-col { display: flex; flex-direction: column; min-height: min(600px, calc(100vh - 2 * var(--theme-space-4)));
+    padding-top: var(--theme-space-4); }
+  .widget-questionnaire .q-embed-app.has-rail .q-embed-main { flex: 1; }
+  .widget-questionnaire .q-embed-app.has-rail .q-embed-part[aria-current="step"] { background: var(--theme-card-bg);
+    box-shadow: 0 0 0 1px var(--theme-card-border), 0 1px 3px color-mix(in srgb, var(--theme-text-primary) 8%, transparent); }
   .widget-questionnaire .q-embed-app.has-rail .q-embed-top .q-embed-top-row,
   .widget-questionnaire .q-embed-app.has-rail .q-embed-top .q-embed-acts { display: none; }
   .widget-questionnaire .q-embed-prompt { font-size: var(--theme-text-2xl); }
 }
-.widget-questionnaire .q-embed-rail-title { font-size: var(--theme-text-sm); font-weight: 700; margin-bottom: var(--theme-space-3); }
+.widget-questionnaire .q-embed-rail-head { padding: 0 var(--theme-space-2); margin-bottom: var(--theme-space-5); }
+.widget-questionnaire .q-embed-rail-eyebrow { font-size: var(--theme-text-xs); color: var(--theme-text-muted); text-transform: uppercase;
+  letter-spacing: .08em; margin-bottom: var(--theme-space-1); }
+.widget-questionnaire .q-embed-rail-title { font-size: var(--theme-text-lg); font-weight: 700; line-height: 1.25; color: var(--theme-text-primary); text-wrap: balance; }
 .widget-questionnaire .q-embed-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--theme-space-1); }
 .widget-questionnaire .q-embed-part { display: grid; grid-template-columns: 28px 1fr; column-gap: var(--theme-space-2); align-items: center; width: 100%;
   text-align: left; background: none; border: 0; border-radius: var(--theme-radius-md); padding: var(--theme-space-2); min-height: 44px;
