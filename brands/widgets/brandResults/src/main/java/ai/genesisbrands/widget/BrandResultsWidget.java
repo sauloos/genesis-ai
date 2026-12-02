@@ -2,6 +2,7 @@ package ai.genesisbrands.widget;
 
 import ai.genesisbrands.platform.WidgetConfigOption;
 import ai.genesisbrands.platform.WidgetDescriptor;
+import ai.genesisbrands.platform.WidgetOutcome;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -34,5 +35,11 @@ public class BrandResultsWidget implements WidgetDescriptor {
     public List<WidgetConfigOption> configOptions() {
         // No options of its own: the heading belongs to variantChooser, the progress to workProgress.
         return List.of();
+    }
+
+    @Override
+    public List<WidgetOutcome> outcomes() {
+        // `later` is "Decide later" in the chooser; without a transition for it the widget goes to /live/home.
+        return List.of(WidgetOutcome.DEFAULT, new WidgetOutcome("later", "Decide later"));
     }
 }

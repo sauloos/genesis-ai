@@ -44,6 +44,7 @@ PUBLISH = '--publish' in argv
 SLUG = opt('--slug', 'journey')
 Q_TITLE = opt('--questionnaire-title', 'Purpose Playbook discovery')
 PRODUCT_NAME = opt('--product-name', 'Brand Package')
+SUPPORT_NAME = opt('--support-product-name', 'Subscription')
 PRICES = {'package.basic': 22900, 'package.medium': 44900}  # Essential, Professional (cents)
 
 admin = Admin(argv[0])
@@ -79,9 +80,9 @@ for key, cents in PRICES.items():
 
 PAGES = [
     ('Account', False, 'login', 'Sign up or sign in',
-     {'initialTab': 'signup', 'redirectToNextParam': False}),
+     {'initialTab': 'signup', 'redirectToNextParam': False, 'googleEnabled': True}),
     ('Questionnaire', True, 'questionnaire', 'Questionnaire',
-     {'questionnaireId': questionnaire['id']}),
+     {'questionnaireId': questionnaire['id'], 'readBack': True, 'help': True, 'reviewBeforeSubmit': False}),
     ('Your logo', True, 'logoAssessment', 'Logo assessment', {}),
     ('Your directions', True, 'brandResults', 'Brand results', {}),
     ('Package', True, 'productOptions', 'Packages',
@@ -95,8 +96,26 @@ PAGES = [
       'delaySeconds': '5'}),
     ('Later', True, 'redirect', 'Decide later', {'targetUrl': '/live/home'}),
 ]
+SUPPORT = next((p for p in call('GET', '/api/products')
+                if p['name'] == SUPPORT_NAME and p.get('active') and p.get('type') == 'RECURRING'), None)
+if SUPPORT is None:
+    print(f'WARNING: no active recurring product named "{SUPPORT_NAME}"; the Package page will have no support plans.')
+HEADINGS = {'Account': 'Create your account', 'Questionnaire': 'Tell us about your brand', 'Your logo': 'Your logo',
+            'Your directions': 'Your brand directions', 'Package': 'Choose your package',
+            'Payment': 'Complete your purchase'}
+
+
+def header(heading):
+    return {'contentMode': 'header', 'heading': heading, 'body': '', 'label': 'Brand Journey', 'html': '',
+            'imageUrl': '', 'imageAlt': '', 'htmlFileUrl': '', 'widthMode': 'auto', 'width': '',
+            'heightMode': 'auto', 'height': ''}
+
+
 for name, _, wtype, _, cfg in PAGES:
-    say(f'add page "{name}" with a {wtype} widget {json.dumps(cfg)}')
+    say(f'add page "{name}"{" with a heading" if name in HEADINGS else ""} and a {wtype} widget {json.dumps(cfg)}')
+say('add an accountMenu (email notice) to the Questionnaire page')
+if SUPPORT:
+    say(f'add "Add ongoing support" ({SUPPORT_NAME}) to the Package page')
 say('add the Package page continue button, wire the transitions, set Paid as the end page, set the start page')
 say(f'{"publish" if PUBLISH else "leave not live"} /live/{SLUG}')
 if not LIVE:
@@ -110,9 +129,20 @@ for name, auth, wtype, label, cfg in PAGES:
     p = call('POST', f'/api/admin/page-flows/{fid}/pages', {'name': name})
     call('PUT', f'/api/admin/pages/{p["id"]}',
          {'name': name, 'requiresAuth': auth, 'errorPage': False, 'endPage': name == 'Paid', 'bordered': True})
+    if name in HEADINGS:
+        call('POST', f'/api/admin/pages/{p["id"]}/widgets',
+             {'slotKey': 'main', 'widgetType': 'content', 'label': 'Heading',
+              'configJson': json.dumps(header(HEADINGS[name]))})
     call('POST', f'/api/admin/pages/{p["id"]}/widgets',
          {'slotKey': 'main', 'widgetType': wtype, 'label': label, 'configJson': json.dumps(cfg)})
     pages[name] = p
+call('POST', f'/api/admin/pages/{pages["Questionnaire"]["id"]}/widgets',
+     {'slotKey': 'main', 'widgetType': 'accountMenu', 'label': 'Account',
+      'configJson': json.dumps({'showEmailNotice': True})})
+if SUPPORT:
+    call('POST', f'/api/admin/pages/{pages["Package"]["id"]}/widgets',
+         {'slotKey': 'main', 'widgetType': 'productOptions', 'label': 'Support',
+          'configJson': json.dumps({'productId': SUPPORT['id'], 'heading': 'Add ongoing support'})})
 call('POST', f'/api/admin/pages/{pages["Package"]["id"]}/widgets',
      {'slotKey': 'main', 'widgetType': 'button', 'label': 'Continue',
       'configJson': json.dumps({'label': 'Continue to payment', 'action': 'next', 'align': 'right'})})

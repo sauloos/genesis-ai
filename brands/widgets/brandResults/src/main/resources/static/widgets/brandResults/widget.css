@@ -1,5 +1,9 @@
 /* Waiting and error states only. Comparing and choosing live in the variantChooser widget. */
 .widget-brand-results { display: flex; flex-direction: column; align-items: center; text-align: center; }
+/* A mounted child widget (variantChooser, workProgress) takes the full width, not its content's
+   min-content width, which the centred column would otherwise shrink it to. */
+.widget-brand-results > .widget-variant-chooser,
+.widget-brand-results > .widget-work-progress { align-self: stretch; width: 100%; text-align: start; }
 .widget-brand-results .br-heading { font-size: clamp(22px, 3vw, 30px); font-weight: 700; margin-bottom: 8px; letter-spacing: -0.01em; color: var(--theme-text-primary); }
 .widget-brand-results .br-spinner {
   width: 30px; height: 30px; border-radius: 50%;
