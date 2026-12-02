@@ -239,19 +239,27 @@ COMPLETE_EXTRAS = [
     ('Window decal', 'DRAFT', 0, ['cafe', 'retail', 'services']),
 ]
 COMPLETE = [(n, k, COMPLETE_FREE.get(n, f), t) for (n, k, f, t) in LAUNCH] + COMPLETE_EXTRAS
+# Premium: every product in the shop pre-designed (no sector filter), larger free quantities, and a
+# one-time print credit on top (founder decision 2026-12-01: "both").
+PREMIUM_FREE = {'Premium business card': 250, 'Die-cut stickers': 100, 'Hardcover brand book': 1, 'Flyer A5': 100}
+PREMIUM = [(x['name'], 'DIGITAL' if x['digitalOnly'] else 'DRAFT', PREMIUM_FREE.get(x['name'], 0), [])
+           for x in TEMPLATES]
 
 
 def credit(amount, cadence='MONTHLY', months=3):
     return {'amount': amount, 'currency': 'USD', 'cadence': cadence, 'expiresMonths': months}
 
 
-# Packages carry no print credit (their gift is the free quantities above); subscriptions do, monthly,
+# Essential and Professional carry no print credit (their gift is the free quantities above), Premium a
+# one-time credit; subscriptions get one monthly,
 # each month's credit spendable for 3 months. All of it is editable on /dashboard/starter-kits.
 KITS = [
     {'name': 'Launch kit', 'description': 'Digital essentials and first print drafts for the Essential package.',
      'packageCodes': ['package.basic'], 'items': LAUNCH, 'printCredit': credit(0, 'ONCE', 0)},
     {'name': 'Complete kit', 'description': 'Everything in the Launch kit plus extra print drafts and a printed brand book.',
      'packageCodes': ['package.medium'], 'items': COMPLETE, 'printCredit': credit(0, 'ONCE', 0)},
+    {'name': 'Premium kit', 'description': 'Every product in the shop designed for you, more free items and print credit.',
+     'packageCodes': ['package.high'], 'items': PREMIUM, 'printCredit': credit(50, 'ONCE', 12)},
     {'name': 'Starter plan credit', 'description': 'Monthly print credit for Starter subscribers.',
      'packageCodes': ['plan.starter'], 'items': [], 'printCredit': credit(5)},
     {'name': 'Growth plan credit', 'description': 'Monthly print credit for Growth subscribers.',

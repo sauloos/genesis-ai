@@ -1,123 +1,157 @@
-"""Creates the page for a client whose package leaves a direction locked to buy it:
-/live/upgrade (an "Unlock all directions" product, then payment, then back to the dashboard).
+"""Sets up /live/upgrade: the client's packages and plans side by side, each priced at the difference
+from what they already own, then payment, then back to the dashboard.
 
-The product option carries the grant key `package.medium`, so a successful payment is recorded as
-a grant and the server then treats all three directions as owned (see DirectionEntitlements).
-The price is a business decision: it defaults to the Professional minus the Essential package
-(Professional $449 - Essential $229 = $220; keep it equal to that difference). Change it in the products admin at any time, or pass UPGRADE_PRICE_CENTS.
+  - Packages: the Brand Package compared against the one the client owns ("You have this"); a higher
+    package costs its list price less what they paid. Premium shows once its option is active.
+  - Plans: the support plans compared against the plan the package includes for its first days (or
+    the one they have), with the first-days timeline.
+  - Neither is required: a client may upgrade only the package or only the plan.
+
+The old "Unlock all directions" product is retired: an upgrade is always the difference to the next
+package (founder decision 2026-12-01). Pass --retire-unlock to deactivate it (never deleted).
 
 Usage:
-  ADMIN_USER=... ADMIN_PASS=... GENESIS_API_KEY=... python3 deploy/seed-upgrade-flow.py https://www.genesisbrands.ai [--live] [--publish]
+  ADMIN_USER=... ADMIN_PASS=... GENESIS_API_KEY=... python3 deploy/seed-upgrade-flow.py https://www.genesisbrands.ai \\
+      [--live] [--publish] [--retire-unlock] [--product-name "Brand Package"] [--support-product-name "Subscription"]
 
-The upgrade page uses the productOptions compare layout with the client's current plan
-(`currentGrantKey` package.basic), so the page shows "Upgrade" and, for a client who already owns
-package.medium, "Your current plan".
-
-Dry run by default: it prints what it would do. Pass --live to write and --publish to also make a
-newly created flow live.
-Idempotent: reuses the product by name; if the flow already exists it only adds the compare-layout
-config keys to the page's productOptions widget.
+Dry run by default: it prints what it would do. Pass --live to write.
+Idempotent: if the flow exists it rewrites its upgrade page's productOptions widgets in place (same
+page, same transitions); otherwise it creates the flow (not live unless --publish).
 """
-import base64
 import json
 import os
 import sys
-import urllib.request
 
-BASE = sys.argv[1].rstrip('/')
-FLAGS = sys.argv[2:]
-AUTH = 'Basic ' + base64.b64encode(f"{os.environ['ADMIN_USER']}:{os.environ['ADMIN_PASS']}".encode()).decode()
-KEY = os.environ['GENESIS_API_KEY']
+sys.path.insert(0, os.path.dirname(__file__))
+from _flow_seed_common import Admin  # noqa: E402
+
+argv = sys.argv[1:]
+if not argv or argv[0].startswith('--'):
+    print(__doc__)
+    sys.exit(2)
+
+
+def opt(name, default):
+    return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else default
+
+
+LIVE = '--live' in argv
 SLUG = 'upgrade'
-PRODUCT_NAME = 'Unlock all directions'
-PRICE_CENTS = int(os.environ.get('UPGRADE_PRICE_CENTS', '22000'))
+PRODUCT_NAME = opt('--product-name', 'Brand Package')
+SUPPORT_NAME = opt('--support-product-name', 'Subscription')
+UNLOCK_NAME = 'Unlock all directions'
+
+admin = Admin(argv[0])
+call = admin.call
 
 
-DRY = '--live' not in FLAGS
-COMPARE = {'layout': 'compare', 'recommendedKey': 'package.medium', 'currentGrantKey': 'package.basic'}
+def say(msg):
+    print(('' if LIVE else 'DRY RUN: would ') + msg)
 
 
-def call(method, path, body=None):
-    req = urllib.request.Request(BASE + path, method=method,
-                                 data=json.dumps(body).encode() if body is not None else None,
-                                 headers={'Authorization': AUTH, 'X-Api-Key': KEY, 'Content-Type': 'application/json'})
-    with urllib.request.urlopen(req) as r:
-        raw = r.read()
-        return json.loads(raw) if raw else None
+def product_named(name, recurring=None):
+    for p in call('GET', '/api/products'):
+        if p['name'] != name or not p.get('active'):
+            continue
+        if recurring is not None and (p.get('type') == 'RECURRING') != recurring:
+            continue
+        return p
+    return None
 
 
-flows = call('GET', '/api/admin/page-flows')
+package = product_named(PRODUCT_NAME, recurring=False)
+if package is None:
+    sys.exit(f'No active one-time product named "{PRODUCT_NAME}". Pass --product-name.')
+support = product_named(SUPPORT_NAME, recurring=True)
+if support is None:
+    print(f'WARNING: no active recurring product named "{SUPPORT_NAME}"; the page will offer packages only.')
+
+WIDGETS = [('Packages', {'productId': package['id'], 'heading': 'Your package', 'layout': 'compare',
+                         'compareAgainst': 'owned', 'recommendedKey': 'package.medium', 'showSummary': 'true'})]
+if support:
+    WIDGETS.append(('Support plans', {'productId': support['id'], 'heading': 'Your plan', 'layout': 'compare',
+                                      'compareAgainst': 'honeymoon', 'timeline': 'true',
+                                      'recommendedKey': 'plan.growth'}))
+
+flows = admin.flows()
 existing = next((f for f in flows if f['slug'] == SLUG), None)
 if existing:
     detail = call('GET', f'/api/admin/page-flows/{existing["id"]}')
-    w = next((w for w in detail.get('widgets', []) if w['widgetType'] == 'productOptions'), None)
-    if w is None:
-        print(f'The "{SLUG}" flow has no productOptions widget; fix it in the admin.')
-        sys.exit(1)
-    cfg = json.loads(w.get('configJson') or '{}')
-    missing = {k: v for k, v in COMPARE.items() if k not in cfg}
-    if not missing:
-        print(f'The "{SLUG}" flow already uses the compare layout, nothing to do.')
-    elif DRY:
-        print(f'DRY RUN: would add {missing} to the productOptions widget. Pass --live to apply.')
+    current = sorted((w for w in detail.get('widgets', []) if w['widgetType'] == 'productOptions'),
+                     key=lambda w: w.get('orderInSlot', 0))
+    if not current:
+        sys.exit(f'The "{SLUG}" flow has no productOptions widget; fix it in the admin.')
+    page_id, slot = current[0]['pageId'], current[0]['slotKey']
+    for i, (label, cfg) in enumerate(WIDGETS):
+        if i < len(current):
+            w = current[i]
+            say(f'rewrite widget "{w.get("label")}" as "{label}" {json.dumps(cfg)}')
+            if LIVE:
+                call('PUT', f'/api/admin/pages/{w["pageId"]}/widgets/{w["id"]}',
+                     {'slotKey': w['slotKey'], 'orderInSlot': w.get('orderInSlot', 0), 'label': label,
+                      'configJson': json.dumps(cfg)})
+        else:
+            say(f'add widget "{label}" after the packages {json.dumps(cfg)}')
+            if LIVE:
+                added = call('POST', f'/api/admin/pages/{page_id}/widgets',
+                             {'slotKey': slot, 'widgetType': 'productOptions', 'label': label,
+                              'configJson': json.dumps(cfg)})
+                # New widgets go to the end of the slot: move this one up to just after the
+                # packages, ahead of the Continue button, and renumber the slot.
+                same_slot = sorted((w for w in call('GET', f'/api/admin/page-flows/{existing["id"]}')
+                                    .get('widgets', []) if w['pageId'] == page_id and w['slotKey'] == slot
+                                    and w['id'] != added['id']), key=lambda w: w.get('orderInSlot', 0))
+                at = max(j for j, w in enumerate(same_slot) if w['widgetType'] == 'productOptions') + 1
+                same_slot.insert(at, added)
+                for n, w in enumerate(same_slot):
+                    if w.get('orderInSlot') != n:
+                        call('PUT', f'/api/admin/pages/{page_id}/widgets/{w["id"]}',
+                             {'slotKey': slot, 'orderInSlot': n, 'label': w.get('label'),
+                              'configJson': w.get('configJson')})
+    if len(current) > len(WIDGETS):
+        print(f'NOTE: {len(current) - len(WIDGETS)} extra productOptions widget(s) left as they are.')
+else:
+    say(f'create /live/{SLUG} (upgrade page with {", ".join(l for l, _ in WIDGETS)}, then payment, '
+        f'then the dashboard){" and publish it" if "--publish" in argv else ""}')
+    if LIVE:
+        flow = call('POST', '/api/admin/page-flows', {'name': 'Upgrade', 'slug': SLUG})
+        fid = flow['id']
+
+        def page(name, end=False):
+            p = call('POST', f'/api/admin/page-flows/{fid}/pages', {'name': name})
+            call('PUT', f'/api/admin/pages/{p["id"]}',
+                 {'name': name, 'requiresAuth': True, 'errorPage': False, 'endPage': end, 'bordered': True})
+            return p
+
+        def widget(p, wtype, label, config):
+            call('POST', f'/api/admin/pages/{p["id"]}/widgets',
+                 {'slotKey': 'main', 'widgetType': wtype, 'label': label, 'configJson': json.dumps(config)})
+
+        choose = page('Upgrade')
+        for label, cfg in WIDGETS:
+            widget(choose, 'productOptions', label, cfg)
+        widget(choose, 'button', 'Continue', {'label': 'Continue to payment', 'action': 'next', 'align': 'right'})
+        pay = page('Payment', end=True)
+        widget(pay, 'payment', 'Payment', {'heading': '', 'buttonLabel': 'Pay now', 'showChosen': 'true'})
+        call('PUT', f'/api/admin/pages/{choose["id"]}/transitions',
+             {'outcomeKey': 'next', 'targetKind': 'PAGE', 'targetPageId': pay['id']})
+        dash = next(f for f in flows if f['slug'] == 'dashboard')
+        call('PUT', f'/api/admin/page-flows/{fid}/start', {'startPageId': choose['id']})
+        call('PUT', f'/api/admin/page-flows/{fid}/end',
+             {'endAction': 'REDIRECT_FLOW', 'endPageId': None, 'endTargetFlowId': dash['id']})
+        if '--publish' in argv:
+            call('PUT', f'/api/admin/page-flows/{fid}/live')
+        print(f'Created {admin.base}/live/{SLUG} ({fid})')
+
+if '--retire-unlock' in argv:
+    unlock = product_named(UNLOCK_NAME)
+    if unlock is None:
+        print(f'"{UNLOCK_NAME}" is not active, nothing to retire.')
     else:
-        cfg.update(missing)
-        call('PUT', f'/api/admin/pages/{w["pageId"]}/widgets/{w["id"]}', {
-            'slotKey': w['slotKey'], 'orderInSlot': w.get('orderInSlot', 0),
-            'label': w.get('label'), 'configJson': json.dumps(cfg)})
-        print(f'Updated the productOptions widget with {missing}')
-    sys.exit(0)
-
-if DRY:
-    print(f'DRY RUN: would create the "{PRODUCT_NAME}" product if missing and the /live/{SLUG} flow '
-          f'with a compare-layout productOptions widget. Pass --live to apply.')
-    sys.exit(0)
-
-product = next((p for p in call('GET', '/api/products') if p['name'] == PRODUCT_NAME), None)
-if product is None:
-    product = call('POST', '/api/products', {
-        'name': PRODUCT_NAME,
-        'description': 'Your other two brand directions, complete with brand books and logo files.',
-        'type': 'ONE_TIME', 'active': True})
-    call('POST', f'/api/products/{product["id"]}/options', {
-        'name': 'All three directions',
-        'description': 'Keep the direction you chose and unlock the other two.',
-        'priceCents': PRICE_CENTS, 'currency': 'usd', 'billingInterval': None,
-        'featuresJson': json.dumps(['All three brand directions',
-                                    'A brand book and logo files for each',
-                                    'Switch your chosen direction any time']),
-        'active': True, 'grantKey': 'package.medium'})
-
-flow = call('POST', '/api/admin/page-flows', {'name': 'Unlock directions', 'slug': SLUG})
-fid = flow['id']
-
-
-def page(name, end=False):
-    p = call('POST', f'/api/admin/page-flows/{fid}/pages', {'name': name})
-    call('PUT', f'/api/admin/pages/{p["id"]}',
-         {'name': name, 'requiresAuth': True, 'errorPage': False, 'endPage': end, 'bordered': True})
-    return p
-
-
-def widget(p, slot, wtype, label, config):
-    call('POST', f'/api/admin/pages/{p["id"]}/widgets',
-         {'slotKey': slot, 'widgetType': wtype, 'label': label, 'configJson': json.dumps(config)})
-
-
-choose = page('Unlock')
-widget(choose, 'main', 'productOptions', 'Unlock options',
-       {'productId': product['id'], 'heading': 'Unlock your other directions', 'required': 'true', **COMPARE})
-widget(choose, 'main', 'button', 'Continue', {'label': 'Continue to payment', 'action': 'next', 'align': 'right'})
-
-pay = page('Payment', end=True)
-widget(pay, 'main', 'payment', 'Payment', {'heading': '', 'buttonLabel': 'Pay now'})
-
-call('PUT', f'/api/admin/pages/{choose["id"]}/transitions',
-     {'outcomeKey': 'next', 'targetKind': 'PAGE', 'targetPageId': pay['id']})
-dash = next(f for f in flows if f['slug'] == 'dashboard')
-call('PUT', f'/api/admin/page-flows/{fid}/start', {'startPageId': choose['id']})
-call('PUT', f'/api/admin/page-flows/{fid}/end',
-     {'endAction': 'REDIRECT_FLOW', 'endPageId': None, 'endTargetFlowId': dash['id']})
-if '--publish' in FLAGS:
-    call('PUT', f'/api/admin/page-flows/{fid}/live')
-print(f'Created {BASE}/live/{SLUG} ({fid}){" live" if "--publish" in FLAGS else " (not live yet)"}')
+        say(f'deactivate the "{UNLOCK_NAME}" product ({unlock["id"]}); it is kept, not deleted')
+        if LIVE:
+            call('PUT', f'/api/products/{unlock["id"]}',
+                 {'name': unlock['name'], 'description': unlock.get('description'),
+                  'type': unlock.get('type'), 'active': False})
+if not LIVE:
+    print('Dry run complete. Pass --live to apply.')

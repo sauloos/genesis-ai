@@ -1,7 +1,11 @@
 """Creates the client journey PageFlow in its agreed order (journey revamp, slice 4):
 
   Account (sign up / sign in)  ->  Questionnaire  ->  Your logo  ->  Your directions (making progress,
-  then all three together, choose or "Decide later")  ->  Package  ->  Payment  ->  Paid  ->  Home
+  then all three together, choose or "Decide later")  ->  Package  ->  Plan  ->  Payment  ->  Paid  ->  Home
+
+  - Package and Plan are compare tables: packages against what the client owns, plans against the plan the
+    package includes for its first days (with the timeline and a "No plan" column). An existing flow is
+    split in place by deploy/split-journey-plan-page.py.
 
   - "Decide later" on the directions page goes to /live/home through a small Later page.
   - Package shows an order summary (chosen direction, package, price); Payment lists the same plus the total.
@@ -92,7 +96,7 @@ PAGES = [
     ('Your directions', True, 'brandResults', 'Brand results', {}),
     ('Package', True, 'productOptions', 'Packages',
      {'productId': product['id'], 'heading': 'Choose your package', 'required': 'true', 'layout': 'compare',
-      'recommendedKey': 'package.medium', 'showSummary': 'true'}),
+      'compareAgainst': 'owned', 'recommendedKey': 'package.medium', 'showSummary': 'true'}),
     ('Payment', True, 'payment', 'Payment',
      {'heading': 'Review and pay', 'buttonLabel': 'Pay now', 'showChosen': 'true', 'successSeconds': '2'}),
     ('Paid', True, 'redirect', 'Paid',
@@ -104,11 +108,19 @@ PAGES = [
 SUPPORT = next((p for p in call('GET', '/api/products')
                 if p['name'] == SUPPORT_NAME and p.get('active') and p.get('type') == 'RECURRING'), None)
 if SUPPORT is None:
-    print(f'WARNING: no active recurring product named "{SUPPORT_NAME}"; the Package page will have no support plans.')
+    print(f'WARNING: no active recurring product named "{SUPPORT_NAME}"; there will be no Plan page.')
+else:
+    # Plan page: compared against the plan the package includes for its first days, with "No plan".
+    PAGES.insert(5, ('Plan', True, 'productOptions', 'Support plans',
+                     {'productId': SUPPORT['id'], 'heading': 'Add ongoing support', 'layout': 'compare',
+                      'compareAgainst': 'honeymoon', 'timeline': 'true', 'noneLabel': 'No plan',
+                      'noneDescription': 'Just the package', 'recommendedKey': 'plan.growth'}))
 # The Questionnaire and Your logo pages have no heading: each widget's own panel carries its eyebrow and title.
 HEADINGS = {'Account': 'Create your account',
             'Your directions': 'Your brand directions', 'Package': 'Choose your package',
-            'Payment': 'Complete your purchase'}
+            'Plan': 'Keep your brand growing', 'Payment': 'Complete your purchase'}
+# The page after Package: the Plan page when there is one.
+AFTER_PACKAGE = 'Plan' if SUPPORT else 'Payment'
 
 
 def header(heading):
@@ -120,9 +132,8 @@ def header(heading):
 for name, _, wtype, _, cfg in PAGES:
     say(f'add page "{name}"{" with a heading" if name in HEADINGS else ""} and a {wtype} widget {json.dumps(cfg)}')
 say('add an accountMenu (email notice) to the Questionnaire page')
-if SUPPORT:
-    say(f'add "Add ongoing support" ({SUPPORT_NAME}) to the Package page')
-say('add the Package page continue button, wire the transitions, set Paid as the end page, set the start page')
+say(f'add continue buttons, wire Package -> {AFTER_PACKAGE}{" -> Payment" if SUPPORT else ""}, '
+    f'set Paid as the end page, set the start page')
 say(f'{"publish" if PUBLISH else "leave not live"} /live/{SLUG}')
 if not LIVE:
     print('Dry run complete. Pass --live to apply.')
@@ -149,13 +160,11 @@ for name, auth, wtype, label, cfg in PAGES:
 call('POST', f'/api/admin/pages/{pages["Questionnaire"]["id"]}/widgets',
      {'slotKey': 'main', 'widgetType': 'accountMenu', 'label': 'Account',
       'configJson': json.dumps({'showEmailNotice': True})})
-if SUPPORT:
-    call('POST', f'/api/admin/pages/{pages["Package"]["id"]}/widgets',
-         {'slotKey': 'main', 'widgetType': 'productOptions', 'label': 'Support',
-          'configJson': json.dumps({'productId': SUPPORT['id'], 'heading': 'Add ongoing support'})})
-call('POST', f'/api/admin/pages/{pages["Package"]["id"]}/widgets',
-     {'slotKey': 'main', 'widgetType': 'button', 'label': 'Continue',
-      'configJson': json.dumps({'label': 'Continue to payment', 'action': 'next', 'align': 'right'})})
+for src, label in [('Package', 'Continue' if SUPPORT else 'Continue to payment')] + \
+        ([('Plan', 'Continue to payment')] if SUPPORT else []):
+    call('POST', f'/api/admin/pages/{pages[src]["id"]}/widgets',
+         {'slotKey': 'main', 'widgetType': 'button', 'label': 'Continue',
+          'configJson': json.dumps({'label': label, 'action': 'next', 'align': 'right'})})
 
 
 def to(src, key, dst):
@@ -169,7 +178,9 @@ to('Questionnaire', 'next', 'Your logo')
 to('Your logo', 'next', 'Your directions')
 to('Your directions', 'next', 'Package')
 to('Your directions', 'later', 'Later')
-to('Package', 'next', 'Payment')
+to('Package', 'next', AFTER_PACKAGE)
+if SUPPORT:
+    to('Plan', 'next', 'Payment')
 to('Payment', 'next', None)
 call('PUT', f'/api/admin/page-flows/{fid}/start', {'startPageId': pages['Account']['id']})
 call('PUT', f'/api/admin/page-flows/{fid}/end', {'endAction': 'END_PAGE', 'endPageId': pages['Paid']['id']})
