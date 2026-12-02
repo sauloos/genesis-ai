@@ -394,3 +394,8 @@
   .widget-questionnaire .q-embed-prompt { font-size: 20px; }
   .widget-questionnaire .q-embed-h1 { font-size: 24px; }
 }
+
+/* Admin Simulate: the phone progress segments become jump buttons with a 44px hit area. */
+.widget-questionnaire button.q-embed-act-btn { border: 0; padding: 0; position: relative; cursor: pointer; }
+.widget-questionnaire button.q-embed-act-btn::after { content: ""; position: absolute; left: 0; right: 0; top: -20px; bottom: -20px; }
+.widget-questionnaire button.q-embed-act-btn:focus-visible { outline: 2px solid var(--q-accent); outline-offset: 3px; }

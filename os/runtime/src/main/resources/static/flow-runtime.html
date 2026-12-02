@@ -90,7 +90,7 @@
     background: var(--theme-surface-1, var(--theme-body-bg));
     border-bottom: 1px solid var(--theme-divider, var(--theme-card-border));
   }
-  body.simulating #card.app-shell .slot-header { top: 40px; }
+  body.simulating #card.app-shell .slot-header { top: 48px; }
   #card.app-shell .slot-nav {
     position: sticky; top: 56px; align-self: start; box-sizing: border-box;
     height: calc(100vh - 56px); overflow-y: auto;
@@ -98,7 +98,7 @@
     border-right: 1px solid var(--theme-divider, var(--theme-card-border));
     background: var(--theme-surface-1, var(--theme-body-bg));
   }
-  body.simulating #card.app-shell .slot-nav { top: 96px; height: calc(100vh - 96px); }
+  body.simulating #card.app-shell .slot-nav { top: 104px; height: calc(100vh - 104px); }
   #card.app-shell .slot-main { padding: var(--theme-space-6, 24px) var(--theme-space-6, 24px); min-width: 0; }
   #card.app-shell .slot-aside {
     padding: var(--theme-space-6, 24px) var(--theme-space-4, 16px);
@@ -152,17 +152,17 @@
 
 
   /* ── Simulate toolbar ──────────────────────────────────────────────────────
-     Replaces the old sim-badge pill. Fixed 40px amber bar at the top while in
+     Replaces the old sim-badge pill. Fixed 48px amber bar at the top while in
      simulate mode; body gets matching top padding so card content isn't obscured. */
   #sim-toolbar {
     display: none;
-    position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 9999;
+    position: fixed; top: 0; left: 0; right: 0; height: 48px; z-index: 9999;
     align-items: center; gap: 10px; padding: 0 14px;
     background: rgba(120, 68, 0, 0.88);
     border-bottom: 1px solid rgba(245, 158, 11, 0.4);
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   }
-  body.simulating { padding-top: 40px; }
+  body.simulating { padding-top: 48px; }
   #sim-toolbar .sim-label {
     font-size: 10px; font-weight: 800; letter-spacing: 0.7px; color: rgba(253, 211, 77, 0.95);
     text-transform: uppercase; white-space: nowrap; flex-shrink: 0;
@@ -176,11 +176,14 @@
   #sim-toolbar select#sim-jump {
     font-size: 11px; padding: 3px 6px; border-radius: 5px; border: 1px solid rgba(245, 158, 11, 0.4);
     background: rgba(0,0,0,0.3); color: rgba(253, 211, 77, 0.9); font-family: inherit;
-    max-width: 240px; cursor: pointer; outline: none;
+    max-width: 240px; cursor: pointer; min-height: 44px;
   }
   #sim-toolbar select#sim-jump:focus { border-color: rgba(245, 158, 11, 0.7); }
+  #sim-toolbar select#sim-jump:focus-visible, #sim-toolbar button.sim-btn:focus-visible {
+    outline: 2px solid rgba(253, 211, 77, 0.95); outline-offset: 2px;
+  }
   #sim-toolbar button.sim-btn {
-    font-size: 11px; padding: 3px 10px; border-radius: 5px; border: 1px solid rgba(245, 158, 11, 0.4);
+    font-size: 12px; padding: 3px 12px; min-height: 44px; min-width: 44px; border-radius: 5px; border: 1px solid rgba(245, 158, 11, 0.4);
     background: rgba(0,0,0,0.25); color: rgba(253, 211, 77, 0.9); cursor: pointer; font-family: inherit;
     transition: background 0.15s; white-space: nowrap; flex-shrink: 0;
   }
@@ -218,7 +221,10 @@
   <span class="sim-divider"></span>
   <span class="sim-page-label" id="sim-page-label">Page 1</span>
   <select id="sim-jump" title="Jump to page"></select>
-  <button class="sim-btn" id="sim-back-btn" onclick="simBack()" disabled>&#8592; Back</button>
+  <button type="button" class="sim-btn" id="sim-prev-btn" onclick="simStep(-1)" disabled title="Previous page (ignores required widgets)">&#8249; Prev page</button>
+  <button type="button" class="sim-btn" id="sim-next-btn" onclick="simStep(1)" disabled title="Next page (ignores required widgets)">Next page &#8250;</button>
+  <span class="sim-divider"></span>
+  <button type="button" class="sim-btn" id="sim-back-btn" onclick="simBack()" disabled title="Back to the page you came from">&#8592; Back</button>
 </div>
 
 <div id="card">
@@ -378,9 +384,35 @@ async function loadSimPages() {
       headers: HEADERS, credentials: 'include'
     }).then(r => r.ok ? r.json() : null);
     if (!detail) return;
-    simPages = (detail.pages || []).map(p => ({ id: p.id, name: p.name }));
+    simPages = simOrderPages(detail);
     updateSimToolbar();
   } catch {}
+}
+
+// The flow's real order: start page, then the main path along each page's 'next' transition,
+// then pages reachable only through other outcomes (breadth-first), then unreachable ones, in
+// their original (stable) order.
+function simOrderPages(detail) {
+  const pages = detail.pages || [];
+  const byId = new Map(pages.map(p => [p.id, p]));
+  const trans = (detail.transitions || []).filter(t => (t.targetKind || 'PAGE') === 'PAGE' && t.targetPageId && byId.has(t.targetPageId));
+  const out = [], seen = new Set();
+  const add = id => { if (byId.has(id) && !seen.has(id)) { seen.add(id); out.push(id); return true; } return false; };
+  const follow = id => {
+    while (id) {
+      if (!add(id)) return;
+      const t = trans.find(x => x.sourcePageId === id && x.outcomeKey === 'next');
+      id = t && t.targetPageId;
+    }
+  };
+  follow(detail.flow && detail.flow.startPageId);
+  // Pages reached by other outcomes, in the order of the pages already placed.
+  for (let i = 0; i < out.length; i++) {
+    trans.filter(x => x.sourcePageId === out[i] && x.outcomeKey !== 'next')
+      .forEach(x => { if (!seen.has(x.targetPageId)) follow(x.targetPageId); });
+  }
+  pages.forEach(p => add(p.id));
+  return out.map(id => ({ id, name: byId.get(id).name }));
 }
 
 function updateSimToolbar() {
@@ -402,6 +434,15 @@ function updateSimToolbar() {
   };
 
   document.getElementById('sim-back-btn').disabled = simHistory.length === 0;
+  document.getElementById('sim-prev-btn').disabled = idx <= 0;
+  document.getElementById('sim-next-btn').disabled = idx < 0 || idx >= simPages.length - 1;
+}
+
+// Previous / next page in the flow's page order, whatever the current page's widgets still require.
+function simStep(delta) {
+  const idx = simPages.findIndex(p => p.id === simCurrentPageId);
+  const target = simPages[idx + delta];
+  if (idx >= 0 && target) simJumpTo(target.id);
 }
 
 function esc(s) {

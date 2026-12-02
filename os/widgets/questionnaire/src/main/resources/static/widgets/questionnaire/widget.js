@@ -120,6 +120,10 @@ export async function mount(container, widget, ctx) {
     retry: null
   };
 
+  // Admin Simulate: every question and part can be reached without answering. Required checks,
+  // the rail's "finished parts only" gate and the final submit are relaxed; live is untouched.
+  const sim = !!ctx.simulate;
+
   // Per-question element handles for the current step, rebuilt on every render.
   let refs = {};
 
@@ -856,7 +860,7 @@ export async function mount(container, widget, ctx) {
     for (const q of step) {
       const handler = TYPES[q.type];
       if (!handler) {
-        if (q.required) {
+        if (q.required && !sim) {
           showError(q, 'This question cannot be answered in this version of the questionnaire. '
             + 'Please let us know.');
           return false;
@@ -865,18 +869,20 @@ export async function mount(container, widget, ctx) {
       }
 
       let value;
-      if (handler.save) {
-        value = await handler.save(q);
-      } else {
-        value = handler.collect(q);
+      try {
+        value = handler.save ? await handler.save(q) : handler.collect(q);
+      } catch (e) {
+        if (sim) continue;
+        throw e;
       }
 
       if (value && value.error) {
+        if (sim) continue;
         showError(q, value.error);
         return false;
       }
       if (isEmpty(value)) {
-        if (q.required) {
+        if (q.required && !sim) {
           showError(q, 'This one we do need.');
           return false;
         }
@@ -891,13 +897,14 @@ export async function mount(container, widget, ctx) {
           state.dirty.delete(q.id);
         } catch (e) {
           state.dirty.add(q.id);
+          if (sim) continue;
           setSave('error');
           showError(q, "We couldn't save this answer. Check your connection and try again.");
           return false;
         }
       }
     }
-    if (!(await flushDirty())) return false;
+    if (!(await flushDirty()) && !sim) return false;
     setSave('saved');
     return true;
   };
@@ -935,9 +942,12 @@ export async function mount(container, widget, ctx) {
   };
 
   const submit = async () => {
-    const res = await fetch(`/api/questionnaires/responses/${state.responseId}/submit`,
-      { method: 'POST', headers: HEADERS });
-    if (!res.ok) throw new Error('submit ' + res.status);
+    // Simulate never submits: the response stays unsent and the finished screen shows directly.
+    if (!sim) {
+      const res = await fetch(`/api/questionnaires/responses/${state.responseId}/submit`,
+        { method: 'POST', headers: HEADERS });
+      if (!res.ok) throw new Error('submit ' + res.status);
+    }
     if (cfgValue('finished') === false) {
       ctx.complete?.();
       container.innerHTML = '';
@@ -1021,7 +1031,7 @@ export async function mount(container, widget, ctx) {
         const dot = el('span', 'q-embed-dot', done ? '✓' : String(i + 1));
         dot.setAttribute('aria-hidden', 'true');
         btn.append(dot, document.createTextNode(p.title), el('small', null, done ? 'Done' : p.minutes + ' min'));
-        if (pos.canJump && i <= state.maxPart && i !== pos.cur) btn.onclick = () => jumpToPart(i);
+        if (pos.canJump && (sim || i <= state.maxPart) && i !== pos.cur) btn.onclick = () => jumpToPart(i);
         else btn.disabled = i !== pos.cur;
         item.appendChild(btn);
         list.appendChild(item);
@@ -1052,8 +1062,19 @@ export async function mount(container, widget, ctx) {
       row.append(label, saveStateNode());
       top.appendChild(row);
       const segs = el('div', 'q-embed-acts');
-      segs.setAttribute('aria-hidden', 'true');
-      parts.forEach((p, i) => segs.appendChild(el('span', 'q-embed-act' + (i < pos.done ? ' done' : '') + (i === pos.cur ? ' current' : ''))));
+      if (!sim || !pos.canJump) segs.setAttribute('aria-hidden', 'true');
+      parts.forEach((p, i) => {
+        const cls = 'q-embed-act' + (i < pos.done ? ' done' : '') + (i === pos.cur ? ' current' : '');
+        if (sim && pos.canJump) {
+          // Simulate: the phone bar segments jump to any part (44px hit area, see widget.css).
+          const seg = button(cls + ' q-embed-act-btn', '', () => jumpToPart(i));
+          seg.setAttribute('aria-label', 'Go to part ' + (i + 1) + ': ' + p.title);
+          if (i === pos.cur) seg.setAttribute('aria-current', 'step');
+          segs.appendChild(seg);
+        } else {
+          segs.appendChild(el('span', cls));
+        }
+      });
       top.appendChild(segs);
     } else {
       row.append(el('b', null, String(widget.config?.railTitle || '').trim() || state.title || ''), el('span', null, pos.label || ''));
