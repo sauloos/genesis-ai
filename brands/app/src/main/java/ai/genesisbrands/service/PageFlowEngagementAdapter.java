@@ -32,6 +32,7 @@ public class PageFlowEngagementAdapter implements FlowEngagementTrigger {
     private final ClientUserRepository clientUserRepo;
     private final EngagementEmailService emailService;
     private final FreeRunGuard freeRunGuard;
+    private final EngagementReadBack readBack;
 
     @Override
     public String createAndRun(List<QuestionnaireQuestion> questions, List<QuestionnaireAnswer> answers, String clientUserId) {
@@ -44,6 +45,12 @@ public class PageFlowEngagementAdapter implements FlowEngagementTrigger {
         // orchestrator below does its own find-by-id/save on a separate thread right
         // after commit, so setting this after creation would race it.
         e.setClientUserId(clientUserId);
+        // Read-back lines resolved now from the client's own answers, and the ids needed to resume later.
+        e.setReadBackJson(readBack.resolveJson(questions, answers));
+        if (!answers.isEmpty() && !questions.isEmpty()) {
+            e.setResumeResponseId(answers.get(0).getResponseId());
+            e.setResumeQuestionnaireId(questions.get(0).getQuestionnaireId());
+        }
         engagementRepo.save(e);
         String engagementId = e.getId();
 

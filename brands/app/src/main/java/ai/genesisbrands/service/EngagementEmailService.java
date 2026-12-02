@@ -62,6 +62,26 @@ public class EngagementEmailService {
         }
     }
 
+    /** Tells the team something needs a person. Inert without Spring Mail and a recipient; never throws. */
+    public void sendTeamAlert(String toEmail, String subject, String body) {
+        if (toEmail == null || toEmail.isBlank()) return;
+        JavaMailSender sender = mail.getIfAvailable();
+        if (sender == null) {
+            log.debug("Email not configured; skipping team alert: {}", subject);
+            return;
+        }
+        try {
+            SimpleMailMessage m = new SimpleMailMessage();
+            m.setFrom(from);
+            m.setTo(toEmail.trim().split("\\s*,\\s*"));
+            m.setSubject(subject);
+            m.setText(body);
+            sender.send(m);
+        } catch (RuntimeException e) {
+            log.warn("Could not send team alert '{}': {}", subject, e.getMessage());
+        }
+    }
+
     /**
      * Called when the engagement reaches {@code DONE} status.
      * Never throws — a mail failure must not mark the engagement as failed.

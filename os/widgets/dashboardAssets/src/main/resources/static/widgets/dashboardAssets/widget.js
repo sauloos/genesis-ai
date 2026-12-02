@@ -179,7 +179,7 @@ function sampleLibrary() {
   const pending = [
     { id: 'p1', title: 'Your brand', failed: false, past: false, stage: 'Drawing your logo', estimate: { minMinutes: 5, maxMinutes: 10 }, failure: null, statusNote: null },
     { id: 'p2', title: 'Your brand', failed: true, past: false, stage: null, estimate: null, statusNote: null,
-      failure: { message: "We've been told and will look into it. You can try again.", retryable: false, retryUrl: null, supportUrl: null } },
+      failure: { message: "We've been told and are looking into it.", retryable: false, retryUrl: null, supportUrl: null } },
   ];
   const alternates = [
     { workItemId: 'w', key: 'ANCHORED', label: 'Anchored', descriptor: 'Keeps what people already know you for.',
@@ -975,7 +975,7 @@ function buildPending(state, p) {
     return card;
   }
   const f = p.failure || {};
-  card.appendChild(el('div', 'dass-pending-stage', f.message || "We've been told and will look into it. You can try again."));
+  card.appendChild(el('div', 'dass-pending-stage', f.message || "We've been told and are looking into it."));
   const row = el('div', 'dass-actions');
   if (f.retryable && f.retryUrl) {
     const retry = button('Try again', 'dass-btn dass-btn-primary', async () => {

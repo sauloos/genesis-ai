@@ -35,4 +35,34 @@ public interface EngagementRepository extends JpaRepository<Engagement, String> 
     int failIfStale(@Param("id") String id, @Param("failed") Engagement.Status failed,
                     @Param("active") Collection<Engagement.Status> active, @Param("message") String message,
                     @Param("now") Instant now, @Param("cutoff") Instant cutoff);
+
+    /** Writes the progress record and heartbeat only, so a step boundary never overwrites other fields. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Engagement e set e.progressJson = :json, e.heartbeatAt = :beat where e.id = :id")
+    int updateProgress(@Param("id") String id, @Param("json") String json, @Param("beat") Instant beat);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Engagement e set e.heartbeatAt = :beat where e.id in :ids")
+    int beat(@Param("ids") Collection<String> ids, @Param("beat") Instant beat);
+
+    /** Active runs whose process stopped beating (but did beat once, so older runs fall to the slow sweeper). */
+    @Query("select e.id from Engagement e where e.status in :active and e.heartbeatAt is not null and e.heartbeatAt < :cutoff")
+    List<String> findDeadRunIds(@Param("active") Collection<Engagement.Status> active, @Param("cutoff") Instant cutoff);
+
+    /** One replica wins the right to handle a dead run: its heartbeat is bumped only if still stale. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Engagement e set e.heartbeatAt = :now where e.id = :id and e.status in :active "
+        + "and e.heartbeatAt is not null and e.heartbeatAt < :cutoff")
+    int claimDeadRun(@Param("id") String id, @Param("active") Collection<Engagement.Status> active,
+                     @Param("cutoff") Instant cutoff, @Param("now") Instant now);
+
+    List<Engagement> findAllByHandFinishAtIsNotNullAndStatusOrderByHandFinishAtAsc(Engagement.Status status);
+
+    long countByHandFinishAtIsNotNullAndStatus(Engagement.Status status);
+
+    /** Recent finished three-direction runs, newest first, for step-duration history. */
+    List<Engagement> findTop20ByStatusAndSourceOrderByUpdatedAtDesc(Engagement.Status status, Engagement.Source source);
 }

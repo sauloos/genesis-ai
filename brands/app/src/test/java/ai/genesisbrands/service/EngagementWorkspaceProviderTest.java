@@ -39,7 +39,8 @@ class EngagementWorkspaceProviderTest {
         provider = new EngagementWorkspaceProvider(repo, versions, mapper,
             new DirectionEntitlements(org.mockito.Mockito.mock(ai.genesisbrands.repository.ClientGrantRepository.class), false),
             productOptions, new SoleDirectionAutoChooser(repo, mapper),
-            org.mockito.Mockito.mock(AgentRegenerationService.class), new ClientBrands(repo, null, mapper));
+            org.mockito.Mockito.mock(AgentRegenerationService.class), new ClientBrands(repo, null, mapper),
+            new ProgressEstimator(repo, mapper));
         org.mockito.Mockito.when(repo.save(org.mockito.ArgumentMatchers.any(Engagement.class)))
             .thenAnswer(inv -> inv.getArgument(0));
         ReflectionTestUtils.setField(provider, "upgradeUrl", "/live/upgrade");
@@ -180,22 +181,38 @@ class EngagementWorkspaceProviderTest {
     }
 
     @Test
-    void stageFollowsWhatIsSavedAndTheClock() {
+    void stageFollowsTheProgressRecordAndFallsBackToWhatIsSaved() {
         java.time.Instant now = java.time.Instant.parse("2026-11-30T12:00:00Z");
-        assertThat(EngagementWorkspaceProvider.stageOf(running(null, null, now), now)).isEqualTo("Reading your answers");
-        assertThat(EngagementWorkspaceProvider.stageOf(running("{}", null, now), now)).isEqualTo("Shaping your three directions");
-        assertThat(EngagementWorkspaceProvider.stageOf(running("{}", "[]", now.minusSeconds(60)), now)).isEqualTo("Writing your copy");
-        assertThat(EngagementWorkspaceProvider.stageOf(running("{}", "[]", now.minusSeconds(8 * 60)), now)).isEqualTo("Drawing your logo");
-        assertThat(EngagementWorkspaceProvider.stageOf(running("{}", "[]", now.minusSeconds(30 * 60)), now)).isEqualTo("Building your brand book");
+        assertThat(EngagementWorkspaceProvider.stageOf(running(null, null, now), mapper)).isEqualTo("Reading your answers");
+        assertThat(EngagementWorkspaceProvider.stageOf(running("{}", null, now), mapper)).isEqualTo("Shaping your three directions");
+        Engagement e = running("{}", "[]", now);
+        EngagementProgress p = new EngagementProgress(now.toEpochMilli());
+        p.begin("logo", "ANCHORED", "Logo", "Attempt 2 of 3", now.toEpochMilli());
+        e.setProgressJson(p.toJson(mapper));
+        assertThat(EngagementWorkspaceProvider.stageOf(e, mapper)).isEqualTo("Logo");
     }
 
     @Test
-    void everyStageHasAnEstimate() {
-        for (String s : List.of("Reading your answers", "Shaping your three directions", "Writing your copy",
-                "Drawing your logo", "Building your brand book")) {
-            ClientWorkItem.Estimate est = EngagementWorkspaceProvider.estimateOf(s);
-            assertThat(est.minMinutes()).isPositive().isLessThan(est.maxMinutes());
-        }
+    void progressIsGroupedPerDirectionWithReadBack() {
+        Engagement e = running("{}", "[]", java.time.Instant.now());
+        EngagementProgress p = new EngagementProgress(1000L);
+        p.expect("words", "ANCHORED", "Words");
+        p.expect("words", "EVOLVED", "Words");
+        p.expect("pdfs", null, "Putting your brand books together");
+        e.setProgressJson(p.toJson(mapper));
+        e.setReadBackJson("[\"You said you are a bakery.\"]");
+        ClientWorkItem.Progress pr = EngagementProgressView.of(e, mapper, new ClientWorkItem.Estimate(10, 20));
+        assertThat(pr.steps()).hasSize(1);
+        assertThat(pr.groups()).extracting(ClientWorkItem.Group::variantKey).containsExactly("ANCHORED", "EVOLVED");
+        assertThat(pr.groups().get(0).label()).isEqualTo("Anchored");
+        assertThat(pr.readBack()).containsExactly("You said you are a bakery.");
+    }
+
+    @Test
+    void handFinishedFailureHasItsOwnCustomerSafeMessage() {
+        Engagement e = running(null, null, java.time.Instant.now());
+        e.setHandFinishAt(java.time.Instant.now());
+        assertThat(EngagementProgressView.failureMessage(e)).contains("by hand").doesNotContain("try again");
     }
 
     @Test
@@ -220,7 +237,7 @@ class EngagementWorkspaceProviderTest {
         assertThat(item.failure()).isNotNull();
         assertThat(item.failure().retryable()).isFalse();
         assertThat(item.failure().retryUrl()).isNull();
-        assertThat(item.failure().message()).contains("will look into it");
+        assertThat(item.failure().message()).contains("looking into it");
     }
 
     @Test

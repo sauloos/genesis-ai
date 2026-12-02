@@ -74,6 +74,39 @@ public class Engagement {
     @Column(name = "paid_at")
     private Instant paidAt;
 
+    /** JSON step record of the run (see EngagementProgress): every step boundary with timestamps. */
+    @Column(name = "progress_json", columnDefinition = "TEXT")
+    private String progressJson;
+
+    /** Last sign of life from the process running the pipeline; a run whose beat stops is dead. */
+    @Column(name = "heartbeat_at")
+    private Instant heartbeatAt;
+
+    /** How many times the run failed and was resumed automatically (0 or 1; a second failure hands over to a person). */
+    @Column(name = "run_failures")
+    private Integer runFailures;
+
+    /** Set when two runs failed: a person finishes this engagement by hand. Null when no one needs to. */
+    @Column(name = "hand_finish_at")
+    private Instant handFinishAt;
+
+    /** JSON array of one-line read-backs of the client's own answers, resolved when the engagement was created. */
+    @Column(name = "read_back_json", columnDefinition = "TEXT")
+    private String readBackJson;
+
+    /** JSON object direction -> DirectionOutput for directions already built, so a resumed run keeps them. */
+    @Column(name = "partial_directions_json", columnDefinition = "TEXT")
+    private String partialDirectionsJson;
+
+    /** Where a resumed run finds the client's answers when the engagement has no response of its own (flow engagements). */
+    @Column(name = "resume_questionnaire_id", length = 36)
+    private String resumeQuestionnaireId;
+
+    @Column(name = "resume_response_id", length = 36)
+    private String resumeResponseId;
+
+    public int failureCount() { return runFailures == null ? 0 : runFailures; }
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 

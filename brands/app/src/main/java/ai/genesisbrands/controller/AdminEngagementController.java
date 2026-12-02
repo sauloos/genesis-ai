@@ -113,6 +113,7 @@ public class AdminEngagementController {
         e.setResultsJson(null);
         e.setChosenDirection(null);
         e.setErrorMessage(null);
+        clearRunState(e);
         e.setStatus(Engagement.Status.PENDING);
         e.setUpdatedAt(Instant.now());
         engagementRepo.save(e);
@@ -120,6 +121,83 @@ public class AdminEngagementController {
         log.info("Admin rerun of engagement {} (questionnaire response {})", id, e.getQuestionnaireResponseId());
         orchestrator.runEngagement(id);
         return EngagementController.EngagementSummary.ofAdmin(e);
+    }
+
+    /** A fresh run starts with no progress, saved directions or failure history. */
+    private static void clearRunState(Engagement e) {
+        e.setProgressJson(null);
+        e.setPartialDirectionsJson(null);
+        e.setHandFinishAt(null);
+        e.setRunFailures(null);
+        e.setHeartbeatAt(null);
+    }
+
+    public record HandFinishItem(String id, String clientUserId, String errorMessage, Instant handFinishAt,
+                                 int failures, String activeStep) {}
+
+    public record HandFinishQueue(long count, java.util.List<HandFinishItem> items) {}
+
+    private void requireAdmin(HttpServletRequest req) {
+        if (!adminAuth.isAdminRequest(req) && !adminSession.hasValidSession(req)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Admin credentials required");
+        }
+    }
+
+    /** Engagements that failed twice and wait for a person to finish them. */
+    @GetMapping("/hand-finish")
+    @Operation(summary = "The hand-finish queue: runs that failed twice")
+    public HandFinishQueue handFinishQueue(HttpServletRequest req) {
+        requireAdmin(req);
+        var items = engagementRepo.findAllByHandFinishAtIsNotNullAndStatusOrderByHandFinishAtAsc(Engagement.Status.FAILED)
+            .stream()
+            .map(e -> new HandFinishItem(e.getId(), e.getClientUserId(), e.getErrorMessage(), e.getHandFinishAt(),
+                e.failureCount(), activeStep(e)))
+            .toList();
+        return new HandFinishQueue(items.size(), items);
+    }
+
+    private String activeStep(Engagement e) {
+        var p = ai.genesisbrands.service.EngagementProgress.parse(e.getProgressJson(), objectMapper);
+        if (p == null) return null;
+        for (var s : p.steps()) {
+            if ("failed".equals(s.state())) return s.label() + (s.group() == null ? "" : " (" + s.group() + ")");
+        }
+        return null;
+    }
+
+    /** Continues a hand-finish run from its saved work, once the cause is fixed. Resets the failure count. */
+    @PostMapping("/{id}/resume")
+    @Operation(summary = "Resume an engagement from its saved work")
+    public EngagementController.EngagementSummary resume(@PathVariable String id, HttpServletRequest req) {
+        requireAdmin(req);
+        Engagement e = engagementRepo.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Engagement not found: " + id));
+        if (e.getStatus() != Engagement.Status.FAILED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a FAILED engagement can be resumed");
+        }
+        e.setRunFailures(null);
+        e.setHandFinishAt(null);
+        e.setErrorMessage(null);
+        e.setHeartbeatAt(null);
+        e.setStatus(Engagement.Status.RUNNING);
+        e.setUpdatedAt(Instant.now());
+        engagementRepo.save(e);
+        log.info("Admin resume of engagement {} from saved work", id);
+        orchestrator.resume(id);
+        return EngagementController.EngagementSummary.of(e);
+    }
+
+    /** Takes an engagement off the queue without running it (finished by hand elsewhere). */
+    @PostMapping("/{id}/hand-finish/resolve")
+    @Operation(summary = "Clear an engagement from the hand-finish queue")
+    public java.util.Map<String, Object> resolveHandFinish(@PathVariable String id, HttpServletRequest req) {
+        requireAdmin(req);
+        Engagement e = engagementRepo.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Engagement not found: " + id));
+        e.setHandFinishAt(null);
+        e.setUpdatedAt(Instant.now());
+        engagementRepo.save(e);
+        return java.util.Map.of("id", id, "resolved", true);
     }
 
     /**

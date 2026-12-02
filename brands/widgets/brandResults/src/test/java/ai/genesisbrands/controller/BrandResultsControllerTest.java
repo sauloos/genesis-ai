@@ -120,29 +120,25 @@ class BrandResultsControllerTest {
     }
 
     @Test
-    void start_retryRequested_engagementFailed_triggersNewPipelineRun() {
+    void start_retryRequested_engagementFailed_isIgnored_clientsNeverRetry() {
         FlowSession s = session("tok", "f1", "cu-1", "{\"__engagement:w1\":\"eng-1\"}");
         when(flowSessionService.getForUpdate("tok")).thenReturn(s);
         when(engagements.find("eng-1")).thenReturn(state("FAILED"));
         PageFlow f = flow("f1");
-        when(pageFlowRepo.findById("f1")).thenReturn(Optional.of(f));
-        when(flowEngagementService.triggerEngagement(f, s)).thenReturn("eng-2");
 
         BrandResultsController.StartResponse resp = controller.start("tok", "w1", true);
 
-        assertThat(resp.engagementId()).isEqualTo("eng-2");
-        verify(flowEngagementService).triggerEngagement(f, s);
+        assertThat(resp.engagementId()).isEqualTo("eng-1");
+        verify(flowEngagementService, never()).triggerEngagement(f, s);
     }
 
     @Test
-    void start_retryRequested_engagementDoneWithoutDirections_triggersNewPipelineRun() {
+    void start_retryRequested_engagementDoneWithoutDirections_isIgnored() {
         FlowSession s = session("tok", "f1", "cu-1", "{\"__engagement:w1\":\"eng-1\"}");
         when(flowSessionService.getForUpdate("tok")).thenReturn(s);
         when(engagements.find("eng-1")).thenReturn(Optional.of(new BrandResultsEngagements.State("DONE", false)));
         PageFlow f = flow("f1");
-        when(pageFlowRepo.findById("f1")).thenReturn(Optional.of(f));
-        when(flowEngagementService.triggerEngagement(f, s)).thenReturn("eng-2");
 
-        assertThat(controller.start("tok", "w1", true).engagementId()).isEqualTo("eng-2");
+        assertThat(controller.start("tok", "w1", true).engagementId()).isEqualTo("eng-1");
     }
 }

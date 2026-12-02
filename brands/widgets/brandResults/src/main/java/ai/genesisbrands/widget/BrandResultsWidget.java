@@ -1,7 +1,6 @@
 package ai.genesisbrands.widget;
 
 import ai.genesisbrands.platform.WidgetConfigOption;
-import ai.genesisbrands.platform.WidgetConfigOption.OptionType;
 import ai.genesisbrands.platform.WidgetDescriptor;
 import org.springframework.stereotype.Component;
 
@@ -33,8 +32,7 @@ public class BrandResultsWidget implements WidgetDescriptor {
 
     @Override
     public List<WidgetConfigOption> configOptions() {
-        return List.of(
-            new WidgetConfigOption("heading", "Heading", OptionType.STRING, List.of(), "Your brand directions are ready")
-        );
+        // No options of its own: the heading belongs to variantChooser, the progress to workProgress.
+        return List.of();
     }
 }

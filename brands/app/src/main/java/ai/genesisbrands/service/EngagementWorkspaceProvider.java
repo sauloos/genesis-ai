@@ -55,6 +55,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
     private final SoleDirectionAutoChooser autoChooser;
     private final AgentRegenerationService regeneration;
     private final ClientBrands brands;
+    private final ProgressEstimator progressEstimator;
 
     // Plain-words lines under each direction's name; tenant wording, so they are config.
     @Value("${genesis.brands.directions.descriptor.anchored:Builds on who you are today}")
@@ -70,36 +71,16 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
 
     static final String STAGE_READING = "Reading your answers";
     static final String STAGE_SHAPING = "Shaping your three directions";
-    static final String STAGE_COPY = "Writing your copy";
-    static final String STAGE_LOGO = "Drawing your logo";
-    static final String STAGE_BOOK = "Building your brand book";
-    static final String FAILURE_MESSAGE =
-        "We couldn't finish your brand this time. We've been told and will look into it. You can try again.";
+    static final String STAGE_WORKING = "Building your brand";
+    static final String FAILURE_MESSAGE = EngagementProgressView.FAILURE_MESSAGE;
 
-    /** After the directions are shaped the pipeline saves nothing until it ends, so the stage follows the clock. */
-    static final Duration COPY_UNTIL = Duration.ofMinutes(6);
-    static final Duration LOGO_UNTIL = Duration.ofMinutes(12);
-
-    /** The stage a running engagement is in, from what it has saved so far and how long ago. */
-    static String stageOf(Engagement e, Instant now) {
+    /** The step a running engagement is on, from its progress record; saved fields only for runs that predate it. */
+    static String stageOf(Engagement e, ObjectMapper mapper) {
+        String active = EngagementProgressView.activeLabel(e, mapper);
+        if (active != null) return active;
         if (e.getPurposePlaybookJson() == null && e.getBriefsJson() == null) return STAGE_READING;
         if (e.getBriefsJson() == null) return STAGE_SHAPING;
-        Instant since = e.getUpdatedAt() == null ? now : e.getUpdatedAt();
-        Duration spent = Duration.between(since, now);
-        if (spent.compareTo(COPY_UNTIL) < 0) return STAGE_COPY;
-        if (spent.compareTo(LOGO_UNTIL) < 0) return STAGE_LOGO;
-        return STAGE_BOOK;
-    }
-
-    /** Rough time left in the whole job from each stage; a range, never a promise. */
-    static ClientWorkItem.Estimate estimateOf(String stage) {
-        return switch (stage) {
-            case STAGE_READING -> new ClientWorkItem.Estimate(15, 25);
-            case STAGE_SHAPING -> new ClientWorkItem.Estimate(10, 20);
-            case STAGE_COPY -> new ClientWorkItem.Estimate(8, 15);
-            case STAGE_LOGO -> new ClientWorkItem.Estimate(5, 10);
-            default -> new ClientWorkItem.Estimate(2, 5);
-        };
+        return STAGE_WORKING;
     }
 
     @Override
@@ -108,13 +89,17 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
             .map(e -> switch (e.getStatus()) {
                 case DONE -> toWorkItem(autoChooser.apply(e));
                 // No customer retry exists (a re-run is an admin action), so a failure is never retryable here.
-                case FAILED -> new ClientWorkItem(e.getId(), "Your brand", false, List.of(), false,
-                    FAILURE_MESSAGE, null, null,
-                    new ClientWorkItem.Failure(FAILURE_MESSAGE, false, null, null), e.getUpdatedAt());
+                case FAILED -> {
+                    String msg = EngagementProgressView.failureMessage(e);
+                    yield new ClientWorkItem(e.getId(), "Your brand", false, List.of(), false, msg, false, null,
+                        null, null, new ClientWorkItem.Failure(msg, false, null, null), e.getUpdatedAt(),
+                        EngagementProgressView.of(e, objectMapper, null));
+                }
                 default -> {
-                    String stage = stageOf(e, Instant.now());
+                    ClientWorkItem.Estimate est = progressEstimator.estimate(3);
                     yield new ClientWorkItem(e.getId(), "Your brand", false, List.of(), true,
-                        "Genesis AI is creating your brand.", stage, estimateOf(stage), null, e.getUpdatedAt());
+                        "Genesis AI is creating your brand.", false, null, stageOf(e, objectMapper), est, null,
+                        e.getUpdatedAt(), EngagementProgressView.of(e, objectMapper, est));
                 }
             })
             .filter(w -> !w.variants().isEmpty() || w.statusNote() != null)
@@ -128,7 +113,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
         List<ClientWorkItem> out = new java.util.ArrayList<>(items);
         ClientWorkItem c = out.get(currentIdx);
         out.set(currentIdx, new ClientWorkItem(c.id(), c.title(), c.unlocked(), c.variants(), c.inProgress(),
-            c.statusNote(), true, c.completedAt(), c.stage(), c.estimate(), c.failure(), c.updatedAt()));
+            c.statusNote(), true, c.completedAt(), c.stage(), c.estimate(), c.failure(), c.updatedAt(), c.progress()));
         return out;
     }
 
