@@ -241,7 +241,10 @@ COMPLETE_EXTRAS = [
 COMPLETE = [(n, k, COMPLETE_FREE.get(n, f), t) for (n, k, f, t) in LAUNCH] + COMPLETE_EXTRAS
 # Premium: every product in the shop pre-designed (no sector filter), larger free quantities, and a
 # one-time print credit on top (founder decision 2026-12-01: "both").
-PREMIUM_FREE = {'Premium business card': 250, 'Die-cut stickers': 100, 'Hardcover brand book': 1, 'Flyer A5': 100}
+# Free to claim: every Professional item, more of each, plus a few pieces for the shop floor or office.
+# No clothing (it needs sizes).
+PREMIUM_FREE = {'Premium business card': 250, 'Die-cut stickers': 100, 'Hardcover brand book': 2, 'Flyer A5': 100,
+                'Framed brand print': 1, 'Ceramic mug': 2, 'Tote bag': 2}
 PREMIUM = [(x['name'], 'DIGITAL' if x['digitalOnly'] else 'DRAFT', PREMIUM_FREE.get(x['name'], 0), [])
            for x in TEMPLATES]
 
