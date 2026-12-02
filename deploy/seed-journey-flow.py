@@ -129,7 +129,9 @@ for name, auth, wtype, label, cfg in PAGES:
     p = call('POST', f'/api/admin/page-flows/{fid}/pages', {'name': name})
     call('PUT', f'/api/admin/pages/{p["id"]}',
          {'name': name, 'requiresAuth': auth, 'errorPage': False, 'endPage': name == 'Paid', 'bordered': True})
-    if name == 'Your directions':  # three directions side by side need the wide page; a narrow one swipes
+    # Wide pages: the three directions side by side (a narrow page swipes), and the questionnaire's
+    # parts rail, which only shows at 760px or more.
+    if name in ('Your directions', 'Questionnaire'):
         call('PUT', f'/api/admin/pages/{p["id"]}/layout', {'layoutKey': 'WIDE_SINGLE_COLUMN'})
     if name in HEADINGS:
         call('POST', f'/api/admin/pages/{p["id"]}/widgets',
