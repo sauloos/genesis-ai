@@ -36,7 +36,9 @@ public class LogoAssessmentWidget implements WidgetDescriptor {
     @Override
     public List<WidgetConfigOption> configOptions() {
         return List.of(
-            new WidgetConfigOption("heading", "Heading", OptionType.STRING, List.of(), "What we see in your logo"),
+            new WidgetConfigOption("eyebrow", "Eyebrow (small label above the title; empty hides it)", OptionType.STRING,
+                List.of(), "Brand journey"),
+            new WidgetConfigOption("heading", "Title", OptionType.STRING, List.of(), "Your logo"),
             new WidgetConfigOption("intro", "Intro", OptionType.STRING, List.of(),
                 "Before we design anything, here is our honest read of the logo you have today.")
         );

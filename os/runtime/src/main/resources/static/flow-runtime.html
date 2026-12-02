@@ -194,13 +194,15 @@
      Shown as a subtle amber badge in the top-right corner of the widget container.
      Widget CSS never carries colour literals (WidgetCssTokensTest enforces this), but
      this rule is in flow-runtime.html, not in widget CSS, so it is exempt. */
+  /* The badge gets its own reserved row so it never overlays or squeezes widget content. */
   .widget-container.sim-blocks {
     position: relative;
+    padding-top: 30px;
   }
   .widget-container.sim-blocks::after {
     content: '\26A0 Required in live';
     position: absolute;
-    top: 8px; right: 8px;
+    top: 4px; right: 8px;
     background: rgba(245, 158, 11, 0.12);
     border: 1px solid rgba(245, 158, 11, 0.35);
     color: rgba(245, 158, 11, 0.85);

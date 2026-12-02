@@ -1,7 +1,25 @@
 /* Logo assessment widget. Theme tokens only (WidgetCssTokensTest). */
-.la { display: flex; flex-direction: column; gap: 20px; color: var(--theme-text-primary); max-width: 880px; margin-inline: auto; }
-.la-heading { margin: 0; font-size: 1.6rem; text-wrap: balance; }
+.la { color: var(--theme-text-primary); }
+/* width:100% is load-bearing: a size container has no intrinsic inline width, so as an auto-margin
+   item in the host's flex slot it shrink-wrapped and the heading wrapped one word per line. */
+.la { width: 100%; max-width: 1120px; margin-inline: auto; container-type: inline-size; }
+.la-frame { display: block; }
+.la-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; max-width: 680px; }
+.la-rail { display: flex; flex-direction: column; gap: 8px; margin-bottom: 24px; }
+.la-logo-mark { height: 22px; aspect-ratio: 805 / 220; max-width: 100%; margin-bottom: 8px;
+  background-color: var(--theme-text-primary, currentColor);
+  -webkit-mask: url(/api/themes/active/logo) left center / contain no-repeat; mask: url(/api/themes/active/logo) left center / contain no-repeat; }
+.la-eyebrow { font-size: 0.75rem; color: var(--theme-section-label, var(--theme-text-muted)); text-transform: uppercase; letter-spacing: 0.08em; }
+.la-heading { margin: 0; font-size: 1.6rem; line-height: 1.2; text-wrap: balance; }
 .la-intro { margin: 0; color: var(--theme-text-muted); max-width: 62ch; }
+@container (min-width: 760px) {
+  .la-frame { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 48px; align-items: start; }
+  .la-rail { position: sticky; top: 16px; margin: 0; padding: 24px 16px; border-radius: 12px;
+    background: color-mix(in srgb, var(--theme-text-primary) 4%, transparent); }
+  .la-logo-mark { height: 28px; margin-bottom: 16px; }
+  .la-heading { font-size: 1.35rem; }
+  .la-col { padding-top: 16px; }
+}
 .la-status { margin: 0; color: var(--theme-text-muted); }
 .la-error { margin: 0; color: var(--theme-danger); }
 
@@ -22,7 +40,6 @@
 .la-retry:focus-visible, .la-choice:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
 
 /* Summary: the logo on its preview ground, the score, the words. */
-.la { container-type: inline-size; }
 .la-summary {
   display: grid; grid-template-columns: minmax(140px, 200px) 1fr; gap: 24px; align-items: start;
   padding: 20px; background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 12px;
@@ -51,7 +68,7 @@
 .la-confidence { font-size: 0.9rem; font-style: italic; }
 
 /* Keep / change */
-.la-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.la-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
 .la-list { padding: 16px 18px; border-radius: 10px; background: color-mix(in srgb, var(--la-tone) 7%, transparent); }
 .la-list-title { margin: 0 0 8px; font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--la-tone); }
 .la-list ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
@@ -68,7 +85,8 @@
 /* Decision */
 .la-decision { display: flex; flex-direction: column; gap: 12px; }
 .la-decision-title { margin: 0; font-size: 1.15rem; }
-.la-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.la-choices { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@container (min-width: 560px) { .la-choices { grid-template-columns: repeat(3, 1fr); } }
 .la-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px; text-align: left; }
 .la-choice:disabled { cursor: default; opacity: 0.6; }
 .la-choice-recommended { border-color: var(--theme-text-primary); }
@@ -77,10 +95,8 @@
 .la-choice-body { font-size: 0.9rem; color: var(--theme-text-muted); }
 
 /* Sized by the space the host gives the widget, not the viewport. */
-@container (max-width: 640px) {
-  .la-choices { grid-template-columns: 1fr; }
-}
 @container (max-width: 460px) {
+  .la-heading { font-size: 1.4rem; }
   .la-summary { grid-template-columns: 1fr; }
   .la-art { width: 160px; }
 }

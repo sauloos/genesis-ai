@@ -55,12 +55,23 @@ function el(tag, className, text) {
 export function mount(container, widget, ctx) {
   container.classList.add('la');
   const config = widget.config || {};
-  const heading = config.heading || 'What we see in your logo';
+  const heading = config.heading || 'Your logo';
+  const eyebrow = config.eyebrow === undefined ? 'Brand journey' : String(config.eyebrow);
   const intro = config.intro || 'Before we design anything, here is our honest read of the logo you have today.';
   const base = `/api/public/logo-assessment/flow-sessions/${ctx.session?.token}/widgets/${widget.id}`;
   ctx.requireCompletion?.();
 
-  const header = () => [el('h2', 'la-heading', heading), el('p', 'la-intro', intro)];
+  // Two panes on a wide host (tinted panel with logo, eyebrow, title and intro; content beside it),
+  // one stacked column on a narrow one. The panel is built once; only the column is replaced.
+  const frame = el('div', 'la-frame');
+  const rail = el('header', 'la-rail');
+  rail.appendChild(el('div', 'la-logo-mark'));
+  if (eyebrow.trim()) rail.appendChild(el('div', 'la-eyebrow', eyebrow));
+  rail.append(el('h2', 'la-heading', heading), el('p', 'la-intro', intro));
+  const col = el('div', 'la-col');
+  frame.append(rail, col);
+  container.replaceChildren(frame);
+  const setBody = (...nodes) => col.replaceChildren(...nodes);
 
   const finish = (key) => {
     ctx.complete?.();
@@ -68,7 +79,7 @@ export function mount(container, widget, ctx) {
   };
 
   const renderWaiting = () => {
-    container.replaceChildren(...header(), el('div', 'la-spinner'),
+    setBody(el('div', 'la-spinner'),
       el('p', 'la-status', 'Reading your logo. This takes about a minute.'));
   };
 
@@ -80,7 +91,7 @@ export function mount(container, widget, ctx) {
     const skip = el('button', 'la-retry la-skip', 'Skip this step');
     skip.type = 'button';
     skip.onclick = () => finish('next');
-    container.replaceChildren(...header(), el('p', 'la-error', message), retry, skip);
+    setBody(el('p', 'la-error', message), retry, skip);
   };
 
   const renderUnviewable = () => {
@@ -88,7 +99,7 @@ export function mount(container, widget, ctx) {
     const next = el('button', 'la-retry', 'Continue');
     next.type = 'button';
     next.onclick = () => finish('next');
-    container.replaceChildren(...header(),
+    setBody(
       el('p', 'la-status', 'We can’t read this file type automatically yet, so our design team will review your logo by hand. Your directions will still take it into account.'),
       next);
   };
@@ -193,7 +204,7 @@ export function mount(container, widget, ctx) {
     buttons.forEach(b => grid.appendChild(b));
     decision.append(grid, status);
 
-    container.replaceChildren(...header(), summary, lists, criteria, decision);
+    setBody(summary, lists, criteria, decision);
   };
 
   const show = (record) => {

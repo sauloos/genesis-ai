@@ -87,7 +87,8 @@ PAGES = [
       'railNoteTitle': 'What happens next',
       'railNote': 'Genesis turns your answers into three brand directions for you to compare. It takes about '
                   '30 minutes, and we email you when they are ready.'}),
-    ('Your logo', True, 'logoAssessment', 'Logo assessment', {}),
+    ('Your logo', True, 'logoAssessment', 'Logo assessment',
+     {'eyebrow': 'Brand journey', 'heading': 'Your logo'}),
     ('Your directions', True, 'brandResults', 'Brand results', {}),
     ('Package', True, 'productOptions', 'Packages',
      {'productId': product['id'], 'heading': 'Choose your package', 'required': 'true', 'layout': 'compare',
@@ -104,8 +105,8 @@ SUPPORT = next((p for p in call('GET', '/api/products')
                 if p['name'] == SUPPORT_NAME and p.get('active') and p.get('type') == 'RECURRING'), None)
 if SUPPORT is None:
     print(f'WARNING: no active recurring product named "{SUPPORT_NAME}"; the Package page will have no support plans.')
-# The Questionnaire page has no heading: the questionnaire's own parts panel carries its title.
-HEADINGS = {'Account': 'Create your account', 'Your logo': 'Your logo',
+# The Questionnaire and Your logo pages have no heading: each widget's own panel carries its eyebrow and title.
+HEADINGS = {'Account': 'Create your account',
             'Your directions': 'Your brand directions', 'Package': 'Choose your package',
             'Payment': 'Complete your purchase'}
 
