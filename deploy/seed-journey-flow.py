@@ -83,7 +83,10 @@ PAGES = [
      {'initialTab': 'signup', 'redirectToNextParam': False, 'googleEnabled': True}),
     ('Questionnaire', True, 'questionnaire', 'Questionnaire',
      {'questionnaireId': questionnaire['id'], 'readBack': True, 'help': True, 'reviewBeforeSubmit': False,
-      'railEyebrow': 'Brand discovery', 'railTitle': 'Tell us about your brand'}),
+      'railLogo': True, 'railLogoAlt': 'Genesis', 'railTitle': 'Tell us about your brand',
+      'railNoteTitle': 'What happens next',
+      'railNote': 'Genesis turns your answers into three brand directions for you to compare. It takes about '
+                  '30 minutes, and we email you when they are ready.'}),
     ('Your logo', True, 'logoAssessment', 'Logo assessment', {}),
     ('Your directions', True, 'brandResults', 'Brand results', {}),
     ('Package', True, 'productOptions', 'Packages',
