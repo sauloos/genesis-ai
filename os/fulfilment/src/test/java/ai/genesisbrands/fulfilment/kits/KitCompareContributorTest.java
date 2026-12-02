@@ -80,6 +80,17 @@ class KitCompareContributorTest {
         return t;
     }
 
+    @Test
+    void freeItemsReadNaturally() {
+        assertEquals("100 business cards", KitCompareContributor.quantity(100, "Business card"));
+        assertEquals("1 hardcover brand book", KitCompareContributor.quantity(1, "Hardcover brand book"));
+        assertEquals("2 hardcover brand books", KitCompareContributor.quantity(2, "Hardcover brand book"));
+        assertEquals("100 A5 flyers", KitCompareContributor.quantity(100, "Flyer A5"));
+        assertEquals("50 die-cut stickers", KitCompareContributor.quantity(50, "Die-cut stickers"));
+        assertEquals("2 mailer boxes", KitCompareContributor.quantity(2, "Mailer box"));
+        assertEquals("6 social post templates (6)", KitCompareContributor.quantity(6, "Social post templates (6)"));
+    }
+
     private static StarterKitItem item(String template, String kind, int free, String sectors) {
         StarterKitItem i = new StarterKitItem();
         i.setTemplateId("t-" + template);

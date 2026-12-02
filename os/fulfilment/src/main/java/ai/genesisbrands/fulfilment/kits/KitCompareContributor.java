@@ -133,7 +133,7 @@ public class KitCompareContributor implements ProductCompareContributor {
 
     private static Cell freeCell(List<StarterKitItem> freebies, Map<String, PrintTemplate> shop) {
         List<String> names = freebies.stream()
-            .map(i -> i.getFreeQty() + " " + lower(shop.get(i.getTemplateId()).getName())).toList();
+            .map(i -> quantity(i.getFreeQty(), shop.get(i.getTemplateId()).getName())).toList();
         String sub = names.size() > 1 ? String.join(", ", names.subList(1, names.size())) : null;
         return new Cell(names.get(0), sub, (double) freebies.size(), null);
     }
@@ -143,6 +143,22 @@ public class KitCompareContributor implements ProductCompareContributor {
         String symbol = currency == null || currency.equalsIgnoreCase("usd") ? "$" : currency.toUpperCase() + " ";
         String text = cents % 100 == 0 ? symbol + (cents / 100) : symbol + String.format("%.2f", cents / 100.0);
         return new Cell(text + suffix, null, (double) cents, "money");
+    }
+
+    /**
+     * "100 business cards", "2 hardcover brand books", "100 A5 flyers", "1 framed brand print": a paper
+     * size at the end of a shop name moves to the front, and a count other than 1 takes the plural.
+     */
+    static String quantity(int qty, String name) {
+        String n = name == null ? "" : name.trim();
+        java.util.regex.Matcher size = java.util.regex.Pattern.compile("^(.+) ([AB]\\d+)$").matcher(n);
+        n = size.matches() ? size.group(2) + " " + lower(size.group(1)) : lower(n);
+        if (qty != 1 && !n.isEmpty() && !n.endsWith(")") && !n.endsWith("s")) {
+            if (n.endsWith("x") || n.endsWith("ch") || n.endsWith("sh")) n += "es";
+            else if (n.matches(".*[^aeiou]y$")) n = n.substring(0, n.length() - 1) + "ies";
+            else n += "s";
+        }
+        return qty + " " + n;
     }
 
     private static String lower(String name) {

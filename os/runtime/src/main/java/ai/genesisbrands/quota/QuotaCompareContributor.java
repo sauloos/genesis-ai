@@ -1,8 +1,10 @@
 package ai.genesisbrands.quota;
 
+import ai.genesisbrands.model.Product;
 import ai.genesisbrands.model.ProductOption;
 import ai.genesisbrands.model.SubscriptionTier;
 import ai.genesisbrands.repository.ProductOptionRepository;
+import ai.genesisbrands.repository.ProductRepository;
 import ai.genesisbrands.repository.SubscriptionTierRepository;
 import ai.genesisbrands.service.compare.ProductCompareContributor;
 import org.springframework.stereotype.Component;
@@ -26,12 +28,14 @@ public class QuotaCompareContributor implements ProductCompareContributor {
     private final SubscriptionTierRepository tiers;
     private final ProductOptionRepository options;
     private final QuotaProperties props;
+    private final ProductRepository products;
 
     public QuotaCompareContributor(SubscriptionTierRepository tiers, ProductOptionRepository options,
-                                   QuotaProperties props) {
+                                   QuotaProperties props, ProductRepository products) {
         this.tiers = tiers;
         this.options = options;
         this.props = props;
+        this.products = products;
     }
 
     @Override
@@ -115,7 +119,9 @@ public class QuotaCompareContributor implements ProductCompareContributor {
         return props.getGrantTiers().entrySet().stream()
             .filter(e -> e.getValue().equals(tierKey))
             .flatMap(e -> options.findByGrantKey(e.getKey()).stream())
-            .filter(o -> o.isActive() && recurring(o))
+            // Only plans a client can buy today: an old option in a retired product may map to the same tier.
+            .filter(o -> o.isActive() && recurring(o)
+                && products.findById(o.getProductId()).map(Product::isActive).orElse(false))
             .min(Comparator.comparingLong(ProductOption::getPriceCents));
     }
 
