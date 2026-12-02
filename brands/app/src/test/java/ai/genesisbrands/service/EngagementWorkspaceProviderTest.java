@@ -264,4 +264,98 @@ class EngagementWorkspaceProviderTest {
         assertThat(EngagementWorkspaceProvider.priceLabel(4900, "usd")).isEqualTo("$49");
         assertThat(EngagementWorkspaceProvider.priceLabel(4950, "usd")).isEqualTo("$49.50");
     }
+
+    // ---- slice 3: mission, suggestion and the look-inside preview ----
+
+    private static final String PLAYBOOK_SECRET = "PLAYBOOK-ONLY-STRATEGY-TEXT";
+
+    private DirectionOutput richDirection(String name) {
+        CopyOutput copy = new CopyOutput("e1", "Here to stay", " To feed the street ", "story", "pitch",
+            new CopyOutput.ToneGuide(List.of("Warm"), List.of(
+                new CopyOutput.ToneExample("Warm", "Come in, the kettle is on", "Dear valued customer"),
+                new CopyOutput.ToneExample("Warm", "We saved you a seat", "Your request is being processed"))),
+            null, List.of(), List.of(), null, 1);
+        var visual = new VisualIdentityOutput("e1", List.of(
+            new VisualIdentityOutput.ColorSwatch("Ink", "#112233", "primary", "x"),
+            new VisualIdentityOutput.ColorSwatch("Sand", "#AABBCC", "neutral", "x")),
+            new VisualIdentityOutput.Typography("Fraunces", "Inter", "p"), null, null, null, null, null, 1);
+        var playbook = new ai.genesisbrands.agent.playbook.PlaybookOutput("e1", PLAYBOOK_SECRET, PLAYBOOK_SECRET,
+            PLAYBOOK_SECRET, PLAYBOOK_SECRET, PLAYBOOK_SECRET, List.of(PLAYBOOK_SECRET), PLAYBOOK_SECRET, 1);
+        var family = new ai.genesisbrands.agent.logo.LogoFamily("horizontal", List.of(
+            new ai.genesisbrands.agent.logo.LogoFamily.Version("horizontal", java.util.Map.of(
+                "full", "/api/assets/full.png", "reversed", "/api/assets/rev.png"))));
+        return new DirectionOutput(name, null, copy, visual, null, playbook, null, name.toLowerCase() + ".pdf", null, family);
+    }
+
+    @Test
+    void lockedDirectionPreviewHasMissionRolesVoiceButNoFileUrlsAndNoPlaybookText() throws Exception {
+        Engagement e = engagement(Engagement.Status.DONE, "u1", richDirection("EVOLVED"));
+        e.setPaymentStatus(Engagement.PaymentStatus.NONE);
+        when(repo.findAllByClientUserIdOrderByCreatedAtDesc("u1")).thenReturn(List.of(e));
+
+        ClientWorkItem.Variant v = provider.listMine("u1").get(0).variants().get(0);
+
+        assertThat(v.locked()).isTrue();
+        assertThat(v.decision().mission()).isEqualTo("To feed the street");
+        ClientWorkItem.Preview p = v.preview();
+        assertThat(p.purpose()).isEqualTo("To feed the street");
+        assertThat(p.colourRoles()).extracting(ClientWorkItem.ColourRole::role).containsExactly("Primary", "Neutral");
+        assertThat(p.voiceSay()).containsExactly("Come in, the kettle is on", "We saved you a seat");
+        assertThat(p.voiceNever()).containsExactly("Dear valued customer", "Your request is being processed");
+        assertThat(p.logoVersions()).hasSize(1);
+        assertThat(p.logoVersions().get(0).fullUrl()).isNull();
+        assertThat(p.logoVersions().get(0).reversedUrl()).isNull();
+        assertThat(p.applications()).extracting(ClientWorkItem.Application::kind).containsExactly("card", "banner", "signature");
+        assertThat(v.assets()).isEmpty();
+        assertThat(v.identity()).isNull();
+        String json = mapper.findAndRegisterModules().writeValueAsString(v);
+        assertThat(json).doesNotContain(PLAYBOOK_SECRET).doesNotContain("/api/assets/");
+    }
+
+    @Test
+    void ownedDirectionPreviewLinksTheLogoFilesStillWithoutPlaybookText() throws Exception {
+        Engagement e = engagement(Engagement.Status.DONE, "u1", richDirection("EVOLVED"));
+        e.setPaymentStatus(Engagement.PaymentStatus.PAID);
+        when(repo.findAllByClientUserIdOrderByCreatedAtDesc("u1")).thenReturn(List.of(e));
+
+        ClientWorkItem.Variant v = provider.listMine("u1").get(0).variants().get(0);
+
+        assertThat(v.locked()).isFalse();
+        assertThat(v.preview().logoVersions().get(0).fullUrl()).isEqualTo("/api/assets/full.png");
+        assertThat(v.preview().logoVersions().get(0).reversedUrl()).isEqualTo("/api/assets/rev.png");
+        assertThat(mapper.findAndRegisterModules().writeValueAsString(v.preview())).doesNotContain(PLAYBOOK_SECRET);
+    }
+
+    @Test
+    void theSuggestionIsTheConfiguredDirectionWithTheStoredReasonOnlyOnThatDirection() throws Exception {
+        ReflectionTestUtils.setField(provider, "suggestedDirection", "evolved");
+        Engagement e = engagement(Engagement.Status.DONE, "u1", richDirection("ANCHORED"), richDirection("EVOLVED"));
+        e.setSuggestionReason(" You said GPs should recommend you. ");
+        when(repo.findAllByClientUserIdOrderByCreatedAtDesc("u1")).thenReturn(List.of(e));
+
+        List<ClientWorkItem.Variant> vs = provider.listMine("u1").get(0).variants();
+
+        assertThat(vs.get(0).decision().suggested()).isFalse();
+        assertThat(vs.get(0).decision().suggestionReason()).isNull();
+        assertThat(vs.get(1).decision().suggested()).isTrue();
+        assertThat(vs.get(1).decision().suggestionReason()).isEqualTo("You said GPs should recommend you.");
+    }
+
+    @Test
+    void noStoredReasonMeansTheSuggestionHasNoReasonLine() throws Exception {
+        ReflectionTestUtils.setField(provider, "suggestedDirection", "evolved");
+        Engagement e = engagement(Engagement.Status.DONE, "u1", richDirection("EVOLVED"));
+        when(repo.findAllByClientUserIdOrderByCreatedAtDesc("u1")).thenReturn(List.of(e));
+        ClientWorkItem.Decision d = provider.listMine("u1").get(0).variants().get(0).decision();
+        assertThat(d.suggested()).isTrue();
+        assertThat(d.suggestionReason()).isNull();
+    }
+
+    @Test
+    void aBlankSuggestedDirectionTurnsTheSuggestionOff() throws Exception {
+        ReflectionTestUtils.setField(provider, "suggestedDirection", "");
+        Engagement e = engagement(Engagement.Status.DONE, "u1", richDirection("EVOLVED"));
+        when(repo.findAllByClientUserIdOrderByCreatedAtDesc("u1")).thenReturn(List.of(e));
+        assertThat(provider.listMine("u1").get(0).variants().get(0).decision().suggested()).isFalse();
+    }
 }

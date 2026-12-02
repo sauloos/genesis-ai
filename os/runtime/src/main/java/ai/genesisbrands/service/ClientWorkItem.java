@@ -124,6 +124,8 @@ public record ClientWorkItem(
      *                 tenant has none (the dashboard then falls back to its own unlock link)
      * @param identity the variant's identity facts (colours, type, voice) the brand kit shows as
      *                 their own items, or null when the tenant has none
+     * @param preview  the client-safe "look inside" block, present whether or not the variant is
+     *                 owned; it never carries a file URL for a locked variant. Null when the tenant has none
      */
     public record Variant(
         String key,
@@ -133,11 +135,16 @@ public record ClientWorkItem(
         Decision decision,
         boolean locked,
         Offer offer,
-        Identity identity
+        Identity identity,
+        Preview preview
     ) {
         public Variant(String key, boolean chosen, List<Asset> assets, List<VersionRef> versions,
+                       Decision decision, boolean locked, Offer offer, Identity identity) {
+            this(key, chosen, assets, versions, decision, locked, offer, identity, null);
+        }
+        public Variant(String key, boolean chosen, List<Asset> assets, List<VersionRef> versions,
                        Decision decision, boolean locked, Offer offer) {
-            this(key, chosen, assets, versions, decision, locked, offer, null);
+            this(key, chosen, assets, versions, decision, locked, offer, null, null);
         }
         public Variant(String key, boolean chosen, List<Asset> assets, List<VersionRef> versions,
                        Decision decision, boolean locked) {
@@ -150,6 +157,38 @@ public record ClientWorkItem(
             this(key, chosen, assets, versions, decision, false);
         }
     }
+
+    /**
+     * What "look inside" shows of one variant before (or without) buying it. Client-safe by
+     * construction: the tenant fills it from the deliverables the client is shown anyway (words,
+     * colours, voice), never from internal working documents, and a locked variant carries no
+     * file URL at all.
+     *
+     * @param purpose       the variant's mission in the client's own terms, or null
+     * @param logoVersions  the logo's versions; {@code fullUrl}/{@code reversedUrl} only when owned
+     * @param colourRoles   each colour with what it is for
+     * @param voiceSay      example lines the brand says
+     * @param voiceNever    example lines the brand never says
+     * @param applications  where the brand is shown in use (card, banner, signature)
+     */
+    public record Preview(String purpose, List<PreviewLogo> logoVersions, List<ColourRole> colourRoles,
+                          List<String> voiceSay, List<String> voiceNever, List<Application> applications) {
+        public Preview {
+            logoVersions = logoVersions == null ? List.of() : List.copyOf(logoVersions);
+            colourRoles = colourRoles == null ? List.of() : List.copyOf(colourRoles);
+            voiceSay = voiceSay == null ? List.of() : List.copyOf(voiceSay);
+            voiceNever = voiceNever == null ? List.of() : List.copyOf(voiceNever);
+            applications = applications == null ? List.of() : List.copyOf(applications);
+        }
+    }
+
+    /** One logo version in a preview; the URLs are plain session-authorised GETs, null when locked. */
+    public record PreviewLogo(String key, String label, String note, String fullUrl, String reversedUrl) {}
+
+    public record ColourRole(String name, String hex, String role) {}
+
+    /** One place the brand is shown in use; {@code imageUrl} null means the widget draws an illustration. */
+    public record Application(String kind, String label, String imageUrl) {}
 
     /**
      * A variant's identity as facts, not files: what the brand kit shows as the Colours, Typography
@@ -261,6 +300,9 @@ public record ClientWorkItem(
      * @param keeps        what this variant keeps from today
      * @param letsGo       what it deliberately lets go of
      * @param previewUrl   cover image, a plain GET the client's session authorises
+     * @param mission      the variant's mission statement, or null
+     * @param suggested    the tenant suggests this variant to the client
+     * @param suggestionReason one plain line, drawn from the client's own answers, on why; null when there is none
      */
     public record Decision(
         String label,
@@ -274,8 +316,19 @@ public record ClientWorkItem(
         List<String> letsGo,
         String bet,
         String risk,
-        String previewUrl
-    ) {}
+        String previewUrl,
+        String mission,
+        boolean suggested,
+        String suggestionReason
+    ) {
+        /** The twelve-field shape from before mission and suggestion. */
+        public Decision(String label, String descriptor, String tagline, String headlineFont, String summary,
+                        String personality, List<String> palette, List<String> keeps, List<String> letsGo,
+                        String bet, String risk, String previewUrl) {
+            this(label, descriptor, tagline, headlineFont, summary, personality, palette, keeps, letsGo, bet, risk,
+                previewUrl, null, false, null);
+        }
+    }
 
     /**
      * @param downloadUrl the dashboard downloads by navigating to it, so it must be a plain

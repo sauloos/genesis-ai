@@ -3,48 +3,32 @@
  * choose one. Data comes from the generic client workspace; the choice goes through the core
  * choose endpoint, so nothing here knows what a variant is for a given tenant.
  *
- * Layout: three columns with aligned rows on wide screens; a swipeable carousel with a segmented
- * control below 1000px, plus a sticky action bar on phones.
+ * Views (one at a time, same container): the cards (three columns with aligned rows on wide screens,
+ * a swipeable carousel below 1000px), "Look inside" (inside.js) and "Compare" (compare.js).
+ *
+ * Config: heading, intro, mode, panelTitle, workItemId, afterChooseUrl and
+ * - reveal: a "ready" eyebrow with how long it took; the cards fade in on the first view only
+ * - compare: a link to the side-by-side view
+ * - allowLater: "Decide later" (page mode ends with outcome `later`; inline folds into a reminder)
+ * - previewOnly (default on): a directions the client has not unlocked carries a Preview tag and a
+ *   watermark, and nothing downloadable is shown for it
+ * - lookInside: the in-widget Look inside view (off: the page viewer / cover dialog)
  *
  * Modes (config.mode):
- * - page (default): a flow step; blocks the page until a variant is chosen, then advances.
- * - inline: a section on a page such as Home. Shows only while nothing is chosen and there is
- *   something to choose between; "Decide later" folds it into a one-line reminder for the session.
- *   ?choose=1 in the URL unfolds it. It also answers the bus topic 'direction.choose' by opening
- *   the chooser (mode panel) in the host drawer, and announces 'variants.ready' { switchable }.
+ * - page (default): a flow step; blocks the page until a variant is chosen, then advances. It emits
+ *   the bus topic 'variant.chosen' so a host widget can show its own "pick saved" landing.
+ * - inline: a section on a page such as Home. Shows while nothing is chosen, and afterwards as a
+ *   shelf when the client owns only some directions (the rest locked with their offer). "Decide later"
+ *   folds it into a reminder for the session; ?choose=1 unfolds it. It answers the bus topic
+ *   'direction.choose' by opening the chooser (mode panel) in the host drawer.
  * - panel: inside that drawer; choosing or switching reloads the page (Undo after a switch).
  */
 import { chooseVariant, showPendingUndo } from './switch.js';
+import { el, text, fontOf, isHex, loadFonts, reducedMotion } from './parts.js';
+import { simulateItem } from './sim.js';
 
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
-
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-const text = v => (typeof v === 'string' ? v.trim() : '');
-
-// The tagline is set in the variant's own headline font. The name comes from model output, so
-// only plain family names are accepted.
-function fontOf(d) {
-  const name = text(d.headlineFont);
-  return /^[A-Za-z0-9 ]{2,40}$/.test(name) ? name : '';
-}
-
-function loadFonts(names) {
-  const unique = [...new Set(names.filter(Boolean))];
-  if (!unique.length) return;
-  const href = 'https://fonts.googleapis.com/css2?'
-    + unique.map(n => 'family=' + encodeURIComponent(n).replace(/%20/g, '+')).join('&') + '&display=swap';
-  if ([...document.head.querySelectorAll('link[rel=stylesheet]')].some(l => l.href === href)) return;
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = href;
-  document.head.appendChild(link);
-}
+const UPGRADE_URL = '/live/subscribe';
 
 function bullets(label, items) {
   const list = (Array.isArray(items) ? items : []).map(text).filter(Boolean).slice(0, 3);
@@ -68,11 +52,22 @@ export function mount(container, widget, ctx) {
   const config = widget.config || {};
   let lastSwitchable = false;
   let lastOpen = false;
+  let firstView = true;       // the staggered reveal runs once
+  let view = 'cards';
+  let insideIndex = 0;
   const heading = config.heading || 'Your brand directions are ready';
   const intro = config.intro || 'Three ways to be you. Compare them, look inside, then choose the one that feels right.';
   const mode = ['inline', 'panel'].includes(config.mode) ? config.mode : 'page';
+  const flag = (key, fallback) => (config[key] === undefined || config[key] === null || config[key] === '' ? fallback : config[key] !== false && config[key] !== 'false');
+  const allowLater = flag('allowLater', mode === 'inline');
+  const canCompare = flag('compare', true);
+  const canLookInside = flag('lookInside', true);
+  const previewOnly = flag('previewOnly', true);
   if (mode === 'page') ctx.requireCompletion?.();
   if (mode === 'inline') showPendingUndo();
+
+  const isPhone = () => (container.clientWidth || window.innerWidth) < 700;
+  const isPreview = (v) => previewOnly && !!v.locked;
 
   const status = (message, isError) => {
     container.innerHTML = '';
@@ -84,10 +79,32 @@ export function mount(container, widget, ctx) {
     return (v && v.decision && v.decision.label) || key;
   };
 
+  // What can be chosen. Before payment every direction stays choosable and can be re-picked; once
+  // paid and one is chosen, only the ones the client owns (unbought ones keep their offer).
+  const choosable = (item) => {
+    const withDecision = (item.variants || []).filter(v => v.decision);
+    if (!item.unlocked) return withDecision;
+    return withDecision.some(v => v.chosen) ? withDecision.filter(v => !v.locked) : withDecision;
+  };
+
   const choose = async (item, variant, controls, errorEl, dialog) => {
+    const d = variant.decision || {};
+    const announce = () => {
+      (item.variants || []).forEach(v => { v.chosen = v.key === variant.key; });
+      ctx.bus?.emit('variant.chosen', {
+        itemId: item.id, key: variant.key, label: d.label || variant.key,
+        tagline: text(d.tagline), palette: (d.palette || []).filter(isHex), font: fontOf(d),
+        previewUrl: d.previewUrl || null,
+      });
+    };
     if (ctx.simulate) {
       if (dialog && dialog.open) dialog.close();
+      if (mode === 'inline') {
+        inline(simulateItem({ paid: true, essential: true, chosen: variant.key }));
+        return;
+      }
       if (mode !== 'page') return;
+      announce();
       ctx.complete?.();
       ctx.onOutcome?.('next');
       return;
@@ -116,6 +133,7 @@ export function mount(container, widget, ctx) {
         { method: 'POST', headers: HEADERS });
       if (!res.ok) throw new Error('choose failed');
       if (dialog && dialog.open) dialog.close();
+      announce();
       ctx.complete?.();
       ctx.onOutcome?.('next');
     } catch (e) {
@@ -124,32 +142,31 @@ export function mount(container, widget, ctx) {
     }
   };
 
-  // One native <dialog> does both jobs: look inside, and confirm. Focus is trapped and Escape closes it.
-  const openDialog = async (item, variant, mode, controls, pageError) => {
+  // One native <dialog> does both jobs: the fallback look, and confirm (a bottom sheet on phones).
+  const openDialog = async (item, variant, dialogMode, controls) => {
     const d = variant.decision || {};
     const name = d.label || variant.key;
-    // "Look inside" opens the page viewer (documentPreview). When previews are off or fail, the
-    // single cover image below is the fallback, so the chooser always keeps working.
-    if (mode === 'look') {
+    if (dialogMode === 'look') {
+      if (canLookInside) { openInside(item, Math.max(0, choosable(item).findIndex(v => v.key === variant.key))); return; }
+      // The page viewer (documentPreview); when previews are off or fail, the cover image below is the fallback.
       try {
         const viewer = await import('/widgets/documentPreview/viewer.js');
-        // A direction the client owns opens in full; its brand book PDF is then downloadable too.
         const book = variant.locked ? null : (variant.assets || []).find(a => a.kind === 'document' && a.downloadUrl);
         await viewer.openDocumentPreview({
           workItemId: item.id, variantKey: variant.key,
           downloadUrl: book ? book.downloadUrl : undefined,
           downloadLabel: book ? 'Download PDF' : undefined,
           chooseLabel: `Choose ${name}`,
-          onChoose: () => openDialog(item, variant, 'confirm', controls, pageError),
+          onChoose: () => openDialog(item, variant, 'confirm', controls),
         });
         return;
       } catch (e) { /* fall through to the cover dialog */ }
     }
-    const dialog = el('dialog', 'vc-dialog');
+    const dialog = el('dialog', 'vc-dialog' + (dialogMode === 'confirm' ? ' vc-confirm' : ''));
     const titleId = `vc-title-${Math.random().toString(36).slice(2, 8)}`;
     dialog.setAttribute('aria-labelledby', titleId);
     const head = el('div', 'vc-dialog-head');
-    const title = el('h3', 'vc-dialog-title', mode === 'confirm' ? `Choose ${name}?` : `${name} · look inside`);
+    const title = el('h3', 'vc-dialog-title', dialogMode === 'confirm' ? `Choose ${name}?` : `${name} · look inside`);
     title.id = titleId;
     const closeBtn = el('button', 'vc-btn vc-btn-quiet', 'Close');
     closeBtn.type = 'button';
@@ -157,21 +174,30 @@ export function mount(container, widget, ctx) {
     head.append(title, closeBtn);
     dialog.appendChild(head);
 
-    if (mode === 'confirm') {
+    if (dialogMode === 'confirm') {
       const current = (item.variants || []).find(v => v.chosen);
-      const onePackage = !current && (item.variants || []).every(v => v.locked);
-      let message;
-      if (current) {
-        message = `Your brand kit, your Consultant and everything we make from now on will follow ${name} ` +
-          `instead of ${labelOf(item, current.key)}. Nothing is deleted, and you can switch back at any time.`;
-      } else if (onePackage) {
-        message = `Your package includes one direction, so ${name} becomes your brand. ` +
-          'Everything we build next follows it. To switch later you would need the full package.';
+      const onePackage = !current && item.unlocked && (item.variants || []).every(v => v.locked);
+      if (!item.unlocked) {
+        // Before payment: the pick is a saved preference, not a purchase.
+        const list = el('ul', 'vc-dialog-points');
+        ['Your pick is saved.', 'A package comes next. Nothing is charged yet.',
+          'The other two stay visible, so you can still look at them.',
+          'You can change your pick until you pay.'].forEach(t => list.appendChild(el('li', '', t)));
+        dialog.appendChild(list);
       } else {
-        message = `Everything we build next, from your brand book to your assets, follows the ${name} direction. ` +
-          'You can switch to another of your directions later.';
+        let message;
+        if (current) {
+          message = `Your brand kit, your Consultant and everything we make from now on will follow ${name} ` +
+            `instead of ${labelOf(item, current.key)}. Nothing is deleted, and you can switch back at any time.`;
+        } else if (onePackage) {
+          message = `Your package includes one direction, so ${name} becomes your brand. ` +
+            'Everything we build next follows it. To switch later you would need the full package.';
+        } else {
+          message = `Everything we build next, from your brand book to your assets, follows the ${name} direction. ` +
+            'You can switch to another of your directions later.';
+        }
+        dialog.appendChild(el('p', 'vc-dialog-text', message));
       }
-      dialog.appendChild(el('p', 'vc-dialog-text', message));
     } else {
       if (d.previewUrl) {
         const img = el('img', 'vc-dialog-img');
@@ -185,14 +211,14 @@ export function mount(container, widget, ctx) {
     const dialogError = el('div', 'vc-error vc-dialog-error');
     dialogError.setAttribute('role', 'alert');
     const actions = el('div', 'vc-dialog-actions');
-    const back = el('button', 'vc-btn', mode === 'confirm' ? 'Keep looking' : 'Back to directions');
+    const back = el('button', 'vc-btn', dialogMode === 'confirm' ? 'Keep looking' : 'Back to directions');
     back.type = 'button';
     back.onclick = () => dialog.close();
-    const go = el('button', 'vc-btn vc-btn-primary', mode === 'confirm' ? `Yes, choose ${name}` : `Choose ${name}`);
+    const go = el('button', 'vc-btn vc-btn-primary', dialogMode === 'confirm' ? `Yes, choose ${name}` : `Choose ${name}`);
     go.type = 'button';
     go.onclick = () => {
-      if (mode === 'confirm') choose(item, variant, [go, back, ...controls], dialogError, dialog);
-      else { dialog.close(); openDialog(item, variant, 'confirm', controls, pageError); }
+      if (dialogMode === 'confirm') choose(item, variant, [go, back, ...controls], dialogError, dialog);
+      else { dialog.close(); openDialog(item, variant, 'confirm', controls); }
     };
     actions.append(back, go);
     dialog.append(dialogError, actions);
@@ -201,17 +227,75 @@ export function mount(container, widget, ctx) {
     dialog.showModal();
   };
 
-  // What can be chosen: every direction until one is chosen; after that only the ones the client
-  // owns (unbought ones stay in the brand kit with their offer).
-  const choosable = (item) => {
-    const withDecision = (item.variants || []).filter(v => v.decision);
-    return withDecision.some(v => v.chosen) ? withDecision.filter(v => !v.locked) : withDecision;
+  // ---- views --------------------------------------------------------------------------------
+
+  const openInside = async (item, index) => {
+    view = 'inside';
+    insideIndex = index;
+    await showView(item);
+    container.scrollIntoView?.({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  };
+
+  const openCompare = async (item) => {
+    view = 'compare';
+    await showView(item);
+    container.scrollIntoView?.({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  };
+
+  const backToCards = (item) => { view = 'cards'; render(item); };
+
+  const showView = async (item) => {
+    if (view === 'cards') { render(item); return; }
+    const variants = choosable(item);
+    container.innerHTML = '';
+    container.classList.add('vc-viewing');
+    loadFonts(variants.map(v => fontOf(v.decision)));
+    const host = el('div', 'vc-view');
+    container.appendChild(host);
+    const confirm = (v) => openDialog(item, v, 'confirm', []);
+    try {
+      if (view === 'inside') {
+        const { renderInside } = await import('./inside.js');
+        const draw = () => renderInside(host, {
+          variants, index: insideIndex, title: '', compare: canCompare && variants.length > 1, preview: isPreview,
+          isPhone,
+          on: {
+            back: () => backToCards(item), compare: () => openCompare(item), choose: confirm,
+            pick: (i) => { insideIndex = i; draw(); },
+          },
+        });
+        draw();
+      } else {
+        const { renderCompare } = await import('./compare.js');
+        renderCompare(host, {
+          variants,
+          on: {
+            back: () => backToCards(item), choose: confirm,
+            look: (i) => (canLookInside ? openInside(item, i) : openDialog(item, variants[i], 'look', [])),
+          },
+        });
+      }
+    } catch (e) {
+      view = 'cards';
+      render(item);
+    }
+  };
+
+  const minutesTaken = (item) => {
+    const start = item.progress && item.progress.startedAt ? Date.parse(item.progress.startedAt) : NaN;
+    const end = item.completedAt ? Date.parse(item.completedAt) : NaN;
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return 0;
+    const m = Math.round((end - start) / 60000);
+    return m >= 1 && m <= 600 ? m : 0;
   };
 
   const render = (item) => {
     const variants = choosable(item);
     container.innerHTML = '';
+    container.classList.remove('vc-viewing');
     loadFonts(variants.map(v => fontOf(v.decision)));
+    const reveal = firstView && !reducedMotion();
+    firstView = false;
 
     const pageError = el('div', 'vc-error vc-page-error');
     pageError.setAttribute('role', 'alert');
@@ -235,13 +319,16 @@ export function mount(container, widget, ctx) {
     variants.forEach((variant, index) => {
       const d = variant.decision;
       const name = d.label || variant.key;
+      const preview = isPreview(variant);
       const card = el('article', 'vc-card');
       card.dataset.key = variant.key;
       card.dataset.item = item.id;
-      card.classList.add('vc-card-enter');
-      card.style.setProperty('--vc-delay', `${index * 80}ms`);
+      if (reveal) {
+        card.classList.add('vc-card-enter');
+        card.style.setProperty('--vc-delay', `${index * 80}ms`);
+      }
 
-      const cover = el('button', 'vc-row vc-cover');
+      const cover = el('button', 'vc-row vc-cover' + (preview ? ' vc-watermark' : ''));
       cover.type = 'button';
       cover.setAttribute('aria-label', `Look inside ${name}`);
       if (d.previewUrl) {
@@ -251,12 +338,14 @@ export function mount(container, widget, ctx) {
         img.loading = 'lazy';
         cover.appendChild(img);
       }
+      if (preview) cover.appendChild(el('span', 'vc-pill vc-cover-tag', 'Preview'));
       cover.appendChild(el('span', 'vc-cover-cue', 'Look inside'));
-      cover.onclick = () => openDialog(item, variant, 'look', controls, pageError);
+      cover.onclick = () => openDialog(item, variant, 'look', controls);
 
       const nameRow = el('div', 'vc-row vc-name');
-      // Logo thumbnail — the logo asset's previewUrl (image) or inlineSvg (SVG-method logos).
-      const logoAsset = (variant.assets || []).find(a => a.kind === 'image');
+      // Logo thumbnail — the logo asset's previewUrl (image) or inlineSvg (SVG-method logos). Only for
+      // a direction the client owns; a locked one shows the watermarked cover alone.
+      const logoAsset = preview ? null : (variant.assets || []).find(a => a.kind === 'image');
       if (logoAsset && (logoAsset.previewUrl || logoAsset.inlineSvg)) {
         const thumb = el('span', 'vc-logo-thumb');
         if (logoAsset.previewUrl) {
@@ -273,6 +362,7 @@ export function mount(container, widget, ctx) {
       }
       nameRow.appendChild(el('span', '', name));
       if (variant.chosen) nameRow.appendChild(el('span', 'vc-badge', 'Your direction'));
+      else if (d.suggested) nameRow.appendChild(el('span', 'vc-badge vc-badge-soft', 'Our suggestion'));
       const descriptor = el('div', 'vc-row vc-descriptor', d.descriptor || '');
 
       const taglineRow = el('div', 'vc-row vc-tagline');
@@ -284,7 +374,7 @@ export function mount(container, widget, ctx) {
       }
 
       const paletteRow = el('div', 'vc-row vc-palette');
-      const colours = (d.palette || []).filter(h => /^#[0-9a-fA-F]{6}$/.test(h || '')).slice(0, 5);
+      const colours = (d.palette || []).filter(isHex).slice(0, 5);
       if (colours.length) {
         paletteRow.setAttribute('role', 'img');
         paletteRow.setAttribute('aria-label', `${name} colour palette`);
@@ -296,10 +386,10 @@ export function mount(container, widget, ctx) {
       const lookBtn = el('button', 'vc-btn', 'Look inside');
       lookBtn.type = 'button';
       lookBtn.setAttribute('aria-label', `Look inside ${name}`);
-      lookBtn.onclick = () => openDialog(item, variant, 'look', controls, pageError);
+      lookBtn.onclick = () => openDialog(item, variant, 'look', controls);
       const chooseBtn = el('button', 'vc-btn vc-btn-primary', `Choose ${name}`);
       chooseBtn.type = 'button';
-      chooseBtn.onclick = () => openDialog(item, variant, 'confirm', controls, pageError);
+      chooseBtn.onclick = () => openDialog(item, variant, 'confirm', controls);
       controls.push(lookBtn, chooseBtn, cover);
       actions.append(lookBtn, chooseBtn);
 
@@ -332,8 +422,8 @@ export function mount(container, widget, ctx) {
       const v = variants[i];
       const name = v.decision.label || v.key;
       barChoose.textContent = `Choose ${name}`;
-      barLook.onclick = () => openDialog(item, v, 'look', controls, pageError);
-      barChoose.onclick = () => openDialog(item, v, 'confirm', controls, pageError);
+      barLook.onclick = () => openDialog(item, v, 'look', controls);
+      barChoose.onclick = () => openDialog(item, v, 'confirm', controls);
     };
     setActive(active);
 
@@ -354,39 +444,116 @@ export function mount(container, widget, ctx) {
     }, { passive: true });
     if (active > 0) requestAnimationFrame(() => cards[active].card.scrollIntoView({ inline: 'center', block: 'nearest' }));
 
-    const top = [el(mode === 'panel' ? 'p' : 'h2', mode === 'panel' ? 'vc-intro' : 'vc-heading', mode === 'panel' ? '' : heading)];
-    if (mode !== 'panel') top.push(el('p', 'vc-intro', intro));
-    container.append(...top.filter(n => n.textContent), ribbon, segmented, pageError, grid, bar);
-    if (mode === 'page') {
-      container.appendChild(el('div', 'vc-note', 'Your progress is saved — you can come back later and pick up where you left off.'));
-    } else if (mode === 'inline') {
+    const top = [];
+    if (flag('reveal', false) && mode !== 'panel') {
+      const eyebrow = el('p', 'vc-eyebrow');
+      const mark = el('span', 'vc-done', '✓');
+      mark.setAttribute('aria-hidden', 'true');
+      const minutes = minutesTaken(item);
+      eyebrow.append(mark, el('span', '', minutes ? `Ready. It took ${minutes} minute${minutes === 1 ? '' : 's'}.` : 'Ready.'));
+      top.push(eyebrow);
+    }
+    if (mode !== 'panel') top.push(el('h2', 'vc-heading', heading), el('p', 'vc-intro', intro));
+
+    // "Our suggestion": a plain card above the directions, with a reason only when we have one.
+    const suggested = variants.find(v => v.decision.suggested);
+    let suggestion = null;
+    if (suggested && variants.length > 1) {
+      suggestion = el('div', 'vc-suggest');
+      const sname = suggested.decision.label || suggested.key;
+      suggestion.appendChild(el('span', 'vc-suggest-label', 'Our suggestion'));
+      suggestion.appendChild(el('b', 'vc-suggest-name', sname));
+      const reason = text(suggested.decision.suggestionReason);
+      if (reason) suggestion.appendChild(el('span', 'vc-suggest-reason', reason));
+    }
+
+    let compareLink = null;
+    if (canCompare && variants.length > 1) {
+      compareLink = el('button', 'vc-link vc-compare-link', 'Compare them side by side');
+      compareLink.type = 'button';
+      compareLink.onclick = () => openCompare(item);
+    }
+
+    container.append(...top, ...(suggestion ? [suggestion] : []), ribbon, segmented, pageError, grid, bar);
+    if (compareLink) container.insertBefore(compareLink, grid);
+
+    if (allowLater && mode !== 'panel') {
       const later = el('button', 'vc-btn vc-btn-quiet vc-later', 'Decide later');
       later.type = 'button';
       later.onclick = () => {
-        try { sessionStorage.setItem(laterKey(item), '1'); } catch (_) { /* no storage: fold for now only */ }
-        renderReminder(item);
+        if (mode === 'inline') {
+          try { sessionStorage.setItem(laterKey(item), '1'); } catch (_) { /* no storage: fold for now only */ }
+          renderReminder(item);
+        } else {
+          ctx.onOutcome?.('later');
+        }
       };
       container.appendChild(later);
+    }
+    if (mode === 'page') {
+      container.appendChild(el('div', 'vc-note', 'Your progress is saved. You can come back later and pick up where you left off.'));
     }
   };
 
   const laterKey = (item) => `vc-later:${item.id}`;
 
-  // "Decide later": a one-line reminder that unfolds the chooser again.
+  // "Decide later": a folded card that unfolds the chooser again.
   const renderReminder = (item) => {
     container.innerHTML = '';
     container.classList.add('vc-folded');
+    const n = choosable(item).length;
     const row = el('div', 'vc-reminder');
-    row.appendChild(el('span', 'vc-reminder-text', `Your ${choosable(item).length} brand directions are waiting for your pick.`));
-    const open = el('button', 'vc-btn vc-btn-primary', 'Pick now');
+    const words = el('div', 'vc-reminder-words');
+    words.append(el('span', 'vc-reminder-text', `Your ${n === 3 ? 'three' : n} directions are ready`),
+      el('span', 'vc-reminder-sub', 'They will wait for you. Look again whenever you like.'));
+    const open = el('button', 'vc-btn vc-btn-primary', 'Choose my brand');
     open.type = 'button';
     open.onclick = () => {
       try { sessionStorage.removeItem(laterKey(item)); } catch (_) { /* ignore */ }
       container.classList.remove('vc-folded');
+      view = 'cards';
       render(item);
     };
-    row.appendChild(open);
+    row.append(words, open);
     container.appendChild(row);
+  };
+
+  // A paid client who owns one direction: theirs on top, the others as locked previews with the offer.
+  const renderShelf = (item) => {
+    container.innerHTML = '';
+    container.classList.remove('vc-folded', 'vc-viewing');
+    const all = (item.variants || []).filter(v => v.decision);
+    loadFonts(all.map(v => fontOf(v.decision)));
+    const mine = all.find(v => v.chosen);
+    const others = all.filter(v => v !== mine);
+    const offer = (others.find(v => v.offer && v.offer.url) || {}).offer;
+    const url = (offer && offer.url) || UPGRADE_URL;
+    container.appendChild(el('h2', 'vc-heading', config.heading || 'Your direction'));
+    const row = el('div', 'vc-shelf');
+    const tile = (v, theirs) => {
+      const d = v.decision;
+      const t = el('article', 'vc-shelf-card' + (theirs ? ' vc-shelf-mine' : ' vc-shelf-locked'));
+      const art = el('div', 'vc-shelf-art' + (theirs ? '' : ' vc-watermark'));
+      if (d.previewUrl) {
+        const img = el('img');
+        img.src = d.previewUrl;
+        img.alt = `${d.label || v.key} cover`;
+        img.loading = 'lazy';
+        art.appendChild(img);
+      }
+      if (!theirs) art.appendChild(el('span', 'vc-pill vc-cover-tag', 'Preview'));
+      t.append(art, el('b', 'vc-shelf-name', d.label || v.key),
+        el('span', 'vc-shelf-sub', theirs ? 'Your direction' : 'Locked preview'));
+      return t;
+    };
+    if (mine) row.appendChild(tile(mine, true));
+    others.forEach(v => row.appendChild(tile(v, false)));
+    container.appendChild(row);
+    if (others.length) {
+      const up = el('a', 'vc-btn vc-btn-primary vc-shelf-cta', 'Keep all three with Professional');
+      up.href = url;
+      container.appendChild(up);
+    }
   };
 
   // The drawer chooser: mounted by an inline instance when someone asks to choose or switch.
@@ -422,12 +589,15 @@ export function mount(container, widget, ctx) {
     render(item);
   };
 
-  // Inline: visible only while a choice is open; otherwise an invisible bus listener.
+  // Inline: visible while a choice is open, or as a shelf when only some directions are owned;
+  // otherwise an invisible bus listener.
   const inline = (item) => {
     const options = item ? choosable(item) : [];
     const chosen = !!item && (item.variants || []).some(v => v.chosen);
     const switchable = chosen && options.length > 1;
+    const lockedOthers = !!item && item.unlocked && chosen && (item.variants || []).some(v => v.decision && v.locked);
     ctx.bus?.emit('variants.ready', { switchable, open: !!item && !chosen && options.length > 1 });
+    if (lockedOthers) { renderShelf(item); container.hidden = false; return; }
     if (!item || chosen || options.length < 2) {
       container.innerHTML = '';
       container.hidden = true;
@@ -464,75 +634,9 @@ export function mount(container, widget, ctx) {
     ctx.bus?.emit('variants.ready', { switchable: true, open: true });
   }
   if (ctx.simulate) {
-    render({
-      id: 'simulate',
-      title: 'Sample Brand',
-      unlocked: true,
-      inProgress: false,
-      statusNote: null,
-      variants: [
-        {
-          key: 'anchored',
-          chosen: false,
-          assets: [],
-          versions: [],
-          locked: false,
-          decision: {
-            label: 'Anchored',
-            descriptor: 'Builds on who you are today',
-            tagline: 'Trusted. Proven. Yours.',
-            headlineFont: 'Georgia',
-            summary: 'A direction rooted in everything that already works — your reputation, your relationships, your way of doing things. Refined, not reinvented.',
-            palette: ['#1a1a2e', '#16213e', '#0f3460', '#e94560', '#f5f5f5'],
-            keeps: ['Your loyal client relationships', 'Your signature attention to detail', 'Your earned reputation for reliability'],
-            letsGo: ['Outdated visual language', 'Over-explaining your process', 'Playing it too safe with messaging'],
-            bet: 'Clients who already trust you will love you even more. New clients who value stability will choose you first.',
-            risk: 'The brand may feel familiar rather than fresh to prospects who don\'t know you yet.',
-            previewUrl: null,
-          },
-        },
-        {
-          key: 'evolved',
-          chosen: false,
-          assets: [],
-          versions: [],
-          locked: false,
-          decision: {
-            label: 'Evolved',
-            descriptor: 'A confident step forward',
-            tagline: 'Familiar at heart. Sharper at every edge.',
-            headlineFont: 'Montserrat',
-            summary: 'You keep everything that made you great — but you say it louder, show it bolder, and reach people you haven\'t reached yet. Same values, elevated presence.',
-            palette: ['#2d2d2d', '#4a90d9', '#7bc9a0', '#f0c040', '#f8f8f8'],
-            keeps: ['Your core positioning and values', 'Your best existing clients', 'Your team\'s creative approach'],
-            letsGo: ['Visuals that have dated', 'Messaging that undersells', 'Hesitating before big decisions'],
-            bet: 'You attract a wider audience without alienating the people who already believe in you.',
-            risk: 'The evolution needs to feel intentional — a half-step could read as inconsistent.',
-            previewUrl: null,
-          },
-        },
-        {
-          key: 'disruptive',
-          chosen: false,
-          assets: [],
-          versions: [],
-          locked: false,
-          decision: {
-            label: 'Disruptive',
-            descriptor: 'The boldest move in your category',
-            tagline: 'The industry expected one thing. You delivered another.',
-            headlineFont: 'Playfair Display',
-            summary: 'A complete repositioning that challenges the conventions of your space. For the brand that is ready to own the conversation — not just join it.',
-            palette: ['#0a0a0a', '#ff4136', '#ff851b', '#ffdc00', '#ffffff'],
-            keeps: ['Your ambition', 'Your point of view', 'Your appetite to lead'],
-            letsGo: ['Category conventions that hold you back', 'Modest language', 'The assumption that the market knows what it wants'],
-            bet: 'You become the brand people talk about — the reference point your category is measured against.',
-            risk: 'A bolder move takes longer to earn trust. Early messaging needs to be airtight.',
-            previewUrl: null,
-          },
-        },
-      ],
-    });
+    // Before payment, so the Preview tag, watermark and the confirm copy all show. Choosing in an
+    // inline preview moves on to the paid-Essential shelf.
+    render(simulateItem({ paid: false, chosen: null }));
     return;
   }
   load();

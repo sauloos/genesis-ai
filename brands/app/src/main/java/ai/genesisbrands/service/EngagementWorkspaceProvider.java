@@ -65,6 +65,10 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
     @Value("${genesis.brands.directions.descriptor.disruptive:The boldest move in your category}")
     private String disruptiveDescriptor;
 
+    // The direction suggested when the engagement has no suggestion of its own; blank turns the card off.
+    @Value("${genesis.brands.directions.suggested:evolved}")
+    private String suggestedDirection;
+
     // Where a locked direction is bought; the item and direction are appended as query parameters.
     @Value("${genesis.brands.directions.upgrade-url:/live/subscribe}")
     private String upgradeUrl;
@@ -185,16 +189,46 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
         List<ClientWorkItem.Variant> variants = dirs.stream()
             .filter(dir -> dir.pdfBlobPath() != null || dir.logo() != null)
             .map(dir -> toVariant(e.getId(), e.getChosenDirection(), dir, true, true,
-                entitlements.owns(e, dir.direction()), e.getUpdatedAt(), entitlements.isOneDirectionPackage(e)))
+                entitlements.owns(e, dir.direction()), e.getUpdatedAt(), entitlements.isOneDirectionPackage(e),
+                suggestionFor(e)))
             .toList();
 
         return new ClientWorkItem(e.getId(), title, unlocked, variants, false, null, false,
-            e.getUpdatedAt(), null, null, null, e.getUpdatedAt());
+            e.getUpdatedAt(), null, null, null, e.getUpdatedAt(), deliveredProgress(e));
+    }
+
+    /**
+     * For a delivered item only the timing, so the chooser can say "it took N minutes": no steps and
+     * no read-back (those belong to the wait). Null when the start time is unknown.
+     */
+    private ClientWorkItem.Progress deliveredProgress(Engagement e) {
+        EngagementProgress p = EngagementProgress.parse(e.getProgressJson(), objectMapper);
+        Instant started = p != null && p.startedAt() > 0 ? Instant.ofEpochMilli(p.startedAt()) : e.getCreatedAt();
+        if (started == null) return null;
+        return new ClientWorkItem.Progress(List.of(), List.of(), started, null, null, List.of());
+    }
+
+    /** The suggested direction key (upper case) and its reason; the key is null when nothing is suggested. */
+    record Suggestion(String direction, String reason) {}
+
+    Suggestion suggestionFor(Engagement e) {
+        String d = e.getSuggestedDirection() != null && !e.getSuggestedDirection().isBlank()
+            ? e.getSuggestedDirection() : suggestedDirection;
+        if (d == null || d.isBlank()) return new Suggestion(null, null);
+        return new Suggestion(d.trim().toUpperCase(), clean(e.getSuggestionReason()));
     }
 
     private ClientWorkItem.Variant toVariant(String engagementId, String chosenDirection,
                                               DirectionOutput dir, boolean isCurrent, boolean withDecision,
                                               boolean owned, Instant updatedAt, boolean offerUpgrade) {
+        return toVariant(engagementId, chosenDirection, dir, isCurrent, withDecision, owned, updatedAt,
+            offerUpgrade, new Suggestion(null, null));
+    }
+
+    private ClientWorkItem.Variant toVariant(String engagementId, String chosenDirection,
+                                              DirectionOutput dir, boolean isCurrent, boolean withDecision,
+                                              boolean owned, Instant updatedAt, boolean offerUpgrade,
+                                              Suggestion suggestion) {
         boolean chosen = dir.direction().equalsIgnoreCase(chosenDirection);
         List<ClientWorkItem.Asset> assets = new java.util.ArrayList<>();
 
@@ -212,14 +246,16 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
                 .toList()
             : List.of();
 
-        ClientWorkItem.Decision decision = withDecision ? decisionOf(engagementId, dir) : null;
+        ClientWorkItem.Decision decision = withDecision ? decisionOf(engagementId, dir, suggestion) : null;
         // Before payment a locked direction is bought through the package step, so no upgrade is offered;
         // an Essential client is offered Professional at the price difference.
         ClientWorkItem.Offer offer = owned || !offerUpgrade ? null : offerFor(engagementId, dir.direction());
         // Colours, type, voice and the logo family are part of what the client bought, like the files.
         ClientWorkItem.Identity identity = owned
             ? DirectionIdentity.of(dir, isCurrent, isCurrent ? logoZipUrl(engagementId, dir) : null) : null;
-        return new ClientWorkItem.Variant(dir.direction(), chosen, assets, versions, decision, !owned, offer, identity);
+        ClientWorkItem.Preview preview = withDecision ? DirectionPreview.of(engagementId, dir, owned) : null;
+        return new ClientWorkItem.Variant(dir.direction(), chosen, assets, versions, decision, !owned, offer, identity,
+            preview);
     }
 
     /**
@@ -250,7 +286,8 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
     }
 
     /** What the chooser shows for one direction: the brief's own words, palette and type. */
-    private ClientWorkItem.Decision decisionOf(String engagementId, DirectionOutput dir) {
+    private ClientWorkItem.Decision decisionOf(String engagementId, DirectionOutput dir, Suggestion suggestion) {
+        boolean suggested = suggestion.direction() != null && suggestion.direction().equalsIgnoreCase(dir.direction());
         var purpose = dir.brief() == null ? null : dir.brief().purpose();
         var visual = dir.visualIdentity();
         List<String> palette = visual == null || visual.colorPalette() == null ? List.of()
@@ -270,7 +307,9 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
             purpose == null ? List.of() : cleanList(purpose.releases()),
             purpose == null ? null : clean(purpose.bet()),
             purpose == null ? null : clean(purpose.risk()),
-            "/api/engagements/" + engagementId + "/preview/" + dir.direction());
+            "/api/engagements/" + engagementId + "/preview/" + dir.direction(),
+            dir.copy() == null ? null : clean(dir.copy().missionStatement()),
+            suggested, suggested ? suggestion.reason() : null);
     }
 
     private String descriptorOf(String direction) {
