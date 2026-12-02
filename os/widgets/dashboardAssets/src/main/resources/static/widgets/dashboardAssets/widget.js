@@ -1007,6 +1007,15 @@ function buildPending(state, p) {
 // here, smaller, so they are never lost. Switching goes through variantChooser's switch helper
 // (confirm here, Undo after the reload); a locked one keeps its unlock offer.
 
+/** How many switches the package leaves, said after the confirm question; nothing when unlimited. */
+function switchesNote(left) {
+  if (left === null || left === undefined) return ' You can switch back any time.';
+  if (left <= 0) return '';
+  return left === 1
+    ? ' This is the last switch in your package; Undo right after does not count.'
+    : ` Your package has ${left} switches left; Undo right after does not count.`;
+}
+
 function loadSwitch() {
   return import('/widgets/variantChooser/switch.js').catch(() => null);
 }
@@ -1111,7 +1120,8 @@ function buildAlternate(state, alt) {
     confirmBox.hidden = true;
     confirmBox.appendChild(el('p', 'dass-alt-confirm-text',
       `Switch your brand to ${alt.label}? Your kit, the Consultant and anything new will follow it.`
-      + (alt.chosenLabel ? ` ${alt.chosenLabel} stays here, and you can switch back any time.` : '')));
+      + (alt.chosenLabel ? ` ${alt.chosenLabel} stays here.` : '')
+      + switchesNote(alt.switchesLeft)));
     const yes = button(`Switch to ${alt.label}`, 'dass-btn dass-btn-primary', async () => {
       if (state.simulate) { msg.textContent = 'Preview: nothing was changed.'; return; }
       yes.disabled = no.disabled = true;
@@ -1121,7 +1131,9 @@ function buildAlternate(state, alt) {
       } catch (err) {
         yes.disabled = no.disabled = false;
         msg.textContent = err && err.status === 409
-          ? 'Your package includes one direction and it is already chosen. Upgrade to switch.'
+          ? (alt.switchesLeft === 0 && alt.chosenKey
+            ? 'You have used the direction switches in your package. Upgrade to switch again.'
+            : 'Your package includes one direction and it is already chosen. Upgrade to switch.')
           : 'We could not switch right now. Try again.';
       }
     });

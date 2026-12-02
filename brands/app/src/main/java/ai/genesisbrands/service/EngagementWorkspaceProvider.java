@@ -171,8 +171,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
         if (chosen == null) {
             throw new NoSuchElementException("Unknown direction: " + variantKey);
         }
-        entitlements.requireMayChoose(e, chosen.direction());
-        e.setChosenDirection(chosen.direction().toUpperCase());
+        entitlements.choose(e, chosen.direction());
         e.setUpdatedAt(Instant.now());
         Engagement saved = engagementRepo.save(e);
         if (kitDelivery != null) kitDelivery.deliverForClient(saved.getClientUserId());
@@ -194,7 +193,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
             .toList();
 
         return new ClientWorkItem(e.getId(), title, unlocked, variants, false, null, false,
-            e.getUpdatedAt(), null, null, null, e.getUpdatedAt(), deliveredProgress(e));
+            e.getUpdatedAt(), null, null, null, e.getUpdatedAt(), deliveredProgress(e), entitlements.switchesLeft(e));
     }
 
     /**

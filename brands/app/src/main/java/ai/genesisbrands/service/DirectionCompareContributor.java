@@ -34,7 +34,7 @@ public class DirectionCompareContributor implements ProductCompareContributor {
                 }
                 case DirectionEntitlements.MEDIUM -> {
                     owned.put(o.getId(), Cell.count("All 3", 3));
-                    switching.put(o.getId(), Cell.count("Yes, a few times", 1));
+                    switching.put(o.getId(), Cell.count("Up to 2 times", 1));
                     files.put(o.getId(), Cell.text("For all 3"));
                 }
                 case DirectionEntitlements.HIGH -> {

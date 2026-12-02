@@ -15,6 +15,7 @@ import com.stripe.model.Invoice;
 import com.stripe.model.Subscription;
 import com.stripe.model.checkout.Session;
 import com.stripe.net.Webhook;
+import com.stripe.param.SubscriptionUpdateParams;
 import com.stripe.param.checkout.SessionCreateParams;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -305,6 +306,100 @@ public class PaymentService {
             log.warn("Could not create billing portal session for client {}: {}", clientUserId, e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * Moves a subscriber's Stripe subscription to another plan's price and records the change as a
+     * succeeded {@link Payment} whose cart is the new plan, so the tenant grants it through the
+     * usual {@link PaymentCompletionTrigger}. The subscription is the client's own (their latest
+     * succeeded payment with one), never one named by a request.
+     * <ul>
+     *   <li>While the subscription is trialing nothing is charged now; the new price applies from
+     *       the first charge.</li>
+     *   <li>An upgrade charges the prorated difference straight away and fails if the card does.</li>
+     *   <li>A downgrade leaves the unused part of this period as credit on the next bill.</li>
+     * </ul>
+     * In MOCK mode only the payment is recorded. The flow-session token is a synthetic
+     * {@code plan-change-…} one, so no flow session's engagements are marked paid by it.
+     *
+     * @throws IllegalStateException when the client has no Stripe subscription or Stripe refuses
+     */
+    public Payment changePlan(String clientUserId, CartItem plan, boolean upgrade) {
+        Payment payment = new Payment();
+        payment.setId(UUID.randomUUID().toString());
+        payment.setFlowSessionToken("plan-change-" + payment.getId());
+        payment.setWidgetId("plan-change");
+        payment.setCartJson(writeCart(List.of(plan)));
+        payment.setAmountCents(0);
+        payment.setCurrency(plan.currency());
+        payment.setClientUserId(clientUserId);
+        Payment.Mode mode = currentMode();
+        payment.setMode(mode);
+        payment.setStatus(Payment.Status.SUCCEEDED);
+
+        String subscriptionId = latestSubscriptionId(clientUserId);
+        if (mode != Payment.Mode.MOCK) {
+            String secretKey = secretKeyFor(mode);
+            if (secretKey == null || secretKey.isBlank()) {
+                throw new IllegalStateException("Stripe " + mode + " secret key is not configured");
+            }
+            if (subscriptionId == null) throw new IllegalStateException("We could not find your subscription");
+            Stripe.apiKey = secretKey;
+            try {
+                Subscription sub = Subscription.retrieve(subscriptionId);
+                if (sub.getItems() == null || sub.getItems().getData().isEmpty()) {
+                    throw new IllegalStateException("We could not find your subscription");
+                }
+                boolean trialing = "trialing".equals(sub.getStatus());
+                com.stripe.model.Product product = com.stripe.model.Product.create(
+                    com.stripe.param.ProductCreateParams.builder()
+                        .setName(plan.productName() + " \u2014 " + plan.optionName()).build());
+                SubscriptionUpdateParams.Builder params = SubscriptionUpdateParams.builder()
+                    .addItem(SubscriptionUpdateParams.Item.builder()
+                        .setId(sub.getItems().getData().get(0).getId())
+                        .setPriceData(SubscriptionUpdateParams.Item.PriceData.builder()
+                            .setCurrency(plan.currency().toLowerCase())
+                            .setProduct(product.getId())
+                            .setUnitAmount(plan.priceCents())
+                            .setRecurring(SubscriptionUpdateParams.Item.PriceData.Recurring.builder()
+                                .setInterval(SubscriptionUpdateParams.Item.PriceData.Recurring.Interval.valueOf(
+                                    mapInterval(plan.billingInterval()).name()))
+                                .build())
+                            .build())
+                        .build())
+                    .putMetadata("planChangePaymentId", payment.getId());
+                if (trialing) {
+                    params.setProrationBehavior(SubscriptionUpdateParams.ProrationBehavior.NONE);
+                } else if (upgrade) {
+                    params.setProrationBehavior(SubscriptionUpdateParams.ProrationBehavior.ALWAYS_INVOICE)
+                        .setPaymentBehavior(SubscriptionUpdateParams.PaymentBehavior.ERROR_IF_INCOMPLETE);
+                } else {
+                    params.setProrationBehavior(SubscriptionUpdateParams.ProrationBehavior.CREATE_PRORATIONS);
+                }
+                Subscription updated = sub.update(params.build());
+                if (upgrade && !trialing && updated.getLatestInvoice() != null) {
+                    Invoice invoice = Invoice.retrieve(updated.getLatestInvoice());
+                    if (invoice.getAmountPaid() != null) payment.setAmountCents(invoice.getAmountPaid());
+                }
+            } catch (StripeException e) {
+                log.warn("Plan change for client {} refused by Stripe: {}", clientUserId, e.getMessage());
+                throw new IllegalStateException(upgrade
+                    ? "Your card was not charged and your plan is unchanged: " + e.getMessage()
+                    : "Your plan is unchanged: " + e.getMessage(), e);
+            }
+        }
+        payment.setStripeSubscriptionId(subscriptionId);
+        paymentRepo.save(payment);
+        notifyPaymentSucceeded(payment);
+        return payment;
+    }
+
+    private String latestSubscriptionId(String clientUserId) {
+        return paymentRepo.findByClientUserIdAndStatus(clientUserId, Payment.Status.SUCCEEDED).stream()
+            .filter(p -> p.getStripeSubscriptionId() != null && !p.getStripeSubscriptionId().isBlank())
+            .max(Comparator.comparing(Payment::getCreatedAt))
+            .map(Payment::getStripeSubscriptionId)
+            .orElse(null);
     }
 
     /**

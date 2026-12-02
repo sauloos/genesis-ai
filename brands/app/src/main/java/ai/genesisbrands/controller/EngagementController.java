@@ -203,8 +203,7 @@ public class EngagementController {
         if (chosen == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown direction: " + req.direction());
         }
-        entitlements.requireMayChoose(e, chosen.direction());
-        e.setChosenDirection(chosen.direction().toUpperCase());
+        entitlements.choose(e, chosen.direction());
         e.setUpdatedAt(Instant.now());
         Engagement saved = engagementRepo.save(e);
         if (kitDelivery != null) kitDelivery.deliverForClient(saved.getClientUserId());

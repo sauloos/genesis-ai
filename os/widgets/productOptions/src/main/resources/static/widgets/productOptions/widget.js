@@ -156,6 +156,34 @@ export async function mount(container, widget, ctx) {
     }
   };
 
+  // A subscriber moving to another plan of this product (the server marks such columns with
+  // switchFrom). It changes the subscription itself, never the cart.
+  const switchPlan = async (c) => {
+    const current = viewOptions.find(o => o.owned && o.billingInterval);
+    const per = formatMoney(c.priceCents, c.currency) + ' a ' + (c.billingInterval || 'month');
+    const up = current ? c.priceCents > (current.listPriceCents ?? current.priceCents) : true;
+    const text = 'Switch from ' + c.switchFrom + ' to ' + c.name + '?\n\n' + (up
+      ? 'You pay the difference for the rest of this billing period today (nothing while your free days last), then ' + per + '.'
+      : 'From your next bill you pay ' + per + '. What you paid for the rest of this period comes off that bill.');
+    if (!confirm(text)) return;
+    if (simulate) { alert('Preview: no plan was changed.'); return; }
+    let message = 'Could not change your plan. Please try again.';
+    try {
+      const res = await fetch('/api/client/plan-change', {
+        method: 'POST', headers: HEADERS, credentials: 'same-origin',
+        body: JSON.stringify({ productId: product.id, optionId: c.id })
+      });
+      if (!res.ok) {
+        try { message = (await res.json()).message || message; } catch (e) { /* keep the generic text */ }
+        throw new Error(message);
+      }
+      alert('Your plan is now ' + c.name + '.');
+      location.reload();
+    } catch (e) {
+      alert(message);
+    }
+  };
+
   // The no-choice column (e.g. No plan): clears this widget's line from the cart.
   const chooseNone = async () => {
     if (!simulate) try {
@@ -358,17 +386,19 @@ export async function mount(container, widget, ctx) {
       if (c.billingInterval && !c.none) price.appendChild(el('span', 'po-interval', ' / ' + c.billingInterval));
       th.appendChild(price);
       if (c.unavailable) sub = c.unavailable;
+      else if (c.switchFrom) sub = 'Instead of your ' + c.switchFrom + ' plan';
       else if (c.billingInterval && cmp.timeline && !c.owned) sub = 'First charge ' + dateLabel(cmp.timeline.endsAt);
       if (sub) th.appendChild(el('div', 'po-price-sub', sub));
 
       const cta = el('button', 'po-select-btn' + (chosen ? ' po-cta-selected' : ''));
       cta.type = 'button';
-      if (c.owned) { cta.textContent = 'You have this'; cta.disabled = true; }
+      if (c.owned) { cta.textContent = c.billingInterval ? 'Your plan' : 'You have this'; cta.disabled = true; }
       else if (c.unavailable) { cta.textContent = 'Not available'; cta.disabled = true; }
+      else if (c.switchFrom) cta.textContent = 'Switch to ' + c.name;
       else if (chosen) cta.textContent = 'Selected';
       else cta.textContent = c.creditCents > 0 ? 'Upgrade' : 'Choose';
-      cta.setAttribute('aria-pressed', String(chosen));
-      if (!cta.disabled) cta.onclick = () => (c.none ? chooseNone() : select(c.id));
+      if (!c.switchFrom) cta.setAttribute('aria-pressed', String(chosen));
+      if (!cta.disabled) cta.onclick = () => (c.switchFrom ? switchPlan(c) : c.none ? chooseNone() : select(c.id));
       th.appendChild(cta);
       hr.appendChild(th);
     });

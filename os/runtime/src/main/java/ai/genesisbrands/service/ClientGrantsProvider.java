@@ -20,4 +20,9 @@ public interface ClientGrantsProvider {
     default Optional<Instant> grantedAt(String clientUserId, String key) {
         return Optional.empty();
     }
+
+    /** Ends the client's grant of this key now, e.g. the plan they switched away from, so a later
+     *  renewal cannot bring it back. Tenants that keep no grants may ignore it. */
+    default void revoke(String clientUserId, String key) {
+    }
 }

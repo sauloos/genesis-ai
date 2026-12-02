@@ -60,4 +60,13 @@ public class ClientGrantService {
     public List<ClientGrant> forClient(String clientUserId) {
         return repo.findAllByClientUserIdOrderByGrantedAtDesc(clientUserId);
     }
+
+    /** Removes the client's grants of this key (a plan they switched away from). Removed, not
+     *  expired, because a subscription renewal extends every plan grant with an expiry. */
+    public void revoke(String clientUserId, String key) {
+        List<ClientGrant> rows = repo.findAllByClientUserIdOrderByGrantedAtDesc(clientUserId).stream()
+            .filter(g -> key.equals(g.getGrantKey())).toList();
+        repo.deleteAll(rows);
+        rows.forEach(g -> log.info("Client {} grant {} ({}) revoked", clientUserId, g.getId(), key));
+    }
 }

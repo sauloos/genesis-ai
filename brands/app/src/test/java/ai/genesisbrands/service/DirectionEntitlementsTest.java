@@ -123,4 +123,69 @@ class DirectionEntitlementsTest {
         assertEquals(DirectionEntitlements.Scope.ALL, on().scopeOf(engagement("EVOLVED")));
         assertFalse(on().isOneDirectionPackage(engagement("EVOLVED")));
     }
+
+    @Test
+    void professionalSwitchesTwiceThenIsRefused() {
+        grants("package.medium");
+        DirectionEntitlements ent = on();
+        Engagement e = engagement("EVOLVED");
+        assertEquals(2, ent.switchesLeft(e));
+        ent.choose(e, "anchored");
+        ent.choose(e, "DISRUPTIVE");
+        assertEquals("DISRUPTIVE", e.getChosenDirection());
+        assertEquals(0, ent.switchesLeft(e));
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> ent.choose(e, "EVOLVED"));
+        assertEquals(409, ex.getStatusCode().value());
+        assertEquals("DISRUPTIVE", e.getChosenDirection());
+    }
+
+    @Test
+    void undoRightAfterGivesTheSwitchBack() {
+        grants("package.medium");
+        DirectionEntitlements ent = on();
+        Engagement e = engagement("EVOLVED");
+        ent.choose(e, "ANCHORED");
+        ent.choose(e, "EVOLVED"); // Undo
+        assertEquals(2, ent.switchesLeft(e));
+        assertEquals("EVOLVED", e.getChosenDirection());
+    }
+
+    @Test
+    void anUndoAfterTheWindowCounts() {
+        grants("package.medium");
+        DirectionEntitlements ent = on();
+        Engagement e = engagement("EVOLVED");
+        ent.choose(e, "ANCHORED");
+        e.setLastSwitchAt(java.time.Instant.now().minus(java.time.Duration.ofMinutes(10)));
+        ent.choose(e, "EVOLVED");
+        assertEquals(0, ent.switchesLeft(e));
+    }
+
+    @Test
+    void picksBeforePaymentAndTheFirstChoiceAreFree() {
+        grants("package.medium");
+        DirectionEntitlements ent = on();
+        Engagement e = unpaid("EVOLVED");
+        ent.choose(e, "ANCHORED");
+        ent.choose(e, "DISRUPTIVE");
+        ent.choose(e, "EVOLVED");
+        e.setPaymentStatus(Engagement.PaymentStatus.PAID);
+        assertEquals(2, ent.switchesLeft(e));
+        Engagement fresh = engagement(null);
+        ent.choose(fresh, "ANCHORED");
+        assertEquals(2, ent.switchesLeft(fresh));
+    }
+
+    @Test
+    void premiumAndNoPackageHaveNoLimitAndEssentialNone() {
+        grants("package.high", "package.medium");
+        Engagement e = engagement("EVOLVED");
+        assertNull(on().switchesLeft(e));
+        for (String d : List.of("ANCHORED", "DISRUPTIVE", "EVOLVED", "ANCHORED")) on().choose(e, d);
+        grants();
+        assertNull(on().switchesLeft(engagement("EVOLVED")));
+        grants("package.basic");
+        assertEquals(0, on().switchesLeft(engagement("EVOLVED")));
+        assertThrows(ResponseStatusException.class, () -> on().choose(engagement("EVOLVED"), "ANCHORED"));
+    }
 }

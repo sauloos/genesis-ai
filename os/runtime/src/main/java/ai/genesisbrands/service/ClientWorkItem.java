@@ -23,6 +23,7 @@ import java.util.Map;
  * @param updatedAt  when the item last changed, or null
  * @param progress   while {@code inProgress} (or after a failure): the step-by-step record of the
  *                   work, or null when the tenant keeps none
+ * @param switchesLeft how many more times the client may switch the chosen variant, or null for no limit
  */
 public record ClientWorkItem(
     String id,
@@ -37,8 +38,17 @@ public record ClientWorkItem(
     Estimate estimate,
     Failure failure,
     Instant updatedAt,
-    Progress progress
+    Progress progress,
+    Integer switchesLeft
 ) {
+    /** Without a switch limit: switchesLeft stays null (no limit, or the tenant keeps none). */
+    public ClientWorkItem(String id, String title, boolean unlocked, List<Variant> variants,
+                          boolean inProgress, String statusNote, boolean current, Instant completedAt,
+                          String stage, Estimate estimate, Failure failure, Instant updatedAt, Progress progress) {
+        this(id, title, unlocked, variants, inProgress, statusNote, current, completedAt, stage, estimate,
+            failure, updatedAt, progress, null);
+    }
+
     /** The twelve-field shape from before progress records; progress stays null. */
     public ClientWorkItem(String id, String title, boolean unlocked, List<Variant> variants,
                           boolean inProgress, String statusNote, boolean current, Instant completedAt,

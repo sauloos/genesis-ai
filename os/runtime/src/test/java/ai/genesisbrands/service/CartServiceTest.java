@@ -126,6 +126,33 @@ class CartServiceTest {
     }
 
     @Test
+    void aSubscriberSeesOtherPlansAsSwitchesAndMayChange() {
+        ProductOption growth = option("sub", "gr", "Growth", 10900, "month", "plan.growth", null);
+        when(products.listOptions("sub")).thenReturn(List.of(starter, growth));
+        when(products.getOption("sub", "gr")).thenReturn(growth);
+        when(grants.ownedKeys("c")).thenReturn(Set.of("plan.growth"));
+        List<CartService.Quote> quotes = cart.quotes(List.of(starter, growth), "c");
+        assertThat(quotes.get(0).switchFrom()).isEqualTo("Growth");
+        assertThat(quotes.get(0).unavailable()).isNull();
+        assertThat(quotes.get(1).owned()).isTrue();
+        assertThat(quotes.get(1).switchFrom()).isNull();
+
+        CartService.PlanChange down = cart.planChange("sub", "st", "c");
+        assertThat(down.from()).isSameAs(growth);
+        assertThat(down.upgrade()).isFalse();
+        assertThat(down.item().grantKey()).isEqualTo("plan.starter");
+        assertThatThrownBy(() -> cart.planChange("sub", "gr", "c")).hasMessageContaining("already have");
+    }
+
+    @Test
+    void planChangeNeedsAPlanAndASignedInClient() {
+        assertThatThrownBy(() -> cart.planChange("sub", "st", "c")).hasMessageContaining("no plan");
+        assertThatThrownBy(() -> cart.planChange("sub", "st", null)).hasMessageContaining("Sign in");
+        when(grants.ownedKeys("c")).thenReturn(Set.of("package.basic"));
+        assertThatThrownBy(() -> cart.planChange("pkg", "pro", "c")).hasMessageContaining("not currently available");
+    }
+
+    @Test
     void planOnItsOwnIsChargedNow() {
         CartService.CartItem plan = cart.upsert("t", "w2", "sub", "st", "c").get(0);
         assertThat(plan.trialDays()).isNull();

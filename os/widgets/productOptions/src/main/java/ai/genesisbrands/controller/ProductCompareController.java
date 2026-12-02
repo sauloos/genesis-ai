@@ -72,7 +72,7 @@ public class ProductCompareController {
 
     public record OptionView(String id, String name, String description, long listPriceCents, long priceCents,
                              Long creditCents, String currency, String billingInterval, String grantKey,
-                             boolean owned, String unavailable, String featuresJson) {}
+                             boolean owned, String unavailable, String featuresJson, String switchFrom) {}
     public record Baseline(String optionId, String reason) {}
     public record Timeline(String packageName, Long packagePriceCents, String currency, String tierName,
                            Instant startsAt, Instant endsAt, int days) {}
@@ -103,7 +103,7 @@ public class ProductCompareController {
             return new OptionView(o.getId(), o.getName(), o.getDescription(), o.getPriceCents(),
                 q == null ? o.getPriceCents() : q.priceCents(), q == null ? null : q.creditCents(), o.getCurrency(),
                 o.getBillingInterval(), o.getGrantKey(), q != null && q.owned(), q == null ? null : q.unavailable(),
-                o.getFeaturesJson());
+                o.getFeaturesJson(), q == null ? null : q.switchFrom());
         }).toList();
 
         ProductCompareContributor.Context ctx = new ProductCompareContributor.Context(product, active, none, clientUserId);

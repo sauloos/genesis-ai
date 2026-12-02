@@ -37,4 +37,9 @@ public class EngagementClientGrantsProvider implements ClientGrantsProvider {
             .map(ClientGrant::getGrantedAt).filter(Objects::nonNull)
             .min(Comparator.naturalOrder());
     }
+
+    @Override
+    public void revoke(String clientUserId, String key) {
+        grants.revoke(clientUserId, key);
+    }
 }

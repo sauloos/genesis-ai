@@ -8,6 +8,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -36,6 +38,11 @@ public class DirectionEntitlements {
     static final String BASIC = "package.basic";
     static final String MEDIUM = "package.medium";
     static final String HIGH = "package.high";
+
+    /** Professional's switches of the main direction once paid. */
+    static final int MEDIUM_SWITCHES = 2;
+    /** Switching straight back within this time is an Undo, not a new switch. */
+    static final Duration UNDO_WINDOW = Duration.ofMinutes(2);
 
     /** What a client owns of one engagement. */
     public enum Scope { LOCKED, ONE, ALL }
@@ -89,16 +96,76 @@ public class DirectionEntitlements {
         return scopeOf(e) == Scope.ONE;
     }
 
+    /**
+     * How many more times the client may switch the main direction once paid: null when there is no
+     * limit (Premium, no package grant, enforcement off, before payment), 0 for Essential.
+     */
+    public Integer switchesLeft(Engagement e) {
+        Integer allowed = switchesAllowed(e);
+        if (allowed == null) return null;
+        int used = e.getDirectionSwitches() == null ? 0 : e.getDirectionSwitches();
+        return Math.max(0, allowed - used);
+    }
+
+    private Integer switchesAllowed(Engagement e) {
+        if (!isPaid(e) || !enforce || e.getClientUserId() == null) return null;
+        List<String> keys = heldKeys(e);
+        if (keys.contains(HIGH)) return null;
+        if (keys.contains(MEDIUM)) return MEDIUM_SWITCHES;
+        if (keys.contains(BASIC)) return 0;
+        return null;
+    }
+
+    /**
+     * Checks and records a choice of the main direction. Before payment a pick is a preference and is
+     * never counted. Once paid, moving from one chosen direction to another is a switch: Essential has
+     * none, Professional {@value #MEDIUM_SWITCHES}, Premium any number. Switching straight back within
+     * {@link #UNDO_WINDOW} is an Undo and gives the switch back. Throws 409 when no switch is left.
+     */
+    public void choose(Engagement e, String direction) {
+        String target = direction.toUpperCase();
+        String chosen = e.getChosenDirection();
+        boolean isSwitch = isPaid(e) && chosen != null && !chosen.equalsIgnoreCase(target);
+        if (isSwitch) {
+            Instant now = Instant.now();
+            int used = e.getDirectionSwitches() == null ? 0 : e.getDirectionSwitches();
+            boolean undo = target.equalsIgnoreCase(e.getLastSwitchFrom()) && e.getLastSwitchAt() != null
+                && e.getLastSwitchAt().plus(UNDO_WINDOW).isAfter(now) && used > 0;
+            if (undo) {
+                e.setDirectionSwitches(used - 1);
+                e.setLastSwitchFrom(null);
+                e.setLastSwitchAt(null);
+            } else {
+                requireMayChoose(e, target);
+                Integer left = switchesLeft(e);
+                if (left != null && left <= 0) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "You have used the direction switches in your package. Upgrade to switch again.");
+                }
+                e.setDirectionSwitches(used + 1);
+                e.setLastSwitchFrom(chosen.toUpperCase());
+                e.setLastSwitchAt(now);
+            }
+        } else {
+            requireMayChoose(e, target);
+        }
+        e.setChosenDirection(target);
+    }
+
     public Scope scopeOf(Engagement e) {
         if (!isPaid(e)) return Scope.LOCKED;
         if (!enforce || e.getClientUserId() == null) return Scope.ALL;
-        List<String> keys = grants.findAllByClientUserIdOrderByGrantedAtDesc(e.getClientUserId()).stream()
-            .filter(g -> g.getEngagementId() == null || g.getEngagementId().equals(e.getId()))
-            .filter(g -> g.getExpiresAt() == null || g.getExpiresAt().isAfter(java.time.Instant.now()))
-            .map(ClientGrant::getGrantKey)
-            .toList();
+        List<String> keys = heldKeys(e);
         if (keys.contains(HIGH) || keys.contains(MEDIUM)) return Scope.ALL;
         if (keys.contains(BASIC)) return Scope.ONE;
         return Scope.ALL;
+    }
+
+    private List<String> heldKeys(Engagement e) {
+        return grants.findAllByClientUserIdOrderByGrantedAtDesc(e.getClientUserId()).stream()
+            .filter(g -> g.getEngagementId() == null || g.getEngagementId().equals(e.getId()))
+            .filter(g -> g.getExpiresAt() == null || g.getExpiresAt().isAfter(Instant.now()))
+            .map(ClientGrant::getGrantKey)
+            .toList();
     }
 }

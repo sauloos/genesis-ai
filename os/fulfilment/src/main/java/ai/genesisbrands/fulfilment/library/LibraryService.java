@@ -86,7 +86,7 @@ public class LibraryService {
     public record Alternate(String workItemId, String key, String label, String descriptor, String previewUrl,
                             String colour, int assetCount, boolean locked, ClientWorkItem.Offer offer,
                             String chosenKey, String chosenLabel, String logoUrl, String logoSvg,
-                            List<LibraryEntry> entries) {
+                            List<LibraryEntry> entries, Integer switchesLeft) {
         public Alternate {
             entries = entries == null ? List.of() : entries;
         }
@@ -275,7 +275,7 @@ public class LibraryService {
             chosen == null ? null : chosen.key(), chosen == null ? null : variantName(chosen),
             logo == null ? null : (logo.thumbnailUrl() != null ? logo.thumbnailUrl() : logo.previewUrl()),
             logo == null ? null : logo.inlineSvg(),
-            v.locked() ? List.of() : deliverableEntries(new VariantRef(ref.item, v, true)));
+            v.locked() ? List.of() : deliverableEntries(new VariantRef(ref.item, v, true)), ref.item.switchesLeft());
     }
 
     /** The direction's own client-facing name (its Decision label) when it has one, else its key. */

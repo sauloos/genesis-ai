@@ -123,7 +123,9 @@ export function mount(container, widget, ctx) {
       } catch (e) {
         controls.forEach(b => { b.disabled = false; });
         errorEl.textContent = e.status === 409
-          ? 'Your package includes one direction and it is already chosen. Upgrade to switch.'
+          ? (item.switchesLeft === 0 && current
+            ? 'You have used the direction switches in your package. Upgrade to switch again.'
+            : 'Your package includes one direction and it is already chosen. Upgrade to switch.')
           : 'We could not save your choice. Check your connection and try again.';
       }
       return;
@@ -188,7 +190,11 @@ export function mount(container, widget, ctx) {
         let message;
         if (current) {
           message = `Your brand kit, your Consultant and everything we make from now on will follow ${name} ` +
-            `instead of ${labelOf(item, current.key)}. Nothing is deleted, and you can switch back at any time.`;
+            `instead of ${labelOf(item, current.key)}. Nothing is deleted.` + (
+              item.switchesLeft === null || item.switchesLeft === undefined ? ' You can switch back at any time.'
+                : item.switchesLeft === 1 ? ' This is the last switch in your package; Undo right after does not count.'
+                : item.switchesLeft > 1 ? ` Your package has ${item.switchesLeft} switches left; Undo right after does not count.`
+                : '');
         } else if (onePackage) {
           message = `Your package includes one direction, so ${name} becomes your brand. ` +
             'Everything we build next follows it. To switch later you would need the full package.';

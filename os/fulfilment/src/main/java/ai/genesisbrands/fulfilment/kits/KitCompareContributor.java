@@ -132,7 +132,9 @@ public class KitCompareContributor implements ProductCompareContributor {
     }
 
     private static Cell freeCell(List<StarterKitItem> freebies, Map<String, PrintTemplate> shop) {
+        // Lead with the biggest quantity (100 premium business cards before 50 stickers before 1 book).
         List<String> names = freebies.stream()
+            .sorted(java.util.Comparator.comparingInt(StarterKitItem::getFreeQty).reversed())
             .map(i -> quantity(i.getFreeQty(), shop.get(i.getTemplateId()).getName())).toList();
         String sub = names.size() > 1 ? String.join(", ", names.subList(1, names.size())) : null;
         return new Cell(names.get(0), sub, (double) freebies.size(), null);

@@ -67,6 +67,17 @@ public class Engagement {
     @Column(name = "chosen_direction")
     private String chosenDirection;
 
+    /** Paid switches of the main direction from one to another (Undo within a minute gives one back). Null = 0. */
+    @Column(name = "direction_switches")
+    private Integer directionSwitches;
+
+    /** The direction the last paid switch left, and when: switching back to it soon after is an Undo. */
+    @Column(name = "last_switch_from")
+    private String lastSwitchFrom;
+
+    @Column(name = "last_switch_at")
+    private Instant lastSwitchAt;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_status", nullable = false)
     private PaymentStatus paymentStatus = PaymentStatus.NONE;

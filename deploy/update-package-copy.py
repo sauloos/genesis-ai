@@ -28,7 +28,7 @@ COPY = {
                        'Designs for your business, ready to order']),
     'package.medium': ('All three brand directions, so you can change your mind.',
                        ['All three brand directions', 'Logo files, colours, fonts and a brand book for each',
-                        'Switch your main direction a few times', 'More designs ready to order, and a printed brand book']),
+                        'Switch your main direction up to 2 times', 'More designs ready to order, and a printed brand book']),
     'package.high': ('All three directions, and every product in the shop designed for you.',
                      ['All three brand directions', 'Switch your main direction any time',
                       'Every product in the shop designed for you', 'More free items, and print credit']),

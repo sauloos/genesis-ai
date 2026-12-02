@@ -127,9 +127,55 @@ public class CartService {
     /**
      * What each option of a product costs this client today, for display: the upgrade price (list
      * minus credit), whether they own it, and why it is not on sale to them when it is not.
+     * {@code switchFrom} names the plan a subscriber has when this is another plan of the same
+     * product: it is bought by changing the plan ({@link #planChange}), never through the cart.
      */
     public record Quote(String optionId, long priceCents, Long listPriceCents, Long creditCents,
-                        boolean owned, String unavailable) {}
+                        boolean owned, String unavailable, String switchFrom) {
+        public Quote(String optionId, long priceCents, Long listPriceCents, Long creditCents,
+                     boolean owned, String unavailable) {
+            this(optionId, priceCents, listPriceCents, creditCents, owned, unavailable, null);
+        }
+    }
+
+    /** A subscriber moving from one plan of a product to another. {@code item} is the new plan as
+     *  a cart line (what the change grants); {@code upgrade} is true when it costs more. */
+    public record PlanChange(ProductOption from, ProductOption to, CartItem item, boolean upgrade) {}
+
+    /**
+     * Checks that this client may move to {@code optionId}: an active recurring option of an active
+     * product, while they own a different recurring option of the same product. Ownership comes from
+     * the grants SPI, never the request.
+     *
+     * @throws IllegalStateException when the change is not possible, with a message for the client
+     */
+    public PlanChange planChange(String productId, String optionId, String clientUserId) {
+        if (clientUserId == null) throw new IllegalStateException("Sign in to change your plan");
+        Product product = productService.getProduct(productId);
+        ProductOption to = productService.getOption(productId, optionId);
+        if (!product.isActive() || !to.isActive() || !isRecurring(to)) {
+            throw new IllegalStateException("This plan is not currently available");
+        }
+        Set<String> owned = ownedKeys(clientUserId);
+        if (to.getGrantKey() != null && owned.contains(to.getGrantKey())) {
+            throw new IllegalStateException("You already have the " + to.getName() + " plan");
+        }
+        ProductOption from = ownedPlan(productService.listOptions(productId), owned)
+            .orElseThrow(() -> new IllegalStateException("You have no plan to change"));
+        if (!sameCurrency(from.getCurrency(), to.getCurrency())) {
+            throw new IllegalStateException("This plan is billed in another currency");
+        }
+        CartItem item = new CartItem("plan-change", product.getId(), to.getId(), product.getName(),
+            to.getName(), to.getPriceCents(), to.getCurrency(), to.getBillingInterval(),
+            to.getGrantKey(), grantExpiryDays(to.getBillingInterval()));
+        return new PlanChange(from, to, item, to.getPriceCents() > from.getPriceCents());
+    }
+
+    private static Optional<ProductOption> ownedPlan(List<ProductOption> productOptions, Set<String> owned) {
+        return productOptions.stream()
+            .filter(o -> isRecurring(o) && o.getGrantKey() != null && owned.contains(o.getGrantKey()))
+            .max(Comparator.comparingLong(ProductOption::getPriceCents));
+    }
 
     public List<Quote> quotes(List<ProductOption> productOptions, String clientUserId) {
         Set<String> owned = ownedKeys(clientUserId);
@@ -137,6 +183,11 @@ public class CartService {
         for (ProductOption o : productOptions) {
             if (!o.isActive()) continue;
             boolean has = o.getGrantKey() != null && owned.contains(o.getGrantKey());
+            Optional<ProductOption> plan = isRecurring(o) && !has ? ownedPlan(productOptions, owned) : Optional.empty();
+            if (plan.isPresent() && o.isActive()) {
+                out.add(new Quote(o.getId(), o.getPriceCents(), null, null, false, null, plan.get().getName()));
+                continue;
+            }
             try {
                 long credit = upgradeCredit(o, productOptions, owned);
                 out.add(new Quote(o.getId(), o.getPriceCents() - credit, credit > 0 ? o.getPriceCents() : null,
@@ -201,7 +252,7 @@ public class CartService {
                 .filter(o -> isRecurring(o) && o.getGrantKey() != null && owned.contains(o.getGrantKey()))
                 .findFirst().ifPresent(o -> {
                     throw new IllegalStateException("You already have the " + o.getName()
-                        + " plan. Change it from your account's billing page.");
+                        + " plan. Switch plans instead of buying a second one.");
                 });
             return 0;
         }
