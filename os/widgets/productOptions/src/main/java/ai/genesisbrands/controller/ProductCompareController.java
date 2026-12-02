@@ -32,7 +32,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -108,7 +107,7 @@ public class ProductCompareController {
         }).toList();
 
         ProductCompareContributor.Context ctx = new ProductCompareContributor.Context(product, active, none, clientUserId);
-        List<Group> groups = merge(ctx);
+        List<Group> groups = merge(contributors, ctx);
 
         Baseline baseline = null;
         Timeline timeline = null;
@@ -140,7 +139,7 @@ public class ProductCompareController {
     }
 
     /** Groups from every contributor, merged by key and sorted; a failing contributor is skipped. */
-    private List<Group> merge(ProductCompareContributor.Context ctx) {
+    static List<Group> merge(List<ProductCompareContributor> contributors, ProductCompareContributor.Context ctx) {
         Map<String, Group> byKey = new LinkedHashMap<>();
         for (ProductCompareContributor c : contributors) {
             List<Group> groups;
@@ -157,8 +156,9 @@ public class ProductCompareController {
                 } else {
                     List<Row> rows = new ArrayList<>(prior.rows());
                     rows.addAll(g.rows());
-                    byKey.put(g.key(), new Group(g.key(), Objects.requireNonNullElse(prior.label(), g.label()),
-                        Objects.requireNonNullElse(prior.note(), g.note()), prior.tone(), prior.order(), rows));
+                    // Either side may leave label or note out (both may): keep the first one given.
+                    byKey.put(g.key(), new Group(g.key(), prior.label() != null ? prior.label() : g.label(),
+                        prior.note() != null ? prior.note() : g.note(), prior.tone(), prior.order(), rows));
                 }
             }
         }
