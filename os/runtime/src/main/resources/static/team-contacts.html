@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genesis AI — Team contacts</title>
+<link rel="stylesheet" href="/admin-shell.css">
+<style>
+  .tc-desc { font-size: 12px; color: var(--theme-text-muted); margin: 0 0 10px; }
+  .tc-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .tc-row .as-input { flex: 1 1 260px; min-width: 0; }
+  .tc-msg { font-size: 12px; margin-top: 8px; min-height: 16px; color: var(--theme-success); }
+  .tc-msg.err { color: var(--theme-danger); }
+</style>
+<link rel="stylesheet" href="/api/themes/active/styles.css">
+</head>
+<body class="admin-shell">
+
+<div class="as-grid" id="tc-list">Loading…</div>
+
+<div id="toast"></div>
+<script src="/admin-shell.js"></script>
+<script>
+const shell = mountAdminShell({ title: 'Team contacts', active: 'team-contacts', width: 'narrow',
+  subtitle: 'Email addresses the platform uses for the team. A value set here overrides configuration; leave blank to fall back.' });
+const list = document.getElementById('tc-list');
+const SRC = { db: 'Set here', config: 'From configuration', none: 'Not set' };
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+async function load() {
+  const r = await fetch('/api/admin/team-contacts', { credentials: 'include' });
+  if (!r.ok) { list.textContent = 'Could not load (' + r.status + ')'; return; }
+  const rows = await r.json();
+  list.innerHTML = '';
+  rows.forEach(render);
+}
+
+function render(c) {
+  const card = document.createElement('div');
+  card.className = 'as-card';
+  card.dataset.key = c.key;
+  card.innerHTML = `
+    <h2 class="as-card-title">${esc(c.label)}</h2>
+    <p class="tc-desc">${esc(c.description)} <span class="as-pill as-pill-info tc-src">${SRC[c.source] || c.source}</span></p>
+    <div class="tc-row">
+      <input class="as-input" type="email" aria-label="${esc(c.label)} email" value="${esc(c.email)}" placeholder="name@example.com">
+      <button class="as-btn as-btn-primary">Save</button>
+    </div>
+    <div class="tc-msg" role="status"></div>`;
+  card.querySelector('button').onclick = () => save(card, c.key);
+  list.appendChild(card);
+}
+
+async function save(card, key) {
+  const btn = card.querySelector('button'), msg = card.querySelector('.tc-msg');
+  btn.disabled = true; msg.textContent = ''; msg.className = 'tc-msg';
+  try {
+    const r = await fetch('/api/admin/team-contacts/' + encodeURIComponent(key), {
+      method: 'PUT', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: card.querySelector('input').value })
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || r.status);
+    card.querySelector('input').value = body.email;
+    card.querySelector('.tc-src').textContent = SRC[body.source] || body.source;
+    msg.textContent = 'Saved'; shell.toast('Saved ' + key);
+  } catch (e) {
+    msg.className = 'tc-msg err'; msg.textContent = 'Save failed: ' + e.message;
+  } finally { btn.disabled = false; }
+}
+load();
+</script>
+</body>
+</html>

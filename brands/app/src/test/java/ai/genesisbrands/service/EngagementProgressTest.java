@@ -179,7 +179,7 @@ class EngagementProgressTest {
         EngagementEmailService mail = mock(EngagementEmailService.class);
         Engagement e = stored(null);
         when(repo.findById("e1")).thenReturn(Optional.of(e));
-        var d = new EngagementFailureHandler(repo, mail, "team@x.test").onFailure("e1", "boom");
+        var d = new EngagementFailureHandler(repo, mail, contacts("team@x.test")).onFailure("e1", "boom");
         assertThat(d).isEqualTo(EngagementFailureHandler.Decision.RETRY);
         assertThat(e.getStatus()).isEqualTo(Engagement.Status.RUNNING);
         assertThat(e.getRunFailures()).isEqualTo(1);
@@ -193,7 +193,7 @@ class EngagementProgressTest {
         EngagementEmailService mail = mock(EngagementEmailService.class);
         Engagement e = stored(1);
         when(repo.findById("e1")).thenReturn(Optional.of(e));
-        var d = new EngagementFailureHandler(repo, mail, "team@x.test").onFailure("e1", "boom");
+        var d = new EngagementFailureHandler(repo, mail, contacts("team@x.test")).onFailure("e1", "boom");
         assertThat(d).isEqualTo(EngagementFailureHandler.Decision.HAND_FINISH);
         assertThat(e.getStatus()).isEqualTo(Engagement.Status.FAILED);
         assertThat(e.getHandFinishAt()).isNotNull();
@@ -246,5 +246,11 @@ class EngagementProgressTest {
         List<String> lines = EngagementReadBack.resolve("[" + String.join(",", parts) + "]", Map.of(), mapper);
         assertThat(lines).hasSize(EngagementReadBack.MAX_LINES);
         assertThat(lines.get(0).length()).isLessThanOrEqualTo(EngagementReadBack.MAX_LENGTH);
+    }
+
+    private static ai.genesisbrands.contacts.TeamContacts contacts(String email) {
+        var c = mock(ai.genesisbrands.contacts.TeamContacts.class);
+        when(c.email(anyString())).thenReturn(email);
+        return c;
     }
 }

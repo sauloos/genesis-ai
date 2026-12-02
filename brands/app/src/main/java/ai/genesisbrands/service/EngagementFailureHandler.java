@@ -4,7 +4,7 @@ import ai.genesisbrands.model.Engagement;
 import ai.genesisbrands.repository.EngagementRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import ai.genesisbrands.contacts.TeamContacts;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -27,13 +27,12 @@ public class EngagementFailureHandler {
 
     private final EngagementRepository repo;
     private final EngagementEmailService email;
-    private final String alertEmail;
+    private final TeamContacts contacts;
 
-    public EngagementFailureHandler(EngagementRepository repo, EngagementEmailService email,
-                                    @Value("${genesis.engagements.alert-email:}") String alertEmail) {
+    public EngagementFailureHandler(EngagementRepository repo, EngagementEmailService email, TeamContacts contacts) {
         this.repo = repo;
         this.email = email;
-        this.alertEmail = alertEmail;
+        this.contacts = contacts;
     }
 
     /** Pure policy: how many failures came before this one decides what happens to it. */
@@ -75,7 +74,7 @@ public class EngagementFailureHandler {
         String line = "Engagement " + e.getId() + " failed twice and needs a person to finish it by hand. "
             + "Client user: " + e.getClientUserId() + ". Last error: " + error;
         log.error("HAND-FINISH NEEDED: {}", line);
-        email.sendTeamAlert(alertEmail, "Brand needs hand-finishing: " + e.getId(),
+        email.sendTeamAlert(contacts.email("alerts"), "Brand needs hand-finishing: " + e.getId(),
             line + "\n\nThe queue is at /api/admin/engagements/hand-finish. Saved work is kept; "
                 + "resume with POST /api/admin/engagements/" + e.getId() + "/resume once the cause is fixed.");
     }

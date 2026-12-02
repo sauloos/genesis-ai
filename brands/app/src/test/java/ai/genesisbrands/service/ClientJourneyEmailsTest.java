@@ -16,6 +16,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 class ClientJourneyEmailsTest {
@@ -121,11 +122,11 @@ class ClientJourneyEmailsTest {
         e.setRunFailures(1);
         when(repo.findById("e1")).thenReturn(Optional.of(e));
         when(repo.claimProblemNotice(eq("e1"), any())).thenReturn(1);
-        new EngagementFailureHandler(repo, mail, "team@x.test").onFailure("e1", "boom");
+        new EngagementFailureHandler(repo, mail, contacts("team@x.test")).onFailure("e1", "boom");
         verify(mail).sendRunProblem(e);
 
         when(repo.claimProblemNotice(eq("e1"), any())).thenReturn(0);
-        new EngagementFailureHandler(repo, mail, "team@x.test").onFailure("e1", "boom again");
+        new EngagementFailureHandler(repo, mail, contacts("team@x.test")).onFailure("e1", "boom again");
         verify(mail, times(1)).sendRunProblem(e);
     }
 
@@ -135,7 +136,7 @@ class ClientJourneyEmailsTest {
         @SuppressWarnings("unchecked")
         org.springframework.beans.factory.ObjectProvider<org.springframework.mail.javamail.JavaMailSender> none =
             mock(org.springframework.beans.factory.ObjectProvider.class);
-        EngagementEmailService svc = new EngagementEmailService(none, users, "a@b.test", "https://x.test", "/live/home", "s@x.test");
+        EngagementEmailService svc = new EngagementEmailService(none, users, "a@b.test", "https://x.test", "/live/home", contacts("s@x.test"));
         Engagement e = new Engagement();
         e.setId("e9");
         e.setClientUserId("u1");
@@ -143,5 +144,11 @@ class ClientJourneyEmailsTest {
         svc.sendRunProblem(e);
         verify(users, times(2)).findById("u1");   // mail unavailable: inert, no throw
         verify(none, never()).getIfAvailable();   // nothing to send to without an address
+    }
+
+    private static ai.genesisbrands.contacts.TeamContacts contacts(String email) {
+        var c = mock(ai.genesisbrands.contacts.TeamContacts.class);
+        when(c.email(anyString())).thenReturn(email);
+        return c;
     }
 }
