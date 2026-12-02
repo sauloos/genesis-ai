@@ -984,6 +984,15 @@ export async function mount(container, widget, ctx) {
    * pos = { cur, done, canJump, label }: the part shown as current, how many are finished, whether
    * finished parts can be reopened from the rail, and the top-bar text when there is no current part.
    */
+  // The active theme's logo (the tenant's mark), drawn as a mask in the theme's text colour.
+  const showLogo = widget.config?.railLogo === true || widget.config?.railLogo === 'true';
+  const logoNode = () => {
+    const logo = el('div', 'q-embed-logo');
+    logo.setAttribute('role', 'img');
+    logo.setAttribute('aria-label', String(widget.config?.railLogoAlt || '').trim() || 'Logo');
+    return logo;
+  };
+
   const buildFrame = (pos) => {
     container.innerHTML = '';
     refs = {};
@@ -995,8 +1004,9 @@ export async function mount(container, widget, ctx) {
       rail.setAttribute('aria-label', 'Your progress');
       const eyebrow = String(widget.config?.railEyebrow || '').trim();
       const railTitle = String(widget.config?.railTitle || '').trim() || state.title;
-      if (eyebrow || railTitle) {
+      if (showLogo || eyebrow || railTitle) {
         const head = el('div', 'q-embed-rail-head');
+        if (showLogo) head.appendChild(logoNode());
         if (eyebrow) head.appendChild(el('div', 'q-embed-rail-eyebrow', eyebrow));
         if (railTitle) head.appendChild(el('div', 'q-embed-rail-title', railTitle));
         rail.appendChild(head);
@@ -1017,6 +1027,14 @@ export async function mount(container, widget, ctx) {
         list.appendChild(item);
       });
       rail.appendChild(list);
+      const noteTitle = String(widget.config?.railNoteTitle || '').trim();
+      const noteText = String(widget.config?.railNote || '').trim();
+      if (noteTitle || noteText) {
+        const note = el('div', 'q-embed-rail-note');
+        if (noteTitle) note.appendChild(el('b', null, noteTitle));
+        if (noteText) note.appendChild(el('p', null, noteText));
+        rail.appendChild(note);
+      }
       const saved = el('div', 'q-embed-rail-saved');
       saved.appendChild(saveStateNode());
       rail.appendChild(saved);
@@ -1025,6 +1043,8 @@ export async function mount(container, widget, ctx) {
 
     const col = el('div', 'q-embed-col');
     const top = el('div', 'q-embed-top');
+    // On a narrow screen the rail is hidden, so the mark leads the progress bar instead.
+    if (showLogo) top.appendChild(logoNode());
     const row = el('div', 'q-embed-top-row');
     if (parts.length && pos.cur >= 0 && pos.cur < parts.length) {
       const label = el('span');
@@ -1036,7 +1056,7 @@ export async function mount(container, widget, ctx) {
       parts.forEach((p, i) => segs.appendChild(el('span', 'q-embed-act' + (i < pos.done ? ' done' : '') + (i === pos.cur ? ' current' : ''))));
       top.appendChild(segs);
     } else {
-      row.append(el('b', null, state.title || ''), el('span', null, pos.label || ''));
+      row.append(el('b', null, String(widget.config?.railTitle || '').trim() || state.title || ''), el('span', null, pos.label || ''));
       top.appendChild(row);
     }
     col.appendChild(top);

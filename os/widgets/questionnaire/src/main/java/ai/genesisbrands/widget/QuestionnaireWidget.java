@@ -51,6 +51,14 @@ public class QuestionnaireWidget implements WidgetDescriptor {
             new WidgetConfigOption("railEyebrow", "Small label above the parts panel title (wide screens), e.g. Brand discovery",
                 OptionType.STRING, List.of(), ""),
             new WidgetConfigOption("railTitle", "Parts panel title (wide screens); the questionnaire's title when empty",
+                OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("railLogo", "Show the theme's logo at the top of the parts panel (above the progress bar on phones)",
+                OptionType.BOOLEAN, List.of(), "false"),
+            new WidgetConfigOption("railLogoAlt", "Text a screen reader says for the logo, e.g. the business name",
+                OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("railNoteTitle", "Small heading of a note at the foot of the parts panel, e.g. What happens next",
+                OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("railNote", "Note at the foot of the parts panel (wide screens), e.g. what the answers lead to",
                 OptionType.STRING, List.of(), "")
         );
     }
