@@ -42,3 +42,4 @@
 }
 .wl-notice:empty { display: none; }
 .wl-link[hidden] { display: none; }
+.wl-google-note { margin: 0; font-size: 12px; text-align: center; color: var(--theme-text-muted); }

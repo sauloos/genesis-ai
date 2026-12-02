@@ -168,7 +168,13 @@ function renderForm(container, config, onOutcome, notice) {
       window.google.accounts.id.renderButton(googleContainer, {
         theme: 'outline', size: 'large', width, locale: document.documentElement.lang || navigator.language
       });
-    }).catch(() => { /* Google button simply doesn't render — email/password still works */ });
+    }).catch(() => {
+      // Blocked or offline: say so briefly and keep email sign-in working. Allow a retry on the next mount.
+      googleScriptPromise = null;
+      googleContainer.replaceChildren(el('p', 'wl-google-note', {
+        textContent: 'Google sign-in is not available right now. Please use your email below.' }));
+      googleContainer.setAttribute('role', 'status');
+    });
   }
 }
 

@@ -2,6 +2,10 @@
 questionnaire. This script now refuses to run unless --recreate-retired is passed, so a deploy or a
 re-seed can never bring the old flow back.
 
+NOTE (journey slice 4): the journey order is now Account first, questionnaire, making, directions,
+Package, Payment, Paid, Home. That whole flow is seeded by deploy/seed-journey-flow.py (dry run by
+default). This retired script keeps its old shape on purpose and is not reordered.
+
 Creates the client-facing brand discovery PageFlow: one public page carrying the
 Purpose Playbook discovery questionnaire, ending in CREATE_ENGAGEMENT.
 

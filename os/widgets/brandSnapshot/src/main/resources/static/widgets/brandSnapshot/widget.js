@@ -56,6 +56,16 @@ export async function mount(container, widget, ctx) {
   change.addEventListener('click', () => { if (ctx.bus) ctx.bus.emit('direction.choose', { handled: false }); });
   head.appendChild(change);
   container.appendChild(head);
+  // First-visit welcome: only when configured on and the page was opened with ?welcome=1.
+  // In simulate mode (admin preview) it shows whenever it is configured on, so it can be checked.
+  const welcomeOn = cfg.welcome === true || cfg.welcome === 'true';
+  let welcomeParam = false;
+  try { welcomeParam = new URLSearchParams(window.location.search).get('welcome') === '1'; } catch (_) { /* no URL */ }
+  if (welcomeOn && (welcomeParam || ctx.simulate)) {
+    const w = el('p', 'bsnap-welcome', 'Welcome. Your brand is yours now, and everything is here when you need it.');
+    w.setAttribute('role', 'status');
+    container.appendChild(w);
+  }
   if (ctx.bus) {
     const probe = { available: false };
     ctx.bus.emit('variants.available', probe);

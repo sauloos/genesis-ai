@@ -76,7 +76,11 @@ export function mount(container, widget, ctx) {
     const retry = el('button', 'la-retry', 'Try again');
     retry.type = 'button';
     retry.onclick = () => load();
-    container.replaceChildren(...header(), el('p', 'la-error', message), retry);
+    // Never a dead end: the client can move on, and the team reviews the logo by hand.
+    const skip = el('button', 'la-retry la-skip', 'Skip this step');
+    skip.type = 'button';
+    skip.onclick = () => finish('next');
+    container.replaceChildren(...header(), el('p', 'la-error', message), retry, skip);
   };
 
   const renderUnviewable = () => {

@@ -85,6 +85,9 @@ public class EngagementOrchestratorService {
     /** DALLE (the configured gpt-image model) or IDEOGRAM. */
     @org.springframework.beans.factory.annotation.Value("${genesis.logo.default-method:DALLE}")
     private String logoMethodName = "DALLE";
+    /** The direction suggested when nothing else decides it; blank turns suggesting off. */
+    @org.springframework.beans.factory.annotation.Value("${genesis.brands.directions.suggested:evolved}")
+    private String suggestedDirection = "evolved";
     private final LogoRefinementLoop logoLoop;
     private final PlaybookAgent playbookAgent;
     private final PlaybookRefinementLoop playbookLoop;
@@ -229,6 +232,8 @@ public class EngagementOrchestratorService {
                 QuestionnaireSignals.collect(questions, answers), objectMapper);
             logoPlan.ifPresent(p -> log.info("Engagement {}: the client chose to {} their current logo ({}/100, {})",
                 engagementId, p.decision(), p.assessment().score(), p.assessment().verdict()));
+
+            suggestDirection(engagement, briefs, logoPlan.map(ClientLogoPlan::decision).orElse(null));
 
             // Directions already built by an earlier pass are kept.
             java.util.Map<String, DirectionOutput> built = readPartial(engagement);
@@ -417,6 +422,20 @@ public class EngagementOrchestratorService {
      * save() here would silently overwrite those with the stale values this object was loaded
      * with, so every save re-syncs the client-owned fields from the current DB row first.
      */
+    /** Writes the suggested direction and its reason once, from output already produced. Never fails a run. */
+    private void suggestDirection(Engagement engagement, List<DirectionBrief> briefs, String logoDecision) {
+        try {
+            if (engagement.getSuggestedDirection() != null && !engagement.getSuggestedDirection().isBlank()) return;
+            DirectionSuggestion.suggest(briefs, logoDecision, suggestedDirection).ifPresent(r -> {
+                engagement.setSuggestedDirection(r.direction());
+                engagement.setSuggestionReason(r.reason());
+                saveEngagement(engagement);
+            });
+        } catch (RuntimeException e) {
+            log.warn("Engagement {}: could not record a suggested direction ({})", engagement.getId(), e.getMessage());
+        }
+    }
+
     private void saveEngagement(Engagement engagement) {
         engagementRepo.findById(engagement.getId()).ifPresent(current -> {
             engagement.setClientUserId(current.getClientUserId());

@@ -40,7 +40,8 @@ public class ProductOptionsWidget implements WidgetDescriptor {
             new WidgetConfigOption("required", "Require a selection before the page can advance", OptionType.BOOLEAN, List.of(), "false"),
             new WidgetConfigOption("layout", "Layout", OptionType.SELECT, List.of("list", "compare"), "list"),
             new WidgetConfigOption("recommendedKey", "Recommended option: its grant key or id (compare layout)", OptionType.STRING, List.of(), ""),
-            new WidgetConfigOption("currentGrantKey", "Grant key of the client's current plan (shows Your current plan and Upgrade)", OptionType.STRING, List.of(), "")
+            new WidgetConfigOption("currentGrantKey", "Grant key of the client's current plan (shows Your current plan and Upgrade)", OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("showSummary", "Order summary under the options (chosen direction, package, price)", OptionType.BOOLEAN, List.of(), "false")
         );
     }
 }

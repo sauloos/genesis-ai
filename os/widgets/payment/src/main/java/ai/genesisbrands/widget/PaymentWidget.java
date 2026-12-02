@@ -37,7 +37,10 @@ public class PaymentWidget implements WidgetDescriptor {
     public List<WidgetConfigOption> configOptions() {
         return List.of(
             new WidgetConfigOption("heading", "Heading (optional)", OptionType.STRING, List.of(), ""),
-            new WidgetConfigOption("buttonLabel", "Button label (optional)", OptionType.STRING, List.of(), "")
+            new WidgetConfigOption("buttonLabel", "Button label (optional)", OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("showChosen", "Show the direction chosen earlier in the order summary", OptionType.BOOLEAN, List.of(), "false"),
+            new WidgetConfigOption("successMessage", "Extra line on the success screen (optional)", OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("successSeconds", "Seconds to show the success screen before moving on", OptionType.STRING, List.of(), "1.2")
         );
     }
 }
