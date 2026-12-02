@@ -119,7 +119,7 @@ public class AdminEngagementController {
 
         log.info("Admin rerun of engagement {} (questionnaire response {})", id, e.getQuestionnaireResponseId());
         orchestrator.runEngagement(id);
-        return EngagementController.EngagementSummary.of(e);
+        return EngagementController.EngagementSummary.ofAdmin(e);
     }
 
     /**

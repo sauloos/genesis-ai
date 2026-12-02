@@ -28,6 +28,7 @@ public class ConsultantConnectorChatProvider implements ConnectorChatProvider {
     private final ConsultantService consultant;
     private final ClientOwnSubjectResolver subjectResolver;
     private final ClientUserRepository clientUsers;
+    @org.springframework.lang.Nullable private final ConsultantAccessGuard accessGuard;
 
     @Override
     public boolean supports(String agentId) {
@@ -36,6 +37,7 @@ public class ConsultantConnectorChatProvider implements ConnectorChatProvider {
 
     @Override
     public String reply(String agentId, String clientUserId, String message) {
+        if (accessGuard != null) accessGuard.requireAccess(clientUserId);
         String subjectId = clientUsers.findById(clientUserId)
             .flatMap(subjectResolver::resolveOwnSubjectId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "No consultant subject is available for this account yet"));

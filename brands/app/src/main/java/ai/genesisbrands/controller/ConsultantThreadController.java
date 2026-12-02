@@ -25,6 +25,7 @@ public class ConsultantThreadController {
     private final ConsultantThreadRepository threadRepo;
     private final ClientAuthHelper clientAuthHelper;
     private final AgentRegenerationService regenerationService;
+    private final ai.genesisbrands.service.ConsultantAccessGuard accessGuard;
 
     public record ThreadSummary(String id, String title, String engagementId,
                                 Instant createdAt, Instant updatedAt) {
@@ -138,7 +139,10 @@ public class ConsultantThreadController {
     // ── helpers ───────────────────────────────────────────────────────────────
 
     private ClientUser requireClient(HttpServletRequest req) {
-        return clientAuthHelper.resolve(req)
+        ClientUser client = clientAuthHelper.resolve(req)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        // No Consultant (threads, dispatch) before a package is bought.
+        accessGuard.requireAccess(client.getId());
+        return client;
     }
 }

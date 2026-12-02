@@ -10,9 +10,10 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * A finished engagement that delivered exactly one direction has nothing to choose between, so
- * that direction is chosen for the client. Applied lazily wherever the choice is read, which also
- * covers engagements finished before this rule existed. Never overrides a choice already made.
+ * LEGACY behaviour. Every new run makes and delivers three directions and the client always chooses, so
+ * a new run never reaches this (it needs exactly one delivered direction). It stays so older engagements
+ * that delivered a single direction keep working: there is nothing to choose between, so it is chosen
+ * for the client. Applied lazily wherever the choice is read. Never overrides a choice already made.
  */
 @Component
 public class SoleDirectionAutoChooser {

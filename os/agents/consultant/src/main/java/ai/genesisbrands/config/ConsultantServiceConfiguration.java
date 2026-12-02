@@ -79,10 +79,11 @@ public class ConsultantServiceConfiguration {
         AgentCatalogService catalogService,
         ObjectProvider<ConsultantQuotaGuard> quotaGuard,
         ObjectProvider<ai.genesisbrands.service.ConsultantAssetContextProvider> assetContext,
-        ObjectProvider<ai.genesisbrands.service.ConsultantActions> actions
+        ObjectProvider<ai.genesisbrands.service.ConsultantActions> actions,
+        ObjectProvider<ai.genesisbrands.service.ConsultantAccessGuard> accessGuard
     ) {
         return new ClientConsultantController(consultantService, clientAuthHelper, subjectResolver, catalogService,
-            quotaGuard.getIfAvailable(), assetContext.orderedStream().toList(), actions.getIfAvailable());
+            quotaGuard.getIfAvailable(), assetContext.orderedStream().toList(), actions.getIfAvailable(), accessGuard.getIfAvailable());
     }
 
     @Bean
@@ -90,9 +91,10 @@ public class ConsultantServiceConfiguration {
     public ConsultantConnectorChatProvider consultantConnectorChatProvider(
         ConsultantService consultantService,
         ClientOwnSubjectResolver subjectResolver,
-        ClientUserRepository clientUsers
+        ClientUserRepository clientUsers,
+        ObjectProvider<ai.genesisbrands.service.ConsultantAccessGuard> accessGuard
     ) {
-        return new ConsultantConnectorChatProvider(consultantService, subjectResolver, clientUsers);
+        return new ConsultantConnectorChatProvider(consultantService, subjectResolver, clientUsers, accessGuard.getIfAvailable());
     }
 
     @Bean

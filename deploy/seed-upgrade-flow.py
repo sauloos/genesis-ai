@@ -4,7 +4,7 @@
 The product option carries the grant key `package.medium`, so a successful payment is recorded as
 a grant and the server then treats all three directions as owned (see DirectionEntitlements).
 The price is a business decision: it defaults to the Professional minus the Essential package
-($349 - $229 = $120). Change it in the products admin at any time, or pass UPGRADE_PRICE_CENTS.
+(Professional $449 - Essential $229 = $220; keep it equal to that difference). Change it in the products admin at any time, or pass UPGRADE_PRICE_CENTS.
 
 Usage:
   ADMIN_USER=... ADMIN_PASS=... GENESIS_API_KEY=... python3 deploy/seed-upgrade-flow.py https://www.genesisbrands.ai [--live] [--publish]
@@ -30,7 +30,7 @@ AUTH = 'Basic ' + base64.b64encode(f"{os.environ['ADMIN_USER']}:{os.environ['ADM
 KEY = os.environ['GENESIS_API_KEY']
 SLUG = 'upgrade'
 PRODUCT_NAME = 'Unlock all directions'
-PRICE_CENTS = int(os.environ.get('UPGRADE_PRICE_CENTS', '12000'))
+PRICE_CENTS = int(os.environ.get('UPGRADE_PRICE_CENTS', '22000'))
 
 
 DRY = '--live' not in FLAGS

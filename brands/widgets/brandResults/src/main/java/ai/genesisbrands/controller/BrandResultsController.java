@@ -95,6 +95,13 @@ public class BrandResultsController {
         return new StartResponse(engagementId, status);
     }
 
+    /** A refusal (for example the free-run limit) reaches the widget as a plain {@code {message}}, never a stack trace. */
+    @ExceptionHandler(ResponseStatusException.class)
+    public org.springframework.http.ResponseEntity<Map<String, String>> refused(ResponseStatusException ex) {
+        String message = ex.getReason() != null ? ex.getReason() : "We could not start your brand. Please try again.";
+        return org.springframework.http.ResponseEntity.status(ex.getStatusCode()).body(Map.of("message", message));
+    }
+
     private String triggerRealEngagement(FlowSession session) {
         PageFlow flow = pageFlowRepo.findById(session.getPageFlowId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "PageFlow not found: " + session.getPageFlowId()));

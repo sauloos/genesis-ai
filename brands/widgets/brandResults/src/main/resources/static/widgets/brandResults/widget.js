@@ -80,7 +80,13 @@ export function mount(container, widget, ctx) {
       const res = await fetch(
         `/api/public/brand-results/flow-sessions/${ctx.session?.token}/widgets/${widget.id}/start${retry ? '?retry=true' : ''}`,
         { method: 'POST', headers: HEADERS });
-      if (!res.ok) throw new Error('start failed');
+      if (!res.ok) {
+        // The server's plain customer message (for example the free-run limit), when it sent one.
+        let message = null;
+        try { message = (await res.json()).message; } catch (_) { /* no body */ }
+        renderError(message || 'Could not start generating your brand directions.');
+        return;
+      }
       poll((await res.json()).engagementId);
     } catch (e) {
       renderError('Could not start generating your brand directions.');

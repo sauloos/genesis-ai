@@ -27,8 +27,21 @@ async function consultantAvailable() {
     const res = await fetch('/api/agents/live-view', { headers: HEADERS });
     if (!res.ok) return false;
     const agents = await res.json();
-    return Array.isArray(agents) && agents.some(a => a.agentId === AGENT_ID && a.hasLiveView);
+    if (!(Array.isArray(agents) && agents.some(a => a.agentId === AGENT_ID && a.hasLiveView))) return false;
   } catch (_) { return false; }
+  return consultantAllowed();
+}
+
+// The tenant's access rule (e.g. no Consultant before a package is bought). The server enforces it
+// on every Consultant call; this only hides the dock. An explicit `allowed: false` hides it, any
+// other answer leaves it shown so a transient error never removes the Consultant.
+async function consultantAllowed() {
+  try {
+    const res = await fetch('/api/client/consultant/access', { headers: HEADERS, credentials: 'same-origin' });
+    if (!res.ok) return true;
+    const body = await res.json();
+    return body.allowed !== false;
+  } catch (_) { return true; }
 }
 
 function sampleTranscript(body) {
