@@ -71,6 +71,17 @@ public class ProductSelectionController {
             .orElseThrow());
     }
 
+    /** Clears this widget's choice (e.g. the visitor picks "No plan"). */
+    @DeleteMapping
+    public ResponseEntity<?> clear(@PathVariable String token, @PathVariable String widgetId) {
+        try {
+            cartService.remove(token, widgetId);
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        }
+        return ResponseEntity.ok(new SelectionResponse(null, null, null, null, null, null, null, null, null, null));
+    }
+
     private SelectionResponse toResponse(CartItem item) {
         return new SelectionResponse(item.optionId(), item.productId(), item.priceCents(),
             item.currency(), item.billingInterval(), item.optionName(), item.productName(),

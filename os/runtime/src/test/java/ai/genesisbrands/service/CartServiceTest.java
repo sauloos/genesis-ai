@@ -116,6 +116,16 @@ class CartServiceTest {
     }
 
     @Test
+    void aSecondPlanOfTheSameProductIsRefused() {
+        ProductOption growth = option("sub", "gr", "Growth", 10900, "month", "plan.growth", null);
+        when(products.listOptions("sub")).thenReturn(List.of(starter, growth));
+        when(products.getOption("sub", "gr")).thenReturn(growth);
+        when(grants.ownedKeys("c")).thenReturn(Set.of("plan.starter"));
+        assertThatThrownBy(() -> cart.upsert("t", "w2", "sub", "gr", "c"))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("Starter");
+    }
+
+    @Test
     void planOnItsOwnIsChargedNow() {
         CartService.CartItem plan = cart.upsert("t", "w2", "sub", "st", "c").get(0);
         assertThat(plan.trialDays()).isNull();

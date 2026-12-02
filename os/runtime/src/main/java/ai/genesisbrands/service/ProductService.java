@@ -139,6 +139,11 @@ public class ProductService {
         return optionRepo.findById(optionId);
     }
 
+    /** Every option (any product) that grants this key. */
+    public List<ProductOption> findOptionsByGrantKey(String grantKey) {
+        return grantKey == null ? List.of() : optionRepo.findByGrantKey(grantKey);
+    }
+
     private void touchProduct(String id) {
         productRepo.findById(id).ifPresent(p -> {
             p.setUpdatedAt(Instant.now());

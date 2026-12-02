@@ -124,6 +124,37 @@ public class CartService {
         return priced;
     }
 
+    /**
+     * What each option of a product costs this client today, for display: the upgrade price (list
+     * minus credit), whether they own it, and why it is not on sale to them when it is not.
+     */
+    public record Quote(String optionId, long priceCents, Long listPriceCents, Long creditCents,
+                        boolean owned, String unavailable) {}
+
+    public List<Quote> quotes(List<ProductOption> productOptions, String clientUserId) {
+        Set<String> owned = ownedKeys(clientUserId);
+        List<Quote> out = new ArrayList<>();
+        for (ProductOption o : productOptions) {
+            if (!o.isActive()) continue;
+            boolean has = o.getGrantKey() != null && owned.contains(o.getGrantKey());
+            try {
+                long credit = upgradeCredit(o, productOptions, owned);
+                out.add(new Quote(o.getId(), o.getPriceCents() - credit, credit > 0 ? o.getPriceCents() : null,
+                    credit > 0 ? credit : null, false, null));
+            } catch (IllegalStateException e) {
+                out.add(new Quote(o.getId(), o.getPriceCents(), null, null, has, e.getMessage()));
+            }
+        }
+        return out;
+    }
+
+    /** Removes this widget's line (e.g. the visitor chose "No plan"). */
+    public List<CartItem> remove(String token, String widgetId) {
+        List<CartItem> cart = new ArrayList<>(getCart(token));
+        if (cart.removeIf(item -> item.widgetId().equals(widgetId))) writeCart(token, cart);
+        return cart;
+    }
+
     private List<CartItem> price(List<CartItem> cart, String clientUserId, Set<String> owned) {
         List<CartItem> out = new ArrayList<>();
         List<ProductOption> cartOptions = new ArrayList<>();
@@ -164,7 +195,16 @@ public class CartService {
         if (owned.contains(option.getGrantKey())) {
             throw new IllegalStateException("You already have " + option.getName());
         }
-        if (isRecurring(option)) return 0;
+        if (isRecurring(option)) {
+            // One plan per product: a second Stripe subscription would bill twice.
+            productOptions.stream()
+                .filter(o -> isRecurring(o) && o.getGrantKey() != null && owned.contains(o.getGrantKey()))
+                .findFirst().ifPresent(o -> {
+                    throw new IllegalStateException("You already have the " + o.getName()
+                        + " plan. Change it from your account's billing page.");
+                });
+            return 0;
+        }
         ProductOption best = productOptions.stream()
             .filter(o -> !isRecurring(o) && o.getGrantKey() != null && owned.contains(o.getGrantKey()))
             .filter(o -> sameCurrency(o.getCurrency(), option.getCurrency()))
