@@ -1,11 +1,12 @@
 /**
  * Brand Results widget (Genesis Brands) — starts the questionnaire-answers-to-three-directions
- * pipeline for this flow session and polls it. Once the directions exist it hands over to the
- * core variantChooser widget (same module, mounted through the loader), which owns comparing,
- * looking inside and choosing. Blocks the page until a direction is chosen, then advances.
+ * pipeline for this flow session. While it runs it mounts the core workProgress widget (live steps,
+ * estimate, read-back); when that announces `work.done` on the bus (all three directions ready, so
+ * they reveal together) it hands over to the core variantChooser widget, which owns comparing,
+ * looking inside and choosing. A failure is shown by workProgress with a Contact us link: a client
+ * can never start a retry. Blocks the page until a direction is chosen, then advances.
  */
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
-const POLL_MS = 4000;
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -15,84 +16,65 @@ function el(tag, className, text) {
 }
 
 export function mount(container, widget, ctx) {
-  const heading = (widget.config || {}).heading || 'Your brand directions are ready';
   ctx.requireCompletion?.();
+  let off = null;
 
-  const renderStatus = (message) => {
-    container.innerHTML = '';
-    container.append(el('h2', 'br-heading', heading), el('div', 'br-spinner'), el('div', 'br-status', message));
+  const showError = (message) => {
+    container.replaceChildren(el('div', 'br-error', message));
   };
 
-  const renderError = (message) => {
-    container.innerHTML = '';
-    const retryBtn = el('button', 'br-retry-btn', 'Try again');
-    retryBtn.type = 'button';
-    retryBtn.onclick = () => start(true);
-    container.append(el('h2', 'br-heading', heading), el('div', 'br-error', message), retryBtn);
-  };
-
-  // The chooser is its own widget, never a copy of it: same module the loader gives any host.
-  const renderDirections = async (engagementId) => {
-    container.innerHTML = '';
-    const slot = el('div', 'widget-variant-chooser');
+  // Each child is its own widget, never a copy of it: the same modules the loader gives any host.
+  const mountChild = async (type, config) => {
+    container.replaceChildren();
+    const slot = el('div', 'widget-' + type.replace(/[A-Z]/g, c => '-' + c.toLowerCase()));
     container.appendChild(slot);
+    const { mountWidget } = await import('/widgets/loader.js');
+    await mountWidget(type, slot,
+      { id: widget.id, slotKey: widget.slotKey, orderInSlot: widget.orderInSlot, widgetType: type, config }, ctx);
+  };
+
+  const renderDirections = async (engagementId) => {
     try {
-      const { mountWidget } = await import('/widgets/loader.js');
-      await mountWidget('variantChooser', slot,
-        { id: widget.id, slotKey: widget.slotKey, orderInSlot: widget.orderInSlot, widgetType: 'variantChooser',
-          config: { heading, workItemId: engagementId } },
-        ctx);
+      await mountChild('variantChooser', { workItemId: engagementId });
     } catch (e) {
-      renderError('We could not show your brand directions. Please try again.');
+      showError('We could not show your brand directions. Please reload the page.');
     }
   };
 
-  const poll = async (engagementId) => {
-    // The visitor has left this page — stop polling for it.
-    if (!container.isConnected) return;
-    let body;
+  const renderProgress = async (engagementId) => {
     try {
-      const res = await fetch(`/api/engagements/${engagementId}`, { headers: HEADERS });
-      if (!res.ok) throw new Error('poll failed');
-      body = await res.json();
-    } catch (e) {
-      renderError('Lost connection while checking your brand directions.');
-      return;
-    }
-    const status = body.summary.status;
-    if (status === 'DONE') {
-      if (!body.results || !body.results.directions || body.results.directions.length === 0) {
-        renderError('Something went wrong generating your brand directions.');
-        return;
+      if (ctx.bus) {
+        off = ctx.bus.on('work.done', (p) => {
+          if (p && p.id && p.id !== engagementId) return;
+          off?.();
+          renderDirections(engagementId);
+        });
       }
-      renderDirections(engagementId);
-    } else if (status === 'FAILED') {
-      renderError('Something went wrong generating your brand directions.');
-    } else {
-      renderStatus('Reading your answers and shaping three directions… this can take a few minutes.');
-      setTimeout(() => poll(engagementId), POLL_MS);
+      await mountChild('workProgress', { workItemId: engagementId });
+    } catch (e) {
+      showError('We could not show your progress. Please reload the page.');
     }
   };
 
-  const start = async (retry) => {
-    renderStatus(retry ? 'Retrying…' : 'Getting started…');
+  const start = async () => {
+    container.replaceChildren(el('div', 'br-status', 'Getting started…'));
     try {
       const res = await fetch(
-        `/api/public/brand-results/flow-sessions/${ctx.session?.token}/widgets/${widget.id}/start${retry ? '?retry=true' : ''}`,
+        `/api/public/brand-results/flow-sessions/${ctx.session?.token}/widgets/${widget.id}/start`,
         { method: 'POST', headers: HEADERS });
       if (!res.ok) throw new Error('start failed');
-      poll((await res.json()).engagementId);
+      renderProgress((await res.json()).engagementId);
     } catch (e) {
-      renderError('Could not start generating your brand directions.');
+      showError('We could not start your brand. Please reload the page.');
     }
   };
 
   if (ctx.simulate) {
-    // The pipeline needs a real, signed-in session (the start endpoint 403s without a client
-    // user, which simulated sessions never have), so the admin preview explains instead.
-    renderStatus('The brand pipeline only runs for real visitor sessions — not available in Simulate preview.');
-    ctx.complete?.();
+    // The pipeline needs a real, signed-in session, which simulated sessions never have, so the
+    // admin preview shows the progress widget's own simulated run instead.
+    mountChild('workProgress', {}).catch(() => showError('Progress preview is not available.'));
     return;
   }
-  start(false);
+  start();
+  return () => off?.();
 }

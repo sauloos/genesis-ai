@@ -21,6 +21,8 @@ import java.util.Map;
  * @param estimate   while {@code inProgress}: a rough range of how long the whole item takes, or null
  * @param failure    set when the item failed and produced nothing; says what the client can do next
  * @param updatedAt  when the item last changed, or null
+ * @param progress   while {@code inProgress} (or after a failure): the step-by-step record of the
+ *                   work, or null when the tenant keeps none
  */
 public record ClientWorkItem(
     String id,
@@ -34,18 +36,27 @@ public record ClientWorkItem(
     String stage,
     Estimate estimate,
     Failure failure,
-    Instant updatedAt
+    Instant updatedAt,
+    Progress progress
 ) {
+    /** The twelve-field shape from before progress records; progress stays null. */
+    public ClientWorkItem(String id, String title, boolean unlocked, List<Variant> variants,
+                          boolean inProgress, String statusNote, boolean current, Instant completedAt,
+                          String stage, Estimate estimate, Failure failure, Instant updatedAt) {
+        this(id, title, unlocked, variants, inProgress, statusNote, current, completedAt, stage, estimate,
+            failure, updatedAt, null);
+    }
+
     /** The original six-field shape; everything after statusNote stays empty. */
     public ClientWorkItem(String id, String title, boolean unlocked, List<Variant> variants,
                           boolean inProgress, String statusNote) {
-        this(id, title, unlocked, variants, inProgress, statusNote, false, null, null, null, null, null);
+        this(id, title, unlocked, variants, inProgress, statusNote, false, null, null, null, null, null, null);
     }
 
     /** With the current/delivered flags only; stage, estimate, failure and updatedAt stay null. */
     public ClientWorkItem(String id, String title, boolean unlocked, List<Variant> variants,
                           boolean inProgress, String statusNote, boolean current, Instant completedAt) {
-        this(id, title, unlocked, variants, inProgress, statusNote, current, completedAt, null, null, null, null);
+        this(id, title, unlocked, variants, inProgress, statusNote, current, completedAt, null, null, null, null, null);
     }
 
     /** With progress and failure details only; not current, not delivered. */
@@ -53,6 +64,36 @@ public record ClientWorkItem(
                           boolean inProgress, String statusNote, String stage, Estimate estimate,
                           Failure failure, Instant updatedAt) {
         this(id, title, unlocked, variants, inProgress, statusNote, false, null, stage, estimate, failure, updatedAt);
+    }
+
+    /**
+     * The live record of work on an item. Generic: a step is anything the tenant does in order, a
+     * group is a parallel strand of steps (for Genesis Brands, one per direction).
+     *
+     * @param steps      the shared steps, in order
+     * @param groups     parallel strands, each with its own steps (empty when there are none)
+     * @param startedAt  when the work began
+     * @param heartbeatAt the last sign of life from whatever is doing the work, or null
+     * @param estimate   a range for the whole job, from history where there is some
+     * @param readBack   short lines that say the client's own answers back to them while they wait
+     */
+    public record Progress(List<Step> steps, List<Group> groups, Instant startedAt, Instant heartbeatAt,
+                           Estimate estimate, List<String> readBack) {
+        public Progress {
+            steps = steps == null ? List.of() : List.copyOf(steps);
+            groups = groups == null ? List.of() : List.copyOf(groups);
+            readBack = readBack == null ? List.of() : List.copyOf(readBack);
+        }
+    }
+
+    /** @param state one of {@code pending}, {@code active}, {@code done}, {@code failed}, {@code skipped} */
+    public record Step(String key, String label, String state, String detail, Instant startedAt, Instant finishedAt) {}
+
+    /** A parallel strand of steps; {@code variantKey} ties it to a variant when it is one. */
+    public record Group(String variantKey, String label, List<Step> steps) {
+        public Group {
+            steps = steps == null ? List.of() : List.copyOf(steps);
+        }
     }
 
     /** A rough duration range in minutes; never a promise. */

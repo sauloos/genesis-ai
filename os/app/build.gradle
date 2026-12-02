@@ -62,6 +62,7 @@ dependencies {
     implementation project(':os:widgets:orders')
     implementation project(':os:widgets:shippingAddresses')
     implementation project(':os:widgets:variantChooser')
+    implementation project(':os:widgets:workProgress')
     implementation project(':os:widgets:documentPreview')
     implementation project(':os:widgets:agentSubscriptions')
     implementation project(':os:widgets:agentInbox')

@@ -9,6 +9,7 @@ import ai.genesisbrands.agent.copy.CopyAgent;
 import ai.genesisbrands.agent.copy.CopyOutput;
 import ai.genesisbrands.agent.copy.CopyRefinementLoop;
 import ai.genesisbrands.agent.core.DirectionBrief;
+import ai.genesisbrands.agent.core.RefinementLoop;
 import ai.genesisbrands.agent.logo.AdoptedLogos;
 import ai.genesisbrands.agent.logo.ImageTypes;
 import ai.genesisbrands.agent.logo.LogoAgent;
@@ -95,20 +96,15 @@ public class EngagementOrchestratorService {
     private final BlobStorageService blobStorageService;
     private final ObjectMapper objectMapper;
     private final StarterKitDelivery starterKits;
+    private final EngagementHeartbeat heartbeat;
+    private final EngagementFailureHandler failureHandler;
 
     @Async
     public void runEngagement(String engagementId) {
         Engagement engagement = engagementRepo.findById(engagementId)
             .orElseThrow(() -> new RuntimeException("Engagement not found: " + engagementId));
-
-        var response = responseRepo.findById(engagement.getQuestionnaireResponseId())
-            .orElseThrow();
-        List<QuestionnaireQuestion> questions =
-            questionRepo.findByQuestionnaireIdOrderByOrderIndexAsc(response.getQuestionnaireId());
-        List<QuestionnaireAnswer> answers =
-            answerRepo.findByResponseIdOrderByCreatedAtAsc(engagement.getQuestionnaireResponseId());
-
-        runEngagementCore(engagement, questions, answers);
+        Qa qa = loadQa(engagement);
+        runEngagementCore(engagement, qa.questions(), qa.answers());
     }
 
     /** Same pipeline as {@link #runEngagement(String)}, for callers that already have the Q&A in hand (e.g. a PageFlow's captured answers) instead of a QuestionnaireResponse to load. */
@@ -120,6 +116,39 @@ public class EngagementOrchestratorService {
         runEngagementCore(engagement, questions, answers);
     }
 
+    /**
+     * Continues a run from what it already saved (playbook, briefs, finished directions). Used by the
+     * dead-run sweeper and the admin resume; the Q&A is reloaded from where the engagement kept it.
+     */
+    @Async
+    public void resume(String engagementId) {
+        Engagement engagement = engagementRepo.findById(engagementId)
+            .orElseThrow(() -> new RuntimeException("Engagement not found: " + engagementId));
+        Qa qa = loadQa(engagement);
+        runEngagementCore(engagement, qa.questions(), qa.answers());
+    }
+
+    record Qa(List<QuestionnaireQuestion> questions, List<QuestionnaireAnswer> answers) {}
+
+    /** The client's Q&A: the engagement's own response, or the flow response it recorded for resuming. */
+    private Qa loadQa(Engagement engagement) {
+        String responseId = engagement.getQuestionnaireResponseId();
+        if (responseId != null && !responseId.isBlank()) {
+            var response = responseRepo.findById(responseId).orElseThrow();
+            return new Qa(questionRepo.findByQuestionnaireIdOrderByOrderIndexAsc(response.getQuestionnaireId()),
+                answerRepo.findByResponseIdOrderByCreatedAtAsc(responseId));
+        }
+        String resumeResponse = engagement.getResumeResponseId();
+        String resumeQuestionnaire = engagement.getResumeQuestionnaireId();
+        if (resumeResponse != null && resumeQuestionnaire != null) {
+            List<QuestionnaireAnswer> answers = answerRepo.findByResponseIdOrderByCreatedAtAsc(resumeResponse);
+            return new Qa(QuestionnaireSignals.active(
+                questionRepo.findByQuestionnaireIdOrderByOrderIndexAsc(resumeQuestionnaire), answers), answers);
+        }
+        log.warn("Engagement {} has no stored answers to resume from; continuing without them", engagement.getId());
+        return new Qa(List.of(), List.of());
+    }
+
     /** Meters the whole pipeline under one run id (the engagement), so its cost can be read back per engagement and client. */
     private void runEngagementCore(Engagement engagement, List<QuestionnaireQuestion> questions, List<QuestionnaireAnswer> answers) {
         UsageContext.runWith(UsageScope.of(engagement.getClientUserId(), null, "engagement", engagement.getId()),
@@ -128,6 +157,33 @@ public class EngagementOrchestratorService {
 
     private void runEngagementPipeline(Engagement engagement, List<QuestionnaireQuestion> questions, List<QuestionnaireAnswer> answers) {
         String engagementId = engagement.getId();
+        heartbeat.register(engagementId);
+        try {
+            Engagement current = engagement;
+            while (true) {
+                String error = attemptPipeline(current, questions, answers);
+                if (error == null) return;
+                if (failureHandler.onFailure(engagementId, error) != EngagementFailureHandler.Decision.RETRY) return;
+                // Resume from what the failed attempt saved: reload the row, keep the finished steps.
+                current = engagementRepo.findById(engagementId).orElse(current);
+            }
+        } finally {
+            heartbeat.unregister(engagementId);
+        }
+    }
+
+    /** One pass over the pipeline, skipping what an earlier pass saved. Null on success, else the failure text. */
+    private String attemptPipeline(Engagement engagement, List<QuestionnaireQuestion> questions, List<QuestionnaireAnswer> answers) {
+        String[] failure = {null};
+        EngagementProgressTracker tracker = new EngagementProgressTracker(
+            engagement, engagementRepo, objectMapper, java.time.Clock.systemUTC());
+        RefinementLoop.listening(tracker, () -> failure[0] = pipelinePass(engagement, questions, answers, tracker));
+        return failure[0];
+    }
+
+    private String pipelinePass(Engagement engagement, List<QuestionnaireQuestion> questions,
+                                List<QuestionnaireAnswer> answers, EngagementProgressTracker tracker) {
+        String engagementId = engagement.getId();
 
         engagement.setStatus(Engagement.Status.RUNNING);
         engagement.setUpdatedAt(Instant.now());
@@ -135,23 +191,37 @@ public class EngagementOrchestratorService {
 
         try {
             // Write this engagement's Purpose Playbook, then derive the three directions from it.
-            // Null when the questionnaire carries no Layer 1 signal keys — see derivePlaybook.
-            PurposePlaybookOutput playbook = derivePlaybook(engagement, questions, answers);
-            if (playbook != null) {
-                // Stored before the briefs, on its own save. This document costs ten minutes of
-                // model time and is the client's permanent context; losing it to a failure in the
-                // derivation that follows would be the expensive half of the engagement thrown
-                // away for the cheap half's bug.
-                engagement.setPurposePlaybookJson(objectMapper.writeValueAsString(playbook));
-                saveEngagement(engagement);
+            // Null when the questionnaire carries no Layer 1 signal keys - see derivePlaybook.
+            // A resumed run that already saved its playbook or briefs does not write it again.
+            if (engagement.getBriefsJson() == null && engagement.getPurposePlaybookJson() == null) {
+                tracker.begin(S.UNDERSTAND, null, "Understanding your brand", "Writing draft 1");
+                PurposePlaybookOutput playbook = derivePlaybook(engagement, questions, answers);
+                if (playbook != null) {
+                    // Stored before the briefs, on its own save. This document costs ten minutes of
+                    // model time and is the client's permanent context; losing it to a failure in the
+                    // derivation that follows would be the expensive half of the engagement thrown
+                    // away for the cheap half's bug.
+                    engagement.setPurposePlaybookJson(objectMapper.writeValueAsString(playbook));
+                    saveEngagement(engagement);
+                }
+                tracker.done(S.UNDERSTAND, null, null);
             }
 
-            // Derive 3 direction briefs
-            List<DirectionBrief> briefs = playbook != null
-                ? purposePlaybookBriefs.derive(engagementId, playbook)
-                : briefDerivation.derive(engagementId, questions, answers);
-            engagement.setBriefsJson(objectMapper.writeValueAsString(briefs));
-            saveEngagement(engagement);
+            List<DirectionBrief> briefs;
+            if (engagement.getBriefsJson() != null) {
+                briefs = objectMapper.readValue(engagement.getBriefsJson(),
+                    new com.fasterxml.jackson.core.type.TypeReference<List<DirectionBrief>>() {});
+            } else {
+                tracker.begin(S.BRIEFS, null, "Shaping your three directions", null);
+                PurposePlaybookOutput saved = engagement.getPurposePlaybookJson() == null ? null
+                    : objectMapper.readValue(engagement.getPurposePlaybookJson(), PurposePlaybookOutput.class);
+                briefs = saved != null
+                    ? purposePlaybookBriefs.derive(engagementId, saved)
+                    : briefDerivation.derive(engagementId, questions, answers);
+                engagement.setBriefsJson(objectMapper.writeValueAsString(briefs));
+                saveEngagement(engagement);
+                tracker.done(S.BRIEFS, null, null);
+            }
 
             // What the client chose to do with their current logo, after reading our assessment
             // of it (the logoAssessment widget). Empty when they have none or chose a fresh start.
@@ -160,15 +230,32 @@ public class EngagementOrchestratorService {
             logoPlan.ifPresent(p -> log.info("Engagement {}: the client chose to {} their current logo ({}/100, {})",
                 engagementId, p.decision(), p.assessment().score(), p.assessment().verdict()));
 
+            // Directions already built by an earlier pass are kept.
+            java.util.Map<String, DirectionOutput> built = readPartial(engagement);
+            for (DirectionBrief brief : briefs) {
+                declareDirectionSteps(tracker, brief.direction().name());
+            }
+            tracker.expect(S.PHOTOS, null, "Choosing your photos");
+            tracker.expect(S.PDFS, null, "Putting your brand books together");
+
             // Run pipeline for each direction
             List<DirectionOutput> directionOutputs = new ArrayList<>();
             for (DirectionBrief brief : briefs) {
-                directionOutputs.add(runDirection(brief, engagement.isEvalMode(), logoPlan));
+                String name = brief.direction().name();
+                DirectionOutput out = built.get(name);
+                if (out == null) {
+                    out = runDirection(brief, engagement.isEvalMode(), logoPlan, tracker);
+                    built.put(name, out);
+                    engagement.setPartialDirectionsJson(objectMapper.writeValueAsString(built));
+                    saveEngagement(engagement);
+                }
+                directionOutputs.add(out);
             }
 
             // Source each direction's photos with its own image keywords; PhotoSourcingService
             // keeps the three sets apart. Non-fatal: a missing Unsplash key or network error
             // just leaves photo slots empty (the template falls back to the primary colour).
+            tracker.begin(S.PHOTOS, null, "Choosing your photos", null);
             for (DirectionOutput dir : directionOutputs) {
                 try {
                     photoSourcingService.fetchAndStore(engagementId, dir.brief().direction().name(),
@@ -178,18 +265,22 @@ public class EngagementOrchestratorService {
                         engagementId, dir.brief().direction(), e.getMessage());
                 }
             }
+            tracker.done(S.PHOTOS, null, null);
 
             // Render screen PDF and export logo ZIP for each direction.
             // Both are non-fatal: agent outputs are the primary record; derived assets
             // are best-effort and stored separately in blob.
+            tracker.begin(S.PDFS, null, "Putting your brand books together", null);
             List<DirectionOutput> finalized = new ArrayList<>();
             for (DirectionOutput dir : directionOutputs) {
                 String pdfBlobPath     = renderAndStorePdf(dir);
                 finalized.add(dir.withPdfBlobPath(pdfBlobPath).withLogoPackage(exportLogoPackage(dir)));
             }
+            tracker.done(S.PDFS, null, null);
 
             EngagementResults results = new EngagementResults(finalized);
             engagement.setResultsJson(objectMapper.writeValueAsString(results));
+            engagement.setPartialDirectionsJson(null);
             engagement.setStatus(Engagement.Status.DONE);
             engagement.setUpdatedAt(Instant.now());
             saveEngagement(engagement);
@@ -204,13 +295,40 @@ public class EngagementOrchestratorService {
             // non-fatal by design: the engagement is already saved as DONE, and project memory for
             // future clients is not worth marking this client's finished work as failed for.
             playbookIngest.ingest(engagement);
+            return null;
         } catch (Exception e) {
             log.error("Engagement {} failed: {}", engagementId, e.getMessage(), e);
-            engagement.setStatus(Engagement.Status.FAILED);
-            engagement.setErrorMessage(e.getMessage());
-            engagement.setUpdatedAt(Instant.now());
-            saveEngagement(engagement);
+            tracker.failActive();
+            return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         }
+    }
+
+    private static final class S {
+        static final String UNDERSTAND = EngagementProgressTracker.Steps.UNDERSTAND;
+        static final String BRIEFS = EngagementProgressTracker.Steps.BRIEFS;
+        static final String PHOTOS = EngagementProgressTracker.Steps.PHOTOS;
+        static final String PDFS = EngagementProgressTracker.Steps.PDFS;
+    }
+
+    /** The per-direction steps, declared up front so the client sees the whole grid from the start. */
+    private static void declareDirectionSteps(EngagementProgressTracker t, String direction) {
+        t.expect(EngagementProgressTracker.Steps.WORDS, direction, "Words");
+        t.expect(EngagementProgressTracker.Steps.VISUAL, direction, "Colours and type");
+        t.expect(EngagementProgressTracker.Steps.LOGO, direction, "Logo");
+        t.expect(EngagementProgressTracker.Steps.PLAYBOOK, direction, "Strategy notes");
+        t.expect(EngagementProgressTracker.Steps.BOOK, direction, "Brand book");
+    }
+
+    private java.util.Map<String, DirectionOutput> readPartial(Engagement engagement) {
+        java.util.Map<String, DirectionOutput> out = new java.util.LinkedHashMap<>();
+        if (engagement.getPartialDirectionsJson() == null) return out;
+        try {
+            out.putAll(objectMapper.readValue(engagement.getPartialDirectionsJson(),
+                new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, DirectionOutput>>() {}));
+        } catch (Exception e) {
+            log.warn("Engagement {}: saved directions unreadable ({}); rebuilding them", engagement.getId(), e.getMessage());
+        }
+        return out;
     }
 
     /**
@@ -292,35 +410,48 @@ public class EngagementOrchestratorService {
         engagementRepo.save(engagement);
     }
 
-    private DirectionOutput runDirection(DirectionBrief derived, boolean evalMode, Optional<ClientLogoPlan> logoPlan) {
+    private DirectionOutput runDirection(DirectionBrief derived, boolean evalMode, Optional<ClientLogoPlan> logoPlan,
+                                         EngagementProgressTracker tracker) {
+        String dirName = derived.direction().name();
         DirectionBrief brief = logoPlan.map(p -> p.brief(derived)).orElse(derived);
         log.info("Running {} direction for engagement {}", brief.direction(), brief.engagementId());
 
+        tracker.begin(EngagementProgressTracker.Steps.WORDS, dirName, "Words", null);
         CopyOutput copy = evalMode
             ? copyLoop.run(brief).output()
             : copyAgent.execute(brief);
+        tracker.done(EngagementProgressTracker.Steps.WORDS, dirName, null);
 
+        tracker.begin(EngagementProgressTracker.Steps.VISUAL, dirName, "Colours and type", null);
         VisualIdentityOutput visual = evalMode
             ? visualLoop.run(brief).output()
             : visualAgent.execute(brief);
+        tracker.done(EngagementProgressTracker.Steps.VISUAL, dirName, null);
 
         LogoOutput.Method logoMethod = LogoOutput.Method.valueOf(logoMethodName.trim().toUpperCase());
         var identity = LogoIdentities.from(visual);
+        tracker.begin(EngagementProgressTracker.Steps.LOGO, dirName, "Logo", "Attempt 1");
         LogoOutput logo = logoPlan.filter(p -> p.keepsLogoFor(brief.direction()))
             .flatMap(p -> keptLogo(brief, p))
             .orElseGet(() -> evalMode
                 ? logoLoop.run(brief, logoMethod, identity).output()
                 : logoAgent.execute(brief, logoMethod, identity));
 
+        tracker.done(EngagementProgressTracker.Steps.LOGO, dirName, null);
+
+        tracker.begin(EngagementProgressTracker.Steps.PLAYBOOK, dirName, "Strategy notes", null);
         PlaybookInput playbookIn = new PlaybookInput(brief, copy, visual, logo);
         PlaybookOutput playbook = evalMode
             ? playbookLoop.run(playbookIn).output()
             : playbookAgent.execute(playbookIn);
+        tracker.done(EngagementProgressTracker.Steps.PLAYBOOK, dirName, null);
 
+        tracker.begin(EngagementProgressTracker.Steps.BOOK, dirName, "Brand book", null);
         BrandBookInput bbIn = new BrandBookInput(brief, playbook, copy, visual, logo);
         BrandBookOutput brandBook = evalMode
             ? brandBookLoop.run(bbIn).output()
             : brandBookAgent.execute(bbIn);
+        tracker.done(EngagementProgressTracker.Steps.BOOK, dirName, null);
 
         return new DirectionOutput(brief.direction().name(), brief, copy, visual, logo, playbook, brandBook, null, null);
     }

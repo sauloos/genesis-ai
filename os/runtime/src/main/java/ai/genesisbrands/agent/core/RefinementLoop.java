@@ -20,6 +20,37 @@ public class RefinementLoop {
 
     private RefinementLoop() {}
 
+    /** Told after every evaluator round; lets a caller report progress without the loop knowing who listens. */
+    @FunctionalInterface
+    public interface RoundListener {
+        void onRound(String agentName, String engagementId, int round, int maxIterations,
+                     EvaluationResult.Verdict verdict);
+    }
+
+    private static final ThreadLocal<RoundListener> LISTENER = new ThreadLocal<>();
+
+    /** Runs {@code work} on this thread with {@code listener} told of every loop round it makes. */
+    public static void listening(RoundListener listener, Runnable work) {
+        RoundListener previous = LISTENER.get();
+        LISTENER.set(listener);
+        try {
+            work.run();
+        } finally {
+            if (previous == null) LISTENER.remove(); else LISTENER.set(previous);
+        }
+    }
+
+    private static void notifyRound(String agentName, String engagementId, int round, int max,
+                                    EvaluationResult.Verdict verdict) {
+        RoundListener l = LISTENER.get();
+        if (l == null) return;
+        try {
+            l.onRound(agentName, engagementId, round, max, verdict);
+        } catch (RuntimeException e) {
+            log.debug("Round listener failed: {}", e.getMessage());
+        }
+    }
+
     public static <T> RefinementResult<T> run(
             String agentName,
             String engagementId,
@@ -35,6 +66,7 @@ public class RefinementLoop {
             EvaluationResult evaluation = evaluate.apply(current);
             rounds.add(new EvaluationRound(i, evaluation));
             logRound(agentName, engagementId, i, maxIterations, evaluation);
+            notifyRound(agentName, engagementId, i, maxIterations, evaluation.verdict());
 
             if (evaluation.verdict() == EvaluationResult.Verdict.ACCEPT) {
                 return new RefinementResult<>(current, true, rounds);

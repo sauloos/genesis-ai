@@ -65,9 +65,9 @@ public class BrandResultsController {
 
         if (existing != null) {
             Optional<BrandResultsEngagements.State> state = engagements.find(String.valueOf(existing));
-            if (!(retry && state.map(BrandResultsEngagements.State::retryable).orElse(false))) {
-                return new StartResponse(String.valueOf(existing), state.map(BrandResultsEngagements.State::status).orElse("UNKNOWN"));
-            }
+            // A client never starts a retry: the run resumes itself once, then a person finishes it.
+            // The retry parameter is accepted and ignored so older pages keep working.
+            return new StartResponse(String.valueOf(existing), state.map(BrandResultsEngagements.State::status).orElse("UNKNOWN"));
         }
 
         String engagementId = null;
