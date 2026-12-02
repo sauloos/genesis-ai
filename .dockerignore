@@ -1,45 +1,51 @@
 .git
 .gitignore
 
+# No trailing slashes: az acr build strips them only on ! rules, so "build/" would never match.
 # Build output (regenerated inside the image; az acr build does not honor .gitignore)
-build/
-*/build/
-*/*/build/
-*/*/*/build/
-*/*/*/*/build/
-.gradle/
-bin/
-*/bin/
-*/*/bin/
-*/*/*/bin/
-*/*/*/*/bin/
+build
+*/build
+*/*/build
+*/*/*/build
+*/*/*/*/build
+.gradle
+bin
+*/bin
+*/*/bin
+*/*/*/bin
+*/*/*/*/bin
 *.jar
 !gradle/wrapper/gradle-wrapper.jar
 
 # Python ingestion pipeline — not part of either Docker build
-ingestion/.venv/
-ingestion/__pycache__/
-ingestion/**/__pycache__/
-ingestion/*.egg-info/
+ingestion/.venv
+ingestion/__pycache__
+ingestion/**/__pycache__
+ingestion/*.egg-info
 
 # Local data / large raw corpus — not needed inside the image
-data/
-*/data/
-knowledge/assets/
-knowledge/layer1/sources/
-knowledge/layer1/chunks/
-knowledge/layer2/chunks/
+data
+*/data
+*/*/data
+knowledge/assets
+knowledge/layer1/sources
+knowledge/layer1/chunks
+knowledge/layer2/chunks
 
 # IDE / OS
-.idea/
-.vscode/
+.idea
+.vscode
 *.iml
 .DS_Store
 
 # Docs and deploy scripts — not referenced by any Dockerfile
-docs/
-deploy/
-.claude/
+docs
+deploy
+.claude
 
 # Claude Code agent worktrees and local settings: never part of an image
-.claude/
+.claude
+
+# Local tooling (a11y checks) and loose screenshots: no Dockerfile copies them
+tools
+comparison_*.png
