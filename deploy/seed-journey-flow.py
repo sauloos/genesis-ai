@@ -129,6 +129,8 @@ for name, auth, wtype, label, cfg in PAGES:
     p = call('POST', f'/api/admin/page-flows/{fid}/pages', {'name': name})
     call('PUT', f'/api/admin/pages/{p["id"]}',
          {'name': name, 'requiresAuth': auth, 'errorPage': False, 'endPage': name == 'Paid', 'bordered': True})
+    if name == 'Your directions':  # three directions side by side need the wide page; a narrow one swipes
+        call('PUT', f'/api/admin/pages/{p["id"]}/layout', {'layoutKey': 'WIDE_SINGLE_COLUMN'})
     if name in HEADINGS:
         call('POST', f'/api/admin/pages/{p["id"]}/widgets',
              {'slotKey': 'main', 'widgetType': 'content', 'label': 'Heading',
