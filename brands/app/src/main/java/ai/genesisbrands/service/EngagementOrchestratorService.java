@@ -410,6 +410,16 @@ public class EngagementOrchestratorService {
         public DirectionOutput withoutDeliverablePaths() {
             return new DirectionOutput(direction, brief, copy, visualIdentity, logo, playbook, brandBook, null, null, null);
         }
+        /**
+         * The view a client sees of a direction they have not unlocked: the brief, copy and visual
+         * identity the chooser shows, but no internal playbook, no brand book content, no storage
+         * paths, and no logo image URL, SVG or family (the full-size logo is a paid file).
+         */
+        public DirectionOutput previewOnly() {
+            LogoOutput previewLogo = logo == null ? null : new LogoOutput(logo.engagementId(), logo.method(),
+                logo.conceptDescription(), logo.symbolism(), null, null, null, null, logo.iteration());
+            return new DirectionOutput(direction, brief, copy, visualIdentity, previewLogo, null, null, null, null, null);
+        }
         DirectionOutput withLogoZipBlobPath(String path) {
             return new DirectionOutput(direction, brief, copy, visualIdentity, logo, playbook, brandBook, pdfBlobPath, path, logoFamily);
         }

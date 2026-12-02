@@ -23,6 +23,13 @@ class DirectionEntitlementsTest {
         e.setId("eng1");
         e.setClientUserId("c1");
         e.setChosenDirection(chosen);
+        e.setPaymentStatus(Engagement.PaymentStatus.PAID);
+        return e;
+    }
+
+    private Engagement unpaid(String chosen) {
+        Engagement e = engagement(chosen);
+        e.setPaymentStatus(Engagement.PaymentStatus.NONE);
         return e;
     }
 
@@ -81,5 +88,39 @@ class DirectionEntitlementsTest {
         g.setEngagementId("other");
         when(repo.findAllByClientUserIdOrderByGrantedAtDesc("c1")).thenReturn(List.of(g));
         assertTrue(on().owns(engagement(null), "EVOLVED"));
+    }
+
+    @Test
+    void nothingIsOwnedBeforePayment() {
+        grants("package.medium");
+        DirectionEntitlements ent = on();
+        assertEquals(DirectionEntitlements.Scope.LOCKED, ent.scopeOf(unpaid("EVOLVED")));
+        assertFalse(ent.owns(unpaid("EVOLVED"), "EVOLVED"));
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> ent.requireOwns(unpaid("EVOLVED"), "EVOLVED"));
+        assertEquals(402, ex.getStatusCode().value());
+    }
+
+    @Test
+    void lockedBeforePaymentEvenWhenEnforceIsOff() {
+        grants();
+        assertFalse(new DirectionEntitlements(repo, false).owns(unpaid(null), "EVOLVED"));
+    }
+
+    @Test
+    void anEngagementWithNoClientIsAlwaysOwned() {
+        Engagement e = new Engagement();
+        e.setId("admin-run");
+        assertTrue(on().owns(e, "ANCHORED"));
+    }
+
+    @Test
+    void essentialUnlocksOnlyTheChosenOneAndProfessionalAll() {
+        grants("package.basic");
+        assertEquals(DirectionEntitlements.Scope.ONE, on().scopeOf(engagement("EVOLVED")));
+        assertTrue(on().isOneDirectionPackage(engagement("EVOLVED")));
+        grants("package.basic", "package.medium");
+        assertEquals(DirectionEntitlements.Scope.ALL, on().scopeOf(engagement("EVOLVED")));
+        assertFalse(on().isOneDirectionPackage(engagement("EVOLVED")));
     }
 }

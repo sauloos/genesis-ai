@@ -200,7 +200,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
         List<ClientWorkItem.Variant> variants = dirs.stream()
             .filter(dir -> dir.pdfBlobPath() != null || dir.logo() != null)
             .map(dir -> toVariant(e.getId(), e.getChosenDirection(), dir, true, true,
-                entitlements.owns(e, dir.direction()), e.getUpdatedAt()))
+                entitlements.owns(e, dir.direction()), e.getUpdatedAt(), entitlements.isOneDirectionPackage(e)))
             .toList();
 
         return new ClientWorkItem(e.getId(), title, unlocked, variants, false, null, false,
@@ -209,7 +209,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
 
     private ClientWorkItem.Variant toVariant(String engagementId, String chosenDirection,
                                               DirectionOutput dir, boolean isCurrent, boolean withDecision,
-                                              boolean owned, Instant updatedAt) {
+                                              boolean owned, Instant updatedAt, boolean offerUpgrade) {
         boolean chosen = dir.direction().equalsIgnoreCase(chosenDirection);
         List<ClientWorkItem.Asset> assets = new java.util.ArrayList<>();
 
@@ -228,7 +228,9 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
             : List.of();
 
         ClientWorkItem.Decision decision = withDecision ? decisionOf(engagementId, dir) : null;
-        ClientWorkItem.Offer offer = owned ? null : offerFor(engagementId, dir.direction());
+        // Before payment a locked direction is bought through the package step, so no upgrade is offered;
+        // an Essential client is offered Professional at the price difference.
+        ClientWorkItem.Offer offer = owned || !offerUpgrade ? null : offerFor(engagementId, dir.direction());
         // Colours, type, voice and the logo family are part of what the client bought, like the files.
         ClientWorkItem.Identity identity = owned
             ? DirectionIdentity.of(dir, isCurrent, isCurrent ? logoZipUrl(engagementId, dir) : null) : null;
@@ -236,19 +238,19 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
     }
 
     /**
-     * The price and link to unlock a locked direction: the active product option whose grant key
-     * is the all-directions package. Null when the catalogue has none, so the widget keeps its
-     * own unlock link. The price is that option's own price (no upgrade discount is applied).
+     * The price and link to unlock a locked direction for a client who holds the one-direction
+     * package: the all-directions package at the price DIFFERENCE between the two package options
+     * ({@link PackageUpgrade}), read from the catalogue. Null when the catalogue has no priced
+     * all-directions option, so the widget keeps its own unlock link.
      */
     ClientWorkItem.Offer offerFor(String engagementId, String direction) {
-        ProductOption option = productOptions.findByGrantKey(DirectionEntitlements.MEDIUM).stream()
-            .filter(ProductOption::isActive).findFirst().orElse(null);
-        if (option == null || option.getPriceCents() <= 0 || upgradeUrl == null || upgradeUrl.isBlank()) return null;
+        PackageUpgrade.Price price = PackageUpgrade.difference(productOptions).orElse(null);
+        if (price == null || upgradeUrl == null || upgradeUrl.isBlank()) return null;
         String url = upgradeUrl + (upgradeUrl.contains("?") ? "&" : "?")
             + "item=" + java.net.URLEncoder.encode(engagementId, java.nio.charset.StandardCharsets.UTF_8)
             + "&direction=" + java.net.URLEncoder.encode(direction, java.nio.charset.StandardCharsets.UTF_8);
-        return new ClientWorkItem.Offer(priceLabel(option.getPriceCents(), option.getCurrency()),
-            option.getPriceCents(), option.getCurrency(), url);
+        return new ClientWorkItem.Offer(priceLabel(price.cents(), price.currency()),
+            price.cents(), price.currency(), url);
     }
 
     static String priceLabel(long cents, String currency) {
@@ -347,7 +349,7 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
     private Optional<ClientWorkItem.Variant> parseArchivedVariant(EngagementDirectionVersion version) {
         try {
             DirectionOutput dir = objectMapper.readValue(version.getDirectionOutputJson(), DirectionOutput.class);
-            return Optional.of(toVariant(version.getEngagementId(), null, dir, false, false, true, version.getCreatedAt()));
+            return Optional.of(toVariant(version.getEngagementId(), null, dir, false, false, true, version.getCreatedAt(), false));
         } catch (Exception ex) {
             return Optional.empty();
         }

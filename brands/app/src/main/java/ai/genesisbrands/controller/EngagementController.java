@@ -118,7 +118,7 @@ public class EngagementController {
         List<Engagement> rows = source != null
             ? engagementRepo.findAllBySourceOrderByCreatedAtDesc(Engagement.Source.valueOf(source.toUpperCase()))
             : engagementRepo.findAllByOrderByCreatedAtDesc();
-        return rows.stream().map(EngagementSummary::of).toList();
+        return rows.stream().map(EngagementSummary::ofAdmin).toList();
     }
 
     @GetMapping("/mine")
@@ -153,14 +153,15 @@ public class EngagementController {
         boolean ownsEngagement = clientUserId != null && clientUserId.equals(e.getClientUserId());
         boolean downloadAllowed = adminAccess || e.getPaymentStatus() == Engagement.PaymentStatus.PAID;
 
-        if (results != null && !downloadAllowed) results = results.withoutDeliverablePaths();
-        else if (results != null && !adminAccess && results.directions() != null) {
+        // Server-enforced lock: a direction the client does not own (unpaid, or outside the package)
+        // is reduced to a preview, with no file paths, logo image, SVG or playbook.
+        if (results != null && !adminAccess && results.directions() != null) {
             final Engagement owned = e;
             results = new EngagementResults(results.directions().stream()
-                .map(d -> entitlements.owns(owned, d.direction()) ? d : d.withoutDeliverablePaths()).toList());
+                .map(d -> entitlements.owns(owned, d.direction()) ? d : d.previewOnly()).toList());
         }
 
-        return new EngagementDetail(EngagementSummary.of(e), results, adminAccess, downloadAllowed, ownsEngagement);
+        return new EngagementDetail(adminAccess ? EngagementSummary.ofAdmin(e) : EngagementSummary.of(e), results, adminAccess, downloadAllowed, ownsEngagement);
     }
 
     // ── Claim (attach an anonymous engagement to the signed-in client) ─────────
@@ -509,7 +510,7 @@ public class EngagementController {
         try {
             DirectionOutput out = objectMapper.readValue(version.getDirectionOutputJson(), DirectionOutput.class);
             boolean ownsIt = isAdmin(req) || entitlements.owns(e, direction);
-            return downloadAllowed && ownsIt ? out : out.withoutDeliverablePaths();
+            return downloadAllowed && ownsIt ? out : out.previewOnly();
         } catch (Exception ex) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Could not parse stored version");
         }
@@ -720,14 +721,32 @@ public class EngagementController {
         String clientName,
         String chosenDirection,
         String errorMessage,
+        String errorCode,
         Instant createdAt,
         Instant updatedAt
     ) {
+        /** What a customer sees when a run failed; the raw exception text never leaves the server. */
+        public static final String SAFE_ERROR_MESSAGE =
+            "Something went wrong while creating your brand. Our team has been notified. Please try again shortly or contact support.";
+        public static final String ERROR_CODE = "ENGAGEMENT_FAILED";
+
+        /** Customer-safe: the raw error text is replaced by a plain message plus a code. */
         static EngagementSummary of(Engagement e) {
+            boolean failed = e.getErrorMessage() != null && !e.getErrorMessage().isBlank();
+            return build(e, failed ? SAFE_ERROR_MESSAGE : null, failed ? ERROR_CODE : null);
+        }
+
+        /** Admin-only: keeps the raw error text for diagnosis. */
+        public static EngagementSummary ofAdmin(Engagement e) {
+            boolean failed = e.getErrorMessage() != null && !e.getErrorMessage().isBlank();
+            return build(e, e.getErrorMessage(), failed ? ERROR_CODE : null);
+        }
+
+        private static EngagementSummary build(Engagement e, String message, String code) {
             return new EngagementSummary(
                 e.getId(), e.getSource().name(), e.getStatus().name(),
                 e.getPaymentStatus().name(), e.getClientEmail(), e.getClientName(),
-                e.getChosenDirection(), e.getErrorMessage(), e.getCreatedAt(), e.getUpdatedAt()
+                e.getChosenDirection(), message, code, e.getCreatedAt(), e.getUpdatedAt()
             );
         }
     }

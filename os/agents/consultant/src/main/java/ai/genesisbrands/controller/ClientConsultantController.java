@@ -6,6 +6,7 @@ import ai.genesisbrands.model.ConversationMessage;
 import ai.genesisbrands.security.ClientAuthHelper;
 import ai.genesisbrands.service.AgentCatalogService;
 import ai.genesisbrands.service.ClientOwnSubjectResolver;
+import ai.genesisbrands.service.ConsultantAccessGuard;
 import ai.genesisbrands.service.ConsultantActions;
 import ai.genesisbrands.service.ConsultantAssetContextProvider;
 import ai.genesisbrands.service.ConsultantQuotaGuard;
@@ -50,6 +51,7 @@ public class ClientConsultantController {
     @Nullable private final ConsultantQuotaGuard quotaGuard;
     @Nullable private final List<ConsultantAssetContextProvider> assetContextProviders;
     @Nullable private final ConsultantActions actions;
+    @Nullable private final ConsultantAccessGuard accessGuard;
 
     /** Open action cards (e.g. a regeneration the Consultant proposed) waiting for the client. */
     @GetMapping("/actions")
@@ -81,8 +83,23 @@ public class ClientConsultantController {
     }
 
     private ClientUser signedIn(HttpServletRequest req) {
-        return clientAuthHelper.resolve(req)
+        ClientUser client = clientAuthHelper.resolve(req)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
+        requireAccess(client);
+        return client;
+    }
+
+    /** Server-side gate: a client the tenant says may not use the Consultant (e.g. before purchase) gets a 403. */
+    private void requireAccess(ClientUser client) {
+        if (accessGuard != null) accessGuard.requireAccess(client.getId());
+    }
+
+    /** Lets the dock ask, without error noise, whether to show itself. */
+    @GetMapping("/access")
+    public java.util.Map<String, Boolean> access(HttpServletRequest req) {
+        ClientUser client = clientAuthHelper.resolve(req)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
+        return java.util.Map.of("allowed", accessGuard == null || accessGuard.allowed(client.getId()));
     }
 
     @PostMapping(
@@ -92,8 +109,7 @@ public class ClientConsultantController {
     )
     @Operation(summary = "Send a message to your own consultant — returns a streaming SSE response, grounded in your brand.")
     public Flux<String> chat(@RequestBody ChatRequest req, HttpServletRequest servletReq) {
-        ClientUser client = clientAuthHelper.resolve(servletReq)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
+        ClientUser client = signedIn(servletReq);
         if (quotaGuard != null) quotaGuard.requireRound(client.getId());
         String subjectId = resolveSubjectId(client);
         String assetContext = assetContext(client.getId(), req.assetRef());
@@ -145,9 +161,7 @@ public class ClientConsultantController {
      *  client-supplied id. 409 when the tenant has nothing to ground the consultant in yet. */
     private String resolveSubjectId(HttpServletRequest req) {
         catalogService.requireAvailableForLiveView(CONSULTANT_AGENT_ID);
-        ClientUser client = clientAuthHelper.resolve(req)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
-        return resolveSubjectId(client);
+        return resolveSubjectId(signedIn(req));
     }
 
     private String resolveSubjectId(ClientUser client) {

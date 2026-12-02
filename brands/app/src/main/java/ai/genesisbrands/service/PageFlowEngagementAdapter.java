@@ -31,9 +31,12 @@ public class PageFlowEngagementAdapter implements FlowEngagementTrigger {
     private final EngagementOrchestratorService orchestrator;
     private final ClientUserRepository clientUserRepo;
     private final EngagementEmailService emailService;
+    private final FreeRunGuard freeRunGuard;
 
     @Override
     public String createAndRun(List<QuestionnaireQuestion> questions, List<QuestionnaireAnswer> answers, String clientUserId) {
+        // One free run per account and a daily cap per network address; refuses with a customer message.
+        freeRunGuard.checkAndRecord(clientUserId);
         Engagement e = new Engagement();
         e.setId(UUID.randomUUID().toString());
         e.setSource(Engagement.Source.CLIENT);
