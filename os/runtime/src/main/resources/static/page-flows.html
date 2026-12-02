@@ -68,11 +68,28 @@
   }
   #end-panel.visible { display: flex; }
   #sim-panel {
-    width: 420px; min-width: 420px; border-left: 1px solid var(--theme-divider); background: var(--theme-card-bg);
+    position: relative; width: 420px; min-width: 320px; flex-shrink: 0;
+    border-left: 1px solid var(--theme-divider); background: var(--theme-card-bg);
     padding: 18px; overflow-y: auto; display: none; flex-direction: column; gap: 14px;
   }
   #sim-panel.visible { display: flex; }
-  #sim-panel h3 { font-size: 13px; color: var(--theme-text-label); text-transform: uppercase; letter-spacing: 0.5px; }
+  #sim-panel h3 { font-size: 13px; color: var(--theme-text-label); text-transform: uppercase; letter-spacing: 0.5px; margin-right: auto; }
+  .sim-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .sim-head .tbtn { padding: 4px 10px; font-size: 11px; }
+  .sim-head .tbtn.on { border-color: var(--theme-accent); color: var(--theme-text-primary); }
+  /* Drag the left edge to resize; double-click it to reset. */
+  #sim-resize {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 2;
+    touch-action: none;
+  }
+  #sim-resize::after {
+    content: ''; position: absolute; left: 3px; top: 50%; width: 2px; height: 40px; margin-top: -20px;
+    border-radius: 2px; background: var(--theme-divider); transition: background 0.15s;
+  }
+  #sim-resize:hover::after, #sim-resize:focus-visible::after, #sim-panel.resizing #sim-resize::after { background: var(--theme-accent); }
+  #sim-resize:focus-visible { outline: none; }
+  #sim-panel.resizing #sim-frame { pointer-events: none; }
+  #sim-panel.resizing, #sim-panel.resizing * { user-select: none; }
   #sim-frame { flex: 1; width: 100%; min-height: 480px; border: 1px solid var(--theme-divider); border-radius: 8px; background: #fff; }
   #meta-panel h3 { font-size: 13px; color: var(--theme-text-label); text-transform: uppercase; letter-spacing: 0.5px; }
   .form-field { display: flex; flex-direction: column; gap: 4px; }
@@ -239,7 +256,16 @@
         </div>
       </div>
       <div id="sim-panel">
-        <h3>Simulate</h3>
+        <div id="sim-resize" role="separator" aria-orientation="vertical" aria-label="Resize the simulate panel"
+             tabindex="0" title="Drag to resize, double-click to reset"></div>
+        <div class="sim-head">
+          <h3>Simulate</h3>
+          <button type="button" class="tbtn tbtn-ghost" data-sim-width="390" title="Phone width">Phone</button>
+          <button type="button" class="tbtn tbtn-ghost" data-sim-width="820" title="Tablet width">Tablet</button>
+          <button type="button" class="tbtn tbtn-ghost" data-sim-width="max" title="As wide as the editor allows">Wide</button>
+          <button type="button" class="tbtn tbtn-ghost" onclick="popOutSimulate()" title="Open the preview in its own window, on the same page">Pop out ↗</button>
+          <button type="button" class="tbtn tbtn-ghost" onclick="closeSimulatePanel()" aria-label="Close the simulate panel">✕</button>
+        </div>
         <iframe id="sim-frame" src="about:blank"></iframe>
       </div>
     </div>
@@ -1258,8 +1284,73 @@ function openSimulatePanel() {
   document.getElementById('end-panel').classList.remove('visible');
   selectedPageId = null;
   document.getElementById('sim-panel').classList.add('visible');
+  setSimWidth(savedSimWidth());
   document.getElementById('sim-frame').src =
     `/flow-runtime.html?simulate=1&pageFlowId=${encodeURIComponent(currentFlow.id)}`;
+}
+
+// Width: drag the panel's left edge (or arrow keys on it), presets in the header; remembered per browser.
+const SIM_MIN = 320, SIM_DEFAULT = 420, SIM_KEY = 'pageFlows.simWidth';
+function simMaxWidth() {
+  const wrap = document.getElementById('canvas-wrap');
+  return Math.max(SIM_MIN, (wrap ? wrap.clientWidth : window.innerWidth) - 160);
+}
+function savedSimWidth() {
+  try { return parseInt(localStorage.getItem(SIM_KEY), 10) || SIM_DEFAULT; } catch (e) { return SIM_DEFAULT; }
+}
+function setSimWidth(px, remember) {
+  const w = Math.round(Math.min(simMaxWidth(), Math.max(SIM_MIN, px)));
+  const panel = document.getElementById('sim-panel');
+  panel.style.width = w + 'px';
+  document.getElementById('sim-resize').setAttribute('aria-valuenow', String(w));
+  // The iframe is the page width minus the panel's padding; presets aim at the iframe, so mark the closest.
+  panel.querySelectorAll('[data-sim-width]').forEach(b => {
+    const target = b.dataset.simWidth === 'max' ? simMaxWidth() : +b.dataset.simWidth + 38;
+    b.classList.toggle('on', Math.abs(target - w) < 4);
+  });
+  if (remember) { try { localStorage.setItem(SIM_KEY, String(w)); } catch (e) { /* private mode */ } }
+}
+(function initSimResize() {
+  const panel = document.getElementById('sim-panel');
+  const handle = document.getElementById('sim-resize');
+  handle.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    const startX = e.clientX, startW = panel.getBoundingClientRect().width;
+    panel.classList.add('resizing');
+    const move = ev => setSimWidth(startW + (startX - ev.clientX));
+    const up = () => {
+      panel.classList.remove('resizing');
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      setSimWidth(panel.getBoundingClientRect().width, true);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  });
+  handle.addEventListener('dblclick', () => setSimWidth(SIM_DEFAULT, true));
+  handle.addEventListener('keydown', e => {
+    const step = e.shiftKey ? 80 : 20, w = panel.getBoundingClientRect().width;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); setSimWidth(w + step, true); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); setSimWidth(w - step, true); }
+  });
+  panel.querySelectorAll('[data-sim-width]').forEach(b => b.addEventListener('click', () =>
+    setSimWidth(b.dataset.simWidth === 'max' ? simMaxWidth() : +b.dataset.simWidth + 38, true)));
+  window.addEventListener('resize', () => { if (panel.classList.contains('visible')) setSimWidth(panel.getBoundingClientRect().width); });
+})();
+
+// Pop out: the same preview in its own window, on the page it shows now (flow-runtime keeps ?simPage= current).
+function popOutSimulate() {
+  const frame = document.getElementById('sim-frame');
+  let url = frame.src;
+  try { url = frame.contentWindow.location.href; } catch (e) { /* not loaded yet */ }
+  if (!url || url === 'about:blank') return;
+  const win = window.open(url, 'genesis-simulate', 'popup,width=1280,height=860');
+  if (!win) { toast('Allow pop-ups for this site to open the preview in its own window.', false); return; }
+  win.focus();
+  closeSimulatePanel();
 }
 
 boot();

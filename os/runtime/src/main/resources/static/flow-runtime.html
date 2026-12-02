@@ -307,6 +307,9 @@ async function boot() {
       // Load all pages for the toolbar dropdown — admin-only, uses session cookie
       loadSimPages();
       render(view);
+      // simPage: open on that page (the flow editor's pop-out and a reload keep the page you were on).
+      const startPage = params.get('simPage');
+      if (startPage && startPage !== simCurrentPageId) await simJumpTo(startPage);
     } catch (e) {
       showState('Nothing here', 'This page flow could not be simulated.');
     }
@@ -419,6 +422,11 @@ function simOrderPages(detail) {
 
 function updateSimToolbar() {
   if (!simulate) return;
+  if (simCurrentPageId) {
+    const u = new URL(window.location.href);
+    u.searchParams.set('simPage', simCurrentPageId);
+    history.replaceState(null, '', u);
+  }
   const idx = simCurrentPageId ? simPages.findIndex(p => p.id === simCurrentPageId) : -1;
   const label = document.getElementById('sim-page-label');
   label.textContent = idx >= 0
