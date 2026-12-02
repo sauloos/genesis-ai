@@ -82,7 +82,8 @@ PAGES = [
     ('Account', False, 'login', 'Sign up or sign in',
      {'initialTab': 'signup', 'redirectToNextParam': False, 'googleEnabled': True}),
     ('Questionnaire', True, 'questionnaire', 'Questionnaire',
-     {'questionnaireId': questionnaire['id'], 'readBack': True, 'help': True, 'reviewBeforeSubmit': False}),
+     {'questionnaireId': questionnaire['id'], 'readBack': True, 'help': True, 'reviewBeforeSubmit': False,
+      'railEyebrow': 'Brand discovery', 'railTitle': 'Tell us about your brand'}),
     ('Your logo', True, 'logoAssessment', 'Logo assessment', {}),
     ('Your directions', True, 'brandResults', 'Brand results', {}),
     ('Package', True, 'productOptions', 'Packages',
@@ -100,7 +101,8 @@ SUPPORT = next((p for p in call('GET', '/api/products')
                 if p['name'] == SUPPORT_NAME and p.get('active') and p.get('type') == 'RECURRING'), None)
 if SUPPORT is None:
     print(f'WARNING: no active recurring product named "{SUPPORT_NAME}"; the Package page will have no support plans.')
-HEADINGS = {'Account': 'Create your account', 'Questionnaire': 'Tell us about your brand', 'Your logo': 'Your logo',
+# The Questionnaire page has no heading: the questionnaire's own parts panel carries its title.
+HEADINGS = {'Account': 'Create your account', 'Your logo': 'Your logo',
             'Your directions': 'Your brand directions', 'Package': 'Choose your package',
             'Payment': 'Complete your purchase'}
 
