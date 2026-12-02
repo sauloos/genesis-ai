@@ -46,7 +46,18 @@ public class VariantChooserWidget implements WidgetDescriptor {
             new WidgetConfigOption("panelTitle", "Drawer title", OptionType.STRING, List.of(), "Choose your direction"),
             new WidgetConfigOption("workItemId", "Work item id (optional)", OptionType.STRING, List.of(), ""),
             // inline/panel: where to go once a direction is chosen (a path on this site); blank reloads the page.
-            new WidgetConfigOption("afterChooseUrl", "After choosing, go to (optional)", OptionType.STRING, List.of(), "")
+            new WidgetConfigOption("afterChooseUrl", "After choosing, go to (optional)", OptionType.STRING, List.of(), ""),
+            // true: a done mark and "it took N minutes" above the cards, and the cards fade in once on
+            // first view (never with prefers-reduced-motion).
+            new WidgetConfigOption("reveal", "Reveal moment (done mark, time taken, staggered cards)", OptionType.BOOLEAN, List.of(), "false"),
+            // true: a "Compare them side by side" link to the compare view.
+            new WidgetConfigOption("compare", "Compare view link", OptionType.BOOLEAN, List.of(), "true"),
+            // true: a "Decide later" button (outcome 'later'; inline mode folds the section instead).
+            new WidgetConfigOption("allowLater", "Allow Decide later", OptionType.BOOLEAN, List.of(), "false"),
+            // true: a variant that is not yet unlocked shows a "Preview" tag and watermark and no download link anywhere.
+            new WidgetConfigOption("previewOnly", "Preview only until unlocked", OptionType.BOOLEAN, List.of(), "true"),
+            // true: "Look inside" opens the in-page look-inside view (purpose, logo, colours, type, voice, in use).
+            new WidgetConfigOption("lookInside", "Look-inside view", OptionType.BOOLEAN, List.of(), "true")
         );
     }
 }

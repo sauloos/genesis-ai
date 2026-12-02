@@ -94,6 +94,17 @@ public class Engagement {
     @Column(name = "read_back_json", columnDefinition = "TEXT")
     private String readBackJson;
 
+    /**
+     * The direction we suggest to the client ({@code ANCHORED}/{@code EVOLVED}/{@code DISRUPTIVE}), or null
+     * to use the configured default. Never derived from the internal playbook.
+     */
+    @Column(name = "suggested_direction", length = 20)
+    private String suggestedDirection;
+
+    /** One plain line, drawn from the client's own answers, on why that direction is suggested; null when none. */
+    @Column(name = "suggestion_reason", length = 400)
+    private String suggestionReason;
+
     /** JSON object direction -> DirectionOutput for directions already built, so a resumed run keeps them. */
     @Column(name = "partial_directions_json", columnDefinition = "TEXT")
     private String partialDirectionsJson;

@@ -2,4 +2,12 @@
 dependencies {
     implementation project(':os:widget-sdk')
     compileOnly 'org.springframework:spring-context'   // provided by the adopting app
+
+    testImplementation 'org.springframework:spring-context'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
 }
