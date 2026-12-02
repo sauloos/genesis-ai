@@ -41,7 +41,11 @@ public class ProductOptionsWidget implements WidgetDescriptor {
             new WidgetConfigOption("layout", "Layout", OptionType.SELECT, List.of("list", "compare"), "list"),
             new WidgetConfigOption("recommendedKey", "Recommended option: its grant key or id (compare layout)", OptionType.STRING, List.of(), ""),
             new WidgetConfigOption("currentGrantKey", "Grant key of the client's current plan (shows Your current plan and Upgrade)", OptionType.STRING, List.of(), ""),
-            new WidgetConfigOption("showSummary", "Order summary under the options (chosen direction, package, price)", OptionType.BOOLEAN, List.of(), "false")
+            new WidgetConfigOption("showSummary", "Order summary under the options (chosen direction, package, price)", OptionType.BOOLEAN, List.of(), "false"),
+            new WidgetConfigOption("compareAgainst", "Compare layout: column the others are measured against (owned = what the client has; honeymoon = what their package includes for its first days)", OptionType.SELECT, List.of("", "owned", "honeymoon"), ""),
+            new WidgetConfigOption("timeline", "Compare layout: show the first-days timeline (package today, plan charged later)", OptionType.BOOLEAN, List.of(), "false"),
+            new WidgetConfigOption("noneLabel", "Compare layout: add a column for choosing nothing, with this name (e.g. No plan)", OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("noneDescription", "Compare layout: one line under the no-choice column's name", OptionType.STRING, List.of(), "")
         );
     }
 }
