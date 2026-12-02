@@ -136,8 +136,8 @@ for name, auth, wtype, label, cfg in PAGES:
     call('PUT', f'/api/admin/pages/{p["id"]}',
          {'name': name, 'requiresAuth': auth, 'errorPage': False, 'endPage': name == 'Paid', 'bordered': True})
     # Wide pages: the three directions side by side (a narrow page swipes), and the questionnaire's
-    # parts rail, which only shows at 760px or more.
-    if name in ('Your directions', 'Questionnaire'):
+    # parts rail and the logo page's panel, which only show at 760px or more.
+    if name in ('Your directions', 'Questionnaire', 'Your logo'):
         call('PUT', f'/api/admin/pages/{p["id"]}/layout', {'layoutKey': 'WIDE_SINGLE_COLUMN'})
     if name in HEADINGS:
         call('POST', f'/api/admin/pages/{p["id"]}/widgets',
