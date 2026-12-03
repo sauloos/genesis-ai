@@ -97,9 +97,11 @@
   font-size: 11px; border-radius: 50%; border: 1px solid currentColor; }
 .mp-stepnav-item[aria-current="step"] .mp-stepnav-num { color: var(--theme-body-bg); background: var(--theme-text-primary); border-color: var(--theme-text-primary); }
 /* Sticky action bar at the bottom of the drawer, like the studio's price bar. */
-.mp-create > .mp-actions { position: sticky; bottom: 0; z-index: 1; margin: 0 -20px -20px; padding: 12px 20px;
+/* A column, not the drawer grid: grid rows would stretch to the drawer's full height. */
+.mp-drawer.mp-create { display: flex; flex-direction: column; }
+.mp-create > .mp-actions { position: sticky; bottom: 0; z-index: 1; margin: auto -20px -20px; padding: 12px 20px;
   background: var(--theme-card-bg); border-top: 1px solid var(--theme-card-border); }
-@media (max-width: 639px) { .mp-create > .mp-actions { margin: 0 -16px -16px; padding: 12px 16px; } .mp-stepnav-label { font-size: 11px; } }
+@media (max-width: 639px) { .mp-create > .mp-actions { margin: auto -16px -16px; padding: 12px 16px; } .mp-stepnav-label { font-size: 11px; } }
 .mp-create h3:focus { outline: none; }
 .mp-picked { display: grid; gap: 2px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--theme-card-border); }
 .mp-picked .mp-link { padding-bottom: 0; }
