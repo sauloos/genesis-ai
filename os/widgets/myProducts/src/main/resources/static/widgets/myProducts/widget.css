@@ -47,7 +47,8 @@
   color: var(--theme-text-primary); background: none; border: none; }
 
 .mp-ideas { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--theme-card-border); }
-.mp-ideas[hidden] { display: none; }
+/* display rules beat the hidden attribute, so every hideable block restates it */
+.mp-root[hidden], .mp-ideas[hidden], .mp-notice[hidden] { display: none; }
 .mp-ideas-head { display: flex; align-items: center; gap: 10px; }
 .mp-ideas-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .mp-idea { display: grid; gap: 8px; align-content: start; padding: 0 0 12px; overflow: hidden; border-radius: 14px;
