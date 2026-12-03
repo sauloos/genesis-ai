@@ -24,6 +24,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -97,7 +98,7 @@ class ProductDraftsTest {
     }
 
     private void designs(String assetId) {
-        when(generation.designForTemplate(eq(tee), eq("c1"), any(), any(), any())).thenAnswer(inv -> {
+        when(generation.designForTemplate(eq(tee), eq("c1"), any(), any(), any(), any())).thenAnswer(inv -> {
             asset(assetId, ClientAsset.STAGE_READY);
             return new AssetGenerationService.AssetResult(assetId, "merch-graphics", "TSHIRT", "T-shirt", Map.of(), "",
                 null, null, null, List.of(), List.of());
@@ -115,7 +116,7 @@ class ProductDraftsTest {
 
         InOrder order = inOrder(resources, generation);
         order.verify(resources).requireDesignRound("c1");
-        order.verify(generation).designForTemplate(tee, "c1", "Small logo on the left chest", null, null);
+        order.verify(generation).designForTemplate(eq(tee), eq("c1"), eq("Small logo on the left chest"), isNull(), isNull(), any());
         order.verify(resources).createFromTemplate("c1", "t-tee");
         verify(resources).replaceArtwork("c1", "r1", "a1");
         verify(resources).setOptions("c1", "r1", Map.of("colour", "Black"));
@@ -139,7 +140,7 @@ class ProductDraftsTest {
 
         InOrder order = inOrder(resources, generation);
         order.verify(resources).requireDesignRound("c1");
-        order.verify(generation).designForTemplate(tee, "c1", null, ProductDrafts.REFRESH_FEEDBACK, content);
+        order.verify(generation).designForTemplate(eq(tee), eq("c1"), isNull(), eq(ProductDrafts.REFRESH_FEEDBACK), eq(content), any());
         verify(resources).setOptions("c1", "r-new", Map.of("colour", "Navy"));
         verify(resources, never()).replaceArtwork(eq("c1"), eq("r-old"), anyString());
         assertEquals(ClientAsset.STAGE_DRAFT, stored.get("a2").getStage());
@@ -158,7 +159,7 @@ class ProductDraftsTest {
         doThrow(new OrderException(429, "used")).when(resources).requireDesignRound("c1");
         OrderException e = assertThrows(OrderException.class, () -> drafts.create("c1", "t-tee", null, "x"));
         assertEquals(429, e.status());
-        verify(generation, never()).designForTemplate(any(), any(), any(), any(), any());
+        verify(generation, never()).designForTemplate(any(), any(), any(), any(), any(), any());
         verify(resources, never()).createFromTemplate(any(), any());
     }
 
@@ -170,12 +171,12 @@ class ProductDraftsTest {
 
         drafts.create("c1", "t-tee", null, "ignored");
 
-        verify(generation, never()).designForTemplate(any(), any(), any(), any(), any());
+        verify(generation, never()).designForTemplate(any(), any(), any(), any(), any(), any());
         verify(resources, never()).replaceArtwork(any(), any(), any());
     }
 
     @Test
-    void changesReviseTheCurrentDesignAndArchiveTheOldRound() {
+    void changesReviseTheCurrentDesignAndKeepTheOldRound() {
         asset("a1", ClientAsset.STAGE_DRAFT);
         designs("a2");
         ClientResource r = resource("r1", ClientResource.DRAFT, "a1");
@@ -183,12 +184,38 @@ class ProductDraftsTest {
         when(resources.contentOf("c1", r)).thenReturn(before);
         when(resources.list("c1")).thenReturn(List.of());
 
+        ClientResource after = new ClientResource();
+        after.setId("r1");
+        after.setStatus(ClientResource.DRAFT);
+        after.setAssetId("a2");
+        when(resources.replaceArtwork("c1", "r1", "a2")).thenReturn(after);
+
         drafts.change("c1", "r1", "make the tagline bigger");
 
-        verify(generation).designForTemplate(tee, "c1", null, "make the tagline bigger", before);
+        verify(generation).designForTemplate(eq(tee), eq("c1"), isNull(), eq("make the tagline bigger"), eq(before), any());
         verify(resources).useDesignRound("c1");
         verify(resources).replaceArtwork("c1", "r1", "a2");
-        assertEquals(ClientAsset.STAGE_ARCHIVED, stored.get("a1").getStage());
+        // The earlier round is kept (not archived) so the client can go back to it.
+        assertEquals(ClientAsset.STAGE_DRAFT, stored.get("a1").getStage());
+        assertTrue(after.getRoundsJson().contains("a1"));
+    }
+
+    @Test
+    void goingBackToAnEarlierRoundSwapsItWithTheCurrentOneForFree() {
+        ClientResource r = resource("r1", ClientResource.DRAFT, "a2");
+        r.setRoundsJson("[\"a1\"]");
+        ClientResource after = new ClientResource();
+        after.setId("r1");
+        after.setStatus(ClientResource.DRAFT);
+        after.setAssetId("a1");
+        when(resources.replaceArtwork("c1", "r1", "a1")).thenReturn(after);
+
+        drafts.useRound("c1", "r1", "a1");
+
+        verify(resources).replaceArtwork("c1", "r1", "a1");
+        verify(resources, never()).useDesignRound(any());
+        assertEquals("[\"a2\"]", after.getRoundsJson());
+        assertEquals(404, assertThrows(OrderException.class, () -> drafts.useRound("c1", "r1", "zz")).status());
     }
 
     @Test

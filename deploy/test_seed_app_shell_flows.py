@@ -57,7 +57,7 @@ class H(BaseHTTPRequestHandler):
                     'widgets': [{'id': 'w1', 'pageId': 'p1', 'slotKey': 'header', 'widgetType': 'appHeader'},
                                 {'id': 'w2', 'pageId': 'p1', 'slotKey': 'main', 'widgetType': 'nextSteps'}]}
         elif self.path == '/api/admin/page-flows/f1/shell-widgets':
-            body = []
+            body = [{'id': 's1', 'slotKey': 'nav', 'widgetType': 'appNav', 'configJson': '{}'}]
         else:
             body = {}
         raw = json.dumps(body).encode()
@@ -84,19 +84,28 @@ assert 'Dry run complete' in out and not STATE['writes'], out
 assert 'DRY RUN: would DELETE /api/admin/pages/p1/widgets/w1' in out, out
 assert 'DELETE /api/admin/pages/p1/widgets/w2' not in out, out
 assert 'POST /api/admin/page-flows/f1/shell-widgets' in out, out
-assert out.count('POST /api/admin/pages/p1/widgets') == 4, out  # journeyProgress + variantChooser + brandSnapshot + myProducts; nextSteps exists
-assert any(w['widgetType'] == 'myProducts' and w['config']['catalogueUrl'] == '/live/shop' and w['config']['limit'] == '4'
-           for p in plan for w in p['widgets']), 'myProducts placed on home'
+assert out.count('POST /api/admin/pages/p1/widgets') == 4, out  # journeyProgress + variantChooser + dashboardAssets + myProducts; nextSteps exists
+home = [w['widgetType'] for p in plan if p['slug'] == 'home' for w in p['widgets']]
+assert home == ['journeyProgress', 'variantChooser', 'nextSteps', 'dashboardAssets', 'myProducts'], home
+assert any(w['widgetType'] == 'myProducts' and w['ensure']['catalogueUrl'] == '/live/shop' and w['ensure']['limit'] == '0'
+           and w['ensure']['seeAllUrl'] == '' for p in plan if p['slug'] == 'home' for w in p['widgets']), 'full shelf on home'
+assert any(w['widgetType'] == 'variantChooser' and w['ensure'] == {'afterChooseUrl': '/live/home'}
+           for p in plan for w in p['widgets']), 'choosing lands on home'
 assert any(w['widgetType'] == 'dashboardCatalog' and w['ensure'] == {'myProductsUrl': '/live/home'}
            for p in plan for w in p['widgets']), 'catalogue links to the shelf'
-assert any(w['widgetType'] == 'brandSnapshot' and w['ensure'].get('compact') is True
-           for p in plan if p['slug'] == 'home' for w in p['widgets']), 'home snapshot is compact'
 assert any(w['widgetType'] == 'dashboardAssets' and w['ensure'].get('designStatusOnly') is True
-           for p in plan if p['slug'] == 'deliverables' for w in p['widgets']), 'Brand kit shows design status only'
-assert not any(w['widgetType'] == 'dashboardCatalog' for p in plan if p['slug'] == 'deliverables' for w in p['widgets'])
+           and w['ensure'].get('defaultFilter') == 'designs'
+           for p in plan if p['slug'] == 'home' for w in p['widgets']), 'home kit opens on designs'
+assert ('main', 'brandSnapshot') in seed.RETIRE['home']
+assert [w['widgetType'] for p in plan if p['slug'] == 'deliverables' for w in p['widgets']] == ['redirect']
+assert ('main', 'dashboardAssets') in seed.RETIRE['deliverables']
+nav = json.loads(next(w for w in seed.shell_plan() if w['widgetType'] == 'appNav')['config']['items'])
+assert [i['label'] for i in nav] == ['Home', 'Shop', 'Orders', 'Inbox', 'Your team', 'Settings'], nav
+assert '/live/deliverables' not in json.dumps(plan), 'nothing links to the old Brand kit page'
 assert any(w['widgetType'] == 'dashboardCatalog' and w['config']['suggested'] is True
            for p in plan if p['slug'] == 'shop' for w in p['widgets']), 'Shop is the catalogue'
 assert 'POST /api/admin/page-flows ' in out or 'POST /api/admin/page-flows\n' in out, out  # /live/shop is created beside the rest
 assert 'would reorder the page widgets to the plan order' in out, out
-assert out.count('POST /api/admin/page-flows/f1/shell-widgets') == 5, out
+assert out.count('POST /api/admin/page-flows/f1/shell-widgets') == 4, out
+assert 'DRY RUN: would PUT /api/admin/page-flows/f1/shell-widgets/s1' in out, out  # the nav drops Brand kit
 print('OK')

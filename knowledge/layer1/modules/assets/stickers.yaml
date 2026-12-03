@@ -1,0 +1,11 @@
+module: asset-stickers
+version: 1.0
+context: on_demand
+kinds: [STICKER]
+description: Best practice for die-cut stickers.
+
+principles:
+  - The shape follows the mark: the symbol, icon or stacked logo cut to its outline with a 2–3 mm border.
+  - One idea, readable at 5 cm: the mark alone or the mark plus a 1–3 word line.
+  - Full colour or reversed on a brand-colour shape; avoid thin parts that tear when peeled.
+avoid: [horizontal lockups with small text, contact details, rectangles when the mark has a better shape]

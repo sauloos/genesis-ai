@@ -1,0 +1,14 @@
+module: asset-stationery
+version: 1.0
+context: on_demand
+kinds: [LETTERHEAD, COMPLIMENT_SLIP, ENVELOPE, NOTEPAD, NAME_BADGE, NOTEBOOK-COVER, FOLDER, COMPLIMENT-SLIP]
+description: Best practice for letterhead, compliment slips, envelopes, notepads and name badges.
+
+principles:
+  - Stationery frames other people's writing. The body area stays blank paper; brand lives in a header, footer or edge band.
+  - Letterhead: horizontal logo top left or centred, contact in a footer line at 7–8 pt, an optional thin accent rule or edge motif. Nothing in the middle 70% of the page.
+  - Compliment slip: "With compliments" (in the client's voice and language), logo, one contact line; two thirds blank.
+  - Envelope (DL): logo and return address top left, the right two thirds clear for the postal address and stamp.
+  - Notepad: a header band with the symbol or logo, light ruled or dotted lines, a small footer with the web address.
+  - Name badge: the person's first name is the largest element (readable at 2 m), logo small above or below, role optional.
+avoid: [full-bleed colour on letterhead, motifs behind writing areas, more than one accent colour]

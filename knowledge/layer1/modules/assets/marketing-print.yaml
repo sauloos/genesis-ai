@@ -1,0 +1,16 @@
+module: asset-marketing-print
+version: 1.0
+context: on_demand
+kinds: [FLYER, POSTER, POSTCARD, BROCHURE, VOUCHER, MENU, TABLE-TENT, RACK-CARD, BROCHURE-TRIFOLD, THANK-YOU-CARD]
+description: Best practice for flyers, posters, postcards, tri-fold brochures, vouchers and menus.
+
+principles:
+  - Lead with the offer or the reason to act, not the company name. The headline states the benefit in 3–8 words.
+  - One focal point (headline or image area), then a short body, then one call to action with how to act (web, phone, address, date).
+  - Posters are read from 3 m: headline at least 1/10 of the height, 7 words or fewer, body optional.
+  - Postcards: image-led or headline-led front, message and details on the back.
+  - Tri-fold brochure: the front panel is a cover (logo, headline), the inside three panels tell one story left to right, the back panel holds contact. Never run text across a fold.
+  - Vouchers: the value or gift is the hero ("£20", "One free coffee"), then terms in small type, an expiry and a code area.
+  - Menus: items grouped, prices aligned in one column, no currency symbol clutter, the brand motif as a frame not a background.
+  - Logo: horizontal at the bottom or top, sized to sign off, not to shout.
+avoid: [paragraphs on posters, three calls to action, all-caps body copy, crowding the fold or the trim]

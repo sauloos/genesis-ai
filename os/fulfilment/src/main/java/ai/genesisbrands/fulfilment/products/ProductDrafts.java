@@ -9,6 +9,7 @@ import ai.genesisbrands.fulfilment.LayoutRenderer;
 import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ProductUsageRepository;
+import ai.genesisbrands.fulfilment.generation.ArtDirection;
 import ai.genesisbrands.fulfilment.generation.AssetGenerationService;
 import ai.genesisbrands.fulfilment.orders.OrderException;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
@@ -98,9 +99,15 @@ public class ProductDrafts {
 
     /** Makes a draft: one design round, the agent's design when the template has one, the chosen colour. */
     public ProductService.Product create(String clientRef, String templateId, String colour, String instructions) {
+        return create(clientRef, templateId, colour, instructions, ArtDirection.SHOP_DEFAULT);
+    }
+
+    /** {@link #create} from a named origin (Shop, Consultant, a logo version, a connector, the kit). */
+    public ProductService.Product create(String clientRef, String templateId, String colour, String instructions,
+                                         ArtDirection direction) {
         PrintTemplate t = printable(templateId);
         resources.requireDesignRound(clientRef);
-        String artwork = designable(t) ? design(clientRef, t, text(instructions), null, null) : null;
+        String artwork = designable(t) ? design(clientRef, t, text(instructions), null, null, direction) : null;
         ClientResource r = resources.createFromTemplate(clientRef, t.getId());
         if (artwork != null) r = resources.replaceArtwork(clientRef, r.getId(), artwork);
         if (colour != null && !colour.isBlank()) {
@@ -126,7 +133,8 @@ public class ProductDrafts {
         if (old.getRetiredAt() != null) throw OrderException.conflict("This product is retired. Restore it first.");
         PrintTemplate t = printable(old.getTemplateId());
         resources.requireDesignRound(clientRef);
-        String artwork = designable(t) ? design(clientRef, t, null, REFRESH_FEEDBACK, resources.contentOf(clientRef, old)) : null;
+        String artwork = designable(t) ? design(clientRef, t, null, REFRESH_FEEDBACK, resources.contentOf(clientRef, old),
+            ArtDirection.of(ArtDirection.REFRESH)) : null;
         ClientResource r = resources.createFromTemplate(clientRef, t.getId());
         if (artwork != null) r = resources.replaceArtwork(clientRef, r.getId(), artwork);
         Object colour = products.get(clientRef, old.getId()).options().get("colour");
@@ -142,6 +150,11 @@ public class ProductDrafts {
 
     /** A round of changes: the agent revises the current design with the client's feedback. */
     public ProductService.Product change(String clientRef, String id, String feedback) {
+        return change(clientRef, id, feedback, ArtDirection.SHOP_DEFAULT);
+    }
+
+    /** {@link #change} from a named origin (the Consultant follows the client's words closely). */
+    public ProductService.Product change(String clientRef, String id, String feedback, ArtDirection direction) {
         String fb = text(feedback);
         if (fb == null) throw OrderException.invalid("Say what to change.");
         ClientResource r = resources.get(clientRef, id);
@@ -155,17 +168,71 @@ public class ProductDrafts {
         }
         resources.requireDesignRound(clientRef);
         String previousAsset = r.getAssetId();
-        String artwork = design(clientRef, t, null, fb, resources.contentOf(clientRef, r));
+        String artwork = design(clientRef, t, null, fb, resources.contentOf(clientRef, r), direction);
         resources.useDesignRound(clientRef);
-        resources.replaceArtwork(clientRef, id, artwork);
-        archiveRound(clientRef, previousAsset, id);
+        ClientResource now = resources.replaceArtwork(clientRef, id, artwork);
+        keepRound(clientRef, now, previousAsset);
         return products.get(clientRef, id);
+    }
+
+    /** At most this many earlier rounds are kept on a draft; older ones are archived. */
+    static final int KEPT_ROUNDS = 5;
+
+    /**
+     * Goes back to an earlier round of a draft ("v1"): that artwork becomes current and the current
+     * one joins the earlier rounds, so the client can switch again. Uses no design round.
+     */
+    public ProductService.Product useRound(String clientRef, String id, String assetId) {
+        ClientResource r = resources.get(clientRef, id);
+        if (!ClientResource.DRAFT.equals(r.getStatus()) || r.getRetiredAt() != null) {
+            throw OrderException.conflict("Only a draft can go back to an earlier version.");
+        }
+        List<String> ids = new ArrayList<>(ProductService.roundIds(r.getRoundsJson()));
+        if (assetId == null || !ids.remove(assetId)) throw OrderException.notFound("That version is not on this draft.");
+        String current = r.getAssetId();
+        ClientResource now = resources.replaceArtwork(clientRef, id, assetId);
+        if (current != null && !current.equals(assetId)) ids.add(current);
+        now.setRoundsJson(writeRounds(ids));
+        resourceRows.save(now);
+        return products.get(clientRef, id);
+    }
+
+    /** Adds the replaced artwork to the draft's earlier rounds, archiving the oldest past {@link #KEPT_ROUNDS}. */
+    private void keepRound(String clientRef, ClientResource r, String previousAsset) {
+        if (previousAsset == null || previousAsset.equals(r.getAssetId())) return;
+        List<String> ids = new ArrayList<>(ProductService.roundIds(r.getRoundsJson()));
+        ids.remove(previousAsset);
+        ids.add(previousAsset);
+        while (ids.size() > KEPT_ROUNDS) archiveRound(clientRef, ids.remove(0), r.getId());
+        r.setRoundsJson(writeRounds(ids));
+        resourceRows.save(r);
+    }
+
+    /** Archives every earlier round of the draft and forgets them (accepted or discarded). */
+    private void dropRounds(String clientRef, ClientResource r) {
+        List<String> ids = ProductService.roundIds(r.getRoundsJson());
+        if (ids.isEmpty()) return;
+        ids.forEach(a -> { if (!a.equals(r.getAssetId())) archiveRound(clientRef, a, null); });
+        r.setRoundsJson(null);
+    }
+
+    private String writeRounds(List<String> ids) {
+        if (ids.isEmpty()) return null;
+        try {
+            return json.writeValueAsString(ids);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** Accepts the draft: its proof is made, so it is ready to order, and its artwork joins the Brand kit. */
     public ProductService.Product accept(String clientRef, String id) {
         ClientResource r = resources.get(clientRef, id);
         if (r.getRetiredAt() != null) throw OrderException.conflict("This product is retired. Restore it first.");
+        if (!ProductService.roundIds(r.getRoundsJson()).isEmpty()) {
+            dropRounds(clientRef, r);
+            r = resourceRows.save(r);
+        }
         if (ClientResource.DRAFT.equals(r.getStatus())) resources.proof(clientRef, id, LayoutRenderer.Format.PNG);
         if (r.getAssetId() != null) {
             assets.findByIdAndClientRef(r.getAssetId(), clientRef)
@@ -188,19 +255,22 @@ public class ProductDrafts {
             throw OrderException.conflict("Only a draft can be discarded. Retire this product instead.");
         }
         String art = r.getAssetId();
+        List<String> earlier = ProductService.roundIds(r.getRoundsJson());
         usages.deleteAll(usages.findByResourceId(r.getId()));
         resourceRows.delete(r);
         archiveRound(clientRef, art, null);
+        earlier.forEach(a -> archiveRound(clientRef, a, null));
     }
 
     // ------------------------------------------------------------ helpers
 
-    private String design(String clientRef, PrintTemplate t, String hints, String feedback, Map<String, Object> previous) {
+    private String design(String clientRef, PrintTemplate t, String hints, String feedback, Map<String, Object> previous,
+                          ArtDirection direction) {
         AssetGenerationService g = generation.getIfAvailable();
         if (g == null) throw new OrderException(503, "Designing is not available right now.");
         AssetGenerationService.AssetResult result;
         try {
-            result = g.designForTemplate(t, clientRef, hints, feedback, previous);
+            result = g.designForTemplate(t, clientRef, hints, feedback, previous, direction);
         } catch (RuntimeException e) {
             log.warn("Design for template {} failed: {}", t.getId(), e.getMessage());
             throw new OrderException(502, "The design could not be made. Please try again.");

@@ -72,6 +72,17 @@ public class AssetGenerationService {
         this.workspaceScope = workspaceScope;
     }
 
+    /** The orchestrator step; absent in plain unit tests, where design runs without a brief. */
+    private ProductArtDirector director;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDirector(ProductArtDirector director) {
+        this.director = director;
+    }
+
+    /** Most revisions after looking at the rendered proof, whatever max-iterations says. */
+    static final int MAX_PROOF_REVISIONS = 2;
+
     private String activeWorkspace(String clientRef) {
         return workspaceScope == null ? null : workspaceScope.activeId(clientRef);
     }
@@ -112,7 +123,17 @@ public class AssetGenerationService {
      * @param proof           true to render a proof (marks, safe zone, watermark)
      */
     public record AssetRequest(String agentId, String kind, String templateId, String clientRef, String hints,
-                               String feedback, Map<String, Object> previousContent, boolean store, boolean proof) {}
+                               String feedback, Map<String, Object> previousContent, boolean store, boolean proof,
+                               ArtDirection direction) {
+        public AssetRequest {
+            if (direction == null) direction = ArtDirection.SHOP_DEFAULT;
+        }
+
+        public AssetRequest(String agentId, String kind, String templateId, String clientRef, String hints,
+                            String feedback, Map<String, Object> previousContent, boolean store, boolean proof) {
+            this(agentId, kind, templateId, clientRef, hints, feedback, previousContent, store, proof, null);
+        }
+    }
 
     /** One evaluator round. */
     public record Review(int round, String verdict, String summary, List<String> issues) {}
@@ -143,6 +164,12 @@ public class AssetGenerationService {
      */
     public AssetResult designForTemplate(PrintTemplate template, String clientRef, String hints, String feedback,
                                          Map<String, Object> previousContent) {
+        return designForTemplate(template, clientRef, hints, feedback, previousContent, ArtDirection.SHOP_DEFAULT);
+    }
+
+    /** {@link #designForTemplate(PrintTemplate, String, String, String, Map)} with its origin and any pinned logo. */
+    public AssetResult designForTemplate(PrintTemplate template, String clientRef, String hints, String feedback,
+                                         Map<String, Object> previousContent, ArtDirection direction) {
         if (template.getProducedBy() == null || template.getPrintSpecJson() == null || template.getPrintSpecJson().isBlank()) {
             throw new IllegalArgumentException("Template " + template.getId() + " cannot be designed");
         }
@@ -150,7 +177,7 @@ public class AssetGenerationService {
         String kind = template.getAssetKind() == null ? "product" : template.getAssetKind();
         Optional<AssetKindCatalog.AssetKind> kindInfo = kinds.find(kind);
         AssetRequest req = new AssetRequest(agent.agentId(), kind, template.getId(), clientRef, hints, feedback,
-            previousContent, true, false);
+            previousContent, true, false, direction);
         return run(agent, template, kindInfo, template.getName() == null ? kind : template.getName(), req);
     }
 
@@ -173,6 +200,7 @@ public class AssetGenerationService {
         LayoutFamily family = Optional.ofNullable(LayoutFamily.parse(spec.layout()))
             .orElse(kindInfo.map(AssetKindCatalog.AssetKind::family).orElse(LayoutFamily.POSTER));
 
+        ai.genesisbrands.service.ClientBrand clientBrand = brands.brand(req.clientRef()).orElse(null);
         BrandTokens brand;
         if (req.clientRef() == null || req.clientRef().isBlank()) {
             brand = BrandTokens.sampleBrand();
@@ -184,26 +212,44 @@ public class AssetGenerationService {
             }
         }
 
-        String brief = brief(req, spec, family, label, brand, kindInfo.map(AssetKindCatalog.AssetKind::hints).orElse(""));
-        String liveSubject = req.clientRef();
-        Map<String, Object> content = ask(agent.agentId(), revisionPrompt(brief, req.previousContent(), req.feedback()), liveSubject);
-
-        List<Review> reviews = new ArrayList<>();
-        String evaluatorKey = agent.agentId() + "-evaluator";
-        int attempts = Math.max(1, agentProperties.get(agent.agentId()).getMaxIterations());
-        if (agentProperties.has(evaluatorKey) && attempts > 1) {
-            for (int round = 1; round <= attempts; round++) {
-                Review r = review(evaluatorKey, brief, content, round, liveSubject);
-                reviews.add(r);
-                if (!"REVISE".equals(r.verdict()) || round == attempts) break;
-                String fb = r.summary() + (r.issues().isEmpty() ? "" : "\n- " + String.join("\n- ", r.issues()));
-                content = ask(agent.agentId(), revisionPrompt(brief, content, fb), liveSubject);
+        // Orchestrator: the art brief from the brand foundation, the brand kit, Layer 1 best practice
+        // for this type, tagged training and the Brain. Every origin goes through it.
+        ProductArtDirector.ArtBrief art = ProductArtDirector.ArtBrief.NONE;
+        if (director != null) {
+            art = director.direct(new ProductArtDirector.Ask(req.kind(), label, agent.agentId(), spec,
+                family.name().toLowerCase(Locale.ROOT), brand, clientBrand, req.clientRef(), req.direction(),
+                req.hints(), req.feedback()));
+            if (art.logoVersion() != null && clientBrand != null) {
+                brand = brands.forClient(req.clientRef(), art.logoVersion(), art.colourway()).orElse(brand);
             }
         }
 
-        LayoutContent laid = LayoutContent.from(content);
+        String brief = brief(req, spec, family, label, brand, kindInfo.map(AssetKindCatalog.AssetKind::hints).orElse(""))
+            + art.text();
+        String liveSubject = req.clientRef();
+        Map<String, Object> content = ask(agent.agentId(), revisionPrompt(brief, req.previousContent(), req.feedback()), liveSubject);
+
+        // Judge the rendered proof, not just the plan: render, look, revise (at most twice).
+        List<Review> reviews = new ArrayList<>();
+        String evaluatorKey = agent.agentId() + "-evaluator";
+        int attempts = Math.max(1, agentProperties.get(agent.agentId()).getMaxIterations());
+        int revisions = Math.min(MAX_PROOF_REVISIONS, attempts - 1);
+        boolean reviewing = agentProperties.has(evaluatorKey) && revisions > 0;
         Map<String, Object> clean = FaceContent.clean(content);
         DefaultLayoutRenderer.RenderSet out = renderer.renderAll(template, brand.toMap(), clean, req.proof());
+        if (reviewing) {
+            // Each review that asks for changes buys one revision; the last revision is not re-reviewed.
+            for (int round = 1; round <= revisions; round++) {
+                Review r = review(evaluatorKey, brief, content, round, liveSubject, art.bestPractice(), proofImages(out));
+                reviews.add(r);
+                if (!"REVISE".equals(r.verdict())) break;
+                String fb = r.summary() + (r.issues().isEmpty() ? "" : "\n- " + String.join("\n- ", r.issues()));
+                content = ask(agent.agentId(), revisionPrompt(brief, content, fb), liveSubject);
+                clean = FaceContent.clean(content);
+                out = renderer.renderAll(template, brand.toMap(), clean, req.proof());
+            }
+        }
+        LayoutContent laid = LayoutContent.from(content);
         if (out.pdf() == null) warnings.add("This app has no headless browser, so only HTML was rendered (PDF and PNG need Playwright).");
 
         String assetId = null;
@@ -211,7 +257,7 @@ public class AssetGenerationService {
             if (req.clientRef() == null || req.clientRef().isBlank()) {
                 warnings.add("Not saved: a client is needed to save an asset.");
             } else {
-                assetId = save(req, agent.agentId(), template, label, laid, clean, out);
+                assetId = save(req, agent.agentId(), template, label, laid, clean, out, direction(art, reviews, req));
             }
         }
         return new AssetResult(assetId, agent.agentId(), req.kind(), label, clean, out.html(), out.pdf(), out.previewPng(),
@@ -354,10 +400,20 @@ public class AssetGenerationService {
         return m;
     }
 
-    private Review review(String evaluatorKey, String brief, Map<String, Object> content, int round, String liveSubject) {
+    private Review review(String evaluatorKey, String brief, Map<String, Object> content, int round, String liveSubject,
+                          String bestPractice, List<byte[]> images) {
         StringBuilder in = new StringBuilder(brief).append("# Candidate content\n").append(json(content)).append("\n\n");
         String rubric = rubric();
         if (rubric != null) in.append("# Rubric\n").append(rubric).append("\n\n");
+        if (bestPractice != null && !bestPractice.isBlank()) {
+            in.append("# Best practice for this product\n").append(bestPractice).append("\n\n");
+        }
+        if (!images.isEmpty()) {
+            in.append("# Rendered proof\nThe attached image").append(images.size() > 1 ? "s are the rendered sides, in order" : " is the rendered piece")
+                .append(". Judge what you see: logo version, colour way and contrast against the background, ")
+                .append("legibility at the real size, crowding, anything near the trim or print-area edge, and whether ")
+                .append("it follows the art direction. Name concrete fixes in terms of the content fields.\n\n");
+        }
         in.append("""
             # Output
             Reply with ONE JSON object: {"verdict": "ACCEPT" or "REVISE", "summary": "...",
@@ -365,7 +421,7 @@ public class AssetGenerationService {
             clearly improve the printed piece.
             """);
         try {
-            Map<String, Object> m = parseJson(model.generate(evaluatorKey, in.toString(), liveSubject));
+            Map<String, Object> m = parseJson(model.generate(evaluatorKey, in.toString(), liveSubject, images));
             if (m == null) return new Review(round, "ACCEPT", "Evaluator reply was not JSON; accepted as is.", List.of());
             String verdict = String.valueOf(m.getOrDefault("verdict", "ACCEPT")).trim().toUpperCase(Locale.ROOT);
             List<String> issues = new ArrayList<>();
@@ -380,6 +436,34 @@ public class AssetGenerationService {
             log.warn("{} failed on round {}: {}", evaluatorKey, round, e.getMessage());
             return new Review(round, "ACCEPT", "Evaluator unavailable; accepted as is.", List.of());
         }
+    }
+
+    /** The proof images to review: every side when there are several, else the preview; at most 4. */
+    static List<byte[]> proofImages(DefaultLayoutRenderer.RenderSet out) {
+        List<byte[]> images = new ArrayList<>();
+        if (out.faces() != null && out.faces().size() > 1) {
+            for (DefaultLayoutRenderer.FaceRender f : out.faces()) {
+                if (f.previewPng() != null && images.size() < 4) images.add(f.previewPng());
+            }
+        }
+        if (images.isEmpty() && out.previewPng() != null) images.add(out.previewPng());
+        return images;
+    }
+
+    /** What directed this design, kept beside it so the client and the Consultant can see why. */
+    private static Map<String, Object> direction(ProductArtDirector.ArtBrief art, List<Review> reviews, AssetRequest req) {
+        Map<String, Object> d = new java.util.LinkedHashMap<>();
+        d.put("origin", req.direction().origin());
+        if (art.logoVersion() != null) d.put("logoVersion", art.logoVersion());
+        if (art.colourway() != null) d.put("colourway", art.colourway());
+        if (!art.raw().isEmpty()) d.put("brief", art.raw());
+        d.put("sources", art.sources());
+        List<Map<String, Object>> rs = new ArrayList<>();
+        for (Review r : reviews) {
+            rs.add(Map.of("round", r.round(), "verdict", r.verdict(), "summary", r.summary() == null ? "" : r.summary()));
+        }
+        d.put("reviews", rs);
+        return d;
     }
 
     private String rubric() {
@@ -397,7 +481,7 @@ public class AssetGenerationService {
     // ---- Storage ---------------------------------------------------------------------------
 
     private String save(AssetRequest req, String agentId, PrintTemplate template, String label, LayoutContent laid,
-                        Map<String, Object> content, DefaultLayoutRenderer.RenderSet out) {
+                        Map<String, Object> content, DefaultLayoutRenderer.RenderSet out, Map<String, Object> direction) {
         String id = UUID.randomUUID().toString();
         String client = req.clientRef();
         List<ClientAssetStore.StoredFormat> formats = new ArrayList<>();
@@ -432,6 +516,10 @@ public class AssetGenerationService {
             }
             formats.add(new ClientAssetStore.StoredFormat("content", "application/json",
                 store.put(client, id, "content.json", mapper.writeValueAsBytes(content))));
+            if (direction != null) {
+                formats.add(new ClientAssetStore.StoredFormat("direction", "application/json",
+                    store.put(client, id, "direction.json", mapper.writeValueAsBytes(direction))));
+            }
         } catch (Exception e) {
             throw new IllegalStateException("Could not store the asset: " + e.getMessage(), e);
         }

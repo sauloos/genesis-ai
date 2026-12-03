@@ -3,7 +3,11 @@ package ai.genesisbrands.service;
 import ai.genesisbrands.agent.config.AgentProperties;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Service;
+import org.springframework.util.MimeTypeUtils;
+
+import java.util.List;
 
 /**
  * Shared single-shot ("CREATE") execution path for every generic core agent that isn't
@@ -32,6 +36,14 @@ public class GenericSingleShotAgentService {
      *                      resolved subject id on a customer-facing Live request.
      */
     public String generate(String agentId, String input, String liveSubjectId) {
+        return generate(agentId, input, liveSubjectId, List.of());
+    }
+
+    /**
+     * The same call with PNG images attached to the user message, for agents that judge what was
+     * rendered (a proof, a mockup) rather than only its text.
+     */
+    public String generate(String agentId, String input, String liveSubjectId, List<byte[]> pngs) {
         AgentProperties.AgentConfig config = agentProperties.get(agentId);
         String systemPrompt = agentProperties.systemPrompt(agentId);
 
@@ -45,7 +57,14 @@ public class GenericSingleShotAgentService {
 
         return chatClient.prompt()
             .system(systemPrompt)
-            .user(userPrompt)
+            .user(u -> {
+                u.text(userPrompt);
+                if (pngs != null) {
+                    for (byte[] png : pngs) {
+                        if (png != null && png.length > 0) u.media(MimeTypeUtils.IMAGE_PNG, new ByteArrayResource(png));
+                    }
+                }
+            })
             .options(AnthropicChatOptions.builder()
                 .model(config.getModel())
                 .maxTokens(config.getMaxTokens())

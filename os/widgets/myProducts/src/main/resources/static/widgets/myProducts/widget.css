@@ -113,6 +113,12 @@
 .mp-create h3:focus { outline: none; }
 .mp-picked { display: grid; gap: 2px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--theme-card-border); }
 .mp-picked .mp-link { padding-bottom: 0; }
+.mp-logo-pin { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 14px; border-radius: 10px;
+  background: var(--theme-card-bg); border: 1px dashed var(--theme-card-border); }
+.mp-logo-pin[hidden] { display: none; }
+.mp-logo-pin-pic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; background: var(--theme-preview-bg); }
+.mp-logo-pin-pic img { max-width: 36px; max-height: 36px; object-fit: contain; }
+.mp-logo-pin .mp-link { margin-left: auto; }
 .mp-areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 .mp-areas .mp-thumb { border-radius: 8px; }
 .mp-textarea { box-sizing: border-box; width: 100%; font: inherit; font-size: 14px; padding: 10px 12px; resize: vertical;
@@ -133,3 +139,9 @@
 .mp-thumb-small { aspect-ratio: 1 / 1; border-radius: 6px; }
 .mp-review-text { display: grid; gap: 2px; min-width: 0; }
 .mp-see-all { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* Versions of a draft: earlier rounds as chips with a small preview, the current one marked */
+.mp-versions { display: grid; gap: 6px; }
+.mp-version { display: inline-flex; align-items: center; gap: 6px; }
+.mp-version[aria-current] { border-color: var(--theme-text-primary); color: var(--theme-text-primary); }
+.mp-version .mp-version-thumb { width: 28px; height: 28px; aspect-ratio: 1 / 1; align-self: center; border-radius: 4px; }

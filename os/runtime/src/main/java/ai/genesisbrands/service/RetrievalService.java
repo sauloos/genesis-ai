@@ -149,6 +149,45 @@ public class RetrievalService {
     }
 
     /**
+     * Accepted training content scoped to any of {@code tags} (an agent id or an asset kind such as
+     * {@code BUSINESS_CARD}), closest to {@code query} first. GLOBAL training is left out: it is
+     * about the agency's approach in general, which the caller gets elsewhere. Empty on failure.
+     */
+    @SuppressWarnings("unchecked")
+    public List<String> retrieveTraining(String query, List<String> tags, int topK) {
+        if (tags == null || tags.isEmpty()) return List.of();
+        try {
+            Map<String, Object> body = Map.of(
+                "vector", toList(embeddingModel.embed(query)),
+                "limit", Math.max(topK * 4, 12),
+                "with_payload", true,
+                "filter", Map.of("must", List.of(Map.of("key", "layer", "match", Map.of("value", "training"))))
+            );
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            if (qdrantApiKey != null && !qdrantApiKey.isBlank()) headers.set("api-key", qdrantApiKey);
+            String url = qdrantUrl.replaceAll("/$", "") + "/collections/" + collectionName + "/points/search";
+            Map<String, Object> response = restTemplate.postForObject(url, new HttpEntity<>(body, headers), Map.class);
+            if (response == null || !(response.get("result") instanceof List<?> results)) return List.of();
+            List<String> out = new java.util.ArrayList<>();
+            for (Object r : results) {
+                if (!(r instanceof Map<?, ?> point) || !(point.get("payload") instanceof Map<?, ?> p)) continue;
+                Map<String, Object> payload = (Map<String, Object>) p;
+                if (!"ASSET_SCOPED".equals(str(payload, "scope"))) continue;
+                java.util.Set<String> own = java.util.Arrays.stream(str(payload, "asset_types").split(","))
+                    .map(String::trim).filter(t -> !t.isEmpty()).collect(Collectors.toSet());
+                if (tags.stream().noneMatch(own::contains)) continue;
+                String text = str(payload, "text");
+                if (!text.isBlank()) out.add(text);
+                if (out.size() >= topK) break;
+            }
+            return out;
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    /**
      * Structured similarity search restricted to the given {@code layer} payload values
      * (e.g. "layer1", "layer2") — the Brain connector's retrieval primitive. Unlike
      * {@link #retrieve}, failures propagate: an external caller should see an error, not an

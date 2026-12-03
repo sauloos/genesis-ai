@@ -41,6 +41,32 @@ public class BrandTokenResolver {
         return brand.map(this::tokens);
     }
 
+    /** The client's raw brand (with its logo versions), or empty. */
+    public Optional<ClientBrand> brand(String clientRef) {
+        if (clientRef == null || clientRef.isBlank()) return Optional.empty();
+        ClientBrandProvider p = provider.getIfAvailable();
+        return p == null ? Optional.empty() : p.brandFor(clientRef);
+    }
+
+    /**
+     * The client's brand with one logo version and colour way placed instead of the primary logo.
+     * An unknown version or colour way falls back to the version's first file, then to the
+     * primary logo.
+     */
+    public Optional<BrandTokens> forClient(String clientRef, String logoVersion, String colourway) {
+        if (logoVersion == null || logoVersion.isBlank()) return forClient(clientRef);
+        return brand(clientRef).map(b -> tokens(withLogo(b, logoVersion, colourway)));
+    }
+
+    static ClientBrand withLogo(ClientBrand b, String logoVersion, String colourway) {
+        ClientBrand.LogoVersion v = b.logo(logoVersion);
+        if (v == null || v.files().isEmpty()) return b;
+        String url = colourway == null ? null : v.files().get(colourway);
+        if (url == null) url = v.files().values().iterator().next();
+        return new ClientBrand(b.name(), b.tagline(), b.palette(), b.headingFont(), b.bodyFont(), null, url,
+            b.version(), b.logos());
+    }
+
     BrandTokens tokens(ClientBrand brand) {
         BrandTokens t = BrandTokens.from(brand);
         if (t.logoSvg() != null || t.logoUrl() == null || !t.logoUrl().startsWith(ASSET_URL_PREFIX)) return t;

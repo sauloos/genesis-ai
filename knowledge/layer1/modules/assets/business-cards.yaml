@@ -1,0 +1,17 @@
+module: asset-business-cards
+version: 1.0
+context: on_demand
+kinds: [BUSINESS_CARD, BUSINESS_CARD_PREMIUM, APPOINTMENT_CARD, BUSINESS-CARD]
+description: Best practice for business cards and appointment cards (85 × 55 mm or 3.5 × 2 in, two sides).
+
+front:
+  - Name, title and contact (phone, email, web; address only when visitors come). Name is the largest line; nothing else competes with it.
+  - The horizontal or stacked logo, small, top or bottom corner; or leave the logo for the back and run a clean typographic front.
+  - Text 7–9 pt for contact, 10–13 pt for the name. Align everything to one edge or one axis.
+back:
+  - The brand moment: the stacked logo or symbol centred on a brand-colour field (reversed colour way), or a motif with the tagline.
+  - Premium cards suit a single bold colour field, generous empty space and a one-colour or reversed mark (foil and spot UV want simple, solid shapes).
+  - Appointment cards: the back holds the appointment lines (Date, Time, With) on paper colour so it can be written on.
+avoid:
+  - Both sides full of text; a QR code larger than the name; contact details in bleed; thin script for small text.
+mockup: show front and back side by side on one surface, slightly overlapping, at a gentle angle.

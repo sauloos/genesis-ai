@@ -1,6 +1,7 @@
 package ai.genesisbrands.fulfilment.products;
 
 import ai.genesisbrands.fulfilment.ClientAsset;
+import ai.genesisbrands.fulfilment.ClientAssetStore;
 import ai.genesisbrands.fulfilment.ClientAssetRepository;
 import ai.genesisbrands.fulfilment.ClientResource;
 import ai.genesisbrands.fulfilment.ClientResourceRepository;
@@ -11,6 +12,8 @@ import ai.genesisbrands.fulfilment.ProductUsageRepository;
 import ai.genesisbrands.fulfilment.WorkspaceScope;
 import ai.genesisbrands.fulfilment.orders.OrderException;
 import ai.genesisbrands.fulfilment.photos.ProductPhotoService;
+import ai.genesisbrands.fulfilment.render.PrintSpec;
+import ai.genesisbrands.fulfilment.render.TwoUpScene;
 import ai.genesisbrands.service.ClientBrandProvider;
 import ai.genesisbrands.service.ClientWorkspaceProvider;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -82,7 +85,23 @@ public class ProductService {
     public record Product(String id, String name, String templateId, String templateName, String category,
                           String status, String workflowStatus, String artworkAssetId, List<String> sides, List<ArtworkFile> files,
                           String previewUrl, List<String> photos, Map<String, Object> options, int freeQty, List<Usage> usages,
-                          boolean outdated, Instant retiredAt, Instant createdAt, Instant updatedAt) {}
+                          boolean outdated, Instant retiredAt, Instant createdAt, Instant updatedAt, List<Round> rounds) {
+
+        public Product {
+            rounds = rounds == null ? List.of() : List.copyOf(rounds);
+        }
+
+        public Product(String id, String name, String templateId, String templateName, String category,
+                       String status, String workflowStatus, String artworkAssetId, List<String> sides, List<ArtworkFile> files,
+                       String previewUrl, List<String> photos, Map<String, Object> options, int freeQty, List<Usage> usages,
+                       boolean outdated, Instant retiredAt, Instant createdAt, Instant updatedAt) {
+            this(id, name, templateId, templateName, category, status, workflowStatus, artworkAssetId, sides, files, previewUrl,
+                photos, options, freeQty, usages, outdated, retiredAt, createdAt, updatedAt, List.of());
+        }
+    }
+
+    /** An earlier design round of a draft: {@code version} counts from 1; the current artwork is the next number. */
+    public record Round(String assetId, int version, String previewUrl) {}
 
     /** What the migration would do, or did: the assets turned into products. */
     public record Migration(boolean dryRun, int clients, List<String> assetIds) {}
@@ -108,7 +127,7 @@ public class ProductService {
                 if (!active.equals(spaceOf(tag, art != null ? art.getCreatedAt() : r.getCreatedAt(), spaces))) continue;
             }
             PrintTemplate t = tpl.computeIfAbsent(r.getTemplateId(), id -> templates.findById(id).orElse(null));
-            out.add(view(r, t, art, byResource.getOrDefault(r.getId(), List.of()), current, photoUrls(t, art)));
+            out.add(view(r, t, art, byResource.getOrDefault(r.getId(), List.of()), current, photoUrls(t, art), rounds(r)));
         }
         return out;
     }
@@ -117,7 +136,7 @@ public class ProductService {
         ClientResource r = own(clientRef, id);
         PrintTemplate t = templates.findById(r.getTemplateId()).orElse(null);
         ClientAsset art = artwork(r);
-        return view(r, t, art, usages.findByResourceId(r.getId()), currentVersions(clientRef), photoUrls(t, art));
+        return view(r, t, art, usages.findByResourceId(r.getId()), currentVersions(clientRef), photoUrls(t, art), rounds(r));
     }
 
     /** The ids of the client's live (not retired) products that use a Brand kit item. */
@@ -254,19 +273,44 @@ public class ProductService {
 
     /** The artwork on its product's photos (the compositor's mockups), first photo first. */
     private List<String> photoUrls(PrintTemplate t, ClientAsset art) {
-        if (photos == null || t == null || art == null || art.getPreviewKey() == null) return List.of();
+        if (t == null || art == null || art.getPreviewKey() == null) return List.of();
+        List<String> out = new ArrayList<>();
+        // A flat two-sided design (a business card) shows both sides together first.
+        if (twoSided(t, art)) {
+            long v = art.getUpdatedAt() == null ? 0 : art.getUpdatedAt().toEpochMilli();
+            out.add(LIBRARY + "/assets/" + art.getId() + "/two-up?v=" + v);
+        }
+        if (photos == null) return out;
         try {
-            return photos.forTemplate(t).stream()
+            photos.forTemplate(t).stream()
                 .map(p -> LIBRARY + "/assets/" + art.getId() + "/mockups/" + t.getId() + "/" + p.getId() + "?v=" + p.version())
-                .toList();
+                .forEach(out::add);
         } catch (RuntimeException e) {
             log.warn("Could not list photos for template {}: {}", t.getId(), e.getMessage());
-            return List.of();
+        }
+        return out;
+    }
+
+    private static boolean twoSided(PrintTemplate t, ClientAsset art) {
+        if (t.getPrintSpecJson() == null || art.getFormatsJson() == null || !art.getFormatsJson().contains("\"face-")) {
+            return false;
+        }
+        try {
+            List<ClientAssetStore.StoredFormat> formats = JSON.readValue(art.getFormatsJson(),
+                new TypeReference<List<ClientAssetStore.StoredFormat>>() {});
+            return TwoUpScene.fits(PrintSpec.parse(t.getPrintSpecJson(), JSON), formats);
+        } catch (Exception e) {
+            return false;
         }
     }
 
     static Product view(ClientResource r, PrintTemplate t, ClientAsset art, List<ProductUsage> links, Map<String, String> current,
                         List<String> photoUrls) {
+        return view(r, t, art, links, current, photoUrls, List.of());
+    }
+
+    static Product view(ClientResource r, PrintTemplate t, ClientAsset art, List<ProductUsage> links, Map<String, String> current,
+                        List<String> photoUrls, List<Round> rounds) {
         Map<String, Object> options = options(r.getOptionsJson());
         List<Usage> used = new ArrayList<>();
         boolean outdated = false;
@@ -284,7 +328,33 @@ public class ProductService {
         return new Product(r.getId(), name, r.getTemplateId(), templateName, t == null ? null : t.getCategory(),
             status, r.getStatus(), r.getAssetId(), sides(art), files(art), preview, photoUrls, options, ProductStatus.freeQty(options),
             used, outdated && !ProductStatus.ORDERED.equals(status) && !ProductStatus.RETIRED.equals(status),
-            r.getRetiredAt(), r.getCreatedAt(), r.getUpdatedAt());
+            r.getRetiredAt(), r.getCreatedAt(), r.getUpdatedAt(), rounds);
+    }
+
+    /** The draft's earlier rounds that still exist, oldest first. */
+    List<Round> rounds(ClientResource r) {
+        List<String> ids = roundIds(r.getRoundsJson());
+        List<Round> out = new ArrayList<>();
+        int n = 0;
+        for (String id : ids) {
+            n++;
+            ClientAsset a = assets.findByIdAndClientRef(id, r.getClientRef()).orElse(null);
+            if (a == null) continue;
+            out.add(new Round(id, n, a.getPreviewKey() == null ? null : LIBRARY + "/assets/" + id + "/preview"));
+        }
+        return out;
+    }
+
+    /** The asset ids in a {@code roundsJson} value; empty when blank or unreadable. */
+    public static List<String> roundIds(String roundsJson) {
+        if (roundsJson == null || roundsJson.isBlank()) return List.of();
+        List<String> out = new ArrayList<>();
+        try {
+            for (JsonNode n : JSON.readTree(roundsJson)) if (n.isTextual() && !n.asText().isBlank()) out.add(n.asText());
+        } catch (Exception e) {
+            return List.of();
+        }
+        return out;
     }
 
     /** The printed sides of the artwork, from its {@code face-<side>} files; one unnamed side otherwise. */

@@ -134,6 +134,10 @@
   }
   .asset-chip.active { background: var(--theme-card-bg-hover); color: var(--theme-text-primary); border-color: var(--theme-btn-border-hover); }
   .asset-chip:hover:not(.active) { border-color: var(--theme-btn-border-hover); }
+  .asset-chip-group {
+    flex-basis: 100%; margin-top: 4px; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--theme-text-muted);
+  }
 
   /* ── Source run (feedback review) ── */
   #source-run {
@@ -427,20 +431,33 @@ let sessionsTab      = 'all';
 let allSessionsCache = [];
 let userRole         = 'SUPER_ADMIN'; // default; overridden by /api/admin/me at boot
 
-const ASSET_TYPES = ['logo', 'copy', 'visual-identity', 'playbook', 'brand-book'];
-
 // ── Boot ──────────────────────────────────────────────────────────────────────
+// Agents first, then tags other modules contribute (e.g. the catalogue's product types),
+// each group under its own small heading.
 async function loadAssetChips() {
-  const agents = await fetch(`${API}/api/agents`, { headers: HEADERS }).then(r => r.ok ? r.json() : []).catch(() => []);
+  const get = url => fetch(`${API}${url}`, { headers: HEADERS }).then(r => r.ok ? r.json() : []).catch(() => []);
+  const [agents, extra] = await Promise.all([get('/api/agents'), get('/api/training/tags')]);
   const wrap = document.getElementById('asset-chips');
   wrap.innerHTML = '';
-  agents.forEach(agent => {
+  const chip = (value, label) => {
     const btn = document.createElement('button');
     btn.className = 'asset-chip';
-    btn.dataset.value = agent.agentId;
-    btn.textContent = agent.displayName;
+    btn.dataset.value = value;
+    btn.textContent = label;
     btn.onclick = () => toggleAsset(btn);
     wrap.appendChild(btn);
+  };
+  agents.forEach(agent => chip(agent.agentId, agent.displayName));
+  let group = null;
+  (Array.isArray(extra) ? extra : []).forEach(t => {
+    if (t.group !== group) {
+      group = t.group;
+      const h = document.createElement('div');
+      h.className = 'asset-chip-group';
+      h.textContent = group || 'Other';
+      wrap.appendChild(h);
+    }
+    chip(t.value, t.label);
   });
 }
 

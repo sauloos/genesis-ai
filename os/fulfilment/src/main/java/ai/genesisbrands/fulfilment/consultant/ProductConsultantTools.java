@@ -59,7 +59,8 @@ public class ProductConsultantTools implements ConsultantToolProvider {
 
     public record CreateInput(@JsonPropertyDescription("Template id from list_templates") String templateId,
                               @JsonPropertyDescription("Optional colour, one of the template's stocked colours") String colour,
-                              @JsonPropertyDescription("What the client wants it to look like, in their words; may be empty") String instructions) {}
+                              @JsonPropertyDescription("What the client wants it to look like, in their words; may be empty") String instructions,
+                              @JsonPropertyDescription("Optional logo version key from the brand (e.g. symbol, stacked, wordmark) when the client asked for that version; empty lets the designer choose") String logoVersion) {}
 
     public record ChangeInput(@JsonPropertyDescription("Product id from list_products") String productId,
                               @JsonPropertyDescription("What to change, in the client's words") String feedback) {}
@@ -114,6 +115,7 @@ public class ProductConsultantTools implements ConsultantToolProvider {
         if (!blank(in.colour())) params.put("colour", in.colour().trim());
         String instructions = setup.designable() ? clip(in.instructions()) : null;
         if (instructions != null) params.put("instructions", instructions);
+        if (!blank(in.logoVersion())) params.put("logoVersion", in.logoVersion().trim());
         String detail = "A draft " + setup.name() + (params.containsKey("colour") ? " in " + params.get("colour") : "")
             + (instructions != null ? ", following: “" + instructions + "”"
                 : setup.designable() ? ", designed from your brand" : ", laid out from your brand")

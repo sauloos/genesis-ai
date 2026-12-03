@@ -1,5 +1,6 @@
 package ai.genesisbrands.fulfilment.consultant;
 
+import ai.genesisbrands.fulfilment.generation.ArtDirection;
 import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.orders.OrderException;
@@ -66,11 +67,13 @@ public class ProductActionHandler implements ConsultantActionHandler {
                     String templateId = params.get("templateId");
                     templates.findById(templateId == null ? "" : templateId).map(PrintTemplate::getProducedBy)
                         .filter(a -> !a.isBlank()).ifPresent(catalog::requireAvailableForCustomerTools);
-                    ProductService.Product p = drafts.create(clientUserId, templateId, params.get("colour"), params.get("instructions"));
+                    ProductService.Product p = drafts.create(clientUserId, templateId, params.get("colour"), params.get("instructions"),
+                        consultantDirection(params));
                     yield review(p, "Your draft " + nameOf(p.name()) + " is ready. Look it over, then accept it or ask me for changes.");
                 }
                 case CHANGE -> {
-                    ProductService.Product p = drafts.change(clientUserId, params.get("productId"), params.get("feedback"));
+                    ProductService.Product p = drafts.change(clientUserId, params.get("productId"), params.get("feedback"),
+                        ArtDirection.of(ArtDirection.CONSULTANT));
                     yield review(p, "Here is the new draft of your " + nameOf(p.name()) + ". Accept it or ask for more changes.");
                 }
                 case REFRESH -> {
@@ -98,5 +101,10 @@ public class ProductActionHandler implements ConsultantActionHandler {
 
     private static String nameOf(String name) {
         return name == null || name.isBlank() ? "product" : name;
+    }
+
+    /** The Consultant's origin, with the logo version the client asked for when they named one. */
+    static ArtDirection consultantDirection(Map<String, String> params) {
+        return new ArtDirection(ArtDirection.CONSULTANT, params.get("logoVersion"), params.get("colourway"));
     }
 }

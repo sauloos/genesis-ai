@@ -1,0 +1,32 @@
+module: asset-general
+version: 1.0
+context: on_demand
+kinds: [ALL]
+description: >
+  What every branded product and print piece must get right, whatever its type. The product art
+  director reads this with the type's own module before it writes an art brief. Trainers refine it
+  through training sessions tagged with an asset type (Knowledge → Training, scope "Asset").
+
+principles:
+  - One idea per piece. Decide what the piece is for (identify, sell, thank, direct) before choosing words or colour.
+  - The logo is the hero on merch and the signature on print. Merch rarely needs more than the logo, a tagline or one short line; print pieces lead with the message and sign off with the logo.
+  - Pick the logo version for the space, not by habit. Wide spaces (banners, letterhead headers, mug wraps) take the horizontal lockup; square or tall spaces (caps, stickers, social avatars) take the stacked version or the symbol; tiny spaces under ~15 mm take the symbol or icon alone.
+  - Pick the colour way for the surface. Full colour on light paper or white garments; reversed (white) on dark garments, dark brand-colour backgrounds and kraft; one-colour for embroidery, engraving, single-colour screen print and foil.
+  - Use the brand palette by role. Primary for the main field or the mark, accent for one call to action or highlight, neutral for text. Never more than three brand colours on one face.
+  - Leave space. Keep everything important inside the safe zone and let at least a quarter of each face breathe; crowded pieces look cheap in print.
+  - Words are few and specific to the client. Never generic stock phrasing ("Quality you can trust"); use the client's tagline, offer, voice and audience from the brand book and playbook.
+  - Real details only. Phone, email, address and prices come from the client; otherwise use an obvious placeholder the client will spot.
+  - Two-sided pieces plan both sides as one: the message on the front, details or the mark on the back, nothing repeated word for word.
+
+avoid:
+  - Logo stretched, recoloured outside the brand palette, outlined, shadowed or placed on a busy pattern.
+  - Body copy under 7 pt in print or under 24 px on screen.
+  - Light text on light colours or brand-colour text on a brand-colour field with low contrast.
+  - Placing important content in bleed, folds, seams, handles or the curve of a mug.
+  - Motifs that fight the logo; a motif sits behind or beside, never under the mark.
+
+judging_the_proof:
+  - Look at the rendered image, not the plan. Is the logo crisp, the right version and the right colour way for the background?
+  - Can the main line be read at the product's real viewing distance?
+  - Does anything touch or cross the trim, safe zone, fold or print-area edge?
+  - Would the client recognise it as theirs in one glance?

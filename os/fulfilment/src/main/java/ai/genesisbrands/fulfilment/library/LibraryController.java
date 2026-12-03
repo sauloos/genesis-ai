@@ -10,6 +10,8 @@ import ai.genesisbrands.fulfilment.photos.ProductPhotoService;
 import ai.genesisbrands.fulfilment.resources.ResourceService;
 import ai.genesisbrands.fulfilment.render.Cylinder;
 import ai.genesisbrands.fulfilment.render.Decoration;
+import ai.genesisbrands.fulfilment.render.MockupCompositor;
+import ai.genesisbrands.fulfilment.render.TwoUpScene;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.fulfilment.render.ProductSketch;
 import ai.genesisbrands.model.ClientUser;
@@ -149,6 +151,47 @@ public class LibraryController {
             }
         }
         return file(jpg, "image/jpeg", null);
+    }
+
+    /**
+     * Both sides of a flat two-sided design (a business card) on a desk, front over back;
+     * cached per design version. 404 when the design does not have two flat sides.
+     */
+    @GetMapping("/library/assets/{assetId}/two-up")
+    public ResponseEntity<byte[]> twoUp(@PathVariable String assetId, HttpServletRequest req) throws IOException {
+        String clientRef = clientId(req);
+        ClientAsset a = owned(clientRef, assetId);
+        List<ClientAssetStore.StoredFormat> formats = storedFormats(a);
+        PrintSpec spec = a.getTemplateId() == null ? null : templates.findById(a.getTemplateId())
+            .filter(t -> t.getPrintSpecJson() != null)
+            .map(t -> PrintSpec.parse(t.getPrintSpecJson(), json)).orElse(null);
+        if (!TwoUpScene.fits(spec, formats)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No two sides");
+        long designVersion = a.getUpdatedAt() == null ? 0 : a.getUpdatedAt().toEpochMilli();
+        String formatKey = "two-up-" + designVersion;
+        String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
+        byte[] jpg;
+        try {
+            jpg = store.get(clientRef, key);
+        } catch (IOException | RuntimeException miss) {
+            List<String> sides = TwoUpScene.sideKeys(formats);
+            jpg = TwoUpScene.jpg(MockupCompositor.read(store.get(clientRef, sides.get(0))),
+                MockupCompositor.read(store.get(clientRef, sides.get(1))));
+            try {
+                store.put(clientRef, a.getId(), formatKey, jpg);
+            } catch (IOException ignored) {
+                // serve it anyway; the next view draws it again
+            }
+        }
+        return file(jpg, "image/jpeg", null);
+    }
+
+    private List<ClientAssetStore.StoredFormat> storedFormats(ClientAsset a) {
+        try {
+            return a.getFormatsJson() == null ? List.of()
+                : json.readValue(a.getFormatsJson(), new TypeReference<List<ClientAssetStore.StoredFormat>>() {});
+        } catch (IOException e) {
+            return List.of();
+        }
     }
 
     /** A blank product photo, for the gallery's product tiles. */

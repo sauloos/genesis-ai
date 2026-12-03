@@ -82,7 +82,8 @@ public class AssetPlaygroundController {
         try {
             r = generation.generate(new AssetGenerationService.AssetRequest(agentId, body.kind(), body.templateId(),
                 blankToNull(body.clientRef()), body.hints(), body.feedback(), body.previousContent(),
-                Boolean.TRUE.equals(body.store()), Boolean.TRUE.equals(body.proof())));
+                Boolean.TRUE.equals(body.store()), Boolean.TRUE.equals(body.proof()),
+                ArtDirection.of(ArtDirection.PLAYGROUND)));
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }

@@ -6,7 +6,8 @@
 // resourceStudio widget in the drawer through ctx.mountWidget, never imports it. Listens for bus
 // `resource.updated` / `order.placed`; "Ask about this" emits `consultant.open` with a prompt and
 // the product's artwork as the asset. Answers 'product.available' {available}, 'product.create'
-// {templateId, name} and 'product.open' {id} (sets handled), and opens ?make=<templateId> or
+// {templateId, name}, 'product.withLogo' {version, label, colourway, imageUrl} (the catalogue with that
+// logo version pinned for the designer) and 'product.open' {id} (sets handled), and opens ?make=<templateId> or
 // ?open=<productId> on mount, so the catalogue and Consultant cards can send clients here.
 // A Consultant card link to this page's ?open= opens the product in place ('consultant.link');
 // a confirmed product card ('consultant.action.done', type product) reloads the shelf.
@@ -411,7 +412,7 @@ export async function mount(container, widget, ctx) {
       const tile = el('div', 'mp-idea');
       const thumb = el('div', 'mp-thumb');
       paint(thumb, i.imageUrl, images, simulate, `${i.name} with your logo`);
-      const make = button('Make it', 'mp-btn mp-btn-primary', () => design(i.templateId, i.name, make, msg));
+      const make = button('Make it', 'mp-btn mp-btn-primary', () => design(i.templateId, i.name));
       make.disabled = outOfDesigns();
       make.setAttribute('aria-label', `Make a ${i.name}`);
       tile.append(thumb, el('span', 'mp-card-name', i.name), make);
@@ -423,8 +424,8 @@ export async function mount(container, widget, ctx) {
   }
 
   // "Make it" from an idea or the catalogue opens the creation drawer on that product.
-  function design(templateId, name) {
-    createFlow({ templateId, name });
+  function design(templateId, name, logo) {
+    createFlow({ templateId, name, logo: logo || null });
   }
 
   // ── Creation drawer: choose → what it should look like → review the draft ───────────
@@ -486,7 +487,8 @@ export async function mount(container, widget, ctx) {
   // Opens the drawer. `start` is { templateId, name, instructions? } for a new product, or { product } to review a draft.
   function createFlow(start) {
     if (!ctx.panel) return;
-    const flow = { step: 1, setup: null, colour: null, instructions: start.instructions || '', product: start.product || null, busy: false };
+    const flow = { step: 1, setup: null, colour: null, instructions: start.instructions || '', product: start.product || null, busy: false,
+      logo: start.logo || null };
     ctx.panel.open({
       title: start.product ? start.product.name : 'New product',
       mount(body) {
@@ -509,9 +511,10 @@ export async function mount(container, widget, ctx) {
           }
           if (flow.product) flow.step = 3;
           flow.redraw = draw;
+          openFlow = flow;
           draw();
         })();
-        return () => { gone = true; };
+        return () => { gone = true; if (openFlow === flow) openFlow = null; };
       },
     });
   }
@@ -583,9 +586,10 @@ export async function mount(container, widget, ctx) {
     if (s.photos && s.photos.length) body.appendChild(gallery(s.photos, s.name).wrap);
     const pick = el('div', 'mp-picked');
     pick.append(el('span', 'mp-card-name', s.name), el('span', 'mp-card-sub', [cap(s.category), s.size].filter(Boolean).join(' · ')));
-    const other = button('Choose another', 'mp-link', () => { if (ctx.panel) ctx.panel.close(); openCatalogue(); });
+    const other = button('Choose another', 'mp-link', () => { if (ctx.panel) ctx.panel.close(); openCatalogue(flow.logo); });
     pick.appendChild(other);
     body.appendChild(pick);
+    if (flow.logo) body.appendChild(logoPin(flow));
 
     const colours = Array.isArray(s.colours) ? s.colours : [];
     if (colours.length) {
@@ -642,6 +646,7 @@ export async function mount(container, widget, ctx) {
     } else {
       body.appendChild(el('p', 'mp-muted', 'This product is laid out from your brand automatically.'));
     }
+    if (flow.logo) body.appendChild(logoPin(flow));
     if (s.sides && s.sides.length) {
       const sec = section(body, 'Print areas we design for');
       const grid = el('div', 'mp-areas');
@@ -662,7 +667,8 @@ export async function mount(container, widget, ctx) {
       msg.textContent = `Designing your ${s.name.toLowerCase()}. This can take a minute…`;
       try {
         flow.product = await send('POST', '/api/client/products/drafts',
-          { templateId: s.templateId, colour: flow.colour, instructions: area ? area.value : null });
+          { templateId: s.templateId, colour: flow.colour, instructions: area ? area.value : null,
+            logoVersion: flow.logo ? flow.logo.version : null, colourway: flow.logo ? flow.logo.colourway : null });
         if (s.designsRemaining != null) s.designsRemaining = Math.max(0, s.designsRemaining - 1);
         flow.step = 3;
         changed(flow.product);
@@ -691,6 +697,7 @@ export async function mount(container, widget, ctx) {
     const g = gallery(shots, `${p.name}`);
     if (!shots.length) g.stage.appendChild(el('span', 'mp-card-sub', 'The preview is made when you accept.'));
     body.appendChild(g.wrap);
+    if (p.status === 'DRAFT' && p.rounds && p.rounds.length) body.appendChild(versions(flow, msg));
 
     const faces = new Set((p.files || []).map(f => f.key));
     const sides = (s.sides && s.sides.length) ? s.sides : (p.sides || []).map(k => ({ key: k, label: cap(k) }));
@@ -766,6 +773,14 @@ export async function mount(container, widget, ctx) {
         }
       });
     }
+    if (s.designable && st.consultant) {
+      // The Consultant can refine it too; its changes land here as a new version (see consultant.action.done).
+      const refine = button('Refine with the Consultant', 'mp-link', () => {
+        flow.awaitingConsultant = true;
+        ask(`About my ${p.name.toLowerCase()} draft: `, p);
+      });
+      body.appendChild(refine);
+    }
     const discard = button('Discard', 'mp-btn mp-btn-quiet', async () => {
       if (simulate) { msg.textContent = 'Preview: nothing changes.'; return; }
       if (!window.confirm(`Discard this ${p.name.toLowerCase()} draft?`)) return;
@@ -787,6 +802,75 @@ export async function mount(container, widget, ctx) {
     body.appendChild(actions);
   }
 
+  // Earlier rounds of a draft (v1, v2…) and the current one; picking an earlier one makes it current
+  // (no design round used) and keeps the others, so the client can compare and switch back.
+  function versions(flow, msg) {
+    const p = flow.product;
+    const sec = el('div', 'mp-versions');
+    sec.appendChild(el('span', 'mp-heading', 'Versions'));
+    const row = el('div', 'mp-chips');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', 'Versions');
+    const current = p.rounds.length ? p.rounds[p.rounds.length - 1].version + 1 : 1;
+    p.rounds.forEach(r => {
+      const b = button(`v${r.version}`, 'mp-chip mp-version', async () => {
+        if (simulate) { msg.textContent = 'Preview: nothing changes.'; return; }
+        row.querySelectorAll('button').forEach(x => { x.disabled = true; });
+        msg.textContent = `Going back to version ${r.version}…`;
+        try {
+          flow.product = await send('POST', `/api/client/products/${encodeURIComponent(p.id)}/rounds/${encodeURIComponent(r.assetId)}/use`);
+          changed(flow.product);
+          flow.redraw();
+        } catch (e) {
+          msg.textContent = failText(e, 'Switching versions');
+          row.querySelectorAll('button').forEach(x => { x.disabled = false; });
+        }
+      });
+      if (r.previewUrl) {
+        const t = el('span', 'mp-thumb mp-version-thumb');
+        paint(t, r.previewUrl, images, simulate, '');
+        b.prepend(t);
+      }
+      b.setAttribute('aria-label', `Use version ${r.version}`);
+      row.appendChild(b);
+    });
+    const now = el('span', 'mp-chip mp-version');
+    now.setAttribute('aria-current', 'true');
+    now.textContent = `v${current} · current`;
+    row.appendChild(now);
+    sec.appendChild(row);
+    return sec;
+  }
+
+  // The logo version the client started from ("Make something with this" in the Brand kit).
+  // The designer builds the product around it; "Let the designer choose" unpins it.
+  function logoPin(flow) {
+    const box = el('div', 'mp-logo-pin');
+    if (flow.logo.imageUrl) {
+      const pic = el('span', 'mp-logo-pin-pic');
+      const img = el('img');
+      img.alt = '';
+      img.src = flow.logo.imageUrl;
+      pic.appendChild(img);
+      box.appendChild(pic);
+    }
+    box.appendChild(el('span', 'mp-card-sub', `Built around your ${(flow.logo.label || flow.logo.version).toLowerCase()} logo`));
+    box.appendChild(button('Let the designer choose', 'mp-link', () => { flow.logo = null; flow.redraw(); }));
+    return box;
+  }
+
+  // The Consultant changed a product while its draft drawer is open: show the new version in place.
+  let openFlow = null;
+  async function refreshOpenDraft() {
+    const flow = openFlow;
+    if (!flow || !flow.product || !flow.product.id || flow.step !== 3 || !flow.redraw) return;
+    const fresh = await getJson(`/api/client/products/${encodeURIComponent(flow.product.id)}`, null);
+    if (!fresh || openFlow !== flow) return;
+    flow.product = fresh;
+    flow.awaitingConsultant = false;
+    flow.redraw();
+  }
+
   // Tells the page a product changed; the shelf reloads through its own bus subscription.
   function changed(product) {
     if (ctx.bus) ctx.bus.emit('resource.updated', { resourceId: product && product.id });
@@ -794,11 +878,12 @@ export async function mount(container, widget, ctx) {
   }
 
   // ── Catalogue (Add a product) ──────────────────────────────────────────────────────
-  function openCatalogue() {
-    if (catalogueUrl) { window.location.href = catalogueUrl; return; }
+  // `logo` (optional) is a pinned logo version: { version, label, colourway, imageUrl }.
+  function openCatalogue(logo) {
+    if (catalogueUrl && !logo) { window.location.href = catalogueUrl; return; }
     if (!ctx.panel) return;
     ctx.panel.open({
-      title: 'Add a product',
+      title: logo ? `Make something with your ${(logo.label || logo.version).toLowerCase()} logo` : 'Add a product',
       mount(body) {
         body.classList.add('mp-drawer');
         body.appendChild(el('p', 'mp-muted', 'Loading the catalogue…'));
@@ -808,7 +893,7 @@ export async function mount(container, widget, ctx) {
             ? [{ id: 'c1', name: 'Mug', category: 'Merch', digitalOnly: false, photos: [] }, { id: 'c2', name: 'Poster', category: 'Posters', digitalOnly: false, photos: [] }]
             : await getJson('/api/client/templates', []);
           if (gone) return;
-          const have = new Set(st.products.map(p => p.templateId));
+          const have = new Set(logo ? [] : st.products.map(p => p.templateId));
           const list = (Array.isArray(templates) ? templates : []).filter(t => !t.digitalOnly && !have.has(t.id));
           body.innerHTML = '';
           const line = allowanceLine();
@@ -823,7 +908,7 @@ export async function mount(container, widget, ctx) {
             const thumb = el('div', 'mp-thumb');
             paint(thumb, (t.photos && t.photos[0]) || t.previewUrl, images, simulate);
             const sub = [t.category, t.fromPrice ? `from ${money(t.fromPrice)}` : null].filter(Boolean).join(' · ');
-            const make = button('Make it', 'mp-btn mp-btn-primary', () => design(t.id, t.name, make, msg));
+            const make = button('Make it', 'mp-btn mp-btn-primary', () => design(t.id, t.name, logo));
             make.disabled = outOfDesigns();
             make.setAttribute('aria-label', `Make a ${t.name}`);
             tile.append(thumb, el('span', 'mp-card-name', t.name), el('span', 'mp-card-sub', sub), make);
@@ -983,6 +1068,12 @@ export async function mount(container, widget, ctx) {
       createFlow({ templateId: String(e.templateId), name: e.name ? String(e.name) : '',
         instructions: typeof e.instructions === 'string' ? e.instructions.slice(0, 500) : '' });
     }));
+    offs.push(ctx.bus.on('product.withLogo', e => {
+      if (!e || e.handled || !e.version || !ctx.panel) return;
+      e.handled = true;
+      openCatalogue({ version: String(e.version), label: e.label ? String(e.label) : '',
+        colourway: e.colourway ? String(e.colourway) : null, imageUrl: typeof e.imageUrl === 'string' ? e.imageUrl : null });
+    }));
     offs.push(ctx.bus.on('product.open', e => {
       if (!e || e.handled || !e.id || !ctx.panel) return;
       e.handled = true;
@@ -997,7 +1088,10 @@ export async function mount(container, widget, ctx) {
       openById(id, true);
     }));
     offs.push(ctx.bus.on('consultant.action.done', e => {
-      if (e && e.type === 'product' && !simulate) load();
+      if (e && e.type === 'product' && !simulate) {
+        load();
+        refreshOpenDraft();
+      }
     }));
     ctx.bus.emit('product.ready', { available: !!ctx.panel });
   }

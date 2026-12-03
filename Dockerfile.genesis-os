@@ -21,6 +21,8 @@ FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
 COPY --from=build /workspace/os/app/build/libs/os-app-0.0.1-SNAPSHOT.jar app.jar
+# Product best practice per asset type (Layer 1 assets/ modules); the agency methodology stays in genesis-brands.
+COPY knowledge/layer1/modules/assets knowledge/layer1/modules/assets
 COPY ingestion ingestion
 
 # Install Python 3 + pip for the ingestion pipeline (Alpine syntax).

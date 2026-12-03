@@ -1,5 +1,6 @@
 package ai.genesisbrands.fulfilment.products;
 
+import ai.genesisbrands.fulfilment.generation.ArtDirection;
 import ai.genesisbrands.fulfilment.orders.OrderException;
 import ai.genesisbrands.model.ClientUser;
 import ai.genesisbrands.security.ClientAuthHelper;
@@ -45,7 +46,13 @@ public class ClientProductController {
         this.clientAuth = clientAuth;
     }
 
-    public record DraftBody(String templateId, String colour, String instructions) {}
+    /** {@code logoVersion}/{@code colourway} are set when the client started from one logo version. */
+    public record DraftBody(String templateId, String colour, String instructions, String logoVersion, String colourway) {
+        ArtDirection direction() {
+            return logoVersion == null || logoVersion.isBlank() ? ArtDirection.SHOP_DEFAULT
+                : new ArtDirection(ArtDirection.LOGO_VERSION, logoVersion, colourway);
+        }
+    }
 
     public record ChangeBody(String feedback) {}
 
@@ -83,7 +90,7 @@ public class ClientProductController {
     @PostMapping("/drafts")
     public ProductService.Product draft(@RequestBody DraftBody body, HttpServletRequest req) {
         if (body == null) throw OrderException.invalid("Choose a product to design.");
-        return drafts.create(clientId(req), body.templateId(), body.colour(), body.instructions());
+        return drafts.create(clientId(req), body.templateId(), body.colour(), body.instructions(), body.direction());
     }
 
     /** A round of changes on a product's design (one design from the monthly allowance). */
@@ -95,6 +102,12 @@ public class ClientProductController {
     @PostMapping("/{id}/accept")
     public ProductService.Product accept(@PathVariable String id, HttpServletRequest req) {
         return drafts.accept(clientId(req), id);
+    }
+
+    /** Goes back to an earlier version of a draft (no design round used). */
+    @PostMapping("/{id}/rounds/{assetId}/use")
+    public ProductService.Product useRound(@PathVariable String id, @PathVariable String assetId, HttpServletRequest req) {
+        return drafts.useRound(clientId(req), id, assetId);
     }
 
     /** Discards a draft that was never accepted. */

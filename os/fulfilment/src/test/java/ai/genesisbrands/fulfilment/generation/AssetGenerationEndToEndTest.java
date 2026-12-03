@@ -68,7 +68,7 @@ class AssetGenerationEndToEndTest {
              "background": "paper", "accent": "primary", "motif": "corner", "showLogo": true,
              "rationale": "Name leads; contact is quiet.",}
             """);
-        when(model.generate(eq("stationery-evaluator"), any(), any()))
+        when(model.generate(eq("stationery-evaluator"), any(), any(), any()))
             .thenReturn("{\"verdict\":\"REVISE\",\"summary\":\"Tighten\",\"issues\":[\"Drop the motif\"]}")
             .thenReturn("{\"verdict\":\"ACCEPT\",\"summary\":\"Ready\",\"issues\":[]}");
 
@@ -98,7 +98,7 @@ class AssetGenerationEndToEndTest {
             "stationery", "business-card", null, null, "Business card for Maya Chen", null, null, false, false));
 
         verify(model, times(2)).generate(eq("stationery"), any(), any());
-        assertThat(r.reviews()).extracting(AssetGenerationService.Review::verdict).containsExactly("REVISE", "ACCEPT");
+        assertThat(r.reviews()).extracting(AssetGenerationService.Review::verdict).containsExactly("REVISE");
         assertThat(r.html()).contains("Maya Chen");
         assertThat(r.assetId()).isNull();
 

@@ -1,0 +1,13 @@
+module: asset-digital
+version: 1.0
+context: on_demand
+kinds: [EMAIL_SIGNATURE, PRESENTATION, INVOICE, QUOTE, SOCIAL_KIT, SOCIAL_POSTS, PROFILE-AVATAR, PROFILE-COVER, POST-TEMPLATE, STORY-TEMPLATE, PRESENTATION-TEMPLATE, INVOICE-TEMPLATE, QUOTE-TEMPLATE, DOC-TEMPLATE, EMAIL-SIGNATURE, VIDEO-BACKGROUND]
+description: Best practice for digital templates and social kits.
+
+principles:
+  - Templates are frames for the client's own content: brand lives in fixed areas (logo, colour band, type), content areas stay clear and editable.
+  - Social avatars: the symbol or icon centred in a circle-safe square, reversed on a brand colour. Covers: horizontal logo or tagline off-centre, clear of the avatar overlap.
+  - Post and story templates: one headline zone, an image zone, the symbol small in a corner; stories keep the top and bottom 250 px clear for app chrome.
+  - Email signatures: the horizontal logo at most 200 px wide, name, title, one or two contact lines; no images of text for the details.
+  - Invoices and quotes: logo top left, clear tables, the total is the strongest number.
+avoid: [text baked into images that clients need to edit, tiny logos on avatars]

@@ -1,0 +1,14 @@
+module: asset-signage
+version: 1.0
+context: on_demand
+kinds: [STANDUP_BANNER, VINYL_BANNER, A_FRAME, WINDOW_DECAL, DESK_SIGN, TABLECLOTH, ROLLUP-BANNER, VINYL-BANNER, A-FRAME, WINDOW-VINYL, FOAM-BOARD, BACKDROP, FLAG]
+description: Best practice for roll-up banners, PVC banners, A-frames, window decals, desk signs and event tablecloths.
+
+principles:
+  - Read in three seconds from 3–5 m. Logo plus at most 7 words, plus one detail (web or what you do).
+  - Roll-up banner (tall): logo in the top third (stacked or horizontal), headline at eye level (roughly 1.2–1.6 m), nothing important in the bottom 20 cm, which hides behind tables and the stand.
+  - PVC / landscape banner: horizontal logo left or centred, one line, keep clear of eyelet margins (5 cm).
+  - Window decal: think about both sides of the glass and what is behind it; simple shapes, the one-colour or reversed mark, large type, lots of clear glass.
+  - Tablecloth: logo centred on the front drop only; the top is covered by products.
+  - Desk sign: the logo is the whole design; reversed on a brand colour or full colour on white.
+avoid: [small type, photos behind text, long lists, contact details nobody can read from distance]

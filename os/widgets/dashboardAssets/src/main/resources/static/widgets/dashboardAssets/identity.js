@@ -360,7 +360,8 @@ function fileName(brand, version, way) {
 
 /**
  * Opens the logo family drawer. `opts` as for identityTiles, plus `opts.details`: a function that
- * opens the logo item's own drawer (Use it on…, Made from this), or null.
+ * opens the logo item's own drawer (Use it on…, Made from this), or null, and `opts.makeWith(version,
+ * colourWay)`: starts a product built around one version (My products on the page), or null.
  */
 export function openLogoFamily(identity, opts) {
   const id = normalise(identity);
@@ -413,6 +414,14 @@ export function openLogoFamily(identity, opts) {
         b.setAttribute('aria-label', `Download ${v.label}, ${w.label}, PNG`);
         row.appendChild(b);
       });
+      if (opts.makeWith) {
+        const m = button('Make something with this', 'dass-btn dass-btn-small', () => {
+          if (opts.panel && opts.panel.close) opts.panel.close();
+          opts.makeWith(v, shown.key);
+        });
+        m.setAttribute('aria-label', `Make a product with the ${v.label} logo`);
+        row.appendChild(m);
+      }
       li.appendChild(row);
       return li;
     }

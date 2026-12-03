@@ -1,6 +1,10 @@
-"""Seeds the six APP_SHELL client pages: /live/home (what needs me now), /live/deliverables (shown as
-"Brand kit"; the slug stays so old links work), /live/shop (new), /live/inbox, /live/team,
-/live/settings, and makes /live/dashboard forward to /live/home.
+"""Seeds the six APP_SHELL client pages: /live/home (what needs me now, then your brand and your
+products), /live/deliverables (the old Brand kit page, now a redirect to Home so old links work),
+/live/shop, /live/inbox, /live/team, /live/settings, and makes /live/dashboard forward to /live/home.
+
+Merged Home (2026-12-03): Home carries the brand kit (dashboardAssets on its designs filter) and the
+full product shelf (myProducts, no limit), brandSnapshot is retired from Home, the Brand kit page
+redirects to Home, and the nav drops "Brand kit" (appNav items set on the flow shell).
 
 Every page uses layoutKey APP_SHELL. The shell is set once per flow (flow shell widgets, admin API
 /api/admin/page-flows/{id}/shell-widgets), not on each page: header = appHeader, consultantDock,
@@ -33,31 +37,44 @@ sys.path.insert(0, os.path.dirname(__file__))
 LAYOUT = 'APP_SHELL'
 ASK_URL = ''  # the consultantDock widget handles Ask
 SHELL_SLOTS = ('header', 'nav', 'aside')
+# The nav without "Brand kit" (merged into Home). Phones show the first four plus More.
+NAV_ITEMS = json.dumps([
+    {'label': 'Home', 'href': '/live/home', 'icon': 'home'},
+    {'label': 'Shop', 'href': '/live/shop', 'icon': 'bag'},
+    {'label': 'Orders', 'href': '/live/orders', 'icon': 'box'},
+    {'label': 'Inbox', 'href': '/live/inbox', 'icon': 'inbox', 'badge': 'decisions'},
+    {'label': 'Your team', 'href': '/live/team', 'icon': 'team'},
+    {'label': 'Settings', 'href': '/live/settings', 'icon': 'gear'},
+])
 SHELL = [
     ('header', 'appHeader', 'App header', {'showAsk': True, 'askUrl': ASK_URL}),
     ('header', 'consultantDock', 'Consultant dock', {}),
     ('header', 'notificationBell', 'Notifications', {'placement': 'inline', 'inboxUrl': '/live/inbox'}),
     ('header', 'accountMenu', 'Account menu', {'placement': 'inline'}),
-    ('nav', 'appNav', 'Navigation', {}),
+    ('nav', 'appNav', 'Navigation', {'items': NAV_ITEMS}),
 ]
 REDIRECT = ('main', 'redirect', 'Moved to Home', {'targetUrl': '/live/home'})
 FIELDS = ('slotKey', 'widgetType', 'label', 'config')
-# Home shelf: the newest four, "Add a product" goes to Shop, no ideas row (Shop's "Suggested for you").
-MY_PRODUCTS_CFG = {'title': 'Latest products', 'catalogueUrl': '/live/shop', 'ordersUrl': '/live/orders',
-                   'limit': '4', 'showIdeas': False, 'seeAllUrl': '/live/deliverables',
-                   'seeAllLabel': 'See all in Brand kit'}
-SNAPSHOT_CFG = {'compact': True, 'kitUrl': '/live/deliverables'}
-# Brand kit: brand assets plus the client's products with design status only; shipping lives on Orders.
+# Home shelf: every product (limit 0 = all), "Add a product" goes to Shop, no ideas row (Shop's
+# "Suggested for you"), no "See all" link (an empty seeAllUrl hides it; the merge cannot drop keys).
+MY_PRODUCTS_CFG = {'title': 'Your products', 'catalogueUrl': '/live/shop', 'ordersUrl': '/live/orders',
+                   'limit': '0', 'showIdeas': False, 'seeAllUrl': '', 'seeAllLabel': ''}
+# Your brand on Home: brand assets with design status only (shipping lives on Orders), opening on the
+# designs; "Make something with this" reaches the product shelf on the same page.
 KIT_ASSETS_CFG = {'designStatusOnly': True, 'showPrintTab': False, 'showAllProducts': False,
-                  'ordersUrl': '/live/orders', 'shopUrl': '/live/shop'}
+                  'ordersUrl': '/live/orders', 'shopUrl': '/live/shop', 'title': 'Your brand',
+                  'defaultFilter': 'designs'}
 # Shop: suggestions on top, category chips; a hidden shelf answers "Make it mine" with the creation drawer.
 SHOP_SHELF_CFG = {'hostOnly': True, 'ordersUrl': '/live/orders'}
 SHOP_CATALOG_CFG = {'title': '', 'suggested': True, 'categoryFilter': True, 'myProductsUrl': '/live/home'}
 # Config keys forced onto a widget that already exists (merged over its current config), by widget type.
 # A plan row may carry its own `ensure` (fifth item) instead, when one type sits on several pages.
 ENSURE = {}
-# Widgets removed from an existing page: (page slug) -> [(slot, type)]. Shop replaces the gallery.
-RETIRE = {'deliverables': [('main', 'dashboardCatalog')]}
+# Widgets removed from an existing page: (page slug) -> [(slot, type)]. Shop replaces the gallery;
+# Home's kit replaces brandSnapshot and the Brand kit page (left with only its redirect, which then
+# forwards at once).
+RETIRE = {'deliverables': [('main', 'dashboardCatalog'), ('main', 'dashboardAssets')],
+          'home': [('main', 'brandSnapshot')]}
 RENAME = {'deliverables': ('Deliverables', 'Brand kit')}
 
 
@@ -70,18 +87,17 @@ def build_plan(dashboard_cfg=None):
             ('main', 'journeyProgress', 'Journey progress', {'hideWhenDelivered': True}),
             # Shown only while a direction is still to be chosen; also opens the chooser drawer.
             ('main', 'variantChooser', 'Pick your brand', {
-                'mode': 'inline', 'afterChooseUrl': '/live/deliverables', 'heading': 'Pick your brand',
+                'mode': 'inline', 'afterChooseUrl': '/live/home', 'heading': 'Pick your brand',
                 'intro': 'Your directions are ready. Compare them, look inside, then choose the one '
-                         'that feels like you. Everything we make next follows it.'}),
+                         'that feels like you. Everything we make next follows it.'},
+             {'afterChooseUrl': '/live/home'}),
             ('main', 'nextSteps', 'Next steps', {}),
-            ('main', 'brandSnapshot', 'Your brand', dict(SNAPSHOT_CFG), dict(SNAPSHOT_CFG)),
-            # The shelf "Make it mine" / "Open yours" land on; the catalogue lives on /live/shop.
-            ('main', 'myProducts', 'Latest products', dict(MY_PRODUCTS_CFG), dict(MY_PRODUCTS_CFG)),
-        ]),
-        ('deliverables', 'Brand kit', [
-            ('main', 'dashboardAssets', 'Brand kit', {**cfg.get('dashboardAssets', {}), **KIT_ASSETS_CFG},
+            ('main', 'dashboardAssets', 'Your brand', {**cfg.get('dashboardAssets', {}), **KIT_ASSETS_CFG},
              dict(KIT_ASSETS_CFG)),
+            # The shelf "Make it mine" / "Open yours" land on; the catalogue lives on /live/shop.
+            ('main', 'myProducts', 'Your products', dict(MY_PRODUCTS_CFG), dict(MY_PRODUCTS_CFG)),
         ]),
+        ('deliverables', 'Brand kit', [REDIRECT]),
         ('shop', 'Shop', [
             ('main', 'myProducts', 'Product shelf', dict(SHOP_SHELF_CFG), dict(SHOP_SHELF_CFG)),
             ('main', 'dashboardCatalog', 'Shop', dict(SHOP_CATALOG_CFG), {'myProductsUrl': '/live/home'}),
@@ -193,9 +209,22 @@ def main():
             have = {(w['slotKey'], w['widgetType']) for w in page_widgets} - shell_keys
             have_shell = {(w['slotKey'], w['widgetType'])
                           for w in call('GET', f"/api/admin/page-flows/{existing['id']}/shell-widgets")}
+            cur_shell = call('GET', f"/api/admin/page-flows/{existing['id']}/shell-widgets")
             for w in shell_plan():
                 if (w['slotKey'], w['widgetType']) not in have_shell:
                     add_shell(existing['id'], w)
+                    continue
+                for cur in cur_shell:  # a shell widget's planned config keys are merged over its config
+                    if (cur['slotKey'], cur['widgetType']) != (w['slotKey'], w['widgetType']) or not w['config']:
+                        continue
+                    try:
+                        conf = json.loads(cur.get('configJson') or '{}')
+                    except ValueError:
+                        conf = {}
+                    if any(conf.get(k) != v for k, v in w['config'].items()):
+                        do('PUT', f"/api/admin/page-flows/{existing['id']}/shell-widgets/{cur['id']}", {
+                            'slotKey': cur['slotKey'], 'orderInSlot': cur.get('orderInSlot', 0),
+                            'label': cur.get('label'), 'configJson': json.dumps({**conf, **w['config']})})
             added = False
             for slot, wtype in RETIRE.get(p['slug'], []):
                 for cur in page_widgets:

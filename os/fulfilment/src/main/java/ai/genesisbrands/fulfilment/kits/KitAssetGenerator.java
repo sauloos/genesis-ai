@@ -23,4 +23,13 @@ public interface KitAssetGenerator {
      * @throws Exception when generation fails; the application row is marked FAILED and retried later
      */
     String generate(String clientRef, PrintTemplate template, String agentId) throws Exception;
+
+    /**
+     * Designs the artwork of a DRAFT kit product (a product pre-designed for the client's package
+     * or plan) and returns its asset id, stored as a draft; null when the template is laid out from
+     * the brand automatically and needs no design.
+     */
+    default String designDraft(String clientRef, PrintTemplate template) throws Exception {
+        return null;
+    }
 }

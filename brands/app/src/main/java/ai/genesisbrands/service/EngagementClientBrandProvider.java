@@ -64,7 +64,15 @@ public class EngagementClientBrandProvider implements ClientBrandProvider {
         String tagline = dir.copy() == null ? null : dir.copy().tagline();
         String version = e.getId() + ":" + dir.direction() + ":"
             + (e.getUpdatedAt() == null ? 0 : e.getUpdatedAt().toEpochMilli());
-        return new ClientBrand(name, tagline, palette, heading, body, svg, url, version);
+        List<ClientBrand.LogoVersion> logos = new ArrayList<>();
+        if (dir.logoFamily() != null) {
+            for (var v : dir.logoFamily().versions()) {
+                if (v != null && v.key() != null && v.files() != null && !v.files().isEmpty()) {
+                    logos.add(new ClientBrand.LogoVersion(v.key(), v.files()));
+                }
+            }
+        }
+        return new ClientBrand(name, tagline, palette, heading, body, svg, url, version, logos);
     }
 
     private static List<ClientBrand.Swatch> swatches(VisualIdentityOutput visual) {

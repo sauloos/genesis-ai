@@ -1,0 +1,12 @@
+module: asset-wall-art
+version: 1.0
+context: on_demand
+kinds: [ART_PRINT, CANVAS, PATTERN-TILE]
+description: Best practice for framed brand prints and canvas prints.
+
+principles:
+  - Art first, logo second. A large brand pattern, the symbol at scale, or the brand's purpose line set beautifully, with the logo small or absent.
+  - Use one or two brand colours on paper or a brand-colour ground; generous margins (a frame eats 5–10 mm).
+  - Canvas wraps around the stretcher: keep everything important 3–4 cm in from each edge.
+  - The words, when there are any, come from the brand's purpose or manifesto, never a sales line.
+avoid: [contact details, calls to action, busy compositions]

@@ -59,6 +59,13 @@ public class ClientResource {
     @Column(name = "workspace_id", length = 200)
     private String workspaceId;
 
+    /**
+     * Earlier design rounds of a draft, oldest first (a JSON list of asset ids), so the client can
+     * go back to one. Cleared when the draft is accepted or discarded.
+     */
+    @Column(name = "rounds_json", columnDefinition = "TEXT")
+    private String roundsJson;
+
     @Column(name = "proof_approved_at")
     private Instant proofApprovedAt;
 

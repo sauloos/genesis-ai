@@ -1,0 +1,15 @@
+module: asset-apparel
+version: 1.0
+context: on_demand
+kinds: [TSHIRT, HOODIE, APRON, LANYARD, APPAREL-FRONT, APPAREL-BACK]
+description: Best practice for T-shirts, hoodies, aprons and lanyards (DTG, screen print, DTF or embroidery).
+
+principles:
+  - Merch is worn, so it must be something people want to wear. The mark or a short line beats a busy layout; no contact details or calls to action on garments.
+  - Placements: left chest (symbol or small horizontal logo, 8–10 cm wide), full front (a confident graphic, stacked logo or tagline, up to 28 cm wide), upper back (web address or tagline, small). Use the print area exactly as the partner defines it.
+  - Colour way follows the garment: full colour on white or light; reversed (white) on black, navy and dark brand colours; one-colour when the method is embroidery or single-colour screen print.
+  - Embroidery: solid shapes, no gradients, no text under 5 mm high, no fine lines under 1 mm; the symbol or a simple wordmark works best.
+  - Aprons: the stacked logo or symbol centred on the bib, high enough to sit above the tie; staff names optional.
+  - Lanyards: repeated horizontal logo or wordmark along the strap, reversed on a brand colour.
+  - The design prints on the garment itself: no background panel or box, transparent around the mark.
+avoid: [rectangular background boxes, tiny text, photos on embroidery, a design wider than the print area]

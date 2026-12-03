@@ -3,6 +3,7 @@ package ai.genesisbrands.controller;
 import ai.genesisbrands.model.TrainingContent;
 import ai.genesisbrands.model.TrainingSession;
 import ai.genesisbrands.service.TrainingService;
+import ai.genesisbrands.training.TrainingTagSource;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,21 @@ import java.util.List;
 public class TrainingController {
 
     private final TrainingService trainingService;
+    private final List<TrainingTagSource> tagSources;
+
+    @GetMapping("/tags")
+    @Operation(summary = "Extra asset tags contributed by modules (e.g. product types), besides the agent ids")
+    public List<TrainingTagSource.TrainingTag> tags() {
+        java.util.Map<String, TrainingTagSource.TrainingTag> out = new java.util.LinkedHashMap<>();
+        for (TrainingTagSource s : tagSources) {
+            try {
+                s.trainingTags().forEach(t -> { if (t.value() != null && !t.value().isBlank()) out.putIfAbsent(t.value(), t); });
+            } catch (RuntimeException ignored) {
+                // a failing source only loses its own chips
+            }
+        }
+        return List.copyOf(out.values());
+    }
 
     // ── Sessions ──────────────────────────────────────────────────────────────
 

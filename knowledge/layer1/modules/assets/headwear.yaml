@@ -1,0 +1,12 @@
+module: asset-headwear
+version: 1.0
+context: on_demand
+kinds: [CAP, CAP-EMBROIDERY]
+description: Best practice for caps and hats (usually embroidered, sometimes DTF).
+
+principles:
+  - Front panel only, about 10 × 5 cm usable; the curve and the centre seam distort anything wide or detailed.
+  - Use the symbol, icon or the stacked logo; a wordmark only when it is short and bold.
+  - One colour or at most three thread colours; reversed on dark caps, full or one colour on light caps.
+  - No text under 6 mm high, no fine outlines, no gradients.
+avoid: [horizontal lockups with small text, taglines, contact details]

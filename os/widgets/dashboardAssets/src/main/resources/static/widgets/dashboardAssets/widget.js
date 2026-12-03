@@ -750,6 +750,11 @@ function identityOpts(state, details) {
     simulate: state.simulate,
     brand: state.data.brandName || '',
     details: details || null,
+    // "Make something with this" on one logo version: My products opens its drawer with it pinned.
+    makeWith: productShelfOnPage(state)
+      ? (version, way) => state.ctx.bus.emit('product.withLogo', { handled: false, version: version.key, label: version.label,
+        colourway: way, imageUrl: (version.ways.find(w => w.key === way) || version.ways[0] || {}).url || null })
+      : null,
     ask: consultantOnPage(state)
       ? prompt => state.ctx.bus.emit('consultant.open', { handled: false, prompt })
       : null,

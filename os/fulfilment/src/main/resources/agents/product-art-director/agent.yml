@@ -1,0 +1,8 @@
+# product-art-director: the orchestrator step before every product design (ProductArtDirector).
+# Config only (no CoreAgent): it reads the brand foundation, the brand kit's logo versions, Layer 1
+# best practice for the asset type (knowledge/layer1/modules/assets), tagged training and the Brain,
+# then writes the art brief the asset agent follows. Remove the key to design without a brief.
+model: claude-opus-5-5
+max-tokens: 1500
+rag:
+  enabled: false

@@ -138,6 +138,7 @@ public class StarterKitServiceImpl implements StarterKitService {
                         r.setTemplateId(template.getId());
                         r.setOptionsJson(json.writeValueAsString(Map.of("kitItemId", item.getId(), "freeQty", item.getFreeQty())));
                         r.setWorkspaceId(activeWorkspace(clientRef));
+                        r.setAssetId(kitArtwork(clientRef, template));
                         r = resources.save(r);
                         if (products != null) products.pinUsages(r);
                         app.setResourceId(r.getId());
@@ -159,6 +160,23 @@ public class StarterKitServiceImpl implements StarterKitService {
             }
         }
         return created;
+    }
+
+    /**
+     * The pre-designed artwork of a DRAFT kit product, through the same design pipeline as the
+     * Shop. Null (laid out from the brand) when there is no generator, the template is not
+     * designable or the design fails: a kit product is never lost to a failed design.
+     */
+    private String kitArtwork(String clientRef, PrintTemplate template) {
+        KitAssetGenerator g = generator.getIfAvailable();
+        if (g == null) return null;
+        try {
+            return g.designDraft(clientRef, template);
+        } catch (Exception e) {
+            log.warn("Kit design failed for template {}; the product is laid out from the brand: {}",
+                template.getId(), e.getMessage());
+            return null;
+        }
     }
 
     /** Runs the generator for one DIGITAL application, when a generator bean exists. */

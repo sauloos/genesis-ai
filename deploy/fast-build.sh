@@ -59,6 +59,9 @@ _fast_build_in() {
   rsync -a --exclude .venv --exclude __pycache__ --exclude '*.egg-info' ingestion "$app_ctx/app/" || return 1
   if [ "$variant" = brands ]; then
     mkdir -p "$app_ctx/app/knowledge/layer1" && cp -R knowledge/layer1/modules "$app_ctx/app/knowledge/layer1/" || return 1
+  else
+    # Genesis OS ships only the product best-practice modules (asset types), not the agency methodology.
+    mkdir -p "$app_ctx/app/knowledge/layer1/modules" && cp -R knowledge/layer1/modules/assets "$app_ctx/app/knowledge/layer1/modules/" || return 1
   fi
   cp deploy/fast/Dockerfile.app "$app_ctx/Dockerfile" || return 1
   echo "  uploading app layers ($(du -sh "$app_ctx" | cut -f1))..."

@@ -1,0 +1,13 @@
+module: asset-drinkware
+version: 1.0
+context: on_demand
+kinds: [MUG, TUMBLER, BOTTLE, CUP_SLEEVE, MUG-WRAP]
+description: Best practice for mugs, tumblers, water bottles and coffee cup sleeves.
+
+principles:
+  - A mug is seen one side at a time. Put the mark on the side facing out when held in the right hand (and repeat it on the other side for left-handers), never under the handle.
+  - Full wrap: a brand motif or colour field around the body with the logo on one side; keep 1 cm clear of the rim and base.
+  - Engraved or laser-marked tumblers and bottles: one colour only, solid shapes, the symbol or stacked logo; no fine detail, no colour.
+  - Bottles and tumblers are tall and narrow: the stacked logo or symbol, sized for the curve, or a vertical wordmark.
+  - Cup sleeves: the logo once or twice, a short line in the client's voice, simple motif; avoid the glued seam.
+avoid: [contact details, long text, designs that cross the handle, colour on engraved items]

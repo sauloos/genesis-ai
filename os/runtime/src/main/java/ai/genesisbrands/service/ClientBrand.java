@@ -1,6 +1,7 @@
 package ai.genesisbrands.service;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * A client's brand in the generic shape core theming and the renderer need: no tenant types.
@@ -14,12 +15,37 @@ public record ClientBrand(
     String bodyFont,
     String logoSvg,
     String logoUrl,
-    String version
+    String version,
+    List<LogoVersion> logos
 ) {
+    /** The 8-field shape, for brands with no logo family. */
+    public ClientBrand(String name, String tagline, List<Swatch> palette, String headingFont, String bodyFont,
+                       String logoSvg, String logoUrl, String version) {
+        this(name, tagline, palette, headingFont, bodyFont, logoSvg, logoUrl, version, List.of());
+    }
+
+    /**
+     * One version of the logo (horizontal, stacked, symbol, wordmark, icon, lockup) and its files.
+     *
+     * @param files colour way (full, one, reversed...) → asset URL ({@code /api/assets/...}), full colour first
+     */
+    public record LogoVersion(String key, Map<String, String> files) {
+        public LogoVersion {
+            files = files == null ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(files));
+        }
+    }
+
     /** {@code hex} is #rrggbb; {@code role} is a hint (primary, secondary, accent, neutral) or null. */
     public record Swatch(String hex, String role) {}
 
     public ClientBrand {
         palette = palette == null ? List.of() : List.copyOf(palette);
+        logos = logos == null ? List.of() : List.copyOf(logos);
+    }
+
+    /** The named version, or null. */
+    public LogoVersion logo(String key) {
+        if (key == null) return null;
+        return logos.stream().filter(v -> v.key().equalsIgnoreCase(key)).findFirst().orElse(null);
     }
 }

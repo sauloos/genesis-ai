@@ -1,0 +1,14 @@
+module: asset-bags-packaging
+version: 1.0
+context: on_demand
+kinds: [TOTE, SHOPPING_BAG, MAILER_BOX, TISSUE, LABEL, TOTE-PRINT, PRODUCT-LABEL, ROLL-LABEL, MAILER-BOX-DIELINE, TISSUE-PATTERN, TAPE, HANG-TAG]
+description: Best practice for totes, shopping bags, mailer boxes, tissue paper and product labels.
+
+principles:
+  - Bags are moving billboards: the stacked logo or symbol large and centred, or a bold tagline; readable from across a street.
+  - Totes print on fabric: one or two colours, no background box, reversed on dark totes, one colour on natural canvas.
+  - Shopping bags: logo on both faces, a motif on the gussets, nothing on the handle area.
+  - Mailer boxes: the outside is quiet (logo on the lid, maybe the web address); the inside lid is the surprise (a thank-you line in the client's voice, a pattern).
+  - Tissue paper and tape: a repeat pattern of the symbol or wordmark at small scale, one colour, lots of space between repeats.
+  - Labels: the product name is the hero, the logo small, required details (size, ingredients, batch) in a clear block; keep inside the die line.
+avoid: [contact details on totes, pattern behind the logo, text across folds and creases]

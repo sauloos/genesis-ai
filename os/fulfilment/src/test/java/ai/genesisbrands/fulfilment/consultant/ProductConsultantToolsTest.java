@@ -3,6 +3,7 @@ package ai.genesisbrands.fulfilment.consultant;
 import ai.genesisbrands.fulfilment.DesignAllowance;
 import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
+import ai.genesisbrands.fulfilment.generation.ArtDirection;
 import ai.genesisbrands.fulfilment.orders.OrderException;
 import ai.genesisbrands.fulfilment.products.ProductDrafts;
 import ai.genesisbrands.fulfilment.products.ProductService;
@@ -69,7 +70,7 @@ class ProductConsultantToolsTest {
     @Test
     void createIsOnlyProposedWithTheCostAndTheClientsWords() {
         when(resources.allowance("c1")).thenReturn(Optional.of(new DesignAllowance.Allowance(4, 5, true)));
-        Object reply = tools.proposeCreate("c1", new ProductConsultantTools.CreateInput("t-tee", "Black", " small chest logo "));
+        Object reply = tools.proposeCreate("c1", new ProductConsultantTools.CreateInput("t-tee", "Black", " small chest logo ", null));
 
         ArgumentCaptor<ConsultantActions.Proposal> p = ArgumentCaptor.forClass(ConsultantActions.Proposal.class);
         verify(actions).propose(eq("c1"), p.capture());
@@ -85,7 +86,7 @@ class ProductConsultantToolsTest {
     @Test
     void aSpentAllowanceShowsWhyInsteadOfConfirm() {
         when(resources.allowance("c1")).thenReturn(Optional.of(new DesignAllowance.Allowance(0, 5, true)));
-        tools.proposeCreate("c1", new ProductConsultantTools.CreateInput("t-tee", null, null));
+        tools.proposeCreate("c1", new ProductConsultantTools.CreateInput("t-tee", null, null, null));
         ArgumentCaptor<ConsultantActions.Proposal> p = ArgumentCaptor.forClass(ConsultantActions.Proposal.class);
         verify(actions).propose(eq("c1"), p.capture());
         assertEquals("You have used all 5 designs for this month. They reset next month.", p.getValue().blockedReason());
@@ -95,7 +96,7 @@ class ProductConsultantToolsTest {
     void aTemplateWhoseAgentIsNotOfferedIsRefused() {
         doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND)).when(catalog).requireAvailableForCustomerTools("merch-graphics");
         assertThrows(ResponseStatusException.class,
-            () -> tools.proposeCreate("c1", new ProductConsultantTools.CreateInput("t-tee", null, null)));
+            () -> tools.proposeCreate("c1", new ProductConsultantTools.CreateInput("t-tee", null, null, null)));
         verify(actions, never()).propose(any(), any());
     }
 
@@ -125,7 +126,7 @@ class ProductConsultantToolsTest {
     @Test
     void confirmingMakesTheDraftAndLinksToItsReview() {
         ProductActionHandler handler = new ProductActionHandler(drafts, templates, catalog, "/live/home");
-        when(drafts.create("c1", "t-tee", "Black", "small")).thenReturn(product("r1", "DRAFT", "DRAFT"));
+        when(drafts.create(eq("c1"), eq("t-tee"), eq("Black"), eq("small"), any(ArtDirection.class))).thenReturn(product("r1", "DRAFT", "DRAFT"));
         ConsultantActionHandler.Done done = handler.complete("c1",
             Map.of("op", "create", "templateId", "t-tee", "colour", "Black", "instructions", "small"));
         verify(catalog).requireAvailableForCustomerTools("merch-graphics");
@@ -137,7 +138,7 @@ class ProductConsultantToolsTest {
     @Test
     void refusalsAtConfirmTimeBecomeTheCardsMessage() {
         ProductActionHandler handler = new ProductActionHandler(drafts, templates, catalog, "/live/home");
-        when(drafts.change(eq("c1"), eq("r1"), anyString())).thenThrow(new OrderException(429, "No designs left this month."));
+        when(drafts.change(eq("c1"), eq("r1"), anyString(), any(ArtDirection.class))).thenThrow(new OrderException(429, "No designs left this month."));
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
             () -> handler.complete("c1", Map.of("op", "change", "productId", "r1", "feedback", "bigger")));
         assertEquals(429, e.getStatusCode().value());
