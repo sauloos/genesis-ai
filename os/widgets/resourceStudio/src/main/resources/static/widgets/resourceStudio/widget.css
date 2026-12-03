@@ -46,7 +46,8 @@
 .rs-steps-num { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex: none; font-size: 11px;
   border-radius: 50%; border: 1px solid currentColor; }
 .rs-steps-btn[aria-current="step"] .rs-steps-num { color: var(--theme-body-bg); background: var(--theme-text-primary); border-color: var(--theme-text-primary); }
-.rs-pane[hidden] { display: none; }
+/* display rules beat the hidden attribute, so restate it (the stepper hides the inline order button) */
+.rs-panel [hidden] { display: none; }
 .rs-stepper .rs-section:first-child { border-top: none; padding-top: 0; }
 .rs-foot { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 12px; margin: 16px -20px -20px; padding: 12px 20px;
   background: var(--theme-card-bg); border-top: 1px solid var(--theme-card-border); }
