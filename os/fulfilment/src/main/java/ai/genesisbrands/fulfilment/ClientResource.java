@@ -66,6 +66,10 @@ public class ClientResource {
     @Column(name = "rounds_json", columnDefinition = "TEXT")
     private String roundsJson;
 
+    /** Rounds of changes made on the current design; each design includes a few before the next one is charged. */
+    @Column(name = "changes_used")
+    private Integer changesUsed;
+
     @Column(name = "proof_approved_at")
     private Instant proofApprovedAt;
 

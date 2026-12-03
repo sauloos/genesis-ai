@@ -12,6 +12,7 @@ import ai.genesisbrands.fulfilment.ProductUsageRepository;
 import ai.genesisbrands.fulfilment.generation.ArtDirection;
 import ai.genesisbrands.fulfilment.generation.AssetGenerationService;
 import ai.genesisbrands.fulfilment.orders.OrderException;
+import ai.genesisbrands.fulfilment.photos.MockupColours;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.fulfilment.resources.ResourceService;
 import ai.genesisbrands.service.AgentCatalogService;
@@ -40,6 +41,8 @@ public class ProductDrafts {
 
     private static final Logger log = LoggerFactory.getLogger(ProductDrafts.class);
     static final int MAX_TEXT = 2000;
+    /** Rounds of changes each design includes; the next round uses another design. */
+    public static final int CHANGES_INCLUDED = 2;
 
     private final ResourceService resources;
     private final ClientResourceRepository resourceRows;
@@ -72,21 +75,48 @@ public class ProductDrafts {
     public record Side(String key, String label, String size) {}
 
     /**
-     * What the drawer shows before the client commits: the product's sides and colours, whether
-     * instructions apply ({@code designable}) and the design rounds left (null when unlimited).
+     * What the drawer shows before the client commits: the product's sides, colours (with a swatch
+     * {@code hex} when known) and materials ({@code stocks}), whether instructions apply
+     * ({@code designable}), the designs left (null when unlimited) and how many rounds of changes
+     * each design includes. {@code photos} take {@code &colour=<key>} to show the product in a colour.
      */
     public record Setup(String templateId, String name, String category, String size, List<Side> sides,
                         Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth,
-                        List<String> photos) {}
+                        List<String> photos, Object stocks, int changesIncluded) {
+
+        public Setup(String templateId, String name, String category, String size, List<Side> sides,
+                     Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth, List<String> photos) {
+            this(templateId, name, category, size, sides, colours, designable, designsRemaining, designsPerMonth, photos,
+                List.of(), CHANGES_INCLUDED);
+        }
+    }
 
     public Setup setup(String clientRef, String templateId) {
         PrintTemplate t = printable(templateId);
-        Object colours = resources.choicesFor(t).get("colours");
+        Map<String, Object> choices = resources.choicesFor(t);
         DesignAllowance.Allowance a = resources.allowance(clientRef).orElse(null);
         List<Side> sides = sides(t);
+        Object stocks = choices.get("stocks");
         return new Setup(t.getId(), t.getName(), t.getCategory(), sides.isEmpty() ? null : sides.get(0).size(), sides,
-            colours == null ? List.of() : colours, designable(t), a == null ? null : a.remaining(), a == null ? null : a.perMonth(),
-            photoUrls(t));
+            colours(t, choices.get("colours")), designable(t), a == null ? null : a.remaining(), a == null ? null : a.perMonth(),
+            photoUrls(t), stocks == null ? List.of() : stocks, CHANGES_INCLUDED);
+    }
+
+    /** The offered colours as {key, label, hex}; hex only when the product's swatches name it. */
+    private List<Map<String, String>> colours(PrintTemplate t, Object offered) {
+        if (!(offered instanceof List<?> list)) return List.of();
+        List<MockupColours.Swatch> swatches = MockupColours.of(t.getOptionsSchemaJson(), resources.offeredColours(t));
+        List<Map<String, String>> out = new ArrayList<>();
+        for (Object o : list) {
+            if (!(o instanceof Map<?, ?> m)) continue;
+            String key = String.valueOf(m.get("key"));
+            Map<String, String> c = new java.util.LinkedHashMap<>();
+            c.put("key", key);
+            c.put("label", m.get("label") == null ? key : String.valueOf(m.get("label")));
+            MockupColours.find(swatches, key).map(MockupColours.Swatch::hex).ifPresent(h -> c.put("hex", h));
+            out.add(c);
+        }
+        return out;
     }
 
     /** The catalogue photos of the product (the same URLs the catalogue cards use), so the drawer shows every one. */
@@ -105,16 +135,29 @@ public class ProductDrafts {
     /** {@link #create} from a named origin (Shop, Consultant, a logo version, a connector, the kit). */
     public ProductService.Product create(String clientRef, String templateId, String colour, String instructions,
                                          ArtDirection direction) {
+        return create(clientRef, templateId, colour, null, instructions, direction);
+    }
+
+    /**
+     * {@link #create} with the material ({@code stock}) too. The design is charged here ("Make it");
+     * its preview goes straight onto the product's photos (in the chosen colour) for review. The
+     * proof itself is rendered when the client approves, so the shelf keeps it a draft until then.
+     */
+    public ProductService.Product create(String clientRef, String templateId, String colour, String stock,
+                                         String instructions, ArtDirection direction) {
         PrintTemplate t = printable(templateId);
         resources.requireDesignRound(clientRef);
         String artwork = designable(t) ? design(clientRef, t, text(instructions), null, null, direction) : null;
         ClientResource r = resources.createFromTemplate(clientRef, t.getId());
         if (artwork != null) r = resources.replaceArtwork(clientRef, r.getId(), artwork);
-        if (colour != null && !colour.isBlank()) {
+        Map<String, Object> picked = new java.util.LinkedHashMap<>();
+        if (colour != null && !colour.isBlank()) picked.put("colour", colour);
+        if (stock != null && !stock.isBlank()) picked.put("stock", stock);
+        if (!picked.isEmpty()) {
             try {
-                resources.setOptions(clientRef, r.getId(), Map.of("colour", colour));
+                resources.setOptions(clientRef, r.getId(), picked);
             } catch (OrderException e) {
-                log.info("Draft {} kept the default colour: {}", r.getId(), e.getMessage());
+                log.info("Draft {} kept the default options: {}", r.getId(), e.getMessage());
             }
         }
         return products.get(clientRef, r.getId());
@@ -148,7 +191,10 @@ public class ProductDrafts {
         return products.get(clientRef, r.getId());
     }
 
-    /** A round of changes: the agent revises the current design with the client's feedback. */
+    /**
+     * A round of changes: the agent revises the current design with the client's feedback. Each
+     * design includes {@value #CHANGES_INCLUDED} rounds; later rounds use another design each.
+     */
     public ProductService.Product change(String clientRef, String id, String feedback) {
         return change(clientRef, id, feedback, ArtDirection.SHOP_DEFAULT);
     }
@@ -166,11 +212,16 @@ public class ProductDrafts {
         if (!designable(t)) {
             throw OrderException.conflict("This product is laid out from your brand automatically, so it cannot take instructions.");
         }
-        resources.requireDesignRound(clientRef);
+        int used = r.getChangesUsed() == null ? 0 : r.getChangesUsed();
+        boolean included = used < CHANGES_INCLUDED;
+        if (!included) resources.requireDesignRound(clientRef);
         String previousAsset = r.getAssetId();
         String artwork = design(clientRef, t, null, fb, resources.contentOf(clientRef, r), direction);
-        resources.useDesignRound(clientRef);
+        if (!included) resources.useDesignRound(clientRef);
         ClientResource now = resources.replaceArtwork(clientRef, id, artwork);
+        // a paid round starts a fresh set of included changes
+        now.setChangesUsed(included ? used + 1 : 0);
+        resourceRows.save(now);
         keepRound(clientRef, now, previousAsset);
         return products.get(clientRef, id);
     }
@@ -225,7 +276,10 @@ public class ProductDrafts {
         }
     }
 
-    /** Accepts the draft: its proof is made, so it is ready to order, and its artwork joins the Brand kit. */
+    /**
+     * Approves and publishes the draft: its proof is approved (made first if it is not yet), so it
+     * is ready to order, and its artwork joins the Brand kit. Free.
+     */
     public ProductService.Product accept(String clientRef, String id) {
         ClientResource r = resources.get(clientRef, id);
         if (r.getRetiredAt() != null) throw OrderException.conflict("This product is retired. Restore it first.");
@@ -234,6 +288,7 @@ public class ProductDrafts {
             r = resourceRows.save(r);
         }
         if (ClientResource.DRAFT.equals(r.getStatus())) resources.proof(clientRef, id, LayoutRenderer.Format.PNG);
+        resources.approveProof(clientRef, id);
         if (r.getAssetId() != null) {
             assets.findByIdAndClientRef(r.getAssetId(), clientRef)
                 .filter(a -> ClientAsset.STAGE_DRAFT.equals(a.getStage()))

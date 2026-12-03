@@ -52,6 +52,9 @@ public class MyProductsWidget implements WidgetDescriptor {
             new WidgetConfigOption("catalogueUrl", "Where \"See the whole catalogue\" goes (empty: open it in the drawer)",
                 OptionType.STRING, List.of(), ""),
             new WidgetConfigOption("ordersUrl", "Where \"See my orders\" goes after an order", OptionType.STRING,
-                List.of(), "/live/orders"));
+                List.of(), "/live/orders"),
+            new WidgetConfigOption("homeUrl",
+                "Where \"Done, show it on Home\" goes when this page has no shelf (the product is highlighted there)",
+                OptionType.STRING, List.of(), "/live/home"));
     }
 }

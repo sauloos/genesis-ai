@@ -85,10 +85,19 @@ public class ProductService {
     public record Product(String id, String name, String templateId, String templateName, String category,
                           String status, String workflowStatus, String artworkAssetId, List<String> sides, List<ArtworkFile> files,
                           String previewUrl, List<String> photos, Map<String, Object> options, int freeQty, List<Usage> usages,
-                          boolean outdated, Instant retiredAt, Instant createdAt, Instant updatedAt, List<Round> rounds) {
+                          boolean outdated, Instant retiredAt, Instant createdAt, Instant updatedAt, List<Round> rounds,
+                          int changesUsed, int changesIncluded) {
 
         public Product {
             rounds = rounds == null ? List.of() : List.copyOf(rounds);
+        }
+
+        public Product(String id, String name, String templateId, String templateName, String category,
+                       String status, String workflowStatus, String artworkAssetId, List<String> sides, List<ArtworkFile> files,
+                       String previewUrl, List<String> photos, Map<String, Object> options, int freeQty, List<Usage> usages,
+                       boolean outdated, Instant retiredAt, Instant createdAt, Instant updatedAt, List<Round> rounds) {
+            this(id, name, templateId, templateName, category, status, workflowStatus, artworkAssetId, sides, files, previewUrl,
+                photos, options, freeQty, usages, outdated, retiredAt, createdAt, updatedAt, rounds, 0, ProductDrafts.CHANGES_INCLUDED);
         }
 
         public Product(String id, String name, String templateId, String templateName, String category,
@@ -127,7 +136,7 @@ public class ProductService {
                 if (!active.equals(spaceOf(tag, art != null ? art.getCreatedAt() : r.getCreatedAt(), spaces))) continue;
             }
             PrintTemplate t = tpl.computeIfAbsent(r.getTemplateId(), id -> templates.findById(id).orElse(null));
-            out.add(view(r, t, art, byResource.getOrDefault(r.getId(), List.of()), current, photoUrls(t, art), rounds(r)));
+            out.add(view(r, t, art, byResource.getOrDefault(r.getId(), List.of()), current, photoUrls(t, art, r), rounds(r)));
         }
         return out;
     }
@@ -136,7 +145,7 @@ public class ProductService {
         ClientResource r = own(clientRef, id);
         PrintTemplate t = templates.findById(r.getTemplateId()).orElse(null);
         ClientAsset art = artwork(r);
-        return view(r, t, art, usages.findByResourceId(r.getId()), currentVersions(clientRef), photoUrls(t, art), rounds(r));
+        return view(r, t, art, usages.findByResourceId(r.getId()), currentVersions(clientRef), photoUrls(t, art, r), rounds(r));
     }
 
     /** The ids of the client's live (not retired) products that use a Brand kit item. */
@@ -271,8 +280,8 @@ public class ProductService {
         }
     }
 
-    /** The artwork on its product's photos (the compositor's mockups), first photo first. */
-    private List<String> photoUrls(PrintTemplate t, ClientAsset art) {
+    /** The artwork on its product's photos (the compositor's mockups) in the product's colour, first photo first. */
+    private List<String> photoUrls(PrintTemplate t, ClientAsset art, ClientResource r) {
         if (t == null || art == null || art.getPreviewKey() == null) return List.of();
         List<String> out = new ArrayList<>();
         // A flat two-sided design (a business card) shows both sides together first.
@@ -281,9 +290,12 @@ public class ProductService {
             out.add(LIBRARY + "/assets/" + art.getId() + "/two-up?v=" + v);
         }
         if (photos == null) return out;
+        Object colour = options(r.getOptionsJson()).get("colour");
+        String tint = colour instanceof String c && !c.isBlank()
+            ? "&colour=" + java.net.URLEncoder.encode(c, java.nio.charset.StandardCharsets.UTF_8) : "";
         try {
             photos.forTemplate(t).stream()
-                .map(p -> LIBRARY + "/assets/" + art.getId() + "/mockups/" + t.getId() + "/" + p.getId() + "?v=" + p.version())
+                .map(p -> LIBRARY + "/assets/" + art.getId() + "/mockups/" + t.getId() + "/" + p.getId() + "?v=" + p.version() + tint)
                 .forEach(out::add);
         } catch (RuntimeException e) {
             log.warn("Could not list photos for template {}: {}", t.getId(), e.getMessage());
@@ -328,7 +340,8 @@ public class ProductService {
         return new Product(r.getId(), name, r.getTemplateId(), templateName, t == null ? null : t.getCategory(),
             status, r.getStatus(), r.getAssetId(), sides(art), files(art), preview, photoUrls, options, ProductStatus.freeQty(options),
             used, outdated && !ProductStatus.ORDERED.equals(status) && !ProductStatus.RETIRED.equals(status),
-            r.getRetiredAt(), r.getCreatedAt(), r.getUpdatedAt(), rounds);
+            r.getRetiredAt(), r.getCreatedAt(), r.getUpdatedAt(), rounds,
+            r.getChangesUsed() == null ? 0 : r.getChangesUsed(), ProductDrafts.CHANGES_INCLUDED);
     }
 
     /** The draft's earlier rounds that still exist, oldest first. */

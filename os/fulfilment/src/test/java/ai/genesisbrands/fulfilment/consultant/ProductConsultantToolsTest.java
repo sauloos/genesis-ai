@@ -101,6 +101,24 @@ class ProductConsultantToolsTest {
     }
 
     @Test
+    void aChangeIsIncludedUntilTheDesignsChangesAreUsed() {
+        when(resources.allowance("c1")).thenReturn(Optional.of(new DesignAllowance.Allowance(4, 5, true)));
+        when(products.get("c1", "r1")).thenReturn(product("r1", "DRAFT", "DRAFT"));
+        tools.proposeChange("c1", new ProductConsultantTools.ChangeInput("r1", "bigger"));
+        ProductService.Product used = product("r1", "DRAFT", "DRAFT");
+        ProductService.Product spent = new ProductService.Product(used.id(), used.name(), used.templateId(), used.templateName(),
+            used.category(), used.status(), used.workflowStatus(), used.artworkAssetId(), used.sides(), used.files(), used.previewUrl(),
+            used.photos(), used.options(), 0, List.of(), false, null, used.createdAt(), used.updatedAt(), List.of(), 2, 2);
+        when(products.get("c1", "r2")).thenReturn(spent);
+        tools.proposeChange("c1", new ProductConsultantTools.ChangeInput("r2", "smaller"));
+
+        ArgumentCaptor<ConsultantActions.Proposal> p = ArgumentCaptor.forClass(ConsultantActions.Proposal.class);
+        verify(actions, org.mockito.Mockito.times(2)).propose(eq("c1"), p.capture());
+        assertEquals("Included (2 of 2 changes left on this design)", p.getAllValues().get(0).cost());
+        assertEquals("Uses 1 of your 4 designs left this month", p.getAllValues().get(1).cost());
+    }
+
+    @Test
     void changesNeedFeedbackAndAnUnorderedProduct() {
         assertThrows(OrderException.class, () -> tools.proposeChange("c1", new ProductConsultantTools.ChangeInput("r1", " ")));
         when(products.get("c1", "r1")).thenReturn(product("r1", "ORDERED", "ORDERED"));

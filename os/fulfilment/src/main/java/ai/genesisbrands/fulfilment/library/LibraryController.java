@@ -194,15 +194,24 @@ public class LibraryController {
         }
     }
 
-    /** A blank product photo, for the gallery's product tiles. */
+    /**
+     * A blank product photo, for the gallery's product tiles; with {@code colour} (a colour key the
+     * product is sold in) a recolourable photo shows the product in that colour.
+     */
     @GetMapping("/templates/{templateId}/photos/{photoId}")
     public ResponseEntity<byte[]> productPhoto(@PathVariable String templateId, @PathVariable String photoId,
+                                               @RequestParam(required = false) String colour,
                                                HttpServletRequest req) throws IOException {
         clientId(req);
         PrintTemplate t = templates.findById(templateId).filter(PrintTemplate::isActive)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such template"));
         ProductPhoto p = photos.find(photoId).filter(x -> photos.belongsTo(x, t))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such photo"));
+        if (colour != null && !colour.isBlank() && ProductPhotoService.recolourable(p)) {
+            String hex = MockupColours.find(swatches(t.getId()), colour).map(MockupColours.Swatch::hex).orElse(null);
+            byte[] jpg = hex == null ? null : photos.recolouredPhoto(p, hex);
+            if (jpg != null) return file(jpg, "image/jpeg", null);
+        }
         return file(photos.image(p), ProductPhotoService.mime(p.getImageKey()), null);
     }
 

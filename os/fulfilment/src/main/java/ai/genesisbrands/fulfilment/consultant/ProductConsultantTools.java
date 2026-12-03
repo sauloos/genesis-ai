@@ -96,7 +96,7 @@ public class ProductConsultantTools implements ConsultantToolProvider {
                     + "stays as it is until the client accepts the new draft. A card with the cost appears; nothing is made until "
                     + "the client presses Confirm.", ProductInput.class,
                 (ProductInput in) -> proposeRefresh(c, in)),
-            tool("accept_product", "Accept a draft product so it is ready to order. Only call it after the client has seen "
+            tool("accept_product", "Approve and publish a draft product so it is ready to order. Only call it after the client has seen "
                     + "the draft and clearly said yes in this chat; pass their words as clientConfirmation.", AcceptInput.class,
                 (AcceptInput in) -> accept(c, in)),
             tool("discard_product", "Propose throwing away a draft product the client does not want. A card appears; it is "
@@ -131,7 +131,10 @@ public class ProductConsultantTools implements ConsultantToolProvider {
         ProductService.Product p = products.get(c, in.productId());
         if (ProductStatus.ORDERED.equals(p.status())) throw OrderException.conflict("This product has been ordered and can no longer be changed.");
         if (p.retiredAt() != null) throw OrderException.conflict("This product is retired. The client can restore it in My products.");
-        String[] cost = cost(c);
+        int left = p.changesIncluded() - p.changesUsed();
+        String[] cost = left > 0
+            ? new String[] { "Included (" + left + " of " + p.changesIncluded() + " changes left on this design)", null }
+            : cost(c);
         Map<String, String> params = new TreeMap<>(Map.of("op", ProductActionHandler.CHANGE, "productId", p.id(), "feedback", feedback));
         store().propose(c, new ConsultantActions.Proposal(ProductActionHandler.TYPE, "Change your " + p.name() + "?",
             "It is redesigned following: “" + feedback + "”. The current design is archived, not deleted.",

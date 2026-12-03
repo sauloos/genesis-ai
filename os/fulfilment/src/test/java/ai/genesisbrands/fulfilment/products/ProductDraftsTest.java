@@ -193,11 +193,48 @@ class ProductDraftsTest {
         drafts.change("c1", "r1", "make the tagline bigger");
 
         verify(generation).designForTemplate(eq(tee), eq("c1"), isNull(), eq("make the tagline bigger"), eq(before), any());
-        verify(resources).useDesignRound("c1");
+        // The first rounds of changes are included in the design: no design used.
+        verify(resources, never()).requireDesignRound(any());
+        verify(resources, never()).useDesignRound(any());
+        assertEquals(1, after.getChangesUsed());
         verify(resources).replaceArtwork("c1", "r1", "a2");
         // The earlier round is kept (not archived) so the client can go back to it.
         assertEquals(ClientAsset.STAGE_DRAFT, stored.get("a1").getStage());
         assertTrue(after.getRoundsJson().contains("a1"));
+    }
+
+    @Test
+    void aRoundPastTheIncludedChangesUsesADesignAndStartsAFreshSet() {
+        asset("a1", ClientAsset.STAGE_DRAFT);
+        designs("a2");
+        ClientResource r = resource("r1", ClientResource.DRAFT, "a1");
+        r.setChangesUsed(ProductDrafts.CHANGES_INCLUDED);
+        when(resources.contentOf("c1", r)).thenReturn(Map.of());
+        when(resources.list("c1")).thenReturn(List.of());
+        ClientResource after = new ClientResource();
+        after.setId("r1");
+        after.setStatus(ClientResource.DRAFT);
+        after.setAssetId("a2");
+        after.setChangesUsed(ProductDrafts.CHANGES_INCLUDED);
+        when(resources.replaceArtwork("c1", "r1", "a2")).thenReturn(after);
+
+        drafts.change("c1", "r1", "darker blue");
+
+        InOrder order = inOrder(resources, generation);
+        order.verify(resources).requireDesignRound("c1");
+        order.verify(generation).designForTemplate(any(), any(), any(), any(), any(), any());
+        order.verify(resources).useDesignRound("c1");
+        assertEquals(0, after.getChangesUsed());
+    }
+
+    @Test
+    void aPaidRoundIsRefusedBeforeDesigningWhenTheAllowanceIsSpent() {
+        ClientResource r = resource("r1", ClientResource.DRAFT, "a1");
+        r.setChangesUsed(ProductDrafts.CHANGES_INCLUDED);
+        doThrow(new OrderException(429, "used")).when(resources).requireDesignRound("c1");
+
+        assertEquals(429, assertThrows(OrderException.class, () -> drafts.change("c1", "r1", "darker blue")).status());
+        verify(generation, never()).designForTemplate(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -227,13 +264,15 @@ class ProductDraftsTest {
     }
 
     @Test
-    void acceptMakesTheProofAndMovesTheArtworkIntoTheKit() {
+    void approveAndPublishMakesAndApprovesTheProofAndMovesTheArtworkIntoTheKit() {
         asset("a1", ClientAsset.STAGE_DRAFT);
         resource("r1", ClientResource.DRAFT, "a1");
 
         drafts.accept("c1", "r1");
 
-        verify(resources).proof(eq("c1"), eq("r1"), any());
+        InOrder order = inOrder(resources);
+        order.verify(resources).proof(eq("c1"), eq("r1"), any());
+        order.verify(resources).approveProof("c1", "r1");
         assertEquals(ClientAsset.STAGE_READY, stored.get("a1").getStage());
     }
 

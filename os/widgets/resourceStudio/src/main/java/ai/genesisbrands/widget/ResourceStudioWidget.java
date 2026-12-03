@@ -49,6 +49,12 @@ public class ResourceStudioWidget implements WidgetDescriptor {
                 OptionType.BOOLEAN, List.of(), "false"),
             new WidgetConfigOption("startStep",
                 "With stepper: the step it opens on (pick, preview, options or order); a drawer that already showed the product opens at options",
-                OptionType.SELECT, List.of("pick", "preview", "options", "order"), "preview"));
+                OptionType.SELECT, List.of("pick", "preview", "options", "order"), "preview"),
+            new WidgetConfigOption("orderOnly",
+                "Only the order step (size, quantity with a live price, shipping, Order) for a product that was already designed and approved",
+                OptionType.BOOLEAN, List.of(), "false"),
+            new WidgetConfigOption("editDesign",
+                "With orderOnly: show an 'Edit design' link that emits bus resource.editDesign {resourceId}",
+                OptionType.BOOLEAN, List.of(), "false"));
     }
 }

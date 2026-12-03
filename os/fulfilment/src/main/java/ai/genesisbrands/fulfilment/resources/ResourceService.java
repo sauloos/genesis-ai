@@ -278,12 +278,20 @@ public class ResourceService {
         Map<String, Object> before = optionsOf(r);
         for (String k : PERK_KEYS) if (before.get(k) != null) clean.put(k, before.get(k));
         r.setOptionsJson(write(clean));
+        // Size, quantity and rush are chosen at order and never change the printed design; only a
+        // new colour or material is a different product, so only those withdraw the approval.
+        boolean sameProduct = DEFINING.stream().allMatch(k -> java.util.Objects.equals(
+            before.get(k) == null ? null : String.valueOf(before.get(k)), clean.get(k) == null ? null : String.valueOf(clean.get(k))));
+        if (sameProduct) return resources.save(r);
         r.setStatus(ClientResource.DRAFT);
         r.setProofApprovedAt(null);
         r = resources.save(r);
         dropProofs(clientRef, id);
         return r;
     }
+
+    /** The options that make a different product (Options step); the rest are picked at order. */
+    static final List<String> DEFINING = List.of("colour", "stock");
 
     /** Checks each option against the template's optionsSchema; returns the cleaned map. */
     static Map<String, Object> validateOptions(PrintTemplate t, Map<String, Object> options) {

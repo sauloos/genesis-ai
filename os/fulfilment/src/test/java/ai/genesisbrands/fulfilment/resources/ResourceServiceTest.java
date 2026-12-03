@@ -156,12 +156,22 @@ class ResourceServiceTest {
     }
 
     @Test
-    void changingOptionsWithdrawsTheApproval() {
+    void changingTheMaterialWithdrawsTheApproval() {
         service.proof(ME, "r1", LayoutRenderer.Format.PNG);
         service.approveProof(ME, "r1");
-        service.setOptions(ME, "r1", Map.of("size", "std"));
+        service.setOptions(ME, "r1", Map.of("stock", "matte"));
         assertEquals(ClientResource.DRAFT, resource.getStatus());
         assertNull(resource.getProofApprovedAt());
+    }
+
+    @Test
+    void sizeAndQuantityAtOrderKeepTheApproval() {
+        service.proof(ME, "r1", LayoutRenderer.Format.PNG);
+        service.approveProof(ME, "r1");
+        service.setOptions(ME, "r1", Map.of("size", "std", "quantity", 100, "rush", true));
+        assertEquals(ClientResource.APPROVED, resource.getStatus());
+        org.junit.jupiter.api.Assertions.assertNotNull(resource.getProofApprovedAt());
+        assertEquals(100, service.optionsOf(resource).get("quantity"));
     }
 
     @Test

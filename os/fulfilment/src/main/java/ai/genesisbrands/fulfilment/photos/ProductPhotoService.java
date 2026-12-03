@@ -217,6 +217,16 @@ public class ProductPhotoService {
         return new Color(Integer.parseInt(h, 16));
     }
 
+    /**
+     * The plain product photo in a colour (a catalogue photo while the client picks one), as a JPEG;
+     * null when the photo cannot be recoloured or the colour is not a hex, so the caller serves the original.
+     */
+    public byte[] recolouredPhoto(ProductPhoto p, String hex) throws IOException {
+        Color c = recolourable(p) ? parseHex(hex) : null;
+        if (c == null) return null;
+        return MockupCompositor.encode(recoloured(p, c), "jpg");
+    }
+
     private BufferedImage base(ProductPhoto p) throws IOException {
         String key = p.getId() + ":" + p.version();
         synchronized (decoded) {

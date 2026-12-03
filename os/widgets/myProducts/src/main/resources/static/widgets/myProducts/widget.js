@@ -135,11 +135,13 @@ export async function mount(container, widget, ctx) {
   // hidden: draw nothing; the widget only answers 'product.create' / 'product.open' for other widgets
   // on the page (the Shop page), so "Make it mine" opens the creation drawer there.
   const hostOnly = cfg.hostOnly === true || cfg.hostOnly === 'true';
+  // homeUrl: where "Done, show it on Home" goes when this page has no shelf (the Shop page).
+  const homeUrl = typeof cfg.homeUrl === 'string' && cfg.homeUrl.trim().startsWith('/') ? cfg.homeUrl.trim() : '/live/home';
   const images = imageCache();
   const st = {
     filter: FILTERS.some(f => f.key === cfg.defaultFilter) ? cfg.defaultFilter : 'all',
     products: [], retired: [], showRetired: false, ideas: [], allowance: null, loaded: false, error: null,
-    consultant: false,
+    consultant: false, highlight: null,
   };
 
   container.classList.add('mp-root');
@@ -216,7 +218,10 @@ export async function mount(container, widget, ctx) {
     }
     renderBrandNote();
     const f = FILTERS.find(x => x.key === st.filter);
-    const matching = st.products.filter(f.test);
+    let matching = st.products.filter(f.test);
+    // a just-published product goes first, so it is on screen even with a limit
+    const lit = st.highlight && matching.find(p => p.id === st.highlight);
+    if (lit) matching = [lit, ...matching.filter(p => p !== lit)];
     const shown = limit ? matching.slice(0, limit) : matching;
     shown.forEach(p => shelf.appendChild(card(p)));
     if (st.filter === 'all') shelf.appendChild(addCard());
@@ -363,7 +368,8 @@ export async function mount(container, widget, ctx) {
   }
 
   function card(p) {
-    const c = button('', 'mp-card');
+    const c = button('', 'mp-card' + (st.highlight && st.highlight === p.id ? ' mp-card-new' : ''));
+    c.dataset.productId = p.id;
     c.setAttribute('aria-label', `${p.name}, ${(STATUS[p.status] || {}).label || p.status}. Open`);
     const thumb = el('div', 'mp-thumb');
     paint(thumb, (p.photos && p.photos[0]) || p.previewUrl, images, simulate);
@@ -382,7 +388,7 @@ export async function mount(container, widget, ctx) {
     c.appendChild(el('span', 'mp-add-plus', '+'));
     c.appendChild(el('span', 'mp-card-name', 'Add a product'));
     c.appendChild(el('span', 'mp-card-sub', 'Pick from the catalogue. We put your brand on it.'));
-    c.addEventListener('click', openCatalogue);
+    c.addEventListener('click', () => openCatalogue());
     return c;
   }
 
@@ -419,7 +425,7 @@ export async function mount(container, widget, ctx) {
       row.appendChild(tile);
     });
     ideasBox.append(row, msg);
-    const all = button('See the whole catalogue', 'mp-link', openCatalogue);
+    const all = button('See the whole catalogue', 'mp-link', () => openCatalogue());
     ideasBox.appendChild(all);
   }
 
@@ -450,21 +456,20 @@ export async function mount(container, widget, ctx) {
       templateId, name: name || 'Classic tee', category: 'merch', size: '300 × 400 mm',
       sides: [{ key: 'front', label: 'Front', size: '300 × 400 mm' }, { key: 'back', label: 'Back', size: '300 × 400 mm' }],
       colours: [{ key: 'white', label: 'White' }, { key: 'black', label: 'Black' }, { key: 'navy', label: 'Navy' }],
-      designable: true, designsRemaining: 4, designsPerMonth: 5,
+      stocks: [{ key: 'cotton', label: 'Cotton' }, { key: 'organic', label: 'Organic cotton' }],
+      designable: true, designsRemaining: 4, designsPerMonth: 5, photos: [], changesIncluded: 2,
     };
   }
   function sampleDraft(setup) {
     return { id: 'sd', templateId: setup.templateId, name: setup.name, templateName: setup.name, status: 'DRAFT',
-      sides: setup.sides.map(s => s.key), files: [], photos: [], previewUrl: null, usages: [], outdated: false };
+      sides: setup.sides.map(s => s.key), files: [], photos: [], previewUrl: null, usages: [], outdated: false,
+      changesUsed: 0, changesIncluded: setup.changesIncluded || 2 };
   }
 
-  function roundsText(setup, verb) {
-    if (setup.designsRemaining == null) return '';
-    return setup.designsRemaining > 0
-      ? `${verb} uses 1 design round (${setup.designsRemaining} left this month).`
-      : `You have used all ${setup.designsPerMonth} design rounds for this month. More become available next month.`;
-  }
   const spent = setup => setup.designsRemaining != null && setup.designsRemaining <= 0;
+  const included = (s, p) => (p && p.changesIncluded) || s.changesIncluded || 2;
+  // The catalogue photos in the chosen colour (the server recolours the ones it can).
+  const inColour = (urls, colour) => (urls || []).map(u => (colour ? `${u}${u.includes('?') ? '&' : '?'}colour=${encodeURIComponent(colour)}` : u));
 
   const STARTERS = [
     { label: 'Logo only', text: 'Just the logo, centred, with plenty of space around it.' },
@@ -473,22 +478,40 @@ export async function mount(container, widget, ctx) {
     { label: 'Bold wordmark', text: 'The brand name large and bold in the headline font.' },
   ];
 
-  const DRAWER_STEPS = ['Pick', 'Preview', 'Options', 'Order'];
+  // Options, Design and Review happen here; Order is resourceStudio in the same drawer (toOrder).
+  const DRAWER_STEPS = ['Options', 'Design', 'Review', 'Order'];
 
-  // After Pick and Preview: the order studio takes over the same drawer at Options.
+  // The order step: resourceStudio with only size, quantity, a live price, shipping and Order.
+  // Its "Edit design" comes back to Review in this drawer.
   function toOrder(body, flow) {
     if (!ctx.mountWidget || !flow.product || !flow.product.id) { if (ctx.panel) ctx.panel.close(); return; }
+    dropEditListener(flow);
+    flow.step = 5;
     body.innerHTML = '';
+    body.appendChild(stepNav(3));
     const host = el('div', 'mp-order');
     body.appendChild(host);
-    ctx.mountWidget('resourceStudio', host, { resourceId: flow.product.id, title: '', ordersUrl, stepper: true, startStep: 'options' });
+    if (ctx.bus) {
+      flow.offEdit = ctx.bus.on('resource.editDesign', e => {
+        if (!e || e.resourceId !== flow.product.id || e.handled) return;
+        e.handled = true;
+        flow.step = 3;
+        flow.redraw();
+      });
+    }
+    ctx.mountWidget('resourceStudio', host, { resourceId: flow.product.id, title: '', ordersUrl, orderOnly: true, editDesign: true });
+  }
+  function dropEditListener(flow) {
+    if (typeof flow.offEdit === 'function') flow.offEdit();
+    flow.offEdit = null;
   }
 
-  // Opens the drawer. `start` is { templateId, name, instructions? } for a new product, or { product } to review a draft.
+  // Opens the drawer. `start` is { templateId, name, instructions? } for a new product, or
+  // { product, order? } to review a draft (or an approved product's design), `order` opening at Order.
   function createFlow(start) {
     if (!ctx.panel) return;
-    const flow = { step: 1, setup: null, colour: null, instructions: start.instructions || '', product: start.product || null, busy: false,
-      logo: start.logo || null };
+    const flow = { step: 1, setup: null, colour: null, stock: null, instructions: start.instructions || '', product: start.product || null,
+      busy: false, logo: start.logo || null };
     ctx.panel.open({
       title: start.product ? start.product.name : 'New product',
       mount(body) {
@@ -505,31 +528,26 @@ export async function mount(container, widget, ctx) {
             flow.setup = null;
             flow.error = e && e.status === 404 ? 'That product is no longer in the catalogue.' : 'The product could not be loaded. Try again in a moment.';
           }
-          if (flow.setup && !flow.colour) {
+          if (gone) return;
+          if (flow.setup) {
             const cs = Array.isArray(flow.setup.colours) ? flow.setup.colours : [];
-            flow.colour = cs.length ? cs[0].key : null;
+            const ss = Array.isArray(flow.setup.stocks) ? flow.setup.stocks : [];
+            const white = cs.find(c => /^white$/i.test(c.key) || /^white$/i.test(c.label || ''));
+            flow.colour = cs.length ? (white || cs[0]).key : null;
+            flow.stock = ss.length ? ss[0].key : null;
           }
           if (flow.product) flow.step = 3;
           flow.redraw = draw;
           openFlow = flow;
-          draw();
+          if (start.order && flow.setup) toOrder(body, flow);
+          else draw();
         })();
-        return () => { gone = true; if (openFlow === flow) openFlow = null; };
+        return () => { gone = true; dropEditListener(flow); if (openFlow === flow) openFlow = null; };
       },
     });
   }
 
-  function paintStep(body, flow) {
-    body.innerHTML = '';
-    if (!flow.setup) {
-      const p = el('p', 'mp-error', flow.error || 'The product could not be loaded.');
-      p.setAttribute('role', 'alert');
-      body.appendChild(p);
-      return;
-    }
-    // The same four steps the order studio shows: Pick and Preview happen here, then the
-    // studio takes over this drawer at Options (toOrder), so making and ordering read as one flow.
-    const now = flow.step === 1 ? 0 : 1;
+  function stepNav(now) {
     const nav = el('ol', 'mp-stepnav');
     nav.setAttribute('aria-label', 'Steps');
     DRAWER_STEPS.forEach((label, i) => {
@@ -538,12 +556,26 @@ export async function mount(container, widget, ctx) {
       li.append(el('span', 'mp-stepnav-num', String(i + 1)), el('span', 'mp-stepnav-label', label));
       nav.appendChild(li);
     });
-    body.appendChild(nav);
+    return nav;
+  }
+
+  function paintStep(body, flow) {
+    dropEditListener(flow);
+    body.innerHTML = '';
+    if (!flow.setup) {
+      const p = el('p', 'mp-error', flow.error || 'The product could not be loaded.');
+      p.setAttribute('role', 'alert');
+      body.appendChild(p);
+      return;
+    }
+    // Published sits on the last step: the next thing is ordering.
+    body.appendChild(stepNav(Math.min(flow.step - 1, 3)));
     const msg = el('p', 'mp-muted');
     msg.setAttribute('role', 'status');
-    if (flow.step === 1) stepChoose(body, flow, msg);
-    else if (flow.step === 2) stepLook(body, flow, msg);
-    else stepReview(body, flow, msg);
+    if (flow.step === 1) stepOptions(body, flow, msg);
+    else if (flow.step === 2) stepDesign(body, flow, msg);
+    else if (flow.step === 3) stepReview(body, flow, msg);
+    else stepPublished(body, flow, msg);
     // the action bar is sticky at the bottom of the drawer, so the status line goes above it
     const bar = body.querySelector(':scope > .mp-actions');
     body.insertBefore(msg, bar);
@@ -580,96 +612,154 @@ export async function mount(container, widget, ctx) {
     return { wrap, stage };
   }
 
-  function stepChoose(body, flow, msg) {
+  // A row of choices; `swatch` gives each a colour dot when the product names its hex.
+  function choiceRow(label, items, current, onPick, swatch) {
+    const row = el('div', 'mp-chips');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', label);
+    items.forEach(c => {
+      const b = button('', 'mp-chip' + (swatch ? ' mp-swatch' : ''), () => {
+        row.querySelectorAll('.mp-chip').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        onPick(c);
+      });
+      if (swatch) {
+        const dot = el('span', 'mp-swatch-dot');
+        if (c.hex) dot.style.setProperty('--mp-swatch', c.hex); // the product's own colour, from its data
+        else dot.classList.add('mp-swatch-none');
+        b.appendChild(dot);
+      }
+      b.appendChild(document.createTextNode(c.label || c.key));
+      b.setAttribute('aria-pressed', String(current === c.key));
+      row.appendChild(b);
+    });
+    return row;
+  }
+
+  // Step 1, Options: what the product is (colour, material, logo). Size and quantity come at Order.
+  function stepOptions(body, flow, msg) {
     const s = flow.setup;
-    body.appendChild(el('h3', 'mp-subtitle', 'Choose the product'));
-    if (s.photos && s.photos.length) body.appendChild(gallery(s.photos, s.name).wrap);
+    const colours = Array.isArray(s.colours) ? s.colours : [];
+    const stocks = Array.isArray(s.stocks) ? s.stocks : [];
+    body.appendChild(el('h3', 'mp-subtitle', s.name));
+    let shots = gallery(inColour(s.photos, flow.colour), s.name);
+    if ((s.photos || []).length) body.appendChild(shots.wrap);
     const pick = el('div', 'mp-picked');
-    pick.append(el('span', 'mp-card-name', s.name), el('span', 'mp-card-sub', [cap(s.category), s.size].filter(Boolean).join(' · ')));
+    pick.append(el('span', 'mp-card-sub', [cap(s.category), s.size].filter(Boolean).join(' · ')));
     // openCatalogue's panel.open() takes the drawer over; an explicit close first would let its late
     // popstate close the catalogue.
-    const other = button('Choose another', 'mp-link', () => openCatalogue(flow.logo));
-    pick.appendChild(other);
+    pick.appendChild(button('Choose another product', 'mp-link', () => openCatalogue(flow.logo)));
     body.appendChild(pick);
-    if (flow.logo) body.appendChild(logoPin(flow));
 
-    const colours = Array.isArray(s.colours) ? s.colours : [];
     if (colours.length) {
       const sec = section(body, 'Colour');
-      const row = el('div', 'mp-chips');
-      row.setAttribute('role', 'group');
-      row.setAttribute('aria-label', 'Colour');
-      colours.forEach(c => {
-        const b = button(c.label || c.key, 'mp-chip', () => {
-          flow.colour = c.key;
-          row.querySelectorAll('.mp-chip').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-        });
-        b.setAttribute('aria-pressed', String(flow.colour === c.key));
-        row.appendChild(b);
-      });
-      sec.append(row, el('p', 'mp-muted', 'Only colours our printers stock.'));
+      const head = sec.querySelector('.mp-heading');
+      const name = c => (colours.find(x => x.key === c) || {}).label || c;
+      head.textContent = `Colour · ${name(flow.colour)}`;
+      if (colours.some(c => c.hex) && (s.photos || []).length) head.appendChild(el('span', 'mp-note-tag', 'photos follow it'));
+      sec.appendChild(choiceRow('Colour', colours, flow.colour, c => {
+        flow.colour = c.key;
+        head.firstChild.textContent = `Colour · ${name(c.key)}`;
+        if ((s.photos || []).length) {
+          const next = gallery(inColour(s.photos, flow.colour), s.name);
+          shots.wrap.replaceWith(next.wrap);
+          shots = next;
+        }
+      }, true));
+      sec.appendChild(el('p', 'mp-muted', 'Only colours our printers stock. A photo we cannot recolour is shown as shot.'));
     }
-    if (s.sides && s.sides.length) {
-      const sec = section(body, 'Printed on');
-      const row = el('div', 'mp-kit');
-      s.sides.forEach(x => row.appendChild(el('span', 'mp-kit-chip', x.label || cap(x.key))));
-      sec.appendChild(row);
+    if (stocks.length > 1) {
+      const sec = section(body, 'Material');
+      sec.appendChild(choiceRow('Material', stocks, flow.stock, c => { flow.stock = c.key; }));
+    } else if (stocks.length === 1) {
+      section(body, 'Material').appendChild(el('span', 'mp-kit-chip', stocks[0].label || stocks[0].key));
+    }
+    if (flow.logo) {
+      const sec = section(body, 'Logo');
+      sec.appendChild(logoPin(flow));
     }
     const actions = el('div', 'mp-actions');
-    actions.appendChild(button('Next: Preview', 'mp-btn mp-btn-primary', () => { flow.step = 2; flow.redraw(); }));
+    actions.appendChild(el('p', 'mp-muted mp-actions-note', 'Size and quantity come when you order.'));
+    actions.appendChild(button('Next: Design', 'mp-btn mp-btn-primary', () => { flow.step = 2; flow.redraw(); }));
     body.appendChild(actions);
   }
 
-  function stepLook(body, flow, msg) {
+  // How many designs are left this month, as a bar of the month's designs.
+  function creditMeter(s, inc) {
+    const box = el('div', 'mp-meter');
+    if (s.designsRemaining == null || !s.designsPerMonth) {
+      box.appendChild(el('p', 'mp-muted', `Making this includes ${inc} rounds of changes.`));
+      return box;
+    }
+    const left = Math.max(0, Number(s.designsRemaining));
+    const total = Math.max(left, Number(s.designsPerMonth));
+    if (total <= 24) {
+      const bar = el('div', 'mp-meter-bar');
+      bar.setAttribute('aria-hidden', 'true');
+      for (let i = 0; i < total; i++) {
+        // used first, then the one this design takes, then what is left after it
+        const used = i < total - left;
+        const next = i === total - left;
+        bar.appendChild(el('span', 'mp-meter-seg' + (used ? ' mp-meter-used' : next ? ' mp-meter-next' : '')));
+      }
+      box.appendChild(bar);
+    }
+    const p = el('p', 'mp-muted');
+    const b = el('b', null, `${left} of ${total}`);
+    p.append(b, document.createTextNode(left > 0
+      ? ` designs left this month. Making this uses 1, and includes ${inc} rounds of changes.`
+      : ' designs left this month. More become available next month.'));
+    box.appendChild(p);
+    return box;
+  }
+
+  // Step 2, Design: what to tell the designer, and what making it costs.
+  function stepDesign(body, flow, msg) {
     const s = flow.setup;
-    body.appendChild(el('h3', 'mp-subtitle', 'What should it look like?'));
+    const inc = included(s);
+    body.appendChild(el('h3', 'mp-subtitle', 'Design'));
+    const strip = (s.photos || []).length ? gallery(inColour(s.photos, flow.colour).slice(0, 4), s.name) : null;
+    if (strip) { strip.wrap.classList.add('mp-gallery-small'); body.appendChild(strip.wrap); }
     let area = null;
     if (s.designable) {
-      body.appendChild(el('p', 'mp-muted', 'Optional. Leave it blank and the designer follows your brand book.'));
-      const starters = el('div', 'mp-chips');
-      starters.setAttribute('role', 'group');
-      starters.setAttribute('aria-label', 'Starting points');
       const id = `mp-instr-${Math.random().toString(36).slice(2, 8)}`;
+      const label = el('label', 'mp-heading', 'Anything to tell the designer? (optional)');
+      label.htmlFor = id;
       area = el('textarea', 'mp-textarea');
       area.id = id;
       area.rows = 4;
       area.maxLength = 2000;
-      area.placeholder = 'For example: small logo on the left chest, tagline across the back.';
+      area.placeholder = 'For example: small symbol on the front, centred. Keep it quiet.';
       area.value = flow.instructions;
       area.addEventListener('input', () => { flow.instructions = area.value; });
+      const starters = el('div', 'mp-chips');
+      starters.setAttribute('role', 'group');
+      starters.setAttribute('aria-label', 'Starting points');
       STARTERS.forEach(x => starters.appendChild(button(x.label, 'mp-chip', () => {
         area.value = x.text;
         flow.instructions = x.text;
         area.focus();
       })));
-      const label = el('label', 'mp-heading', 'Instructions');
-      label.htmlFor = id;
-      body.append(starters, label, area);
+      body.append(label, area, starters);
+      body.appendChild(el('p', 'mp-muted', 'Leave it blank and the designer follows your brand book.'));
     } else {
       body.appendChild(el('p', 'mp-muted', 'This product is laid out from your brand automatically.'));
     }
-    if (flow.logo) body.appendChild(logoPin(flow));
     if (s.sides && s.sides.length) {
-      const sec = section(body, 'Print areas we design for');
-      const grid = el('div', 'mp-areas');
-      s.sides.forEach(x => {
-        const box = el('div', 'mp-side');
-        box.append(el('span', 'mp-side-name', x.label || cap(x.key)), el('span', 'mp-card-sub', x.size || ''));
-        grid.appendChild(box);
-      });
-      sec.appendChild(grid);
+      const row = el('div', 'mp-kit');
+      row.appendChild(el('span', 'mp-card-sub', 'Printed on'));
+      s.sides.forEach(x => row.appendChild(el('span', 'mp-kit-chip', `${x.label || cap(x.key)}${x.size ? ` · ${x.size}` : ''}`)));
+      body.appendChild(row);
     }
-    const rounds = roundsText(s, 'Making it');
-    if (rounds) body.appendChild(el('p', 'mp-muted', rounds));
+    body.appendChild(creditMeter(s, inc));
     const actions = el('div', 'mp-actions');
     actions.appendChild(button('Back', 'mp-btn', () => { flow.step = 1; flow.redraw(); }));
-    const make = button('Make it', 'mp-btn mp-btn-primary', async () => {
+    const make = button('', 'mp-btn mp-btn-primary mp-btn-stack', async () => {
       if (simulate) { flow.product = sampleDraft(s); flow.step = 3; flow.redraw(); return; }
       make.disabled = true;
       msg.textContent = `Designing your ${s.name.toLowerCase()}. This can take a minute…`;
       try {
         flow.product = await send('POST', '/api/client/products/drafts',
-          { templateId: s.templateId, colour: flow.colour, instructions: area ? area.value : null,
+          { templateId: s.templateId, colour: flow.colour, stock: flow.stock, instructions: area ? area.value : null,
             logoVersion: flow.logo ? flow.logo.version : null, colourway: flow.logo ? flow.logo.colourway : null });
         if (s.designsRemaining != null) s.designsRemaining = Math.max(0, s.designsRemaining - 1);
         flow.step = 3;
@@ -680,93 +770,76 @@ export async function mount(container, widget, ctx) {
         make.disabled = false;
       }
     });
+    make.appendChild(document.createTextNode('Make it'));
+    if (s.designsRemaining != null) {
+      make.appendChild(el('small', null, `Uses 1 design · ${Math.max(0, s.designsRemaining - 1)} left after`));
+    }
     make.disabled = spent(s);
     actions.appendChild(make);
     body.appendChild(actions);
   }
 
+  // Step 3, Review: the design on every photo, its versions, changes, and Approve and publish.
   function stepReview(body, flow, msg) {
     const s = flow.setup;
     const p = flow.product;
+    const draft = p.status === 'DRAFT';
+    const inc = included(s, p);
+    const used = Math.min(inc, Number(p.changesUsed) || 0);
     const head = el('div', 'mp-drawer-top');
     head.append(el('h3', 'mp-subtitle', p.name), pill(p.status));
     body.appendChild(head);
-    const draft = p.status === 'DRAFT';
-    body.appendChild(el('p', 'mp-muted', draft
-      ? 'Saved in My products as a draft. Accept it to make it ready to order.'
-      : 'Accepted. Choose its options next, then order it.'));
     const shots = (p.photos && p.photos.length) ? p.photos : [p.previewUrl].filter(Boolean);
     const g = gallery(shots, `${p.name}`);
-    if (!shots.length) g.stage.appendChild(el('span', 'mp-card-sub', 'The preview is made when you accept.'));
+    if (!shots.length) g.stage.appendChild(el('span', 'mp-card-sub', 'The preview appears here.'));
     body.appendChild(g.wrap);
-    if (p.status === 'DRAFT' && p.rounds && p.rounds.length) body.appendChild(versions(flow, msg));
-
-    const faces = new Set((p.files || []).map(f => f.key));
-    const sides = (s.sides && s.sides.length) ? s.sides : (p.sides || []).map(k => ({ key: k, label: cap(k) }));
-    if (sides.length) {
-      const sec = section(body, 'Artwork made');
-      const grid = el('div', 'mp-areas');
-      sides.forEach(x => {
-        const box = el('div', 'mp-side');
-        const thumb = el('div', 'mp-thumb');
-        const url = faces.has(`face-${x.key}`) && p.artworkAssetId
-          ? `/api/client/library/assets/${encodeURIComponent(p.artworkAssetId)}/files/face-${encodeURIComponent(x.key)}?download=false`
-          : null;
-        paint(thumb, url, images, simulate, `${p.name}, ${x.label || x.key}`);
-        box.append(thumb, el('span', 'mp-side-name', x.label || cap(x.key)));
-        grid.appendChild(box);
-      });
-      sec.appendChild(grid);
-    }
-    if (!draft) {
-      const actions = el('div', 'mp-actions');
-      actions.appendChild(button('Later', 'mp-btn mp-btn-quiet', () => { if (ctx.panel) ctx.panel.close(); }));
-      if (ctx.mountWidget) actions.appendChild(button('Next: Options', 'mp-btn mp-btn-primary', () => toOrder(body, flow)));
-      body.appendChild(actions);
-      return;
-    }
+    if (draft && p.rounds && p.rounds.length) body.appendChild(versions(flow, msg));
+    const status = el('p', 'mp-muted');
+    if ((p.files || []).length) status.appendChild(document.createTextNode('Print file ready · '));
+    status.appendChild(document.createTextNode('Changes: '));
+    status.appendChild(el('b', null, `${used} of ${inc} included used`));
+    body.appendChild(status);
 
     let area = null;
-    if (s.designable) {
-      const sec = section(body, 'Ask for changes');
+    if (s.designable && p.status !== 'ORDERED') {
       const id = `mp-fb-${Math.random().toString(36).slice(2, 8)}`;
+      const label = el('label', 'mp-heading', 'Ask for a change');
+      label.htmlFor = id;
       area = el('textarea', 'mp-textarea');
       area.id = id;
       area.rows = 3;
       area.maxLength = 2000;
-      area.placeholder = 'For example: make the tagline bigger and use the darker blue.';
-      area.setAttribute('aria-label', 'What should change');
-      sec.appendChild(area);
-      const rounds = roundsText(s, 'Each round of changes');
-      if (rounds) sec.appendChild(el('p', 'mp-muted', rounds));
+      area.placeholder = 'For example: make the symbol smaller and use the darker blue.';
+      body.append(label, area);
+      const left = inc - used;
+      body.appendChild(el('p', 'mp-muted', left > 0
+        ? `${left} of ${inc} included ${left === 1 ? 'change' : 'changes'} left on this design.`
+        : `The ${inc} included changes are used. Another change uses 1 design${s.designsRemaining != null ? ` (${s.designsRemaining} left this month)` : ''} and gives this design ${inc} more.`));
+      if (!draft) body.appendChild(el('p', 'mp-muted', 'A change makes a new version for you to approve again.'));
     }
+    if (s.designable && st.consultant && p.status !== 'ORDERED') {
+      // The Consultant can refine it too; its changes land here as a new version (see consultant.action.done).
+      body.appendChild(button('Refine with the Consultant', 'mp-link', () => {
+        flow.awaitingConsultant = true;
+        ask(`About my ${p.name.toLowerCase()} ${draft ? 'draft' : 'design'}: `, p);
+      }));
+    }
+
     const actions = el('div', 'mp-actions');
     const all = [];
-    const lock = on => all.forEach(b => { b.disabled = on || (b === changeBtn && spent(s)); });
-    const accept = button(ctx.mountWidget ? 'Accept · Next: Options' : 'Accept', 'mp-btn mp-btn-primary', async () => {
-      if (simulate) { toOrder(body, flow); return; }
-      lock(true);
-      msg.textContent = 'Making the proof…';
-      try {
-        flow.product = await send('POST', `/api/client/products/${encodeURIComponent(p.id)}/accept`);
-        changed(flow.product);
-        live.textContent = `Your ${p.name.toLowerCase()} is ready to order.`;
-        toOrder(body, flow);
-      } catch (e) {
-        msg.textContent = failText(e, 'Accepting');
-        lock(false);
-      }
-    });
+    const paidNext = () => used >= inc;
+    const lock = on => all.forEach(b => { b.disabled = on || (b === changeBtn && paidNext() && spent(s)); });
     let changeBtn = null;
     if (area) {
-      changeBtn = button('Send changes', 'mp-btn', async () => {
+      changeBtn = button('Ask for this change', 'mp-btn', async () => {
         if (!area.value.trim()) { msg.textContent = 'Say what to change first.'; area.focus(); return; }
         if (simulate) { msg.textContent = 'Preview: nothing changes.'; return; }
+        if (paidNext() && !window.confirm(`This change uses 1 of your ${s.designsRemaining != null ? s.designsRemaining : ''} designs left this month, and gives this design ${inc} more included changes. Go ahead?`.replace('  ', ' '))) return;
         lock(true);
-        msg.textContent = 'Making the changes. This can take a minute…';
+        msg.textContent = 'Making the change. This can take a minute…';
         try {
           flow.product = await send('POST', `/api/client/products/${encodeURIComponent(p.id)}/changes`, { feedback: area.value });
-          if (s.designsRemaining != null) s.designsRemaining = Math.max(0, s.designsRemaining - 1);
+          if (paidNext() && s.designsRemaining != null) s.designsRemaining = Math.max(0, s.designsRemaining - 1);
           changed(flow.product);
           flow.redraw();
         } catch (e) {
@@ -775,33 +848,90 @@ export async function mount(container, widget, ctx) {
         }
       });
     }
-    if (s.designable && st.consultant) {
-      // The Consultant can refine it too; its changes land here as a new version (see consultant.action.done).
-      const refine = button('Refine with the Consultant', 'mp-link', () => {
-        flow.awaitingConsultant = true;
-        ask(`About my ${p.name.toLowerCase()} draft: `, p);
+    if (draft) {
+      const discard = button('Discard', 'mp-btn mp-btn-quiet', async () => {
+        if (simulate) { msg.textContent = 'Preview: nothing changes.'; return; }
+        if (!window.confirm(`Discard this ${p.name.toLowerCase()} draft?`)) return;
+        lock(true);
+        try {
+          await send('DELETE', `/api/client/products/${encodeURIComponent(p.id)}`);
+          changed(null);
+          if (ctx.panel) ctx.panel.close();
+          live.textContent = 'Draft discarded.';
+        } catch (e) {
+          msg.textContent = failText(e, 'Discarding');
+          lock(false);
+        }
       });
-      body.appendChild(refine);
+      const publish = button('', 'mp-btn mp-btn-primary mp-btn-stack', async () => {
+        if (simulate) { flow.product = { ...p, status: 'READY' }; flow.step = 4; flow.redraw(); return; }
+        lock(true);
+        msg.textContent = 'Publishing…';
+        try {
+          flow.product = await send('POST', `/api/client/products/${encodeURIComponent(p.id)}/accept`);
+          changed(flow.product);
+          live.textContent = `Your ${p.name.toLowerCase()} is published to your products.`;
+          flow.step = 4;
+          flow.redraw();
+        } catch (e) {
+          msg.textContent = failText(e, 'Publishing');
+          lock(false);
+        }
+      });
+      publish.append(document.createTextNode('Approve and publish'), el('small', null, 'Adds it to your products · no design used'));
+      all.push(discard, publish);
+      if (changeBtn) all.push(changeBtn);
+      actions.append(discard, ...(changeBtn ? [changeBtn] : []), publish);
+    } else {
+      if (changeBtn) all.push(changeBtn);
+      const order = ctx.mountWidget && p.status !== 'RETIRED'
+        ? button(p.status === 'ORDERED' ? 'Order again' : 'Order', 'mp-btn mp-btn-primary', () => toOrder(body, flow)) : null;
+      if (order) all.push(order);
+      actions.append(...(changeBtn ? [changeBtn] : []), ...(order ? [order] : []));
     }
-    const discard = button('Discard', 'mp-btn mp-btn-quiet', async () => {
-      if (simulate) { msg.textContent = 'Preview: nothing changes.'; return; }
-      if (!window.confirm(`Discard this ${p.name.toLowerCase()} draft?`)) return;
-      lock(true);
-      try {
-        await send('DELETE', `/api/client/products/${encodeURIComponent(p.id)}`);
-        changed(null);
-        if (ctx.panel) ctx.panel.close();
-        live.textContent = 'Draft discarded.';
-      } catch (e) {
-        msg.textContent = failText(e, 'Discarding');
-        lock(false);
-      }
-    });
-    all.push(accept, discard);
-    if (changeBtn) all.push(changeBtn);
     lock(false);
-    actions.append(discard, ...(changeBtn ? [changeBtn] : []), accept);
     body.appendChild(actions);
+  }
+
+  // Published: the product is on the shelf. Buy it now, or go back to Home with it highlighted.
+  function stepPublished(body, flow) {
+    const p = flow.product;
+    const card = el('div', 'mp-published');
+    card.appendChild(el('span', 'mp-published-ok', '✓ Published to your products'));
+    const shots = (p.photos && p.photos.length) ? p.photos : [p.previewUrl].filter(Boolean);
+    card.appendChild(gallery(shots.slice(0, 1), p.name).wrap);
+    card.appendChild(el('h3', 'mp-subtitle', p.name));
+    const o = p.options || {};
+    const label = (list, key) => ((Array.isArray(list) ? list : []).find(x => x.key === key) || {}).label || key;
+    const facts = [o.stock && label(flow.setup.stocks, o.stock), o.colour && label(flow.setup.colours, o.colour)].filter(Boolean);
+    card.appendChild(el('p', 'mp-muted', `${facts.length ? facts.join(' · ') + '. ' : ''}Ready to order whenever you like.`));
+    body.appendChild(card);
+    const actions = el('div', 'mp-actions');
+    actions.appendChild(button('Done, show it on Home', 'mp-btn', () => {
+      if (ctx.panel) ctx.panel.close();
+      showOnHome(p.id);
+    }));
+    if (ctx.mountWidget) actions.appendChild(button('Buy it', 'mp-btn mp-btn-primary', () => toOrder(body, flow)));
+    body.appendChild(actions);
+  }
+
+  // Highlights a product on the shelf: this page's shelf if it has one, else Home's.
+  function showOnHome(id) {
+    const e = { productId: id, handled: false };
+    if (ctx.bus) ctx.bus.emit('product.highlight', e);
+    else if (!hostOnly) { highlight(id); return; }
+    if (!e.handled && homeUrl) window.location.href = `${homeUrl}${homeUrl.includes('?') ? '&' : '?'}highlight=${encodeURIComponent(id)}`;
+  }
+  async function highlight(id) {
+    st.highlight = id;
+    st.filter = 'all';
+    await load();
+    const c = shelf.querySelector(`[data-product-id="${CSS.escape(id)}"]`);
+    if (c) {
+      const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      c.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
+    }
+    setTimeout(() => { if (st.highlight === id) { st.highlight = null; render(); } }, 12000);
   }
 
   // Earlier rounds of a draft (v1, v2…) and the current one; picking an earlier one makes it current
@@ -815,7 +945,7 @@ export async function mount(container, widget, ctx) {
     row.setAttribute('aria-label', 'Versions');
     const current = p.rounds.length ? p.rounds[p.rounds.length - 1].version + 1 : 1;
     p.rounds.forEach(r => {
-      const b = button(`v${r.version}`, 'mp-chip mp-version', async () => {
+      const b = button(`Version ${r.version}`, 'mp-chip mp-version', async () => {
         if (simulate) { msg.textContent = 'Preview: nothing changes.'; return; }
         row.querySelectorAll('button').forEach(x => { x.disabled = true; });
         msg.textContent = `Going back to version ${r.version}…`;
@@ -838,7 +968,7 @@ export async function mount(container, widget, ctx) {
     });
     const now = el('span', 'mp-chip mp-version');
     now.setAttribute('aria-current', 'true');
-    now.textContent = `v${current} · current`;
+    now.textContent = `Version ${current}`;
     row.appendChild(now);
     sec.appendChild(row);
     return sec;
@@ -930,6 +1060,19 @@ export async function mount(container, widget, ctx) {
     ctx.panel.open({ title: p.name, mount: body => drawer(body, p) });
   }
 
+  // Order from the shelf: resourceStudio's order step. Its "Edit design" opens the Review step of
+  // the creation drawer (the panel hands over; no close first).
+  function orderIn(host, p) {
+    const off = ctx.bus && p.status !== 'ORDERED' ? ctx.bus.on('resource.editDesign', e => {
+      if (!e || e.resourceId !== p.id || e.handled) return;
+      e.handled = true;
+      createFlow({ product: p });
+    }) : null;
+    ctx.mountWidget('resourceStudio', host, { resourceId: p.id, title: '', ordersUrl, orderOnly: true,
+      editDesign: p.status !== 'ORDERED' });
+    return off;
+  }
+
   function drawer(body, p) {
     body.classList.add('mp-drawer');
     const top = el('div', 'mp-drawer-top');
@@ -1015,12 +1158,13 @@ export async function mount(container, widget, ctx) {
     order.appendChild(orderHost);
     const actions = el('div', 'mp-actions');
     let studio = false;
+    let offEdit = null;
     const orderBtn = button(p.status === 'INCLUDED' && p.freeQty > 0 ? `Order ${p.freeQty} free`
       : p.status === 'ORDERED' ? 'Order again' : p.status === 'DRAFT' ? 'Review and order' : 'Order', 'mp-btn mp-btn-primary', () => {
       if (studio || !ctx.mountWidget) return;
       studio = true;
       orderBtn.hidden = true;
-      ctx.mountWidget('resourceStudio', orderHost, { resourceId: p.id, title: '', ordersUrl, stepper: true });
+      offEdit = orderIn(orderHost, p);
     });
     orderBtn.hidden = p.status === 'RETIRED' || !ctx.mountWidget;
     actions.appendChild(orderBtn);
@@ -1048,6 +1192,7 @@ export async function mount(container, widget, ctx) {
     });
     actions.appendChild(retire);
     body.append(actions, msg);
+    return () => { if (typeof offEdit === 'function') offEdit(); };
   }
 
   function section(body, heading) {
@@ -1076,6 +1221,13 @@ export async function mount(container, widget, ctx) {
       openCatalogue({ version: String(e.version), label: e.label ? String(e.label) : '',
         colourway: e.colourway ? String(e.colourway) : null, imageUrl: typeof e.imageUrl === 'string' ? e.imageUrl : null });
     }));
+    if (!hostOnly) {
+      offs.push(ctx.bus.on('product.highlight', e => {
+        if (!e || e.handled || !e.productId) return;
+        e.handled = true;
+        highlight(String(e.productId));
+      }));
+    }
     offs.push(ctx.bus.on('product.open', e => {
       if (!e || e.handled || !e.id || !ctx.panel) return;
       e.handled = true;
@@ -1125,13 +1277,16 @@ export async function mount(container, widget, ctx) {
     try { params = new URLSearchParams(location.search); } catch (_) { return; }
     const make = params.get('make');
     const open = params.get('open');
-    if (!make && !open) return;
+    const lit = hostOnly ? null : params.get('highlight');
+    if (!make && !open && !lit) return;
     try {
       const u = new URL(location.href);
       u.searchParams.delete('make');
       u.searchParams.delete('open');
+      if (lit) u.searchParams.delete('highlight');
       history.replaceState(history.state, '', u.pathname + u.search + u.hash);
     } catch (_) { /* the drawer still opens */ }
+    if (lit) highlight(lit);
     if (open) openById(open);
     else if (make && ctx.panel) createFlow({ templateId: make, name: '' });
   }

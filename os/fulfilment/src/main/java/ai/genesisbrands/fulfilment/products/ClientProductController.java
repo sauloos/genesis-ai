@@ -47,7 +47,8 @@ public class ClientProductController {
     }
 
     /** {@code logoVersion}/{@code colourway} are set when the client started from one logo version. */
-    public record DraftBody(String templateId, String colour, String instructions, String logoVersion, String colourway) {
+    public record DraftBody(String templateId, String colour, String instructions, String logoVersion, String colourway,
+                            String stock) {
         ArtDirection direction() {
             return logoVersion == null || logoVersion.isBlank() ? ArtDirection.SHOP_DEFAULT
                 : new ArtDirection(ArtDirection.LOGO_VERSION, logoVersion, colourway);
@@ -90,7 +91,7 @@ public class ClientProductController {
     @PostMapping("/drafts")
     public ProductService.Product draft(@RequestBody DraftBody body, HttpServletRequest req) {
         if (body == null) throw OrderException.invalid("Choose a product to design.");
-        return drafts.create(clientId(req), body.templateId(), body.colour(), body.instructions(), body.direction());
+        return drafts.create(clientId(req), body.templateId(), body.colour(), body.stock(), body.instructions(), body.direction());
     }
 
     /** A round of changes on a product's design (one design from the monthly allowance). */

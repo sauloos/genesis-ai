@@ -54,3 +54,28 @@
 .rs-foot .rs-btn { margin-top: 0; min-width: 44px; }
 .rs-foot-price { flex: 1; min-width: 0; font-size: 18px; font-weight: 700; text-align: right; }
 @media (max-width: 639px) { .rs-foot { margin: 16px -16px -16px; padding: 12px 16px; } .rs-steps-label { font-size: 11px; } }
+
+/* Options as chips and a quantity stepper; they apply as they change. */
+.rs-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rs-chip { font: inherit; font-size: 13px; min-height: 40px; padding: 6px 14px; cursor: pointer; border-radius: 999px;
+  color: var(--theme-text-primary); background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); }
+.rs-chip[aria-pressed="true"] { background: var(--theme-text-primary); color: var(--theme-body-bg); border-color: var(--theme-text-primary); }
+.rs-chip:focus-visible, .rs-qty-btn:focus-visible, .rs-link:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
+.rs-qty { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.rs-qty-btn { width: 44px; height: 44px; font: inherit; font-size: 18px; cursor: pointer; border-radius: 10px;
+  color: var(--theme-text-primary); background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); }
+.rs-qty-btn:disabled { opacity: 0.4; cursor: default; }
+.rs-qty-input { width: 80px; min-height: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+.rs-qty-tiers { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; font-size: 13px; color: var(--theme-text-muted); }
+.rs-tier { min-height: 32px; padding: 0 4px; }
+.rs-link { font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; padding: 6px 0; text-decoration: underline;
+  color: var(--theme-text-primary); background: none; border: none; }
+/* Price as the lines that make the total */
+.rs-lines { display: grid; gap: 6px; margin: 0; font-variant-numeric: tabular-nums; }
+.rs-line { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.rs-line dt, .rs-line dd { margin: 0; }
+.rs-line dd { font-weight: 600; }
+.rs-line-total { padding-top: 8px; margin-top: 2px; font-size: 17px; font-weight: 700; border-top: 1px solid var(--theme-card-border); }
+/* Order only (myProducts' last step) */
+.rs-order-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.rs-order-only .rs-order-head .rs-name { margin: 0; }

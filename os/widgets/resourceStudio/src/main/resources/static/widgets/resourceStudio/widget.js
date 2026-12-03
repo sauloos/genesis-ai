@@ -7,7 +7,11 @@
 // With config.stepper (the host drawers set it) the same sections read as four steps:
 // 1 Pick (the product), 2 Preview (the proof), 3 Options, 4 Order (price, approval, address, order),
 // with a sticky footer holding the price and the one primary action; config.startStep picks the first one. Logic and endpoints are the same.
-// The price shown is one figure (shipping and tax included); no partner is ever named.
+// With config.orderOnly (a product already designed and approved, from myProducts) it is only the order:
+// size chips, a quantity stepper with the price tiers, a live price that re-quotes as they change,
+// shipping and Order; config.editDesign adds an "Edit design" link that emits bus resource.editDesign.
+// Options apply as they change (no "Update proof"): size and quantity re-quote, colour or material
+// make a new proof. The price shown is one figure (shipping and tax included); no partner is ever named.
 // Simulate mode (admin preview) makes a fake resource, quote and order and sends nothing.
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 const OPTION_LISTS = [['size', 'sizes', 'Size'], ['stock', 'stocks', 'Paper / material'], ['colour', 'colours', 'Colour']];
@@ -45,9 +49,12 @@ export async function mount(container, widget, ctx) {
   const ordersUrl = typeof cfg.ordersUrl === 'string' && cfg.ordersUrl ? cfg.ordersUrl : '/live/orders';
   const stepper = cfg.stepper === true || cfg.stepper === 'true';
   const listen = cfg.listenForPick === true || cfg.listenForPick === 'true';
+  const orderOnly = cfg.orderOnly === true || cfg.orderOnly === 'true';
+  const editDesign = orderOnly && (cfg.editDesign === true || cfg.editDesign === 'true');
 
   container.classList.add('rs-panel');
-  if (stepper) container.classList.add('rs-stepper');
+  if (stepper && !orderOnly) container.classList.add('rs-stepper');
+  if (orderOnly) container.classList.add('rs-order-only');
   container.innerHTML = '';
   if (title) container.appendChild(el('div', 'rs-label', title));
   const body = el('div', 'rs-body');
@@ -86,7 +93,7 @@ export async function mount(container, widget, ctx) {
     body.innerHTML = '';
     body.appendChild(el('p', 'rs-note', 'Setting things up…'));
     try {
-      if (simulate) st.res = fakeResource(assetId, templateId);
+      if (simulate) st.res = { ...fakeResource(assetId, templateId), ...(resourceId ? { id: resourceId } : {}) };
       else if (resourceId) st.res = await json('/' + encodeURIComponent(resourceId));
       else st.res = await json('', { method: 'POST', body: JSON.stringify({ assetId, templateId }) });
     } catch (e) {
@@ -96,8 +103,10 @@ export async function mount(container, widget, ctx) {
     if (my !== gen) return;
     emitUpdated();
     build();
-    await refreshProof();
+    if (orderOnly && approvedNow()) await fetchQuote();
+    else await refreshProof();
   }
+  const approvedNow = () => st.res && (st.res.status === 'APPROVED' || st.res.status === 'ORDERED');
 
   function showError(msg) {
     body.innerHTML = '';
@@ -121,7 +130,20 @@ export async function mount(container, widget, ctx) {
       sec.appendChild(host);
       return sec;
     };
-    if (stepper) {
+    if (orderOnly) {
+      const head = el('div', 'rs-order-head');
+      head.appendChild(el('h3', 'rs-name', st.res.templateName));
+      if (editDesign && ctx.bus) {
+        const edit = el('button', 'rs-link', 'Edit design');
+        edit.type = 'button';
+        edit.addEventListener('click', () => ctx.bus.emit('resource.editDesign', { resourceId: st.res.id }));
+        head.appendChild(edit);
+      }
+      body.append(head, section('', hosts.opts), section('Price', hosts.price));
+      // An older product that was never approved shows its proof to approve here.
+      if (!approvedNow()) body.appendChild(section('Check the proof', hosts.proof));
+      body.append(section('', hosts.approve), section('Where should it go?', hosts.ship), section('', hosts.order));
+    } else if (stepper) {
       const nav = el('ol', 'rs-steps');
       nav.setAttribute('aria-label', 'Steps');
       STEPS.forEach((label, i) => {
@@ -194,7 +216,7 @@ export async function mount(container, widget, ctx) {
 
   /** Keeps the sticky footer in step with the price and the inline order button. */
   function refreshFoot() {
-    if (!stepper || !foot) return;
+    if (!stepper || orderOnly || !foot) return;
     footBack.hidden = step === 0;
     footPrice.textContent = st.quote ? money(dueOf(st.quote), st.quote.currency) : '';
     footNext.disabled = false;
@@ -209,70 +231,135 @@ export async function mount(container, widget, ctx) {
   }
 
   // ── 1. options ─────────────────────────────────────────────────────────────
+  // Every option applies as it changes (debounced). Size and quantity only re-price; a new colour or
+  // material is a different product, so the server withdraws the approval and a new proof is made.
+  let applyTimer = null;
+  function scheduleApply(next, err) {
+    st.res = { ...st.res, options: next };
+    st.quote = null;
+    renderPrice('', true);
+    renderOrder();
+    clearTimeout(applyTimer);
+    applyTimer = setTimeout(() => applyOptions(next, err), 450);
+  }
+  async function applyOptions(next, err) {
+    const my = gen;
+    const wasDraft = st.res.status === 'DRAFT';
+    err.textContent = '';
+    try {
+      if (simulate) st.res = { ...st.res, options: next };
+      else st.res = await json('/' + encodeURIComponent(st.res.id), { method: 'PATCH', body: JSON.stringify(next) });
+    } catch (e) {
+      if (my === gen) { err.textContent = e.message; renderPrice(); }
+      return;
+    }
+    if (my !== gen) return;
+    st.orderKey = null;
+    emitUpdated();
+    renderApprove();
+    if (st.res.status === 'DRAFT' && !wasDraft) await refreshProof();
+    else await fetchQuote();
+  }
+
+  function chipGroup(label, items, current, onPick) {
+    const wrap = el('div', 'rs-field');
+    wrap.appendChild(el('span', 'rs-field-label', label));
+    const row = el('div', 'rs-chips');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', label);
+    items.forEach(i => {
+      const b = el('button', 'rs-chip', i.label || i.key);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(current === i.key));
+      b.addEventListener('click', () => {
+        row.querySelectorAll('.rs-chip').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        onPick(i.key);
+      });
+      row.appendChild(b);
+    });
+    wrap.appendChild(row);
+    return wrap;
+  }
+
+  // Quantity: − and + step through the price tiers (or by one), the field takes any whole number.
+  function quantityField(tiers, current, onSet) {
+    const wrap = el('div', 'rs-field');
+    const id = 'rs-qty-' + Math.random().toString(36).slice(2, 8);
+    const lab = el('label', 'rs-field-label', 'Quantity');
+    lab.htmlFor = id;
+    const row = el('div', 'rs-qty');
+    const minus = el('button', 'rs-qty-btn', '−');
+    const plus = el('button', 'rs-qty-btn', '+');
+    minus.type = plus.type = 'button';
+    minus.setAttribute('aria-label', 'Fewer');
+    plus.setAttribute('aria-label', 'More');
+    const input = el('input', 'rs-input rs-qty-input');
+    input.id = id;
+    input.type = 'number';
+    input.min = '1';
+    input.step = '1';
+    input.inputMode = 'numeric';
+    input.value = String(current);
+    const set = n => {
+      if (!Number.isInteger(n) || n < 1) return;
+      input.value = String(n);
+      minus.disabled = n <= (tiers.length ? tiers[0] : 1);
+      onSet(n);
+    };
+    minus.addEventListener('click', () => {
+      const n = Number(input.value) || 1;
+      set(tiers.length ? ([...tiers].reverse().find(t => t < n) || tiers[0]) : Math.max(1, n - 1));
+    });
+    plus.addEventListener('click', () => {
+      const n = Number(input.value) || 0;
+      set(tiers.length ? (tiers.find(t => t > n) || n + 1) : n + 1);
+    });
+    input.addEventListener('change', () => set(Math.round(Number(input.value))));
+    minus.disabled = current <= (tiers.length ? tiers[0] : 1);
+    row.append(minus, input, plus);
+    if (tiers.length) {
+      const hint = el('span', 'rs-qty-tiers');
+      tiers.forEach((t, i) => {
+        const b = el('button', 'rs-link rs-tier', String(t));
+        b.type = 'button';
+        b.setAttribute('aria-label', `${t} items`);
+        b.addEventListener('click', () => set(t));
+        hint.appendChild(b);
+        if (i < tiers.length - 1) hint.appendChild(el('span', 'rs-tier-sep', '·'));
+      });
+      row.appendChild(hint);
+    }
+    wrap.append(lab, row);
+    return wrap;
+  }
+
   function renderOptions() {
     optsHost.innerHTML = '';
     const choices = st.res.optionChoices || {};
     const form = el('div', 'rs-fields');
-    const inputs = {};
-    OPTION_LISTS.forEach(([key, list, label]) => {
-      const items = choices[list];
-      if (!items || !items.length) return;
-      const wrap = el('label', 'rs-field');
-      wrap.appendChild(el('span', 'rs-field-label', label));
-      const sel = el('select', 'rs-select');
-      items.forEach(i => sel.appendChild(new Option(i.label || i.key, i.key)));
-      sel.value = st.res.options[key] || items[0].key;
-      wrap.appendChild(sel);
-      form.appendChild(wrap);
-      inputs[key] = sel;
-    });
-    const tiers = choices.quantityTiers;
-    const qWrap = el('label', 'rs-field');
-    qWrap.appendChild(el('span', 'rs-field-label', 'Quantity'));
-    let qty;
-    if (tiers && tiers.length) {
-      qty = el('select', 'rs-select');
-      tiers.forEach(t => qty.appendChild(new Option(String(t), String(t))));
-      qty.value = String(st.res.options.quantity || tiers[0]);
-    } else {
-      qty = el('input', 'rs-input');
-      qty.type = 'number';
-      qty.min = '1';
-      qty.step = '1';
-      qty.value = String(st.res.options.quantity || 1);
-    }
-    qWrap.appendChild(qty);
-    form.appendChild(qWrap);
-    optsHost.appendChild(form);
     const err = el('p', 'rs-error');
     err.setAttribute('role', 'alert');
-    const go = el('button', 'outcome-btn-inline rs-btn rs-btn-primary', 'Update proof');
-    go.type = 'button';
-    go.addEventListener('click', async () => {
-      const options = {};
-      Object.keys(inputs).forEach(k => { options[k] = inputs[k].value; });
-      options.quantity = Number(qty.value);
-      if (!Number.isInteger(options.quantity) || options.quantity < 1) { err.textContent = 'Quantity must be a whole number, 1 or more.'; return; }
-      err.textContent = '';
-      go.disabled = true;
-      try {
-        if (simulate) st.res = { ...st.res, options, status: 'DRAFT' };
-        else st.res = await json('/' + encodeURIComponent(st.res.id), { method: 'PATCH', body: JSON.stringify(options) });
-        st.quote = null;
-        st.orderKey = null;
-        emitUpdated();
-        renderPrice(); renderApprove(); renderOrder();
-        if (stepper) gotoStep(1);
-        await refreshProof();
-      } catch (e) { err.textContent = e.message; }
-      go.disabled = false;
+    const opts = () => ({ ...(st.res.options || {}) });
+    // orderOnly: colour and material were chosen when the product was made, so only size and quantity.
+    const lists = orderOnly ? OPTION_LISTS.filter(([k]) => k === 'size') : OPTION_LISTS;
+    lists.forEach(([key, list, label]) => {
+      const items = choices[list];
+      if (!items || !items.length) return;
+      if (items.length === 1) return; // nothing to choose
+      form.appendChild(chipGroup(label, items, st.res.options[key] || items[0].key,
+        v => scheduleApply({ ...opts(), [key]: v }, err)));
     });
-    optsHost.append(err, go);
+    const tiers = (choices.quantityTiers || []).map(Number).filter(n => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
+    const qty = Number(st.res.options.quantity) || (tiers.length ? tiers[0] : 1);
+    form.appendChild(quantityField(tiers, qty, n => scheduleApply({ ...opts(), quantity: n }, err)));
+    optsHost.append(form, err);
+    optsHost.appendChild(el('p', 'rs-note', 'The price updates as you change ' + (orderSize(choices) ? 'size or quantity.' : 'the quantity.')));
     if (st.res.status === 'ORDERED') {
-      optsHost.querySelectorAll('select,input,button').forEach(n => { n.disabled = true; });
+      optsHost.querySelectorAll('input,button').forEach(n => { n.disabled = true; });
       optsHost.appendChild(el('p', 'rs-note', 'This item was ordered, so its options are locked. You can order it again below.'));
     }
   }
+  const orderSize = choices => (choices.sizes || []).length > 1;
 
   // ── 2. proof ───────────────────────────────────────────────────────────────
   function renderProof(state, message) {
@@ -350,14 +437,13 @@ export async function mount(container, widget, ctx) {
 
   async function fetchQuote() {
     const my = gen;
-    priceHost.innerHTML = '';
-    priceHost.appendChild(el('p', 'rs-note', 'Working out your price…'));
+    renderPrice('', true);
     try {
       if (simulate) {
         const q = Number(st.res.options.quantity || 25);
-        const total = 8 + q * 0.5;
+        const unitPrice = 0.5, lineTotal = q * unitPrice, shipping = 8, total = lineTotal + shipping;
         st.quote = { id: 'sim-quote', total, currency: 'USD', expiresAt: new Date(Date.now() + 30 * 60000).toISOString(), quantity: q,
-          freeUnits: 0, credit: Math.min(5, total), due: Math.max(0, total - 5) };
+          unitPrice, lineTotal, shipping, tax: 0, freeUnits: 0, credit: Math.min(5, total), due: Math.max(0, total - 5) };
       } else {
         st.quote = await json('/' + encodeURIComponent(st.res.id) + '/quote', { method: 'POST', body: JSON.stringify({ country: st.country || undefined }) });
       }
@@ -374,7 +460,7 @@ export async function mount(container, widget, ctx) {
     renderOrder();
   }
 
-  function renderPrice(error) {
+  function renderPrice(error, pending) {
     priceHost.innerHTML = '';
     refreshFoot();
     if (error) {
@@ -383,23 +469,36 @@ export async function mount(container, widget, ctx) {
       priceHost.appendChild(p);
       return;
     }
-    if (!st.quote) { priceHost.appendChild(el('p', 'rs-note', 'Your price appears once the proof is ready.')); return; }
+    if (pending) { priceHost.appendChild(el('p', 'rs-note', 'Updating the price…')); return; }
+    if (!st.quote) {
+      priceHost.appendChild(el('p', 'rs-note', orderOnly ? 'Working out your price…' : 'Your price appears once the proof is ready.'));
+      return;
+    }
     const q = st.quote;
     const credit = Number(q.credit) || 0;
-    priceHost.appendChild(el('div', 'rs-price', money(dueOf(q), q.currency)));
-    if (q.freeUnits > 0) {
-      priceHost.appendChild(el('p', 'rs-perk', `${q.freeUnits} of these ${q.freeUnits === 1 ? 'is' : 'are'} included free with your plan.`));
-    }
-    if (credit > 0) {
-      priceHost.appendChild(el('p', 'rs-perk', `${money(credit, q.currency)} paid from your print credit (total ${money(q.total, q.currency)}).`));
-    }
-    priceHost.appendChild(el('p', 'rs-note', `${q.quantity} ${q.quantity === 1 ? 'item' : 'items'}, shipping and tax included. This price is held for 30 minutes.`));
+    // The lines that make the total: items, any free items, print credit, shipping, tax.
+    const lines = el('dl', 'rs-lines');
+    const line = (label, value, cls) => {
+      const row = el('div', 'rs-line' + (cls ? ' ' + cls : ''));
+      row.append(el('dt', null, label), el('dd', null, value));
+      lines.appendChild(row);
+    };
+    const paid = q.quantity - (q.freeUnits || 0);
+    if (q.unitPrice != null && q.lineTotal != null) line(`${paid} × ${money(q.unitPrice, q.currency)}`, money(q.lineTotal, q.currency));
+    if (q.freeUnits > 0) line(`${q.freeUnits} included free with your plan`, money(0, q.currency));
+    if (Number(q.shipping) > 0) line('Shipping', money(q.shipping, q.currency));
+    if (Number(q.tax) > 0) line('Tax', money(q.tax, q.currency));
+    if (credit > 0) line('Kit print credit', '−' + money(credit, q.currency));
+    line('Total', money(dueOf(q), q.currency), 'rs-line-total');
+    priceHost.appendChild(lines);
+    priceHost.appendChild(el('p', 'rs-note', `${q.quantity} ${q.quantity === 1 ? 'item' : 'items'}. This price is held for 30 minutes.`));
   }
 
   // ── 4. approve ─────────────────────────────────────────────────────────────
   function renderApprove() {
     approveHost.innerHTML = '';
     const approved = st.res.status === 'APPROVED' || st.res.status === 'ORDERED';
+    if (orderOnly && approved) return; // approved when it was published
     const ready = st.res.status === 'PROOF_READY' || approved;
     const wrap = el('label', 'rs-check');
     const box = el('input');
@@ -472,7 +571,7 @@ export async function mount(container, widget, ctx) {
       : dueOf(st.quote) > 0 ? `Order for ${money(dueOf(st.quote), st.quote.currency)}` : 'Order with print credit');
     btn.type = 'button';
     btn.disabled = missing.length > 0;
-    if (stepper) { btn.hidden = true; st.orderBtn = btn; }
+    if (stepper && !orderOnly) { btn.hidden = true; st.orderBtn = btn; }
     if (missing.length) orderHost.appendChild(el('p', 'rs-note', 'Still needed: ' + missing.join(', ') + '.'));
     btn.addEventListener('click', async () => {
       btn.disabled = true;
