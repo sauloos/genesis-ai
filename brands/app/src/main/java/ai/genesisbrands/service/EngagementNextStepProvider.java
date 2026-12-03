@@ -43,7 +43,7 @@ public class EngagementNextStepProvider implements ClientNextStepProvider {
                     "See your directions", "/live/home?choose=1", "brand"))
                 : List.of(new ClientNextStep("download-brand-book", "Download your brand book",
                     "Your logo, colours, fonts and words, all in one place.", 40,
-                    "Open your brand", "/live/deliverables", "brand"));
+                    "Open your brand", "/live/home", "brand"));
             default -> List.of();
         };
     }

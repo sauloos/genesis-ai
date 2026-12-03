@@ -4,7 +4,6 @@ import { getJson, bindBus } from '../client-data.js';
 
 const DEFAULT_ITEMS = [
   { label: 'Home', href: '/live/home', icon: 'home' },
-  { label: 'Brand kit', href: '/live/deliverables', icon: 'files' },
   { label: 'Shop', href: '/live/shop', icon: 'bag' },
   { label: 'Orders', href: '/live/orders', icon: 'box' },
   { label: 'Inbox', href: '/live/inbox', icon: 'inbox', badge: 'decisions' },

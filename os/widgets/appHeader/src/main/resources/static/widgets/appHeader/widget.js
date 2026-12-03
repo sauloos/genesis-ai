@@ -46,7 +46,6 @@ function setTitle(ctx, clientName) {
 // ---- Command palette (Cmd/Ctrl+K) ----
 const DEFAULT_PLACES = [
   { label: 'Home', href: '/live/home' },
-  { label: 'Brand kit', href: '/live/deliverables' },
   { label: 'Shop', href: '/live/shop' },
   { label: 'Orders', href: '/live/orders' },
   { label: 'Inbox', href: '/live/inbox' },
@@ -78,7 +77,7 @@ async function loadSources() {
   const [work, decisions] = await Promise.all([optional('/api/client/workspace'), optional('/api/client/decisions')]);
   return {
     places: placesFromPage().map(p => ({ title: p.label, href: p.href })),
-    files: work.filter(i => i && i.title).map(i => ({ title: String(i.title), href: '/live/deliverables' })),
+    files: work.filter(i => i && i.title).map(i => ({ title: String(i.title), href: '/live/home' })),
     decisions: decisions.filter(d => d && d.title).map(d => ({
       title: String(d.title), hint: d.summary ? String(d.summary) : '', href: '/live/inbox',
     })),
