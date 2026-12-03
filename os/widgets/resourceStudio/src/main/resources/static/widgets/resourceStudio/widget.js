@@ -6,7 +6,7 @@
 // listens for bus `address.picked`. Emits bus `resource.updated` and `order.placed`.
 // With config.stepper (the host drawers set it) the same sections read as four steps:
 // 1 Pick (the product), 2 Preview (the proof), 3 Options, 4 Order (price, approval, address, order),
-// with a sticky footer holding the price and the one primary action. Logic and endpoints are the same.
+// with a sticky footer holding the price and the one primary action; config.startStep picks the first one. Logic and endpoints are the same.
 // The price shown is one figure (shipping and tax included); no partner is ever named.
 // Simulate mode (admin preview) makes a fake resource, quote and order and sends nothing.
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
@@ -56,7 +56,10 @@ export async function mount(container, widget, ctx) {
   const st = { res: null, quote: null, addressId: null, country: null, proofUrl: null, orderKey: null, busy: false,
     orderBtn: null, done: false, proofState: null };
   const STEPS = ['Pick', 'Preview', 'Options', 'Order'];
-  let step = 1;
+  // startStep: where the stepper opens (a host that already showed Pick and Preview opens at Options).
+  const startAt = ['pick', 'preview', 'options', 'order'].indexOf(String(cfg.startStep || '').toLowerCase());
+  const firstStep = startAt < 0 ? 1 : startAt;
+  let step = firstStep;
   let foot = null, footPrice = null, footBack = null, footNext = null, panes = [], stepBtns = [];
   let gen = 0; // bumps on every restart so stale async work is ignored
 
@@ -79,7 +82,7 @@ export async function mount(container, widget, ctx) {
     if (st.proofUrl) { URL.revokeObjectURL(st.proofUrl); }
     Object.assign(st, { res: null, quote: null, addressId: null, country: null, proofUrl: null, orderKey: null, busy: false,
       orderBtn: null, done: false, proofState: null });
-    step = 1;
+    step = firstStep;
     body.innerHTML = '';
     body.appendChild(el('p', 'rs-note', 'Setting things up…'));
     try {

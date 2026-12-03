@@ -87,10 +87,19 @@
 .mp-actions .mp-btn-quiet { margin-left: auto; }
 
 /* Creation drawer */
-.mp-steps { display: flex; align-items: center; gap: 10px; }
-.mp-dots { display: inline-flex; gap: 6px; }
-.mp-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--theme-card-border); }
-.mp-dot-on { background: var(--theme-text-primary); }
+/* Step header: the same four steps (and look) as resourceStudio's stepper, which takes over at Options. */
+.mp-stepnav { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.mp-stepnav-item { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px;
+  padding: 6px 4px; font-size: 12px; font-weight: 600; color: var(--theme-text-muted); border-bottom: 2px solid var(--theme-card-border); }
+.mp-stepnav-done { color: var(--theme-text-primary); }
+.mp-stepnav-item[aria-current="step"] { color: var(--theme-text-primary); border-bottom-color: var(--theme-text-primary); }
+.mp-stepnav-num { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex: none;
+  font-size: 11px; border-radius: 50%; border: 1px solid currentColor; }
+.mp-stepnav-item[aria-current="step"] .mp-stepnav-num { color: var(--theme-body-bg); background: var(--theme-text-primary); border-color: var(--theme-text-primary); }
+/* Sticky action bar at the bottom of the drawer, like the studio's price bar. */
+.mp-create > .mp-actions { position: sticky; bottom: 0; z-index: 1; margin: 0 -20px -20px; padding: 12px 20px;
+  background: var(--theme-card-bg); border-top: 1px solid var(--theme-card-border); }
+@media (max-width: 639px) { .mp-create > .mp-actions { margin: 0 -16px -16px; padding: 12px 16px; } .mp-stepnav-label { font-size: 11px; } }
 .mp-create h3:focus { outline: none; }
 .mp-picked { display: grid; gap: 2px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--theme-card-border); }
 .mp-picked .mp-link { padding-bottom: 0; }

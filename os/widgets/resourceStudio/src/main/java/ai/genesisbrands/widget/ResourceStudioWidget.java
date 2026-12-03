@@ -46,6 +46,9 @@ public class ResourceStudioWidget implements WidgetDescriptor {
                 List.of(), "/live/orders"),
             new WidgetConfigOption("stepper",
                 "Show the flow as four steps (Pick, Preview, Options, Order) with a sticky price and action bar; set by drawers",
-                OptionType.BOOLEAN, List.of(), "false"));
+                OptionType.BOOLEAN, List.of(), "false"),
+            new WidgetConfigOption("startStep",
+                "With stepper: the step it opens on (pick, preview, options or order); a drawer that already showed the product opens at options",
+                OptionType.SELECT, List.of("pick", "preview", "options", "order"), "preview"));
     }
 }

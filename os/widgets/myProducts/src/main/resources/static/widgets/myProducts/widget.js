@@ -472,6 +472,17 @@ export async function mount(container, widget, ctx) {
     { label: 'Bold wordmark', text: 'The brand name large and bold in the headline font.' },
   ];
 
+  const DRAWER_STEPS = ['Pick', 'Preview', 'Options', 'Order'];
+
+  // After Pick and Preview: the order studio takes over the same drawer at Options.
+  function toOrder(body, flow) {
+    if (!ctx.mountWidget || !flow.product || !flow.product.id) { if (ctx.panel) ctx.panel.close(); return; }
+    body.innerHTML = '';
+    const host = el('div', 'mp-order');
+    body.appendChild(host);
+    ctx.mountWidget('resourceStudio', host, { resourceId: flow.product.id, title: '', ordersUrl, stepper: true, startStep: 'options' });
+  }
+
   // Opens the drawer. `start` is { templateId, name, instructions? } for a new product, or { product } to review a draft.
   function createFlow(start) {
     if (!ctx.panel) return;
@@ -513,18 +524,26 @@ export async function mount(container, widget, ctx) {
       body.appendChild(p);
       return;
     }
-    const top = el('div', 'mp-steps');
-    const dots = el('span', 'mp-dots');
-    dots.setAttribute('aria-hidden', 'true');
-    [1, 2, 3].forEach(n => dots.appendChild(el('span', 'mp-dot' + (n <= flow.step ? ' mp-dot-on' : ''))));
-    top.append(dots, el('span', 'mp-muted', `${flow.step} of 3`));
-    body.appendChild(top);
+    // The same four steps the order studio shows: Pick and Preview happen here, then the
+    // studio takes over this drawer at Options (toOrder), so making and ordering read as one flow.
+    const now = flow.step === 1 ? 0 : 1;
+    const nav = el('ol', 'mp-stepnav');
+    nav.setAttribute('aria-label', 'Steps');
+    DRAWER_STEPS.forEach((label, i) => {
+      const li = el('li', 'mp-stepnav-item' + (i < now ? ' mp-stepnav-done' : ''));
+      if (i === now) li.setAttribute('aria-current', 'step');
+      li.append(el('span', 'mp-stepnav-num', String(i + 1)), el('span', 'mp-stepnav-label', label));
+      nav.appendChild(li);
+    });
+    body.appendChild(nav);
     const msg = el('p', 'mp-muted');
     msg.setAttribute('role', 'status');
     if (flow.step === 1) stepChoose(body, flow, msg);
     else if (flow.step === 2) stepLook(body, flow, msg);
     else stepReview(body, flow, msg);
-    body.appendChild(msg);
+    // the action bar is sticky at the bottom of the drawer, so the status line goes above it
+    const bar = body.querySelector(':scope > .mp-actions');
+    body.insertBefore(msg, bar);
     const h = body.querySelector('h3');
     if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
   }
@@ -561,7 +580,7 @@ export async function mount(container, widget, ctx) {
       sec.appendChild(row);
     }
     const actions = el('div', 'mp-actions');
-    actions.appendChild(button('Continue', 'mp-btn mp-btn-primary', () => { flow.step = 2; flow.redraw(); }));
+    actions.appendChild(button('Next: Preview', 'mp-btn mp-btn-primary', () => { flow.step = 2; flow.redraw(); }));
     body.appendChild(actions);
   }
 
@@ -637,7 +656,7 @@ export async function mount(container, widget, ctx) {
     const draft = p.status === 'DRAFT';
     body.appendChild(el('p', 'mp-muted', draft
       ? 'Saved in My products as a draft. Accept it to make it ready to order.'
-      : 'Accepted. It is ready to order from My products.'));
+      : 'Accepted. Choose its options next, then order it.'));
     const stage = el('div', 'mp-stage');
     const first = (p.photos && p.photos[0]) || p.previewUrl;
     paint(stage, first, images, simulate, `${p.name}`);
@@ -663,7 +682,8 @@ export async function mount(container, widget, ctx) {
     }
     if (!draft) {
       const actions = el('div', 'mp-actions');
-      actions.appendChild(button('Done', 'mp-btn mp-btn-primary', () => { if (ctx.panel) ctx.panel.close(); }));
+      actions.appendChild(button('Later', 'mp-btn mp-btn-quiet', () => { if (ctx.panel) ctx.panel.close(); }));
+      if (ctx.mountWidget) actions.appendChild(button('Next: Options', 'mp-btn mp-btn-primary', () => toOrder(body, flow)));
       body.appendChild(actions);
       return;
     }
@@ -685,15 +705,15 @@ export async function mount(container, widget, ctx) {
     const actions = el('div', 'mp-actions');
     const all = [];
     const lock = on => all.forEach(b => { b.disabled = on || (b === changeBtn && spent(s)); });
-    const accept = button('Accept', 'mp-btn mp-btn-primary', async () => {
-      if (simulate) { msg.textContent = 'Preview: nothing changes.'; return; }
+    const accept = button(ctx.mountWidget ? 'Accept · Next: Options' : 'Accept', 'mp-btn mp-btn-primary', async () => {
+      if (simulate) { toOrder(body, flow); return; }
       lock(true);
       msg.textContent = 'Making the proof…';
       try {
         flow.product = await send('POST', `/api/client/products/${encodeURIComponent(p.id)}/accept`);
         changed(flow.product);
-        if (ctx.panel) ctx.panel.close();
         live.textContent = `Your ${p.name.toLowerCase()} is ready to order.`;
+        toOrder(body, flow);
       } catch (e) {
         msg.textContent = failText(e, 'Accepting');
         lock(false);
