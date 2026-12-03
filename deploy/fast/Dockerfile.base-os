@@ -1,0 +1,25 @@
+# Base image for the fast genesis-os deploy (deploy/fast-build.sh): JRE, Python ingestion
+# packages and the third-party jars. Tagged by a hash of these inputs and rebuilt only
+# when one of them changes. Built in ACR from the repo source (a few MB), never by
+# uploading the jars. Same Python setup as Dockerfile.genesis-os.
+FROM eclipse-temurin:21-jdk-alpine AS build
+WORKDIR /workspace
+COPY gradle gradle
+COPY gradlew build.gradle settings.gradle ./
+COPY themes themes
+COPY shared-domain shared-domain
+COPY os os
+RUN ./gradlew :os:app:bootJar --no-daemon -q \
+  && java -Djarmode=tools -jar os/app/build/libs/os-app-0.0.1-SNAPSHOT.jar extract --layers --launcher --destination /layers
+
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+
+COPY --from=build /layers/dependencies/ ./
+COPY --from=build /layers/spring-boot-loader/ ./
+COPY ingestion/requirements.txt /tmp/requirements.txt
+
+RUN apk add --no-cache python3 py3-pip libxml2 libxslt \
+  && apk add --no-cache --virtual .lxml-build build-base python3-dev libxml2-dev libxslt-dev \
+  && pip3 install --no-cache-dir --break-system-packages -r /tmp/requirements.txt \
+  && apk del .lxml-build && rm /tmp/requirements.txt

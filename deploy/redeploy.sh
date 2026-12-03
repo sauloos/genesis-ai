@@ -19,14 +19,21 @@ echo ""
 
 TAG=$(date +%Y%m%d%H%M%S)
 
-# Build image in ACR (cloud build — no local Docker required)
-echo "[ 1/2 ] Building image in ACR from $DOCKERFILE (this takes ~3 min)..."
-az acr build \
-  -r "$ACR_NAME" \
-  -f "$DOCKERFILE" \
-  -t "$APP_NAME:$TAG" \
-  -t "$APP_NAME:latest" \
-  . -o none
+# Fast path (deploy/fast-build.sh): build the jar here, upload only our own code on top of a
+# cached base image. On any failure, or with FULL_BUILD=1, build the whole image in ACR.
+source deploy/fast-build.sh
+if [ "${FULL_BUILD:-0}" != 1 ] && { echo "[ 1/2 ] Fast build (local jar + cached base image)..."; fast_build; }; then
+  :
+else
+  [ "${FULL_BUILD:-0}" = 1 ] || echo "  fast build failed: falling back to the full ACR build"
+  echo "[ 1/2 ] Building image in ACR from $DOCKERFILE (this takes ~3 min)..."
+  az acr build \
+    -r "$ACR_NAME" \
+    -f "$DOCKERFILE" \
+    -t "$APP_NAME:$TAG" \
+    -t "$APP_NAME:latest" \
+    . -o none
+fi
 
 # Update Container App with the new tagged image to force a fresh pull.
 # Also pass through any API keys from .env that have been set/changed.

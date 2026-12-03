@@ -41,6 +41,8 @@ knowledge/layer2/chunks
 # Docs and deploy scripts — not referenced by any Dockerfile
 docs
 deploy
+# ...except the fast-deploy base Dockerfiles, which build from the repo root
+!deploy/fast
 .claude
 
 # Claude Code agent worktrees and local settings: never part of an image

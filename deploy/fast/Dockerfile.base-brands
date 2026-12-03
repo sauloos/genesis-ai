@@ -1,0 +1,29 @@
+# Base image for the fast genesis-ai deploy (deploy/fast-build.sh). It holds what rarely
+# changes: the JRE, Chromium for the brand-book PDF, the Python ingestion packages and the
+# third-party jars (Spring Boot "dependencies" + "spring-boot-loader" layers). It is tagged
+# by a hash of exactly those inputs, so it is rebuilt only when one of them changes.
+# Built in ACR from the repo (a few MB of source), never by uploading the jars from a
+# laptop: a ~270 MB upload from home dropped after half an hour.
+FROM eclipse-temurin:21-jdk-alpine AS build
+WORKDIR /workspace
+COPY gradle gradle
+COPY gradlew build.gradle settings.gradle ./
+COPY themes themes
+COPY shared-domain shared-domain
+COPY os os
+COPY brands brands
+RUN ./gradlew :brands:app:bootJar --no-daemon -q \
+  && java -Djarmode=tools -jar brands/app/build/libs/brands-app-0.0.1-SNAPSHOT.jar extract --layers --launcher --destination /layers
+
+FROM eclipse-temurin:21-jre-jammy
+WORKDIR /app
+ENV PLAYWRIGHT_BROWSERS_PATH=/app/pw-browsers
+
+COPY --from=build /layers/dependencies/ ./
+COPY --from=build /layers/spring-boot-loader/ ./
+COPY ingestion/requirements.txt /tmp/requirements.txt
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3 python3-pip fontconfig fonts-dejavu-core \
+  && java -cp "/app/BOOT-INF/lib/*" com.microsoft.playwright.CLI install --with-deps chromium \
+  && rm -rf /var/lib/apt/lists/* \
+  && pip3 install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.txt
