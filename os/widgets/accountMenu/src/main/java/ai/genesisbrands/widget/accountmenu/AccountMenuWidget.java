@@ -32,7 +32,9 @@ public class AccountMenuWidget implements WidgetDescriptor {
             new WidgetConfigOption("placement", "Placement (inline sits in the header slot)",
                 OptionType.SELECT, List.of("floating", "inline"), "floating"),
             new WidgetConfigOption("showEmailNotice", "Show \"Email not confirmed\" with a Resend link when the account is unconfirmed",
-                OptionType.BOOLEAN, null, "true")
+                OptionType.BOOLEAN, null, "true"),
+            new WidgetConfigOption("items", "Drawer links, a JSON array of {label, href, icon} (empty: the default account links; [] for sign-out only)",
+                OptionType.STRING, List.of(), "")
         );
     }
 

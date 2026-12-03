@@ -50,7 +50,7 @@ class EngagementNextStepProviderTest {
     }
 
     @Test
-    void deliveredAndChosenOffersDownload() {
-        assertEquals("download-brand-book", run(eng(Engagement.Status.DONE, "EVOLVED")).get(0).id());
+    void deliveredAndChosenHasNoBrandStepBecauseTheKitIsOnHome() {
+        assertTrue(run(eng(Engagement.Status.DONE, "EVOLVED")).isEmpty());
     }
 }

@@ -108,4 +108,14 @@ assert 'POST /api/admin/page-flows ' in out or 'POST /api/admin/page-flows\n' in
 assert 'would reorder the page widgets to the plan order' in out, out
 assert out.count('POST /api/admin/page-flows/f1/shell-widgets') == 4, out
 assert 'DRY RUN: would PUT /api/admin/page-flows/f1/shell-widgets/s1' in out, out  # the nav drops Brand kit
+# genesis-os (platform) has the core widgets only: the tenant ones are left out, the menu links to Settings
+core = {w[1] for w in seed.SHELL} | {w['widgetType'] for p in plan for w in p['widgets']}
+core -= {'journeyProgress', 'accountSettings'}
+cplan = seed.build_plan(installed=core)
+assert [w['widgetType'] for p in cplan if p['slug'] == 'home' for w in p['widgets']] == \
+    ['variantChooser', 'nextSteps', 'dashboardAssets', 'myProducts']
+assert 'accountSettings' not in json.dumps(cplan)
+menu = next(w for w in seed.shell_plan(core) if w['widgetType'] == 'accountMenu')
+assert json.loads(menu['config']['items'])[0]['href'] == '/live/settings'
+assert 'items' not in next(w for w in seed.shell_plan() if w['widgetType'] == 'accountMenu')['config']
 print('OK')

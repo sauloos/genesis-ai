@@ -23,6 +23,11 @@ gallery (Shop replaces it) and its page is renamed from Deliverables, the
 per-page header/nav copies an earlier version of this script created are removed (same slot and type as a
 shell widget), and the flow is finished (start page, live) when that was never done.
 
+Installed widgets only: the seed reads the app's widget catalogue (/api/admin/widget-types) and leaves
+out any widget the app does not adopt, so the same script seeds genesis-os (platform), which has the core
+widgets but not Genesis Brands' journeyProgress or accountSettings. Without accountSettings the account
+menu links to /live/settings instead of the tenant's /live/account tabs.
+
 Dashboard redirect: a `redirect` widget (targetUrl /live/home) is added to the main slot of the
 /live/dashboard start page. Its pages and widgets stay, so removing that one widget restores the
 old dashboard. With other widgets on the page the redirect waits about 1.5s (redirect widget rule).
@@ -78,9 +83,10 @@ RETIRE = {'deliverables': [('main', 'dashboardCatalog'), ('main', 'dashboardAsse
 RENAME = {'deliverables': ('Deliverables', 'Brand kit')}
 
 
-def build_plan(dashboard_cfg=None):
+def build_plan(dashboard_cfg=None, installed=None):
     """Pure: returns [{slug, name, widgets: [{slotKey, widgetType, label, config}]}].
-    dashboard_cfg maps a widget type to the config dict currently used on /live/dashboard."""
+    dashboard_cfg maps a widget type to the config dict currently used on /live/dashboard.
+    installed is the set of widget types the app has (None = all); others are left out."""
     cfg = dashboard_cfg or {}
     pages = [
         ('home', 'Home', [
@@ -116,20 +122,30 @@ def build_plan(dashboard_cfg=None):
         ]),
     ]
     return [{'slug': s, 'name': n, 'widgets': [
-                 dict(zip(FIELDS, w[:4]), ensure=(w[4] if len(w) > 4 else ENSURE.get(w[1], {}))) for w in extra]}
+                 dict(zip(FIELDS, w[:4]), ensure=(w[4] if len(w) > 4 else ENSURE.get(w[1], {}))) for w in extra
+                 if installed is None or w[1] in installed]}
             for s, n, extra in pages]
 
 
-def shell_plan():
-    """Pure: the flow shell widgets, the same for every flow."""
-    return [dict(zip(FIELDS, w)) for w in SHELL]
+# The account menu's links when the app has no accountSettings page (the default links go to its tabs).
+ACCOUNT_ITEMS_CORE = json.dumps([{'label': 'Settings', 'href': '/live/settings', 'icon': '⚙'}])
 
 
-def describe(plan):
+def shell_plan(installed=None):
+    """Pure: the flow shell widgets, the same for every flow, without any the app does not have."""
+    rows = [dict(zip(FIELDS, w)) for w in SHELL if installed is None or w[1] in installed]
+    if installed is not None and 'accountSettings' not in installed:
+        for w in rows:
+            if w['widgetType'] == 'accountMenu':
+                w['config'] = {**w['config'], 'items': ACCOUNT_ITEMS_CORE}
+    return rows
+
+
+def describe(plan, installed=None):
     lines = []
     for p in plan:
         lines.append(f"/live/{p['slug']} ({p['name']}, {LAYOUT}, requiresAuth)")
-        for w in shell_plan():
+        for w in shell_plan(installed):
             lines.append(f"    shell {w['slotKey']:<7} {w['widgetType']:<20} {json.dumps(w['config'])}")
         for w in p['widgets']:
             lines.append(f"    {w['slotKey']:<7} {w['widgetType']:<20} {json.dumps(w['config'])}")
@@ -153,8 +169,16 @@ def main():
                 dash_cfg.setdefault(w['widgetType'], json.loads(w.get('configJson') or '{}'))
             except ValueError:
                 pass
-    plan = build_plan(dash_cfg)
-    print(describe(plan))
+    types = call('GET', '/api/admin/widget-types')
+    installed = {t['widgetType'] for t in types} if isinstance(types, list) and types else None
+    if installed is not None:
+        left_out = sorted({w[1] for w in SHELL if w[1] not in installed}
+                          | {w['widgetType'] for p in build_plan(dash_cfg) for w in p['widgets']
+                             if w['widgetType'] not in installed})
+        if left_out:
+            print('Not installed in this app, left out: ' + ', '.join(left_out))
+    plan = build_plan(dash_cfg, installed)
+    print(describe(plan, installed))
     print()
 
     def do(method, path, body=None):
@@ -172,7 +196,7 @@ def main():
             'slotKey': w['slotKey'], 'widgetType': w['widgetType'], 'label': w['label'],
             'configJson': json.dumps(w['config'])})
 
-    shell_keys = {(w['slotKey'], w['widgetType']) for w in shell_plan()}
+    shell_keys = {(w['slotKey'], w['widgetType']) for w in shell_plan(installed)}
 
     def reorder(page_id, planned):
         """A widget added to an existing page lands last; put the plan's widgets back in plan order
@@ -210,7 +234,7 @@ def main():
             have_shell = {(w['slotKey'], w['widgetType'])
                           for w in call('GET', f"/api/admin/page-flows/{existing['id']}/shell-widgets")}
             cur_shell = call('GET', f"/api/admin/page-flows/{existing['id']}/shell-widgets")
-            for w in shell_plan():
+            for w in shell_plan(installed):
                 if (w['slotKey'], w['widgetType']) not in have_shell:
                     add_shell(existing['id'], w)
                     continue
@@ -262,7 +286,7 @@ def main():
         do('PUT', f'/api/admin/pages/{page["id"]}', {
             'name': p['name'], 'requiresAuth': True, 'errorPage': False, 'endPage': False, 'bordered': False})
         do('PUT', f'/api/admin/pages/{page["id"]}/layout', {'layoutKey': LAYOUT})
-        for w in shell_plan():
+        for w in shell_plan(installed):
             add_shell(flow['id'], w)
         for w in p['widgets']:
             add_widget(page['id'], w)

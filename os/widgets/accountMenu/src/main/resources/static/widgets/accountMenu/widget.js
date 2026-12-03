@@ -13,6 +13,24 @@ function initials(name, email) {
   return email ? email[0].toUpperCase() : '?';
 }
 
+// The links a tenant gets when it sets none. An app sets its own through the `items` config
+// (a JSON array of {label, href, icon?}); "[]" shows only sign-out.
+const DEFAULT_ITEMS = [
+  { label: 'Account Settings', href: '/live/account?tab=profile', icon: '⚙' },
+  { label: 'Subscription', href: '/live/account?tab=subscription', icon: '★' },
+  { label: 'Connections', href: '/live/account?tab=connections', icon: '⇄' },
+  { label: 'Support', href: '/live/account?tab=support', icon: '?' },
+];
+
+function parseItems(raw) {
+  if (raw == null || raw === '') return DEFAULT_ITEMS;
+  if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (_) { return DEFAULT_ITEMS; } }
+  if (!Array.isArray(raw)) return DEFAULT_ITEMS;
+  return raw.filter(i => i && typeof i.label === 'string' && typeof i.href === 'string'
+      && (i.href.startsWith('/') && !i.href.startsWith('//')))
+    .map(i => ({ label: i.label, href: i.href, icon: typeof i.icon === 'string' ? i.icon : '' }));
+}
+
 export async function mount(container, widget, ctx = {}) {
   // placement 'inline' renders in normal flow (for the header slot) instead of floating.
   let cfg = widget.config || {};
@@ -120,12 +138,7 @@ export async function mount(container, widget, ctx = {}) {
   const nav = document.createElement('nav');
   nav.className = 'am-nav';
 
-  const menuItems = [
-    { label: 'Account Settings', href: '/live/account?tab=profile', icon: '⚙' },
-    { label: 'Subscription', href: '/live/account?tab=subscription', icon: '★' },
-    { label: 'Connections', href: '/live/account?tab=connections', icon: '⇄' },
-    { label: 'Support', href: '/live/account?tab=support', icon: '?' },
-  ];
+  const menuItems = parseItems(cfg.items);
 
   menuItems.forEach(({ label, href, icon }) => {
     const a = document.createElement('a');
@@ -186,23 +199,17 @@ export async function mount(container, widget, ctx = {}) {
   // --- fetch profile (skip in simulate mode) ---
   if (ctx.simulate) return;
 
-  if (showNotice) {
-    fetch('/api/auth/me', { credentials: 'same-origin', headers: HEADERS })
-      .then(r => (r && r.ok ? r.json() : null))
-      .then(me => { if (me && me.authenticated && me.emailConfirmed === false) showUnconfirmed(); })
-      .catch(() => { /* non-fatal: no notice */ });
-  }
-
+  // The signed-in identity comes from the core session endpoint, so every tenant has it.
   try {
-    const res = await fetch('/api/client/account/profile', { credentials: 'same-origin', headers: HEADERS });
-    if (res && res.ok) {
-      const profile = await res.json();
-      const ini = initials(profile.name, profile.email);
-      avatarEl.textContent = ini;
-      nameEl.textContent = profile.name || profile.email;
-      emailEl.textContent = profile.email || '';
+    const res = await fetch('/api/auth/me', { credentials: 'same-origin', headers: HEADERS });
+    const me = res && res.ok ? await res.json() : null;
+    if (me && me.authenticated) {
+      avatarEl.textContent = initials(me.name, me.email);
+      nameEl.textContent = me.name || me.email || '';
+      emailEl.textContent = me.email || '';
+      if (showNotice && me.emailConfirmed === false) showUnconfirmed();
     }
   } catch (_) {
-    // non-fatal — keep placeholder initials
+    // non-fatal — keep placeholder initials, no notice
   }
 }

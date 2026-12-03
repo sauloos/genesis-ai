@@ -70,6 +70,8 @@ dependencies {
     implementation project(':os:widgets:consultantDock')
     implementation project(':os:widgets:appNav')
     implementation project(':os:widgets:nextSteps')
+    implementation project(':os:widgets:accountMenu')
+    implementation project(':os:widgets:notificationBell')
 
     // Spring Boot starters used directly in this module
     // (os:runtime's implementation deps are not transitively visible)

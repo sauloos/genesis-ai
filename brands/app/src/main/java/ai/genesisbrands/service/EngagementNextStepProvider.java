@@ -41,9 +41,9 @@ public class EngagementNextStepProvider implements ClientNextStepProvider {
                 ? List.of(new ClientNextStep("choose-direction", "Choose your direction",
                     "Your brand is ready. Look through the options and pick the one that feels right.", 70,
                     "See your directions", "/live/home?choose=1", "brand"))
-                : List.of(new ClientNextStep("download-brand-book", "Download your brand book",
-                    "Your logo, colours, fonts and words, all in one place.", 40,
-                    "Open your brand", "/live/home", "brand"));
+                // Once a direction is chosen, the brand kit (brand book included) is on Home itself,
+                // so a step pointing at it would only link to the page the client is already on.
+                : List.of();
             default -> List.of();
         };
     }
