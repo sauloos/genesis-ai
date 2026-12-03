@@ -30,7 +30,7 @@ for base in ('os', 'brands'):
                     descriptors.append(text)
 
 plan = seed.build_plan()
-assert [p['slug'] for p in plan] == ['home', 'deliverables', 'inbox', 'team', 'settings']
+assert [p['slug'] for p in plan] == ['home', 'deliverables', 'shop', 'inbox', 'team', 'settings']
 for p in plan:
     assert not [w for w in p['widgets'] if w['slotKey'] in seed.SHELL_SLOTS], 'header/nav belong to the flow shell'
     for w in p['widgets'] + seed.shell_plan():
@@ -85,10 +85,18 @@ assert 'DRY RUN: would DELETE /api/admin/pages/p1/widgets/w1' in out, out
 assert 'DELETE /api/admin/pages/p1/widgets/w2' not in out, out
 assert 'POST /api/admin/page-flows/f1/shell-widgets' in out, out
 assert out.count('POST /api/admin/pages/p1/widgets') == 4, out  # journeyProgress + variantChooser + brandSnapshot + myProducts; nextSteps exists
-assert any(w['widgetType'] == 'myProducts' and w['config']['catalogueUrl'] == '/live/deliverables'
+assert any(w['widgetType'] == 'myProducts' and w['config']['catalogueUrl'] == '/live/shop' and w['config']['limit'] == '4'
            for p in plan for w in p['widgets']), 'myProducts placed on home'
 assert any(w['widgetType'] == 'dashboardCatalog' and w['ensure'] == {'myProductsUrl': '/live/home'}
            for p in plan for w in p['widgets']), 'catalogue links to the shelf'
+assert any(w['widgetType'] == 'brandSnapshot' and w['ensure'].get('compact') is True
+           for p in plan if p['slug'] == 'home' for w in p['widgets']), 'home snapshot is compact'
+assert any(w['widgetType'] == 'dashboardAssets' and w['ensure'].get('designStatusOnly') is True
+           for p in plan if p['slug'] == 'deliverables' for w in p['widgets']), 'Brand kit shows design status only'
+assert not any(w['widgetType'] == 'dashboardCatalog' for p in plan if p['slug'] == 'deliverables' for w in p['widgets'])
+assert any(w['widgetType'] == 'dashboardCatalog' and w['config']['suggested'] is True
+           for p in plan if p['slug'] == 'shop' for w in p['widgets']), 'Shop is the catalogue'
+assert 'POST /api/admin/page-flows ' in out or 'POST /api/admin/page-flows\n' in out, out  # /live/shop is created beside the rest
 assert 'would reorder the page widgets to the plan order' in out, out
 assert out.count('POST /api/admin/page-flows/f1/shell-widgets') == 5, out
 print('OK')

@@ -35,6 +35,10 @@ public class BrandSnapshotWidget implements WidgetDescriptor {
             new WidgetConfigOption("heading", "Heading", OptionType.STRING, List.of(), "Your brand"),
             new WidgetConfigOption("showFonts", "Show fonts", OptionType.BOOLEAN, List.of(), "true"),
             new WidgetConfigOption("showCopy", "Show copy buttons", OptionType.BOOLEAN, List.of(), "true"),
+            new WidgetConfigOption("compact", "One row: name, colour swatches and a link to the Brand kit",
+                OptionType.BOOLEAN, List.of(), "false"),
+            new WidgetConfigOption("kitUrl", "Where the compact row's \"Brand kit\" link goes", OptionType.STRING,
+                List.of(), ""),
             new WidgetConfigOption("welcome", "Welcome line on first visit (when ?welcome=1 is in the URL)",
                 OptionType.BOOLEAN, List.of(), "false"));
     }

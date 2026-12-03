@@ -33,7 +33,7 @@ public class AppNavWidget implements WidgetDescriptor {
     public List<WidgetConfigOption> configOptions() {
         return List.of(
             new WidgetConfigOption("items",
-                "Items as JSON: [{\"label\",\"href\",\"icon\" (home|files|inbox|team|gear|spark),\"badge\" (decisions)}]. Empty uses the default five.",
+                "Items as JSON: [{\"label\",\"href\",\"icon\" (home|files|bag|box|inbox|team|gear|spark),\"badge\" (decisions)}]. Empty uses the defaults: Home, Brand kit, Shop, Orders, Inbox, Your team, Settings.",
                 OptionType.STRING, null, "")
         );
     }

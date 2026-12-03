@@ -1,7 +1,10 @@
 // Brand kit: the client's whole library in one place. Deliverables, stored designs and print
 // resources arrive merged from GET /api/client/library (os/fulfilment). Cards open an asset
 // drawer through ctx.panel; "Use it on…" mounts the template gallery (dashboardCatalog) in the
-// drawer, and a picked template opens resourceStudio if that module exists.
+// drawer, and a picked template opens resourceStudio in the host drawer if that module exists.
+// The Brand kit page sets config.designStatusOnly (products read Draft / Ready, shipping stages
+// live on Orders, with "Track orders" and "Make something new" links), showPrintTab=false and
+// showAllProducts=false; every default keeps the full library view.
 import { getJson } from '../client-data.js';
 import { renderLoading, renderEmpty, renderError } from '../states.js';
 import { identityTiles, openLogoFamily, hasLogoFamily } from './identity.js';
@@ -16,6 +19,14 @@ const FILTERS = [
   { key: 'artwork', label: 'Product artwork' },
 ];
 /** Artwork the client made for a product (an asset designed for a template), not the identity itself. */
+/** A product (made for a template), as opposed to a brand asset such as the logo or the book. */
+const isProduct = e => e.group === 'print' || (e.source === 'asset' && !!e.templateId);
+/** The stage a card shows: with designStatusOnly a product is Draft or Ready, a brand asset has none. */
+const stageOf = (state, e) => {
+  if (!state.designStatusOnly) return e.stage;
+  if (!isProduct(e)) return 'Design';
+  return e.stage === 'Design' || e.stage === 'Draft' ? 'Draft' : 'Ready';
+};
 const isArtwork = e => e.source === 'asset' && !!e.templateId;
 const REFRESH_TOPICS = ['asset.derived', 'resource.updated', 'order.placed'];
 const POLL_MS = 10000;
@@ -666,14 +677,23 @@ async function usedOnProducts(state, sec, item) {
 
 /** Mounts resourceStudio in `into`, or says it is coming soon when that module is not shipped. */
 async function launchStudio(state, into, config) {
+  const { ctx } = state;
+  // One product drawer everywhere: the studio opens in the host drawer as four steps.
+  if (ctx.panel && ctx.mountWidget) {
+    ctx.panel.open({
+      title: 'Make it yours',
+      mount(body) { ctx.mountWidget('resourceStudio', body, { ...config, title: '', stepper: true }); },
+    });
+    return;
+  }
   into.innerHTML = '';
   into.appendChild(el('p', 'dass-muted', 'Opening the studio…'));
   const stage = el('div', 'dass-studio-body');
   try {
-    if (!state.ctx.mountWidget) throw new Error('no mountWidget');
+    if (!ctx.mountWidget) throw new Error('no mountWidget');
     into.innerHTML = '';
     into.appendChild(stage);
-    await state.ctx.mountWidget('resourceStudio', stage, config);
+    await ctx.mountWidget('resourceStudio', stage, config);
   } catch (err) {
     into.innerHTML = '';
     const msg = el('p', 'dass-soon');
@@ -688,14 +708,16 @@ async function launchStudio(state, into, config) {
 function buildCard(state, entry) {
   const card = el('button', 'dass-card');
   card.type = 'button';
-  card.setAttribute('aria-label', `${entry.label}, ${entry.stage}${entry.locked ? ', locked' : ''}`);
+  const shownStage = stageOf(state, entry);
+  const showPill = !state.designStatusOnly || isProduct(entry);
+  card.setAttribute('aria-label', `${entry.label}${showPill ? ', ' + shownStage : ''}${entry.locked ? ', locked' : ''}`);
   const thumb = el('div', 'dass-thumb');
   paintPreview(thumb, entry, state.simulate);
   card.appendChild(thumb);
   const body = el('div', 'dass-card-body');
   body.appendChild(el('div', 'dass-card-label', entry.label));
   const row = el('div', 'dass-card-row');
-  row.appendChild(el('span', 'dass-pill dass-stage-' + slug(entry.stage), entry.locked ? 'Locked' : entry.stage));
+  if (showPill || entry.locked) row.appendChild(el('span', 'dass-pill dass-stage-' + slug(shownStage), entry.locked ? 'Locked' : shownStage));
   if (state.showPrices && entry.fromPrice) row.appendChild(el('span', 'dass-price', `from ${money(entry.fromPrice)}`));
   body.appendChild(row);
   const when = updatedLabel(entry.updatedAt);
@@ -1317,11 +1339,11 @@ function renderView(state) {
   const { root } = state;
   const scoped = visible(state);
   const counts = {};
-  scoped.forEach(e => { counts[e.stage] = (counts[e.stage] || 0) + 1; });
+  scoped.forEach(e => { const k = stageOf(state, e); counts[k] = (counts[k] || 0) + 1; });
 
   // Stage chips only help when the items are in more than one stage; the Designs / Print
   // switch only when the library holds both. One filter row, never two saying the same thing.
-  const stages = STAGES.filter(s => counts[s]);
+  const stages = (state.designStatusOnly ? ['Draft', 'Ready'] : STAGES).filter(s => counts[s]);
   if (state.stage && !counts[state.stage]) state.stage = null;
   const chips = root.querySelector('.dass-chips');
   chips.innerHTML = '';
@@ -1341,6 +1363,8 @@ function renderView(state) {
   const filters = root.querySelector('.dass-filters');
   const hasArtwork = state.data.entries.some(isArtwork);
   filters.hidden = !(groups.has('design') && groups.has('print')) && !hasArtwork;
+  const printBtn = filters.querySelector('.dass-filter[data-key="print"]');
+  if (printBtn) printBtn.hidden = !state.showPrintTab;
   const artworkBtn = filters.querySelector('.dass-filter[data-key="artwork"]');
   if (artworkBtn) artworkBtn.hidden = !hasArtwork;
   if ((filters.hidden || (state.filter === 'artwork' && !hasArtwork)) && state.filter !== 'all') { state.filter = 'all'; renderView(state); return; }
@@ -1348,7 +1372,7 @@ function renderView(state) {
 
   const grid = root.querySelector('.dass-grid');
   grid.innerHTML = '';
-  const shown = scoped.filter(e => !state.stage || e.stage === state.stage);
+  const shown = scoped.filter(e => !state.stage || stageOf(state, e) === state.stage);
   state.shown = shown;
   shown.forEach(e => grid.appendChild(buildCard(state, e)));
   // Colours, type and voice sit with the designs: after the logo and the book, before print.
@@ -1419,7 +1443,8 @@ async function load(state, fromPoll) {
 export async function mount(container, widget, ctx) {
   ctx = ctx || {};
   const cfg = (widget && widget.config) || {};
-  const defaultFilter = FILTERS.some(f => f.key === cfg.defaultFilter) ? cfg.defaultFilter : 'all';
+  const defaultFilter = FILTERS.some(f => f.key === cfg.defaultFilter) && cfg.defaultFilter !== 'print' ? cfg.defaultFilter
+    : (cfg.defaultFilter === 'print' && cfg.showPrintTab !== false && cfg.showPrintTab !== 'false' ? 'print' : 'all');
   const state = {
     ctx, simulate: !!ctx.simulate, root: container, data: null, showAll: false,
     filter: defaultFilter, stage: null, cleanups: [], drawerCleanups: [], pollTimer: null,
@@ -1428,6 +1453,10 @@ export async function mount(container, widget, ctx) {
     supportEmail: typeof cfg.supportEmail === 'string' ? cfg.supportEmail.trim() : '',
     supportUrl: typeof cfg.supportUrl === 'string' ? cfg.supportUrl.trim() : '',
     showAllProducts: cfg.showAllProducts !== false && cfg.showAllProducts !== 'false',
+    showPrintTab: cfg.showPrintTab !== false && cfg.showPrintTab !== 'false',
+    designStatusOnly: cfg.designStatusOnly === true || cfg.designStatusOnly === 'true',
+    ordersUrl: typeof cfg.ordersUrl === 'string' && cfg.ordersUrl.trim().startsWith('/') ? cfg.ordersUrl.trim() : '/live/orders',
+    shopUrl: typeof cfg.shopUrl === 'string' && cfg.shopUrl.trim().startsWith('/') ? cfg.shopUrl.trim() : '/live/shop',
     mode: 'ready', products: null,
   };
 
@@ -1469,6 +1498,15 @@ export async function mount(container, widget, ctx) {
     bar.append(modes);
   }
   container.appendChild(bar);
+  if (state.designStatusOnly) {
+    const links = el('p', 'dass-links');
+    const a1 = el('a', 'dass-link', 'Track orders');
+    a1.href = state.ordersUrl;
+    const a2 = el('a', 'dass-link', 'Make something new');
+    a2.href = state.shopUrl;
+    links.append(a1, a2);
+    container.appendChild(links);
+  }
 
   const chips = el('div', 'dass-chips');
   chips.setAttribute('role', 'group');

@@ -4,6 +4,9 @@
 // dashboardCatalog), or into the asset drawer through ctx.mountWidget. Backed by
 // /api/client/resources; the shipping step mounts the shippingAddresses widget (selectable) and
 // listens for bus `address.picked`. Emits bus `resource.updated` and `order.placed`.
+// With config.stepper (the host drawers set it) the same sections read as four steps:
+// 1 Pick (the product), 2 Preview (the proof), 3 Options, 4 Order (price, approval, address, order),
+// with a sticky footer holding the price and the one primary action. Logic and endpoints are the same.
 // The price shown is one figure (shipping and tax included); no partner is ever named.
 // Simulate mode (admin preview) makes a fake resource, quote and order and sends nothing.
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
@@ -40,15 +43,21 @@ export async function mount(container, widget, ctx) {
   const simulate = !!ctx.simulate;
   const title = typeof cfg.title === 'string' ? cfg.title : 'Print this design';
   const ordersUrl = typeof cfg.ordersUrl === 'string' && cfg.ordersUrl ? cfg.ordersUrl : '/live/orders';
+  const stepper = cfg.stepper === true || cfg.stepper === 'true';
   const listen = cfg.listenForPick === true || cfg.listenForPick === 'true';
 
   container.classList.add('rs-panel');
+  if (stepper) container.classList.add('rs-stepper');
   container.innerHTML = '';
   if (title) container.appendChild(el('div', 'rs-label', title));
   const body = el('div', 'rs-body');
   container.appendChild(body);
 
-  const st = { res: null, quote: null, addressId: null, country: null, proofUrl: null, orderKey: null, busy: false };
+  const st = { res: null, quote: null, addressId: null, country: null, proofUrl: null, orderKey: null, busy: false,
+    orderBtn: null, done: false, proofState: null };
+  const STEPS = ['Pick', 'Preview', 'Options', 'Order'];
+  let step = 1;
+  let foot = null, footPrice = null, footBack = null, footNext = null, panes = [], stepBtns = [];
   let gen = 0; // bumps on every restart so stale async work is ignored
 
   async function api(path, init) {
@@ -68,7 +77,9 @@ export async function mount(container, widget, ctx) {
   async function start(assetId, templateId, resourceId) {
     const my = ++gen;
     if (st.proofUrl) { URL.revokeObjectURL(st.proofUrl); }
-    Object.assign(st, { res: null, quote: null, addressId: null, country: null, proofUrl: null, orderKey: null, busy: false });
+    Object.assign(st, { res: null, quote: null, addressId: null, country: null, proofUrl: null, orderKey: null, busy: false,
+      orderBtn: null, done: false, proofState: null });
+    step = 1;
     body.innerHTML = '';
     body.appendChild(el('p', 'rs-note', 'Setting things up…'));
     try {
@@ -96,27 +107,102 @@ export async function mount(container, widget, ctx) {
   let optsHost, proofHost, priceHost, approveHost, shipHost, orderHost;
   function build() {
     body.innerHTML = '';
-    body.appendChild(el('h3', 'rs-name', st.res.templateName));
-    const sections = [
-      ['1. Choose your options', optsHost = el('div', 'rs-step')],
-      ['2. Check the proof', proofHost = el('div', 'rs-step')],
-      ['3. Price', priceHost = el('div', 'rs-step')],
-      ['4. Approve', approveHost = el('div', 'rs-step')],
-      ['5. Where should it go?', shipHost = el('div', 'rs-step')],
-      ['6. Order', orderHost = el('div', 'rs-step')],
-    ];
-    sections.forEach(([h, host]) => {
+    foot = null; panes = []; stepBtns = [];
+    const hosts = {
+      opts: optsHost = el('div', 'rs-step'), proof: proofHost = el('div', 'rs-step'), price: priceHost = el('div', 'rs-step'),
+      approve: approveHost = el('div', 'rs-step'), ship: shipHost = el('div', 'rs-step'), order: orderHost = el('div', 'rs-step'),
+    };
+    const section = (h, host) => {
       const sec = el('section', 'rs-section');
-      sec.appendChild(el('h4', 'rs-heading', h));
+      if (h) sec.appendChild(el('h4', 'rs-heading', h));
       sec.appendChild(host);
-      body.appendChild(sec);
-    });
+      return sec;
+    };
+    if (stepper) {
+      const nav = el('ol', 'rs-steps');
+      nav.setAttribute('aria-label', 'Steps');
+      STEPS.forEach((label, i) => {
+        const li = el('li', 'rs-steps-item');
+        const b = el('button', 'rs-steps-btn');
+        b.type = 'button';
+        b.appendChild(el('span', 'rs-steps-num', String(i + 1)));
+        b.appendChild(el('span', 'rs-steps-label', label));
+        b.addEventListener('click', () => gotoStep(i));
+        li.appendChild(b);
+        nav.appendChild(li);
+        stepBtns.push(b);
+      });
+      const pick = el('div', 'rs-pane');
+      pick.appendChild(el('h3', 'rs-name', st.res.templateName));
+      pick.appendChild(el('p', 'rs-note', 'This is the product you are making. Next we show it in your brand.'));
+      const prev = el('div', 'rs-pane');
+      prev.appendChild(el('h3', 'rs-name', st.res.templateName));
+      prev.appendChild(section('', hosts.proof));
+      const opt = el('div', 'rs-pane');
+      opt.appendChild(section('', hosts.opts));
+      const ord = el('div', 'rs-pane');
+      ord.append(section('Price', hosts.price), section('Approve', hosts.approve),
+        section('Where should it go?', hosts.ship), section('', hosts.order));
+      panes = [pick, prev, opt, ord];
+      foot = el('div', 'rs-foot');
+      footBack = el('button', 'rs-btn', 'Back');
+      footBack.type = 'button';
+      footBack.addEventListener('click', () => gotoStep(step - 1));
+      footPrice = el('div', 'rs-foot-price');
+      footPrice.setAttribute('aria-live', 'polite');
+      footNext = el('button', 'rs-btn rs-btn-primary', 'Next');
+      footNext.type = 'button';
+      footNext.addEventListener('click', onFootNext);
+      foot.append(footBack, footPrice, footNext);
+      body.append(nav, ...panes, foot);
+      gotoStep(step);
+    } else {
+      body.appendChild(el('h3', 'rs-name', st.res.templateName));
+      [['1. Choose your options', hosts.opts], ['2. Check the proof', hosts.proof], ['3. Price', hosts.price],
+        ['4. Approve', hosts.approve], ['5. Where should it go?', hosts.ship], ['6. Order', hosts.order]]
+        .forEach(([h, host]) => body.appendChild(section(h, host)));
+    }
     renderOptions();
     renderProof(null);
     renderPrice();
     renderApprove();
     renderShipping();
     renderOrder();
+  }
+
+  // ── stepper (drawer) ───────────────────────────────────────────────────────
+  function gotoStep(i) {
+    step = Math.max(0, Math.min(STEPS.length - 1, i));
+    panes.forEach((p, n) => { p.hidden = n !== step; });
+    stepBtns.forEach((b, n) => {
+      if (n === step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+      b.classList.toggle('rs-steps-done', n < step);
+    });
+    const scroller = body.closest('.gw-panel-body');
+    if (scroller && scroller.scrollTo) scroller.scrollTo(0, 0);
+    refreshFoot();
+  }
+
+  function onFootNext() {
+    if (step < STEPS.length - 1) { gotoStep(step + 1); return; }
+    if (st.done) { window.location.href = ordersUrl; return; }
+    if (st.orderBtn && !st.orderBtn.disabled) st.orderBtn.click();
+  }
+
+  /** Keeps the sticky footer in step with the price and the inline order button. */
+  function refreshFoot() {
+    if (!stepper || !foot) return;
+    footBack.hidden = step === 0;
+    footPrice.textContent = st.quote ? money(dueOf(st.quote), st.quote.currency) : '';
+    footNext.disabled = false;
+    if (step < STEPS.length - 1) {
+      footNext.textContent = `Next: ${STEPS[step + 1]}`;
+    } else if (st.done) {
+      footNext.textContent = 'See my orders';
+    } else {
+      footNext.textContent = st.orderBtn ? st.orderBtn.textContent : 'Order';
+      footNext.disabled = !st.orderBtn || st.orderBtn.disabled;
+    }
   }
 
   // ── 1. options ─────────────────────────────────────────────────────────────
@@ -173,6 +259,7 @@ export async function mount(container, widget, ctx) {
         st.orderKey = null;
         emitUpdated();
         renderPrice(); renderApprove(); renderOrder();
+        if (stepper) gotoStep(1);
         await refreshProof();
       } catch (e) { err.textContent = e.message; }
       go.disabled = false;
@@ -187,6 +274,8 @@ export async function mount(container, widget, ctx) {
   // ── 2. proof ───────────────────────────────────────────────────────────────
   function renderProof(state, message) {
     proofHost.innerHTML = '';
+    st.proofState = state;
+    refreshFoot();
     if (state === 'loading') { proofHost.appendChild(el('p', 'rs-note', 'Making your proof…')); return; }
     if (state === 'error') {
       const p = el('p', 'rs-error', message);
@@ -284,6 +373,7 @@ export async function mount(container, widget, ctx) {
 
   function renderPrice(error) {
     priceHost.innerHTML = '';
+    refreshFoot();
     if (error) {
       const p = el('p', 'rs-error', error);
       p.setAttribute('role', 'alert');
@@ -356,7 +446,10 @@ export async function mount(container, widget, ctx) {
   // ── 6. order ───────────────────────────────────────────────────────────────
   function renderOrder(done) {
     orderHost.innerHTML = '';
+    st.orderBtn = null;
+    st.done = !!done;
     if (done) {
+      refreshFoot();
       const p = el('p', 'rs-success', done);
       p.setAttribute('role', 'status');
       orderHost.appendChild(p);
@@ -376,9 +469,11 @@ export async function mount(container, widget, ctx) {
       : dueOf(st.quote) > 0 ? `Order for ${money(dueOf(st.quote), st.quote.currency)}` : 'Order with print credit');
     btn.type = 'button';
     btn.disabled = missing.length > 0;
+    if (stepper) { btn.hidden = true; st.orderBtn = btn; }
     if (missing.length) orderHost.appendChild(el('p', 'rs-note', 'Still needed: ' + missing.join(', ') + '.'));
     btn.addEventListener('click', async () => {
       btn.disabled = true;
+      refreshFoot();
       err.textContent = '';
       try {
         if (!simulate && st.quote.expiresAt && new Date(st.quote.expiresAt).getTime() < Date.now()) {
@@ -401,9 +496,11 @@ export async function mount(container, widget, ctx) {
       } catch (e) {
         err.textContent = e.message;
         btn.disabled = false;
+        refreshFoot();
       }
     });
     orderHost.append(err, btn);
+    refreshFoot();
   }
 
   // ── open ───────────────────────────────────────────────────────────────────

@@ -127,6 +127,13 @@ export async function mount(container, widget, ctx) {
   const showIdeas = !(cfg.showIdeas === false || cfg.showIdeas === 'false');
   const catalogueUrl = typeof cfg.catalogueUrl === 'string' ? cfg.catalogueUrl.trim() : '';
   const ordersUrl = typeof cfg.ordersUrl === 'string' && cfg.ordersUrl ? cfg.ordersUrl : '/live/orders';
+  // limit: show only the newest N on the shelf, with a link to the full list (seeAllUrl).
+  const limit = Math.max(0, parseInt(cfg.limit, 10) || 0);
+  const seeAllUrl = typeof cfg.seeAllUrl === 'string' && cfg.seeAllUrl.trim().startsWith('/') ? cfg.seeAllUrl.trim() : '';
+  const seeAllLabel = (typeof cfg.seeAllLabel === 'string' && cfg.seeAllLabel.trim()) || 'See all in Brand kit';
+  // hidden: draw nothing; the widget only answers 'product.create' / 'product.open' for other widgets
+  // on the page (the Shop page), so "Make it mine" opens the creation drawer there.
+  const hostOnly = cfg.hostOnly === true || cfg.hostOnly === 'true';
   const images = imageCache();
   const st = {
     filter: FILTERS.some(f => f.key === cfg.defaultFilter) ? cfg.defaultFilter : 'all',
@@ -150,6 +157,7 @@ export async function mount(container, widget, ctx) {
   const brandNote = el('div', 'mp-notice mp-brand-changed');
   brandNote.hidden = true;
   container.append(head, live, brandNote, shelf, footer, ideasBox);
+  if (hostOnly) container.hidden = true;
 
   if (ctx.bus) {
     const probe = { available: false };
@@ -180,7 +188,7 @@ export async function mount(container, widget, ctx) {
     const [products, ideas, allowance] = await Promise.all([
       fetch('/api/client/products' + (st.showRetired ? '?all=true' : ''), { headers: HEADERS })
         .then(r => (r.ok ? r.json() : Promise.reject(r))).catch(() => null),
-      showIdeas ? getJson('/api/client/products/ideas', []) : Promise.resolve([]),
+      showIdeas && !hostOnly ? getJson('/api/client/products/ideas', []) : Promise.resolve([]),
       getJson('/api/client/resources/allowance', null),
     ]);
     st.loaded = true;
@@ -207,11 +215,17 @@ export async function mount(container, widget, ctx) {
     }
     renderBrandNote();
     const f = FILTERS.find(x => x.key === st.filter);
-    const shown = st.products.filter(f.test);
+    const matching = st.products.filter(f.test);
+    const shown = limit ? matching.slice(0, limit) : matching;
     shown.forEach(p => shelf.appendChild(card(p)));
     if (st.filter === 'all') shelf.appendChild(addCard());
     else if (!shown.length) shelf.appendChild(el('p', 'mp-muted mp-empty', `No ${f.label.toLowerCase()} products yet.`));
-    if (!simulate) {
+    if (seeAllUrl && st.products.length) {
+      const a = el('a', 'mp-link mp-see-all', seeAllLabel);
+      a.href = seeAllUrl;
+      footer.appendChild(a);
+    }
+    if (!simulate && !limit) {
       const t = button(st.showRetired ? 'Hide retired products' : 'Show retired products', 'mp-link', () => {
         st.showRetired = !st.showRetired;
         load();
@@ -325,6 +339,7 @@ export async function mount(container, widget, ctx) {
 
   function renderChips() {
     chips.innerHTML = '';
+    if (limit) { chips.hidden = true; return; }
     FILTERS.forEach(f => {
       const n = st.products.filter(f.test).length;
       const b = button(`${f.label} ${n}`, 'mp-chip', () => { st.filter = f.key; render(); });
@@ -869,8 +884,7 @@ export async function mount(container, widget, ctx) {
       if (studio || !ctx.mountWidget) return;
       studio = true;
       orderBtn.hidden = true;
-      ctx.mountWidget('resourceStudio', orderHost, { resourceId: p.id, title: '', ordersUrl });
-      orderHost.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      ctx.mountWidget('resourceStudio', orderHost, { resourceId: p.id, title: '', ordersUrl, stepper: true });
     });
     orderBtn.hidden = p.status === 'RETIRED' || !ctx.mountWidget;
     actions.appendChild(orderBtn);

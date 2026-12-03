@@ -43,6 +43,9 @@ public class ResourceStudioWidget implements WidgetDescriptor {
             new WidgetConfigOption("listenForPick", "Open when a template is picked on the page (bus template.picked)",
                 OptionType.BOOLEAN, List.of(), "false"),
             new WidgetConfigOption("ordersUrl", "Where 'See my orders' goes after an order", OptionType.STRING,
-                List.of(), "/live/orders"));
+                List.of(), "/live/orders"),
+            new WidgetConfigOption("stepper",
+                "Show the flow as four steps (Pick, Preview, Options, Order) with a sticky price and action bar; set by drawers",
+                OptionType.BOOLEAN, List.of(), "false"));
     }
 }

@@ -1,8 +1,11 @@
 // Template gallery: the active print templates (GET /api/client/templates) grouped by category,
 // filtered by sector. Opened for one asset (config.assetId or ctx.assetId) each card becomes a
 // "Use it on…" choice: it emits `template.picked` on ctx.bus and, unless config.launch is
-// 'event' (a host such as the Brand kit drawer opens the studio itself), mounts resourceStudio
-// inline, or says it is coming soon when that module is not shipped.
+// 'event' (a host such as the Brand kit drawer opens the studio itself), opens resourceStudio in
+// the host drawer (ctx.panel; inline below the list only when the host has no drawer), or says it
+// is coming soon when that module is not shipped.
+// config.suggested adds a "Suggested for you" row on top (the client's free-in-kit items first, then
+// the logo-on-product ideas from /api/client/products/ideas); config.categoryFilter adds category chips.
 // Without an asset, each printable card offers "Make it mine" and, when the client already has
 // one, "Open yours". Both ask the page first over the bus ('product.create' {templateId, name},
 // 'product.open' {id}; the myProducts widget answers and sets handled), else go to
@@ -60,6 +63,14 @@ function sampleTemplates() {
 }
 
 async function launch(ctx, into, config) {
+  const studioConfig = { ...config, title: '' };
+  if (ctx.panel && ctx.mountWidget) {
+    ctx.panel.open({
+      title: 'Make it yours',
+      mount(body) { ctx.mountWidget('resourceStudio', body, { ...studioConfig, stepper: true }); },
+    });
+    return;
+  }
   into.innerHTML = '';
   const stage = el('div', 'dcat-studio-body');
   try {
@@ -80,8 +91,10 @@ export async function mount(container, widget, ctx) {
   const assetId = (typeof cfg.assetId === 'string' && cfg.assetId) || ctx.assetId || '';
   const simulate = !!ctx.simulate;
   const heading = typeof cfg.title === 'string' ? cfg.title : 'Print & merch';
-  const state = { sector: typeof cfg.sector === 'string' ? cfg.sector : '', templates: [], owned: new Map(), shelf: false };
+  const state = { sector: typeof cfg.sector === 'string' ? cfg.sector : '', templates: [], owned: new Map(), shelf: false, category: '', suggestions: [] };
   const startNote = typeof cfg.instructions === 'string' ? cfg.instructions.trim().slice(0, 500) : '';
+  const showSuggested = cfg.suggested === true || cfg.suggested === 'true';
+  const categoryFilter = cfg.categoryFilter === true || cfg.categoryFilter === 'true';
   const productsUrl = typeof cfg.myProductsUrl === 'string' && cfg.myProductsUrl.trim().startsWith('/') ? cfg.myProductsUrl.trim() : '';
 
   container.classList.add('dcat-panel');
@@ -96,14 +109,22 @@ export async function mount(container, widget, ctx) {
   select.setAttribute('aria-label', 'Filter by sector');
   sectorLabel.appendChild(select);
   bar.appendChild(sectorLabel);
+  const cats = el('div', 'dcat-cats');
+  cats.setAttribute('role', 'group');
+  cats.setAttribute('aria-label', 'Category');
+  cats.hidden = true;
+  const sugg = el('section', 'dcat-suggested');
+  sugg.hidden = true;
   const list = el('div', 'dcat-list');
   const status = el('div', 'dcat-status', 'Loading…');
   const studio = el('div', 'dcat-studio');
-  container.append(bar, status, list, studio);
+  container.append(sugg, bar, cats, status, list, studio);
 
   function render() {
     list.innerHTML = '';
-    const shown = state.templates.filter(t => !state.sector || !t.sectorTags.length || t.sectorTags.includes(state.sector));
+    renderCats();
+    const shown = state.templates.filter(t => (!state.sector || !t.sectorTags.length || t.sectorTags.includes(state.sector))
+      && (!state.category || t.category === state.category));
     status.hidden = shown.length > 0;
     if (!shown.length) status.textContent = state.templates.length ? 'No templates for that sector yet.' : 'No templates are available yet.';
     const groups = new Map();
@@ -116,6 +137,90 @@ export async function mount(container, widget, ctx) {
       sec.appendChild(grid);
       list.appendChild(sec);
     });
+  }
+
+  function renderCats() {
+    const names = categoryFilter ? [...new Set(state.templates.map(t => t.category).filter(Boolean))] : [];
+    cats.hidden = names.length < 2;
+    cats.innerHTML = '';
+    if (cats.hidden) { state.category = ''; return; }
+    [['', 'All'], ...names.map(n => [n, titleCase(n)])].forEach(([key, label]) => {
+      const b = el('button', 'dcat-chip', label);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(state.category === key));
+      b.addEventListener('click', () => { state.category = key; render(); });
+      cats.appendChild(b);
+    });
+  }
+
+  // Ask the page first (a myProducts shelf answers on the bus), else go to the products page.
+  function makeIt(templateId, name) {
+    const p = { templateId, name, handled: false };
+    if (startNote) p.instructions = startNote;
+    if (ctx.bus) ctx.bus.emit('product.create', p);
+    if (!p.handled && productsUrl && !simulate) go(productsUrl, 'make', templateId);
+  }
+  function openMine(id) {
+    const p = { id, handled: false };
+    if (ctx.bus && !simulate) ctx.bus.emit('product.open', p);
+    if (!p.handled && productsUrl && !simulate) go(productsUrl, 'open', id);
+  }
+
+  function renderSuggested() {
+    sugg.innerHTML = '';
+    sugg.hidden = !showSuggested || assetId || !state.suggestions.length;
+    if (sugg.hidden) return;
+    sugg.appendChild(el('h3', 'dcat-group-title', 'Suggested for you'));
+    sugg.appendChild(el('p', 'dcat-hint', 'Your logo and colours on products you could make next.'));
+    const grid = el('div', 'dcat-grid');
+    state.suggestions.forEach(x => {
+      const c = el('div', 'dcat-card');
+      const thumb = el('div', 'dcat-thumb');
+      thumb.innerHTML = BOX_ICON;
+      if (x.imageUrl && !simulate) {
+        fetchBlobUrl(x.imageUrl).then(url => {
+          if (!url || !thumb.isConnected) return;
+          const img = document.createElement('img');
+          img.alt = `${x.name} with your logo`;
+          img.src = url;
+          thumb.innerHTML = '';
+          thumb.appendChild(img);
+        });
+      }
+      const info = el('div', 'dcat-info');
+      info.appendChild(el('div', 'dcat-name', x.name));
+      if (x.free) info.appendChild(el('div', 'dcat-free', `${x.free} free in your kit`));
+      c.append(thumb, info);
+      const row = el('div', 'dcat-actions');
+      const btn = el('button', 'dcat-btn', x.productId ? (x.free ? 'Claim' : 'Open') : 'Make it mine');
+      btn.type = 'button';
+      btn.setAttribute('aria-label', `${btn.textContent}: ${x.name}`);
+      btn.addEventListener('click', () => (x.productId ? openMine(x.productId) : makeIt(x.templateId, x.name)));
+      row.appendChild(btn);
+      c.appendChild(row);
+      grid.appendChild(c);
+    });
+    sugg.appendChild(grid);
+  }
+
+  // Free-in-kit items are the client's own INCLUDED products; ideas are products not made yet.
+  async function loadSuggested() {
+    if (!showSuggested || assetId) return;
+    if (simulate) {
+      state.suggestions = [
+        { productId: 'p-card', templateId: 'business-card', name: 'Business card', free: 250, imageUrl: null },
+        { templateId: 'mug', name: 'Mug', imageUrl: null },
+        { templateId: 'sticker', name: 'Round sticker', imageUrl: null },
+      ];
+      return;
+    }
+    const get = async url => { try { const r = await fetch(url, { headers: HEADERS }); return r.ok ? await r.json() : []; } catch (_) { return []; } };
+    const [products, ideas] = await Promise.all([get('/api/client/products'), get('/api/client/products/ideas')]);
+    const free = (Array.isArray(products) ? products : [])
+      .filter(p => p.status === 'INCLUDED' && p.freeQty > 0)
+      .map(p => ({ productId: p.id, templateId: p.templateId, name: p.name, free: p.freeQty, imageUrl: (p.photos && p.photos[0]) || p.previewUrl || null }));
+    const taken = new Set(free.map(f => f.templateId));
+    state.suggestions = [...free, ...(Array.isArray(ideas) ? ideas : []).filter(i => !taken.has(i.templateId))].slice(0, 8);
   }
 
   function card(t) {
@@ -165,22 +270,13 @@ export async function mount(container, widget, ctx) {
       const open = el('button', 'dcat-btn dcat-btn-quiet', 'Open yours');
       open.type = 'button';
       open.setAttribute('aria-label', `Open your ${mine.name || t.name}`);
-      open.addEventListener('click', () => {
-        const p = { id: mine.id, handled: false };
-        if (ctx.bus && !simulate) ctx.bus.emit('product.open', p);
-        if (!p.handled && productsUrl && !simulate) go(productsUrl, 'open', mine.id);
-      });
+      open.addEventListener('click', () => openMine(mine.id));
       row.appendChild(open);
     }
     const make = el('button', 'dcat-btn', mine ? 'Make another' : 'Make it mine');
     make.type = 'button';
     make.setAttribute('aria-label', `${mine ? 'Make another' : 'Make it mine'}: ${t.name}`);
-    make.addEventListener('click', () => {
-      const p = { templateId: t.id, name: t.name, handled: false };
-      if (startNote) p.instructions = startNote;
-      if (ctx.bus) ctx.bus.emit('product.create', p);
-      if (!p.handled && productsUrl && !simulate) go(productsUrl, 'make', t.id);
-    });
+    make.addEventListener('click', () => makeIt(t.id, t.name));
     row.appendChild(make);
     return row;
   }
@@ -236,10 +332,12 @@ export async function mount(container, widget, ctx) {
     probeShelf();
     if (state.shelf || productsUrl) await loadOwned();
     if (ctx.bus) {
-      ctx.bus.on('resource.updated', () => { if (!assetId) loadOwned().then(render); });
+      ctx.bus.on('resource.updated', () => { if (!assetId) loadOwned().then(() => { render(); loadSuggested().then(renderSuggested); }); });
       ctx.bus.on('product.ready', () => { if (!state.shelf) { state.shelf = true; loadOwned().then(render); } });
     }
   }
+  await loadSuggested();
   fillSectors();
+  renderSuggested();
   render();
 }

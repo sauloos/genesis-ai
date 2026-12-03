@@ -1,4 +1,5 @@
-"""Seeds the five APP_SHELL client pages: /live/home, /live/deliverables, /live/inbox, /live/team,
+"""Seeds the six APP_SHELL client pages: /live/home (what needs me now), /live/deliverables (shown as
+"Brand kit"; the slug stays so old links work), /live/shop (new), /live/inbox, /live/team,
 /live/settings, and makes /live/dashboard forward to /live/home.
 
 Every page uses layoutKey APP_SHELL. The shell is set once per flow (flow shell widgets, admin API
@@ -11,7 +12,10 @@ Usage:
   ADMIN_USER=... ADMIN_PASS=... GENESIS_API_KEY=... python3 deploy/seed-app-shell-flows.py https://www.genesisbrands.ai [--live]
 
 Dry run by default: prints the plan, writes nothing. Idempotent: an existing flow keeps its widgets;
-only the APP_SHELL layout, shell widgets and page widgets whose (slot, type) is missing are added, the
+only the APP_SHELL layout, shell widgets and page widgets whose (slot, type) is missing are added, a
+widget's `ensure` keys are merged over its current config (so a page changes without --replace), a missing
+flow such as /live/shop is created beside the others, the Brand kit page drops its old "Templates"
+gallery (Shop replaces it) and its page is renamed from Deliverables, the
 per-page header/nav copies an earlier version of this script created are removed (same slot and type as a
 shell widget), and the flow is finished (start page, live) when that was never done.
 
@@ -38,12 +42,23 @@ SHELL = [
 ]
 REDIRECT = ('main', 'redirect', 'Moved to Home', {'targetUrl': '/live/home'})
 FIELDS = ('slotKey', 'widgetType', 'label', 'config')
-MY_PRODUCTS_CFG = {'title': 'My products', 'catalogueUrl': '/live/deliverables', 'ordersUrl': '/live/orders'}
+# Home shelf: the newest four, "Add a product" goes to Shop, no ideas row (Shop's "Suggested for you").
+MY_PRODUCTS_CFG = {'title': 'Latest products', 'catalogueUrl': '/live/shop', 'ordersUrl': '/live/orders',
+                   'limit': '4', 'showIdeas': False, 'seeAllUrl': '/live/deliverables',
+                   'seeAllLabel': 'See all in Brand kit'}
+SNAPSHOT_CFG = {'compact': True, 'kitUrl': '/live/deliverables'}
+# Brand kit: brand assets plus the client's products with design status only; shipping lives on Orders.
+KIT_ASSETS_CFG = {'designStatusOnly': True, 'showPrintTab': False, 'showAllProducts': False,
+                  'ordersUrl': '/live/orders', 'shopUrl': '/live/shop'}
+# Shop: suggestions on top, category chips; a hidden shelf answers "Make it mine" with the creation drawer.
+SHOP_SHELF_CFG = {'hostOnly': True, 'ordersUrl': '/live/orders'}
+SHOP_CATALOG_CFG = {'title': '', 'suggested': True, 'categoryFilter': True, 'myProductsUrl': '/live/home'}
 # Config keys forced onto a widget that already exists (merged over its current config), by widget type.
-ENSURE = {
-    'myProducts': MY_PRODUCTS_CFG,
-    'dashboardCatalog': {'myProductsUrl': '/live/home'},
-}
+# A plan row may carry its own `ensure` (fifth item) instead, when one type sits on several pages.
+ENSURE = {}
+# Widgets removed from an existing page: (page slug) -> [(slot, type)]. Shop replaces the gallery.
+RETIRE = {'deliverables': [('main', 'dashboardCatalog')]}
+RENAME = {'deliverables': ('Deliverables', 'Brand kit')}
 
 
 def build_plan(dashboard_cfg=None):
@@ -59,13 +74,17 @@ def build_plan(dashboard_cfg=None):
                 'intro': 'Your directions are ready. Compare them, look inside, then choose the one '
                          'that feels like you. Everything we make next follows it.'}),
             ('main', 'nextSteps', 'Next steps', {}),
-            ('main', 'brandSnapshot', 'Your brand', {}),
-            # The shelf "Make it mine" / "Open yours" land on; the catalogue lives on /live/deliverables.
-            ('main', 'myProducts', 'My products', dict(MY_PRODUCTS_CFG)),
+            ('main', 'brandSnapshot', 'Your brand', dict(SNAPSHOT_CFG), dict(SNAPSHOT_CFG)),
+            # The shelf "Make it mine" / "Open yours" land on; the catalogue lives on /live/shop.
+            ('main', 'myProducts', 'Latest products', dict(MY_PRODUCTS_CFG), dict(MY_PRODUCTS_CFG)),
         ]),
-        ('deliverables', 'Deliverables', [
-            ('main', 'dashboardAssets', 'Brand kit', cfg.get('dashboardAssets', {})),
-            ('main', 'dashboardCatalog', 'Templates', cfg.get('dashboardCatalog', {})),
+        ('deliverables', 'Brand kit', [
+            ('main', 'dashboardAssets', 'Brand kit', {**cfg.get('dashboardAssets', {}), **KIT_ASSETS_CFG},
+             dict(KIT_ASSETS_CFG)),
+        ]),
+        ('shop', 'Shop', [
+            ('main', 'myProducts', 'Product shelf', dict(SHOP_SHELF_CFG), dict(SHOP_SHELF_CFG)),
+            ('main', 'dashboardCatalog', 'Shop', dict(SHOP_CATALOG_CFG), {'myProductsUrl': '/live/home'}),
         ]),
         ('inbox', 'Inbox', [
             ('main', 'agentInbox', 'Inbox', {}),
@@ -81,7 +100,7 @@ def build_plan(dashboard_cfg=None):
         ]),
     ]
     return [{'slug': s, 'name': n, 'widgets': [
-                 dict(zip(FIELDS, w), ensure=ENSURE.get(w[1], {})) for w in extra]}
+                 dict(zip(FIELDS, w[:4]), ensure=(w[4] if len(w) > 4 else ENSURE.get(w[1], {}))) for w in extra]}
             for s, n, extra in pages]
 
 
@@ -178,6 +197,16 @@ def main():
                 if (w['slotKey'], w['widgetType']) not in have_shell:
                     add_shell(existing['id'], w)
             added = False
+            for slot, wtype in RETIRE.get(p['slug'], []):
+                for cur in page_widgets:
+                    if (cur['slotKey'], cur['widgetType']) == (slot, wtype):
+                        do('DELETE', f"/api/admin/pages/{page['id']}/widgets/{cur['id']}")
+            old_name, new_name = RENAME.get(p['slug'], (None, None))
+            if old_name and page.get('name') == old_name:
+                do('PUT', f"/api/admin/pages/{page['id']}", {
+                    'name': new_name, 'requiresAuth': page.get('requiresAuth', True),
+                    'errorPage': page.get('errorPage', False), 'endPage': page.get('endPage', False),
+                    'bordered': page.get('bordered', False)})
             for w in p['widgets']:
                 if (w['slotKey'], w['widgetType']) not in have:
                     add_widget(page['id'], w)

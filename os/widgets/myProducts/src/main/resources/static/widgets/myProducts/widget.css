@@ -112,3 +112,4 @@
 .mp-review-row input { width: 18px; height: 18px; margin: 0; }
 .mp-thumb-small { aspect-ratio: 1 / 1; border-radius: 6px; }
 .mp-review-text { display: grid; gap: 2px; min-width: 0; }
+.mp-see-all { display: inline-flex; align-items: center; min-height: 44px; }

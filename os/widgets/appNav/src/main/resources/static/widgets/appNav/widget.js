@@ -4,7 +4,9 @@ import { getJson, bindBus } from '../client-data.js';
 
 const DEFAULT_ITEMS = [
   { label: 'Home', href: '/live/home', icon: 'home' },
-  { label: 'Deliverables', href: '/live/deliverables', icon: 'files' },
+  { label: 'Brand kit', href: '/live/deliverables', icon: 'files' },
+  { label: 'Shop', href: '/live/shop', icon: 'bag' },
+  { label: 'Orders', href: '/live/orders', icon: 'box' },
   { label: 'Inbox', href: '/live/inbox', icon: 'inbox', badge: 'decisions' },
   { label: 'Your team', href: '/live/team', icon: 'team' },
   { label: 'Settings', href: '/live/settings', icon: 'gear' },
@@ -16,6 +18,8 @@ const ICONS = {
   inbox: '<path d="M3 13l3-8h12l3 8"/><path d="M3 13v6h18v-6h-5l-1 2h-6l-1-2z"/>',
   team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14c2.6 0 4.5 1.8 4.5 4.5"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  box: '<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>',
   spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8z"/>',
 };
 

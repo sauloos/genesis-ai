@@ -1,5 +1,6 @@
 // Brand snapshot: the client's logo, tagline, colours and fonts at a glance, each value with a
-// copy button. Reads GET /api/client/brand-snapshot (this module's own controller).
+// copy button. config.compact turns it into one row (name, colour swatches, a link to the Brand kit
+// at config.kitUrl) for pages such as Home that only need a glance. Reads GET /api/client/brand-snapshot (this module's own controller).
 import { getJson } from '../client-data.js';
 import { renderLoading, renderEmpty, renderError } from '../states.js';
 
@@ -43,9 +44,12 @@ export async function mount(container, widget, ctx) {
   const cfg = (widget && widget.config) || {};
   const showFonts = cfg.showFonts !== false && cfg.showFonts !== 'false';
   const showCopy = cfg.showCopy !== false && cfg.showCopy !== 'false';
+  const compact = cfg.compact === true || cfg.compact === 'true';
+  const kitUrl = typeof cfg.kitUrl === 'string' && cfg.kitUrl.trim().startsWith('/') ? cfg.kitUrl.trim() : '';
   const heading = (typeof cfg.heading === 'string' && cfg.heading.trim()) || 'Your brand';
 
   container.classList.add('bsnap-panel');
+  if (compact) container.classList.add('bsnap-compact');
   container.innerHTML = '';
   const head = el('div', 'bsnap-head');
   head.appendChild(el('h2', 'bsnap-heading', heading));
@@ -112,6 +116,29 @@ export async function mount(container, widget, ctx) {
     return r;
   }
 
+  function renderCompact(brand) {
+    const r = el('div', 'bsnap-compact-row');
+    r.appendChild(el('span', 'bsnap-compact-name', brand.name || ''));
+    const palette = (brand.palette || []).filter(s => s && HEX.test(s.hex || '')).slice(0, 6);
+    if (palette.length) {
+      const list = el('ul', 'bsnap-compact-swatches');
+      list.setAttribute('aria-label', 'Brand colours');
+      palette.forEach(s => {
+        const li = el('li', 'bsnap-compact-chip');
+        li.style.background = s.hex; // client data, not widget CSS
+        li.title = `${s.name || s.role || 'Colour'} ${s.hex.toUpperCase()}`;
+        list.appendChild(li);
+      });
+      r.appendChild(list);
+    }
+    if (kitUrl) {
+      const a = el('a', 'bsnap-compact-link', 'Brand kit');
+      a.href = kitUrl;
+      r.appendChild(a);
+    }
+    body.appendChild(r);
+  }
+
   function render(brand) {
     body.innerHTML = '';
     if (!brand || (!brand.name && !brand.tagline && !(brand.palette || []).length)) {
@@ -119,6 +146,7 @@ export async function mount(container, widget, ctx) {
       return;
     }
 
+    if (compact) { renderCompact(brand); return; }
     const top = el('div', 'bsnap-top');
     const logo = el('div', 'bsnap-logo');
     if (brand.logoUrl) {

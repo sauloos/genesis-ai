@@ -46,7 +46,9 @@ function setTitle(ctx, clientName) {
 // ---- Command palette (Cmd/Ctrl+K) ----
 const DEFAULT_PLACES = [
   { label: 'Home', href: '/live/home' },
-  { label: 'Deliverables', href: '/live/deliverables' },
+  { label: 'Brand kit', href: '/live/deliverables' },
+  { label: 'Shop', href: '/live/shop' },
+  { label: 'Orders', href: '/live/orders' },
   { label: 'Inbox', href: '/live/inbox' },
   { label: 'Your team', href: '/live/team' },
   { label: 'Settings', href: '/live/settings' },
@@ -54,7 +56,7 @@ const DEFAULT_PLACES = [
 const MAX_PER_GROUP = 8;
 let paletteSeq = 0;
 
-// Places come from the links appNav rendered on this page, else the five default app pages.
+// Places come from the links appNav rendered on this page, else the default app pages.
 function placesFromPage() {
   const seen = new Set();
   const out = [];

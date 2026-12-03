@@ -33,3 +33,23 @@
 .rs-check { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; cursor: pointer; }
 .rs-check input { width: 20px; height: 20px; margin: 0; flex: none; }
 .rs-ship { min-width: 0; }
+
+/* Stepper (drawer) mode: four steps and a sticky footer with the price and the primary action. */
+.rs-steps { display: flex; gap: 4px; margin: 0 0 16px; padding: 0; list-style: none; }
+.rs-steps-item { flex: 1; min-width: 0; }
+.rs-steps-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; padding: 6px 4px;
+  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--theme-text-muted); background: none;
+  border: none; border-bottom: 2px solid var(--theme-card-border); }
+.rs-steps-btn:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
+.rs-steps-btn[aria-current="step"] { color: var(--theme-text-primary); border-bottom-color: var(--theme-text-primary); }
+.rs-steps-done { color: var(--theme-text-primary); }
+.rs-steps-num { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex: none; font-size: 11px;
+  border-radius: 50%; border: 1px solid currentColor; }
+.rs-steps-btn[aria-current="step"] .rs-steps-num { color: var(--theme-body-bg); background: var(--theme-text-primary); border-color: var(--theme-text-primary); }
+.rs-pane[hidden] { display: none; }
+.rs-stepper .rs-section:first-child { border-top: none; padding-top: 0; }
+.rs-foot { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 12px; margin: 16px -20px -20px; padding: 12px 20px;
+  background: var(--theme-card-bg); border-top: 1px solid var(--theme-card-border); }
+.rs-foot .rs-btn { margin-top: 0; min-width: 44px; }
+.rs-foot-price { flex: 1; min-width: 0; font-size: 18px; font-weight: 700; text-align: right; }
+@media (max-width: 639px) { .rs-foot { margin: 16px -16px -16px; padding: 12px 16px; } .rs-steps-label { font-size: 11px; } }
