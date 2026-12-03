@@ -586,7 +586,9 @@ export async function mount(container, widget, ctx) {
     if (s.photos && s.photos.length) body.appendChild(gallery(s.photos, s.name).wrap);
     const pick = el('div', 'mp-picked');
     pick.append(el('span', 'mp-card-name', s.name), el('span', 'mp-card-sub', [cap(s.category), s.size].filter(Boolean).join(' · ')));
-    const other = button('Choose another', 'mp-link', () => { if (ctx.panel) ctx.panel.close(); openCatalogue(flow.logo); });
+    // openCatalogue's panel.open() takes the drawer over; an explicit close first would let its late
+    // popstate close the catalogue.
+    const other = button('Choose another', 'mp-link', () => openCatalogue(flow.logo));
     pick.appendChild(other);
     body.appendChild(pick);
     if (flow.logo) body.appendChild(logoPin(flow));

@@ -155,7 +155,7 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
         PageGeometry g = PageGeometry.of(spec, proof);
         LayoutFamily family = LayoutFamily.parse(spec.layout());
         if (family == null) {
-            family = kinds.find(template.getAssetKind()).map(AssetKindCatalog.AssetKind::family).orElse(LayoutFamily.POSTER);
+            family = kinds.familyFor(template.getAssetKind(), template.getProducedBy());
         }
         String label = template.getName() != null ? template.getName() : String.valueOf(template.getAssetKind());
         BrandTokens brand = BrandTokens.fromMap(brandTokens);

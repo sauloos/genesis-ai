@@ -198,7 +198,7 @@ public class AssetGenerationService {
         List<String> warnings = new ArrayList<>();
         PrintSpec spec = PrintSpec.parse(template.getPrintSpecJson(), mapper);
         LayoutFamily family = Optional.ofNullable(LayoutFamily.parse(spec.layout()))
-            .orElse(kindInfo.map(AssetKindCatalog.AssetKind::family).orElse(LayoutFamily.POSTER));
+            .orElse(kinds.familyFor(template.getAssetKind(), template.getProducedBy()));
 
         ai.genesisbrands.service.ClientBrand clientBrand = brands.brand(req.clientRef()).orElse(null);
         BrandTokens brand;

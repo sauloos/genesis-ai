@@ -50,6 +50,19 @@ public class AssetKindCatalog {
         return Optional.ofNullable(kind == null ? null : kinds.get(kind));
     }
 
+    /**
+     * The layout family for a template's kind. A catalogue product type (KEYCHAIN, MUG, TSHIRT) is
+     * not one of the agent's design kinds, so it takes the family that every kind of the producing
+     * agent shares (merch-graphics: all {@code mark}); without one it is a poster.
+     */
+    public LayoutFamily familyFor(String kind, String agentId) {
+        Optional<AssetKind> k = find(kind);
+        if (k.isPresent()) return k.get().family();
+        List<LayoutFamily> families = agentId == null ? List.of()
+            : forAgent(agentId).stream().map(AssetKind::family).distinct().toList();
+        return families.size() == 1 ? families.get(0) : LayoutFamily.POSTER;
+    }
+
     public Collection<AssetKind> all() {
         return kinds.values();
     }

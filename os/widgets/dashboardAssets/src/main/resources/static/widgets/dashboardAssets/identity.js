@@ -415,10 +415,9 @@ export function openLogoFamily(identity, opts) {
         row.appendChild(b);
       });
       if (opts.makeWith) {
-        const m = button('Make something with this', 'dass-btn dass-btn-small', () => {
-          if (opts.panel && opts.panel.close) opts.panel.close();
-          opts.makeWith(v, shown.key);
-        });
+        // No explicit close: the catalogue's panel.open() takes the drawer over. Closing first runs
+        // history.back(), whose late popstate would close the drawer that was just opened.
+        const m = button('Make something with this', 'dass-btn dass-btn-small', () => opts.makeWith(v, shown.key));
         m.setAttribute('aria-label', `Make a product with the ${v.label} logo`);
         row.appendChild(m);
       }
