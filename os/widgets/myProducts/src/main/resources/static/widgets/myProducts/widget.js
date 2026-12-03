@@ -548,9 +548,39 @@ export async function mount(container, widget, ctx) {
     if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
   }
 
+  // A main image with a thumbnail strip, so every photo of a product can be seen (catalogue or mockups).
+  function gallery(urls, alt) {
+    const list = (urls || []).filter(Boolean);
+    const wrap = el('div', 'mp-gallery');
+    const stage = el('div', 'mp-stage');
+    wrap.appendChild(stage);
+    if (!list.length) return { wrap, stage };
+    paint(stage, list[0], images, simulate, alt);
+    if (list.length > 1) {
+      const strip = el('div', 'mp-strip');
+      strip.setAttribute('role', 'group');
+      strip.setAttribute('aria-label', 'Photos');
+      list.forEach((u, i) => {
+        const b = button('', 'mp-strip-btn', () => {
+          paint(stage, u, images, simulate, alt);
+          strip.querySelectorAll('.mp-strip-btn').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        });
+        b.setAttribute('aria-label', `Photo ${i + 1} of ${list.length}`);
+        b.setAttribute('aria-pressed', String(i === 0));
+        const t = el('span', 'mp-thumb');
+        paint(t, u, images, simulate, '');
+        b.appendChild(t);
+        strip.appendChild(b);
+      });
+      wrap.appendChild(strip);
+    }
+    return { wrap, stage };
+  }
+
   function stepChoose(body, flow, msg) {
     const s = flow.setup;
     body.appendChild(el('h3', 'mp-subtitle', 'Choose the product'));
+    if (s.photos && s.photos.length) body.appendChild(gallery(s.photos, s.name).wrap);
     const pick = el('div', 'mp-picked');
     pick.append(el('span', 'mp-card-name', s.name), el('span', 'mp-card-sub', [cap(s.category), s.size].filter(Boolean).join(' · ')));
     const other = button('Choose another', 'mp-link', () => { if (ctx.panel) ctx.panel.close(); openCatalogue(); });
@@ -657,11 +687,10 @@ export async function mount(container, widget, ctx) {
     body.appendChild(el('p', 'mp-muted', draft
       ? 'Saved in My products as a draft. Accept it to make it ready to order.'
       : 'Accepted. Choose its options next, then order it.'));
-    const stage = el('div', 'mp-stage');
-    const first = (p.photos && p.photos[0]) || p.previewUrl;
-    paint(stage, first, images, simulate, `${p.name}`);
-    if (!first) stage.appendChild(el('span', 'mp-card-sub', 'The preview is made when you accept.'));
-    body.appendChild(stage);
+    const shots = (p.photos && p.photos.length) ? p.photos : [p.previewUrl].filter(Boolean);
+    const g = gallery(shots, `${p.name}`);
+    if (!shots.length) g.stage.appendChild(el('span', 'mp-card-sub', 'The preview is made when you accept.'));
+    body.appendChild(g.wrap);
 
     const faces = new Set((p.files || []).map(f => f.key));
     const sides = (s.sides && s.sides.length) ? s.sides : (p.sides || []).map(k => ({ key: k, label: cap(k) }));

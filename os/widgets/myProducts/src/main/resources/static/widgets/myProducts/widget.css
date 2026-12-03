@@ -70,6 +70,14 @@
 .mp-stage { display: flex; align-items: center; justify-content: center; min-height: 220px; border-radius: 14px; overflow: hidden;
   color: var(--theme-text-muted); background: var(--theme-preview-bg, var(--theme-card-bg)); border: 1px solid var(--theme-card-border); }
 .mp-stage img { display: block; max-width: 100%; max-height: 60vh; object-fit: contain; }
+.mp-gallery { display: grid; gap: 8px; min-width: 0; }
+.mp-gallery .mp-stage { min-height: 200px; }
+.mp-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.mp-strip-btn { flex: none; width: 64px; padding: 0; cursor: pointer; border-radius: 8px; overflow: hidden;
+  background: none; border: 2px solid var(--theme-card-border); }
+.mp-strip-btn[aria-pressed="true"] { border-color: var(--theme-text-primary); }
+.mp-strip-btn:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 2px; }
+.mp-strip-btn .mp-thumb { aspect-ratio: 1 / 1; }
 .mp-section { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--theme-card-border); min-width: 0; }
 .mp-heading { margin: 0; font-size: 13px; font-weight: 700; }
 .mp-side { display: grid; gap: 8px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--theme-card-border); }

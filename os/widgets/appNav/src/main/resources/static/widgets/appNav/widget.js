@@ -20,6 +20,7 @@ const ICONS = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
   bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
   box: '<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>',
+  more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8z"/>',
 };
 
@@ -79,8 +80,15 @@ export function mount(container, widget, ctx = {}) {
   nav.setAttribute('aria-label', 'Main');
   const badges = [];
 
+  // Phones show four tabs plus More. Items with a badge (Inbox) stay on the bar so a waiting count is
+  // never hidden; the rest fill in config order. Desktop shows every item.
+  const PHONE_TABS = 4;
+  const phone = new Set(items.filter(i => i.badge).slice(0, PHONE_TABS));
+  for (const i of items) { if (phone.size >= PHONE_TABS) break; phone.add(i); }
+  const overflow = items.length > PHONE_TABS + 1 ? items.filter(i => !phone.has(i)) : [];
+
   for (const item of items) {
-    const a = el('a', 'an-item');
+    const a = el('a', 'an-item' + (overflow.includes(item) ? ' an-overflow' : ''));
     a.href = item.href;
     if (isCurrent(item.href)) a.setAttribute('aria-current', 'page');
     const iconWrap = el('span', 'an-icon-wrap');
@@ -96,6 +104,34 @@ export function mount(container, widget, ctx = {}) {
     nav.appendChild(a);
   }
   container.appendChild(nav);
+
+  if (overflow.length) {
+    const more = el('button', 'an-item an-more');
+    more.type = 'button';
+    more.setAttribute('aria-expanded', 'false');
+    const sheetId = `an-more-${Math.random().toString(36).slice(2, 8)}`;
+    more.setAttribute('aria-controls', sheetId);
+    const iconWrap = el('span', 'an-icon-wrap');
+    iconWrap.appendChild(icon('more'));
+    more.append(iconWrap, el('span', 'an-label', 'More'));
+    if (overflow.some(i => isCurrent(i.href))) more.setAttribute('aria-current', 'page');
+    const sheet = el('div', 'an-sheet');
+    sheet.id = sheetId;
+    sheet.hidden = true;
+    for (const item of overflow) {
+      const a = el('a', 'an-sheet-item');
+      a.href = item.href;
+      if (isCurrent(item.href)) a.setAttribute('aria-current', 'page');
+      a.append(icon(item.icon), el('span', null, item.label));
+      sheet.appendChild(a);
+    }
+    const setOpen = open => { sheet.hidden = !open; more.setAttribute('aria-expanded', String(open)); };
+    more.addEventListener('click', e => { e.stopPropagation(); setOpen(sheet.hidden); });
+    document.addEventListener('click', e => { if (!sheet.hidden && !sheet.contains(e.target)) setOpen(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) { setOpen(false); more.focus(); } });
+    nav.appendChild(more);
+    container.appendChild(sheet);
+  }
 
   async function refresh() {
     if (!badges.length) return;

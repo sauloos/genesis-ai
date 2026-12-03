@@ -425,6 +425,12 @@ public class LibraryService {
         PricingService svc = pricing.getIfAvailable();
         if (svc == null) return null;
         if (cache.containsKey(templateId)) return cache.get(templateId);
+        String gk = clientRef + "|" + templateId;
+        TimedPrice hit = galleryPrices.get(gk);
+        if (hit != null && hit.at() > System.currentTimeMillis() - GALLERY_PRICE_TTL_MS) {
+            cache.put(templateId, hit.price());
+            return hit.price();
+        }
         Price p = null;
         try {
             ClientResource probe = new ClientResource();
@@ -438,8 +444,16 @@ public class LibraryService {
             // Digital-only, unmapped or unpriced templates just show no price.
         }
         cache.put(templateId, p);
+        if (galleryPrices.size() > 20000) galleryPrices.clear();
+        galleryPrices.put(gk, new TimedPrice(p, System.currentTimeMillis()));
         return p;
     }
+
+    /** Catalogue prices per client (tier discounts differ), kept briefly so every catalogue page is quick. */
+    static final long GALLERY_PRICE_TTL_MS = 10 * 60 * 1000L;
+    private final java.util.concurrent.ConcurrentHashMap<String, TimedPrice> galleryPrices = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private record TimedPrice(Price price, long at) {}
 
     public Optional<ClientAsset> ownedAsset(String clientRef, String assetId) {
         return assets.findByIdAndClientRef(assetId, clientRef);

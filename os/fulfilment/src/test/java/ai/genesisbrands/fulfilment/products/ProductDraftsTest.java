@@ -56,7 +56,7 @@ class ProductDraftsTest {
         when(gen.getIfAvailable()).thenReturn(generation);
         ObjectProvider<AgentCatalogService> cat = mock(ObjectProvider.class);
         when(cat.getIfAvailable()).thenReturn(catalog);
-        drafts = new ProductDrafts(resources, rows, assets, templates, usages, products, gen, cat);
+        drafts = new ProductDrafts(resources, rows, assets, templates, usages, products, gen, cat, null);
 
         tee = new PrintTemplate();
         tee.setId("t-tee");

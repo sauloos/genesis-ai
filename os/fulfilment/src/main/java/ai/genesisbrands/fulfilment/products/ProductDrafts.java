@@ -48,12 +48,15 @@ public class ProductDrafts {
     private final ProductService products;
     private final ObjectProvider<AssetGenerationService> generation;
     private final ObjectProvider<AgentCatalogService> catalog;
+    private final ObjectProvider<ai.genesisbrands.fulfilment.photos.ProductPhotoService> photos;
     private final ObjectMapper json = new ObjectMapper();
 
     public ProductDrafts(ResourceService resources, ClientResourceRepository resourceRows, ClientAssetRepository assets,
                          PrintTemplateRepository templates, ProductUsageRepository usages,
                          ProductService products, ObjectProvider<AssetGenerationService> generation,
-                         ObjectProvider<AgentCatalogService> catalog) {
+                         ObjectProvider<AgentCatalogService> catalog,
+                         ObjectProvider<ai.genesisbrands.fulfilment.photos.ProductPhotoService> photos) {
+        this.photos = photos;
         this.resources = resources;
         this.resourceRows = resourceRows;
         this.assets = assets;
@@ -72,7 +75,8 @@ public class ProductDrafts {
      * instructions apply ({@code designable}) and the design rounds left (null when unlimited).
      */
     public record Setup(String templateId, String name, String category, String size, List<Side> sides,
-                        Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth) {}
+                        Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth,
+                        List<String> photos) {}
 
     public Setup setup(String clientRef, String templateId) {
         PrintTemplate t = printable(templateId);
@@ -80,7 +84,16 @@ public class ProductDrafts {
         DesignAllowance.Allowance a = resources.allowance(clientRef).orElse(null);
         List<Side> sides = sides(t);
         return new Setup(t.getId(), t.getName(), t.getCategory(), sides.isEmpty() ? null : sides.get(0).size(), sides,
-            colours == null ? List.of() : colours, designable(t), a == null ? null : a.remaining(), a == null ? null : a.perMonth());
+            colours == null ? List.of() : colours, designable(t), a == null ? null : a.remaining(), a == null ? null : a.perMonth(),
+            photoUrls(t));
+    }
+
+    /** The catalogue photos of the product (the same URLs the catalogue cards use), so the drawer shows every one. */
+    private List<String> photoUrls(PrintTemplate t) {
+        ai.genesisbrands.fulfilment.photos.ProductPhotoService ps = photos == null ? null : photos.getIfAvailable();
+        if (ps == null) return List.of();
+        return ps.forTemplate(t).stream()
+            .map(p -> "/api/client/templates/" + t.getId() + "/photos/" + p.getId() + "?v=" + p.version()).toList();
     }
 
     /** Makes a draft: one design round, the agent's design when the template has one, the chosen colour. */

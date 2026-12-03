@@ -57,7 +57,7 @@ class ProductConsultantToolsTest {
         tee.setProducedBy("merch-graphics");
         when(templates.findById("t-tee")).thenReturn(Optional.of(tee));
         when(drafts.setup("c1", "t-tee")).thenReturn(new ProductDrafts.Setup("t-tee", "T-shirt", "apparel", null, List.of(),
-            List.of(), true, 4L, 5));
+            List.of(), true, 4L, 5, List.of()));
     }
 
     private static ProductService.Product product(String id, String status, String workflow) {

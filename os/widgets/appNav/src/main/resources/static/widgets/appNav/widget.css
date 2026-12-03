@@ -74,7 +74,13 @@
 }
 .an-badge[hidden] { display: none; }
 
-/* Phones: five equal tabs, icon over label. Placed after the base rules. */
+/* More: only on phones. */
+.an-more { display: none; font: inherit; font-size: var(--theme-text-xs); font-weight: 600; cursor: pointer;
+  background: none; border: none; color: var(--theme-text-muted); }
+.an-sheet[hidden] { display: none; }
+.an-sheet { display: none; }
+
+/* Phones: four tabs plus More, icon over label. Placed after the base rules. */
 @media (max-width: 899px) {
   .an-list {
     flex-direction: row;
@@ -92,5 +98,28 @@
     font-size: var(--theme-text-xs);
   }
   .an-item[aria-current="page"] { background: none; }
+  .an-overflow { display: none; }
+  .an-more { display: flex; }
+  .app-nav { position: relative; }
+  .an-sheet:not([hidden]) {
+    display: grid;
+    position: absolute;
+    right: var(--theme-space-2);
+    bottom: calc(100% + var(--theme-space-2));
+    min-width: 200px;
+    padding: var(--theme-space-1);
+    background: var(--theme-card-bg);
+    border: 1px solid var(--theme-card-border);
+    border-radius: var(--theme-radius-md);
+    z-index: 10;
+  }
+  .an-sheet-item {
+    display: flex; align-items: center; gap: var(--theme-space-3);
+    min-height: 44px; padding: 0 var(--theme-space-3);
+    border-radius: var(--theme-radius-md);
+    color: var(--theme-text-primary); font-size: var(--theme-text-sm); font-weight: 600; text-decoration: none;
+  }
+  .an-sheet-item[aria-current="page"] { background: var(--theme-surface-3); }
+  .an-sheet-item:focus-visible { outline: var(--theme-focus-ring); outline-offset: -2px; }
   .an-item:focus-visible { outline-offset: -3px; }
 }

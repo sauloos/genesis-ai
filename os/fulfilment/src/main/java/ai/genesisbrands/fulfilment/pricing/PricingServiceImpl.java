@@ -57,6 +57,11 @@ public class PricingServiceImpl implements PricingService {
     private static final Logger log = LoggerFactory.getLogger(PricingServiceImpl.class);
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
     private static final TypeReference<List<Map<String, Object>>> LIST = new TypeReference<>() {};
+    /** Partner costs move slowly; a live partner call per catalogue card made every catalogue page wait seconds. */
+    static final Duration PARTNER_COST_TTL = Duration.ofMinutes(30);
+    private final java.util.concurrent.ConcurrentHashMap<String, TimedCost> partnerCosts = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private record TimedCost(Cost cost, Instant at) {}
     static final String DEFAULT_RULE_KEY = "*";
     static final String SETTINGS_KEY = "general";
 
@@ -256,11 +261,18 @@ public class PricingServiceImpl implements PricingService {
                 for (PrintPartner partner : r.candidates(template, country)) {
                     PartnerVariants.Resolved variant = PartnerVariants.resolve(template, partner.partnerId(), chosen, country).orElse(null);
                     if (variant == null) continue;
+                    String key = partner.partnerId() + "|" + variant.sku() + "|" + quantity + "|" + country + "|" + currency
+                        + "|" + new java.util.TreeMap<>(variant.options() == null ? Map.of() : variant.options());
+                    TimedCost hit = partnerCosts.get(key);
+                    if (hit != null && hit.at().plus(PARTNER_COST_TTL).isAfter(Instant.now())) return hit.cost();
                     PartnerQuote pq = partner.quote(partnerOrder(resource, variant.sku(), quantity, country, currency, variant.options()));
                     if (pq == null || !currency.equalsIgnoreCase(pq.currency()) || pq.lines().isEmpty()) continue;
                     BigDecimal lineCost = pq.lines().get(0).lineCost();
                     BigDecimal unit = lineCost.divide(BigDecimal.valueOf(quantity), 4, RoundingMode.HALF_UP);
-                    return new Cost(unit, pq.shippingCost(), partner.partnerId());
+                    Cost c = new Cost(unit, pq.shippingCost(), partner.partnerId());
+                    if (partnerCosts.size() > 5000) partnerCosts.clear();
+                    partnerCosts.put(key, new TimedCost(c, Instant.now()));
+                    return c;
                 }
             } catch (RuntimeException e) {
                 log.warn("Partner quote failed for template {}, using the estimate: {}", template.getId(), e.getMessage());
