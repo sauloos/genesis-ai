@@ -5,7 +5,6 @@ import { renderLoading, renderEmpty, renderError } from '../states.js';
 const SAMPLE = [
   { id: 's1', title: 'Choose your direction', body: 'Your brand is ready. Pick the option that feels right.', ctaLabel: 'See your directions', ctaUrl: '#', kind: 'brand' },
   { id: 's2', title: '1 decision is waiting for you', body: 'Look over what is ready and approve it.', ctaLabel: 'Open your inbox', ctaUrl: '#', kind: 'decision' },
-  { id: 's3', title: 'Download your brand book', body: 'Your logo, colours, fonts and words in one place.', ctaLabel: 'Open your brand', ctaUrl: '#', kind: 'brand' },
 ];
 
 function el(tag, cls, text) {
