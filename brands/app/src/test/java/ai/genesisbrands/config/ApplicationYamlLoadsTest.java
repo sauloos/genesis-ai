@@ -24,10 +24,15 @@ class ApplicationYamlLoadsTest {
         Path root = Path.of("").toAbsolutePath();
         while (root != null && !Files.exists(root.resolve("settings.gradle"))) root = root.getParent();
         assertThat(root).as("repo root").isNotNull();
+        // Filter on the path inside the repo: a git worktree itself lives under .claude/worktrees/.
+        Path repo = root;
         List<Path> files;
         try (Stream<Path> s = Files.walk(root)) {
-            files = s.filter(p -> p.toString().contains("/src/main/resources/"))
-                    .filter(p -> !p.toString().contains("/build/") && !p.toString().contains("/.claude/"))
+            files = s.filter(p -> ("/" + repo.relativize(p)).contains("/src/main/resources/"))
+                    .filter(p -> {
+                        String rel = "/" + repo.relativize(p);
+                        return !rel.contains("/build/") && !rel.contains("/.claude/");
+                    })
                     .filter(p -> p.getFileName().toString().matches("application.*\\.ya?ml"))
                     .toList();
         }
