@@ -24,6 +24,19 @@ final class PrintAreaFinder {
     static final int MAX_SIDE = 1536;
     static final int MAX_SHORT_SIDE = 768;
 
+    /**
+     * Products whose decoration is centred on a seam rather than kept off it. On a cap the front of the
+     * crown is two panels sewn together down the middle, and the logo straddles that seam; told only to
+     * avoid seams, the model put the area on one panel of every angled cap photo.
+     */
+    static final Map<String, String> CENTRE_SEAM = Map.of(
+        "CAP", "On a cap the front of the crown is usually two panels joined by a vertical centre seam that runs "
+            + "down from the top button to the middle of the brim. Centre the area on that seam, so the seam runs "
+            + "through the middle of the area and the same amount of it sits on each front panel. When the cap is "
+            + "seen at an angle, the front panel turning away from the camera looks narrower, so the half of the "
+            + "area on that panel is narrower too: use shape \"curved\" and follow the crown. Never put the whole "
+            + "area on one panel.\n");
+
     private PrintAreaFinder() {}
 
     /**
@@ -67,8 +80,10 @@ final class PrintAreaFinder {
         return "This is a product photo of " + p.subject() + ". It is " + width + "x" + height
             + " pixels; x grows to the right and y downwards from the top-left corner.\n"
             + "Mark the print area: where a printer would put a customer's logo or design on " + p.surface()
-            + ". Use the usual printable area for this product, not the whole item: keep clear of seams, edges, "
+            + ". Use the usual printable area for this product, not the whole item: keep clear of "
+            + (CENTRE_SEAM.containsKey(assetKind) ? "" : "seams, ") + "edges, "
             + "folds, straps, handles, brims and anything covering the surface (hands, other objects). "
+            + CENTRE_SEAM.getOrDefault(assetKind, "")
             + (real == null ? "" : "\n" + real.describe())
             + "When several of these products are visible, use the largest, most front-facing one.\n"
             + "Give the four corners in order top-left, top-right, bottom-right, bottom-left, as they appear in the photo.\n"

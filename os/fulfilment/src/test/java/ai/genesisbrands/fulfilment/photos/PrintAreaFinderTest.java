@@ -92,4 +92,12 @@ class PrintAreaFinderTest {
             .contains("embroiders an area of exactly 114 x 44 mm").contains("114:44");
         assertThat(PrintAreaFinder.RealArea.of(null)).isNull();
     }
+
+    @Test
+    void capsCentreTheAreaOnTheFrontSeamOthersKeepOffSeams() {
+        String cap = PrintAreaFinder.prompt("CAP", null, 1536, 1024);
+        assertThat(cap).contains("Centre the area on that seam").doesNotContain("keep clear of seams");
+        assertThat(PrintAreaFinder.prompt("TOTE", null, 1536, 1024)).contains("keep clear of seams")
+            .doesNotContain("centre seam");
+    }
 }
