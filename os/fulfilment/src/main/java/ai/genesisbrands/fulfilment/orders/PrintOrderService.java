@@ -389,7 +389,7 @@ public class PrintOrderService {
             .orElseThrow(() -> new OrderException(500, "Resource missing for a line."));
         PrintFileLinks links = fileLinks.getIfAvailable();
         if (links == null) throw new OrderException(500, "No print files are available for submission.");
-        Map<String, String> files = links.linksFor(resource, template);
+        Map<String, String> files = links.linksFor(resource, template, readOptions(line));
         if (files == null || files.isEmpty()) throw new OrderException(500, "The print files are missing.");
 
         PartnerOrder sample = new PartnerOrder(o.getId(), null,

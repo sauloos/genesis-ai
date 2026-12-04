@@ -123,8 +123,9 @@ public class LibraryController {
                                                @RequestParam(required = false) String colour,
                                                @RequestParam(required = false) Integer turn,
                                                @RequestParam(required = false) String decoration,
+                                               @RequestParam(required = false) String tone,
                                                HttpServletRequest req) throws IOException {
-        return file(images.mockup(clientId(req), assetId, templateId, photoId, colour, turn, decoration), "image/jpeg", null);
+        return file(images.mockup(clientId(req), assetId, templateId, photoId, colour, turn, decoration, tone), "image/jpeg", null);
     }
 
     /**

@@ -7,6 +7,8 @@ import ai.genesisbrands.fulfilment.resources.ResourceService;
 import ai.genesisbrands.fulfilment.ClientResource;
 import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.orders.PrintFileLinks;
+import ai.genesisbrands.fulfilment.library.DesignTones;
+import org.springframework.beans.factory.ObjectProvider;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -56,6 +58,12 @@ public class SignedPrintFileLinks implements PrintFileLinks {
 
     @Override
     public Map<String, String> linksFor(ClientResource resource, PrintTemplate template) {
+        return linksFor(resource, template, Map.of());
+    }
+
+    /** The line's colour picks the logo tone's file (a light logo on a dark colour) when the design has tones. */
+    @Override
+    public Map<String, String> linksFor(ClientResource resource, PrintTemplate template, Map<String, String> lineOptions) {
         if (!signer.ready() || baseUrl.isEmpty()) {
             log.warn("Print-file links are off: set a signing key and genesis.fulfilment.public-base-url");
             return Map.of();
@@ -76,7 +84,7 @@ public class SignedPrintFileLinks implements PrintFileLinks {
             Optional<ClientAsset> asset = assets.findById(resource.getAssetId())
                 .filter(a -> a.getClientRef() != null && a.getClientRef().equals(resource.getClientRef()));
             if (asset.isEmpty()) return Map.of();
-            file = pick(formats(asset.get()), raster);
+            file = toned(resource, lineOptions, raster).or(() -> pick(formats(asset.get()), raster));
         }
         if (file.isEmpty()) return Map.of();
 
@@ -116,6 +124,30 @@ public class SignedPrintFileLinks implements PrintFileLinks {
     }
 
     private ClientAssetStore store;
+    private ObjectProvider<DesignTones> tones;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTones(ObjectProvider<DesignTones> tones) {
+        this.tones = tones;
+    }
+
+    private Optional<ClientAssetStore.StoredFormat> toned(ClientResource resource, Map<String, String> lineOptions, boolean raster) {
+        DesignTones dt = tones == null ? null : tones.getIfAvailable();
+        if (dt == null) return Optional.empty();
+        String colour = lineOptions == null ? null : lineOptions.get("colour");
+        if (colour == null || colour.isBlank()) colour = colourOf(resource);
+        return dt.printFile(resource, colour, raster);
+    }
+
+    private String colourOf(ClientResource r) {
+        try {
+            if (r.getOptionsJson() == null) return null;
+            com.fasterxml.jackson.databind.JsonNode c = mapper.readTree(r.getOptionsJson()).get("colour");
+            return c == null || c.isNull() ? null : c.asText();
+        } catch (Exception e) {
+            return null;
+        }
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setStore(ClientAssetStore store) {

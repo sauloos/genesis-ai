@@ -10,6 +10,7 @@ import ai.genesisbrands.fulfilment.photos.ProductPhotoService;
 import ai.genesisbrands.fulfilment.render.Cylinder;
 import ai.genesisbrands.fulfilment.render.Decoration;
 import ai.genesisbrands.fulfilment.render.Decorations;
+import ai.genesisbrands.fulfilment.render.LogoTone;
 import ai.genesisbrands.fulfilment.render.MockupCompositor;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.fulfilment.render.TwoUpScene;
@@ -17,6 +18,7 @@ import ai.genesisbrands.fulfilment.resources.ResourceService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -40,6 +42,7 @@ public class DesignImages {
     private final ObjectMapper json;
     private final ProductPhotoService photos;
     private final ResourceService resources;
+    private final ObjectProvider<DesignTones> tones;
 
     /** The flat preview PNG of the design. */
     public byte[] preview(String clientRef, String assetId) throws IOException {
@@ -60,6 +63,15 @@ public class DesignImages {
      */
     public byte[] mockup(String clientRef, String assetId, String templateId, String photoId, String colour, Integer turn,
                          String decorationKey) throws IOException {
+        return mockup(clientRef, assetId, templateId, photoId, colour, turn, decorationKey, null);
+    }
+
+    /**
+     * As above, with the logo in a tone ({@link ai.genesisbrands.fulfilment.render.LogoTone}): the
+     * design's dark or light version when the tone is not its own. A null tone shows the design as made.
+     */
+    public byte[] mockup(String clientRef, String assetId, String templateId, String photoId, String colour, Integer turn,
+                         String decorationKey, String tone) throws IOException {
         ClientAsset a = owned(clientRef, assetId);
         if (a.getPreviewKey() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No preview");
         PrintTemplate raw = templates.findById(templateId).filter(x -> !x.isDigitalOnly())
@@ -78,13 +90,16 @@ public class DesignImages {
         String formatKey = "mockup-" + p.getId() + "-" + p.version() + "-" + designVersion
             + (hex == null ? "" : "-" + hex.substring(1)) + decoration.cacheTag()
             + (cyl == null ? "" : "-w" + view) + (photos.round(p) ? "-round" : "")
-            + (photos.transform(p).wrap() ? "-aop" : "");
+            + (photos.transform(p).wrap() ? "-aop" : "")
+            + (toned(clientRef, a, t, tone) ? "-t" + tone : "");
         String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
         byte[] jpg;
         try {
             jpg = store.get(clientRef, key);
         } catch (IOException | RuntimeException miss) {
-            jpg = photos.composite(p, store.get(clientRef, a.getPreviewKey()), hex, decoration, cyl, view);
+            byte[] art = toned(clientRef, a, t, tone) ? tones.getObject().preview(clientRef, a, t, tone)
+                : store.get(clientRef, a.getPreviewKey());
+            jpg = photos.composite(p, art, hex, decoration, cyl, view);
             try {
                 store.put(clientRef, a.getId(), formatKey, jpg);
             } catch (IOException ignored) {
@@ -122,6 +137,13 @@ public class DesignImages {
             }
         }
         return jpg;
+    }
+
+    /** True when the tone asks for a version other than the design as made. */
+    private boolean toned(String clientRef, ClientAsset a, PrintTemplate t, String tone) {
+        if (!LogoTone.isTone(tone) || !DesignTones.supports(t)) return false;
+        DesignTones dt = tones.getIfAvailable();
+        return dt != null && !tone.equals(dt.ink(clientRef, a).mainTone());
     }
 
     private List<MockupColours.Swatch> swatches(PrintTemplate t) {

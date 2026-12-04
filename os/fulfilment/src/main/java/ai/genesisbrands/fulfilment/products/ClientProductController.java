@@ -37,10 +37,13 @@ public class ClientProductController {
     private final KitItemRemoval removal;
     private final ClientAuthHelper clientAuth;
     private final ai.genesisbrands.fulfilment.resources.ResourceService resources;
+    private final ai.genesisbrands.fulfilment.library.DesignTones tones;
 
     public ClientProductController(ProductService products, ProductIdeas ideas, ProductDrafts drafts, KitItemRemoval removal,
-                                   ClientAuthHelper clientAuth, ai.genesisbrands.fulfilment.resources.ResourceService resources) {
+                                   ClientAuthHelper clientAuth, ai.genesisbrands.fulfilment.resources.ResourceService resources,
+                                   ai.genesisbrands.fulfilment.library.DesignTones tones) {
         this.resources = resources;
+        this.tones = tones;
         this.products = products;
         this.ideas = ideas;
         this.drafts = drafts;
@@ -151,6 +154,17 @@ public class ClientProductController {
     @GetMapping("/{id}")
     public ProductService.Product get(@PathVariable String id, HttpServletRequest req) {
         return products.get(clientId(req), id);
+    }
+
+    /**
+     * The logo colour of the product's design per product colour: the tone each colour takes, what
+     * Auto would pick, which colours are hard to see and the choices (brand colours, dark, light).
+     * The choice itself is the product's {@code logoTone} option.
+     */
+    @GetMapping("/{id}/logo-tones")
+    public Map<String, Object> logoTones(@PathVariable String id, HttpServletRequest req) {
+        String client = clientId(req);
+        return tones.report(client, resources.get(client, id));
     }
 
     @GetMapping("/used-in")

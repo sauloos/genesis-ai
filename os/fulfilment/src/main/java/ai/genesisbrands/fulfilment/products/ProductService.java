@@ -76,6 +76,14 @@ public class ProductService {
         this.photos = photos;
     }
 
+    private ai.genesisbrands.fulfilment.library.DesignTones tones;
+
+    /** The logo tone per colour; lazy, since it reads products through the resource service too. */
+    @Autowired(required = false)
+    public void setTones(@org.springframework.context.annotation.Lazy ai.genesisbrands.fulfilment.library.DesignTones tones) {
+        this.tones = tones;
+    }
+
     /** One Brand kit item a product uses; {@code current} is false when the item has changed since. */
     public record Usage(String item, String version, boolean current) {}
 
@@ -305,7 +313,8 @@ public class ProductService {
             ? "&colour=" + java.net.URLEncoder.encode(c, java.nio.charset.StandardCharsets.UTF_8) : "")
             // a decoration other than the default shows its own look (printed, not stitched)
             + (decoration instanceof String d && !ai.genesisbrands.fulfilment.render.Decorations.isDefault(t.getPrintSpecJson(), d)
-                ? "&decoration=" + java.net.URLEncoder.encode(d, java.nio.charset.StandardCharsets.UTF_8) : "");
+                ? "&decoration=" + java.net.URLEncoder.encode(d, java.nio.charset.StandardCharsets.UTF_8) : "")
+            + toneParam(r, art, colour instanceof String c ? c : null);
         try {
             photos.forTemplate(t).stream()
                 .map(p -> LIBRARY + "/assets/" + art.getId() + "/mockups/" + t.getId() + "/" + p.getId() + "?v=" + p.version() + tint)
@@ -314,6 +323,18 @@ public class ProductService {
             log.warn("Could not list photos for template {}: {}", t.getId(), e.getMessage());
         }
         return out;
+    }
+
+    /** {@code &tone=} when the logo takes a tone other than the design's own on the product's colour. */
+    private String toneParam(ClientResource r, ClientAsset art, String colour) {
+        if (tones == null) return "";
+        try {
+            String tone = tones.toneFor(r.getClientRef(), r, colour);
+            return tone == null || tone.equals(tones.ink(r.getClientRef(), art).mainTone()) ? "" : "&tone=" + tone;
+        } catch (RuntimeException e) {
+            log.warn("Could not read the logo tone of product {}: {}", r.getId(), e.getMessage());
+            return "";
+        }
     }
 
     private static boolean twoSided(PrintTemplate t, ClientAsset art) {

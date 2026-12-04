@@ -65,6 +65,10 @@ public class ProductConsultantTools implements ConsultantToolProvider {
     public record ChangeInput(@JsonPropertyDescription("Product id from list_products") String productId,
                               @JsonPropertyDescription("What to change, in the client's words") String feedback) {}
 
+    public record LogoColourInput(@JsonPropertyDescription("Product id from list_products") String productId,
+                                  @JsonPropertyDescription("auto (whatever reads best on each colour), brand (the logo's own colours), dark or light") String tone,
+                                  @JsonPropertyDescription("Optional: one product colour (key or name) to change on its own; empty changes every colour") String colour) {}
+
     public record ProductInput(@JsonPropertyDescription("Product id from list_products") String productId) {}
 
     public record AcceptInput(@JsonPropertyDescription("Product id from list_products") String productId,
@@ -101,7 +105,67 @@ public class ProductConsultantTools implements ConsultantToolProvider {
                 (AcceptInput in) -> accept(c, in)),
             tool("discard_product", "Propose throwing away a draft product the client does not want. A card appears; it is "
                     + "only discarded when the client presses Confirm. Products that were accepted are retired from My products instead.",
-                ProductInput.class, (ProductInput in) -> proposeDiscard(c, in)));
+                ProductInput.class, (ProductInput in) -> proposeDiscard(c, in)),
+            tool("set_logo_colour", "Propose changing the logo colour on a printed product (merch printed without a background): "
+                    + "auto, the brand's colours, dark or light, on every product colour or on one. Call logo_colours first to see "
+                    + "each colour's tone and which are hard to see. Free, but the product needs approving again. A card appears; "
+                    + "nothing changes until the client presses Confirm.", LogoColourInput.class,
+                (LogoColourInput in) -> proposeLogoColour(c, in)),
+            tool("logo_colours", "The logo colour of one product on each of its colours: the tone used, what Auto would pick, "
+                    + "which colours are hard to see, and the tones on offer.", ProductInput.class,
+                (ProductInput in) -> logoColours(c, in)));
+    }
+
+    private org.springframework.beans.factory.ObjectProvider<ai.genesisbrands.fulfilment.library.DesignTones> tones;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTones(org.springframework.beans.factory.ObjectProvider<ai.genesisbrands.fulfilment.library.DesignTones> tones) {
+        this.tones = tones;
+    }
+
+    Map<String, Object> logoColours(String c, ProductInput in) {
+        var t = tones == null ? null : tones.getIfAvailable();
+        if (t == null) throw new OrderException(503, "Logo colours are not available right now.");
+        return t.report(c, resources.get(c, in.productId()));
+    }
+
+    @SuppressWarnings("unchecked")
+    Object proposeLogoColour(String c, LogoColourInput in) {
+        String tone = in.tone() == null ? "" : in.tone().trim().toLowerCase(java.util.Locale.ROOT);
+        if (!ai.genesisbrands.fulfilment.render.LogoTone.AUTO.equals(tone) && !ai.genesisbrands.fulfilment.render.LogoTone.isTone(tone)) {
+            throw OrderException.invalid("The logo colour must be auto, brand, dark or light.");
+        }
+        ProductService.Product p = products.get(c, in.productId());
+        if (ProductStatus.ORDERED.equals(p.status())) throw OrderException.conflict("This product has been ordered and can no longer be changed.");
+        Map<String, Object> report = logoColours(c, new ProductInput(p.id()));
+        if (!Boolean.TRUE.equals(report.get("supported"))) {
+            throw OrderException.conflict("This product prints its whole design with a background, so its logo colour does not change.");
+        }
+        if (!ai.genesisbrands.fulfilment.render.LogoTone.AUTO.equals(tone) && !((List<String>) report.get("choices")).contains(tone)) {
+            throw OrderException.invalid("This logo has no colours of its own; choose dark or light.");
+        }
+        Map<String, String> params = new TreeMap<>(Map.of("op", ProductActionHandler.LOGO_TONE, "productId", p.id(), "tone", tone));
+        String label = null;
+        if (!blank(in.colour())) {
+            String want = in.colour().trim();
+            Map<String, Object> match = ((List<Map<String, Object>>) report.get("colours")).stream()
+                .filter(m -> want.equalsIgnoreCase(String.valueOf(m.get("key"))) || want.equalsIgnoreCase(String.valueOf(m.get("label"))))
+                .findFirst().orElseThrow(() -> OrderException.invalid("'" + want + "' is not one of this product's colours."));
+            if (ai.genesisbrands.fulfilment.render.LogoTone.AUTO.equals(tone)) {
+                params.put("tone", "reset");
+            }
+            params.put("colour", String.valueOf(match.get("key")));
+            label = String.valueOf(match.get("label"));
+        }
+        String what = switch (tone) {
+            case "auto" -> "whatever reads best";
+            case "brand" -> "the logo's own colours";
+            default -> tone;
+        };
+        store().propose(c, new ConsultantActions.Proposal(ProductActionHandler.TYPE, "Change the logo colour on your " + p.name() + "?",
+            "The logo prints in " + what + (label != null ? " on " + label + " only" : " on every colour")
+                + ". You approve the product again before it can be ordered.", "Free", null, null, null, params));
+        return "A card is now shown under your reply. Nothing changes until the client presses Confirm. Do not call this tool again for the same request.";
     }
 
     Object proposeCreate(String c, CreateInput in) {

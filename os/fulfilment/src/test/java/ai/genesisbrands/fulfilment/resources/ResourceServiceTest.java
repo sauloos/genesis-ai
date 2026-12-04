@@ -338,4 +338,23 @@ class ResourceServiceTest {
         verify(pricing).quote(eq(resource), eq(50), eq("GB"));
         verify(pricing, never()).quote(any(), eq(1), anyString());
     }
+
+    @Test
+    void theLogoColourIsCheckedAndChangingItNeedsANewApproval() {
+        template.setOptionsSchemaJson("{\"colours\":[{\"key\":\"black\",\"label\":\"Black\"},{\"key\":\"white\",\"label\":\"White\"}]}");
+        Map<String, Object> ok = ResourceService.validateOptions(template,
+            Map.of("logoTone", Map.of("all", "dark", "colours", Map.of("black", "light"))));
+        assertEquals(Map.of("all", "dark", "colours", Map.of("black", "light")), ok.get("logoTone"));
+        // Auto with no single-colour changes is the default, so nothing is stored.
+        assertNull(ResourceService.validateOptions(template, Map.of("logoTone", Map.of("all", "auto"))).get("logoTone"));
+        assertEquals(400, assertThrows(OrderException.class, () -> ResourceService.validateOptions(template,
+            Map.of("logoTone", Map.of("all", "neon")))).status());
+        assertEquals(400, assertThrows(OrderException.class, () -> ResourceService.validateOptions(template,
+            Map.of("logoTone", Map.of("colours", Map.of("pink", "dark"))))).status());
+        assertEquals(400, assertThrows(OrderException.class, () -> ResourceService.validateOptions(template,
+            Map.of("logoTone", "dark"))).status());
+        assertEquals(false, ResourceService.sameProduct(Map.of(), Map.of("logoTone", Map.of("all", "light"))));
+        assertEquals(true, ResourceService.sameProduct(Map.of("logoTone", Map.of("all", "light", "colours", Map.of())),
+            Map.of("logoTone", Map.of("all", "light"))));
+    }
 }

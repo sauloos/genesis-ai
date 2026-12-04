@@ -6,6 +6,8 @@ import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.orders.OrderException;
 import ai.genesisbrands.fulfilment.products.ProductDrafts;
 import ai.genesisbrands.fulfilment.products.ProductService;
+import ai.genesisbrands.fulfilment.render.LogoTone;
+import ai.genesisbrands.fulfilment.resources.ResourceService;
 import ai.genesisbrands.service.AgentCatalogService;
 import ai.genesisbrands.service.ConsultantActionHandler;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -34,14 +37,20 @@ public class ProductActionHandler implements ConsultantActionHandler {
     static final String CHANGE = "change";
     static final String DISCARD = "discard";
     static final String REFRESH = "refresh";
+    static final String LOGO_TONE = "logoTone";
 
     private final ProductDrafts drafts;
     private final PrintTemplateRepository templates;
     private final AgentCatalogService catalog;
     private final String productsUrl;
+    private final ProductService products;
+    private final ResourceService resources;
 
     public ProductActionHandler(ProductDrafts drafts, PrintTemplateRepository templates, AgentCatalogService catalog,
+                                ProductService products, ResourceService resources,
                                 @Value("${genesis.fulfilment.my-products-url:/live/home}") String productsUrl) {
+        this.products = products;
+        this.resources = resources;
         this.drafts = drafts;
         this.templates = templates;
         this.catalog = catalog;
@@ -84,6 +93,25 @@ public class ProductActionHandler implements ConsultantActionHandler {
                 case DISCARD -> {
                     drafts.discard(clientUserId, params.get("productId"));
                     yield Done.of("The draft was discarded.");
+                }
+                case LOGO_TONE -> {
+                    ProductService.Product p = products.get(clientUserId, params.get("productId"));
+                    Map<String, Object> options = new LinkedHashMap<>(p.options() == null ? Map.of() : p.options());
+                    LogoTone.Setting was = LogoTone.Setting.of(options.get(LogoTone.OPTION));
+                    String tone = params.getOrDefault("tone", LogoTone.AUTO);
+                    String colour = params.get("colour");
+                    Map<String, String> per = new LinkedHashMap<>(was.colours());
+                    LogoTone.Setting now;
+                    if (colour == null || colour.isBlank()) {
+                        now = new LogoTone.Setting(tone, Map.of()); // every colour: single-colour changes go
+                    } else {
+                        if ("reset".equals(tone)) per.remove(colour); else per.put(colour, tone);
+                        now = new LogoTone.Setting(was.all(), per);
+                    }
+                    options.put(LogoTone.OPTION, now.toMap());
+                    resources.setOptions(clientUserId, p.id(), options);
+                    yield review(products.get(clientUserId, p.id()), "The logo colour on your " + nameOf(p.name())
+                        + " is changed. Look it over, then approve it again.");
                 }
                 default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown request.");
             };

@@ -193,3 +193,15 @@
 .mp-chip[aria-disabled="true"] { cursor: default; }
 .mp-strip-btn .mp-strip-label { display: block; padding: 2px 4px; font-size: 0.75rem; text-align: center;
   color: var(--theme-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Logo colour on the Review step: every colour, one colour on its own, and what is hard to see. */
+.mp-tone { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--theme-card-border); border-radius: 12px; }
+.mp-tone[hidden] { display: none; }
+.mp-tone .mp-change-note, .mp-tone .mp-muted { margin: 0; }
+.mp-tone-one { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--theme-card-border); }
+.mp-strip-face { display: block; position: relative; }
+.mp-strip-hard { position: absolute; left: 2px; right: 2px; bottom: 2px; font-size: 9px; font-weight: 700; line-height: 1.3;
+  text-align: center; border-radius: 4px; color: var(--theme-text-primary);
+  background: color-mix(in srgb, var(--theme-warning) 70%, var(--theme-card-bg)); }
+.mp-strip-dot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--theme-text-primary); box-shadow: 0 0 0 2px var(--theme-card-bg); }

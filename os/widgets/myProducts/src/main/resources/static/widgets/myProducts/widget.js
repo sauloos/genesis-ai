@@ -376,6 +376,41 @@ export async function mount(container, widget, ctx) {
     return `${clean}${clean.includes('?') ? '&' : '?'}colour=${encodeURIComponent(colour)}`;
   }
 
+  // The logo colour of a photo: the tone the design takes on that product colour (none when it is the design's own).
+  function withTone(u, colour, report) {
+    const clean = withColour(u, colour).replace(/([?&])tone=[^&]*(&|$)/, (m, a, b) => (b ? a : '')).replace(/[?&]$/, '');
+    const c = report && report.supported && (report.colours || []).find(x => x.key === colour);
+    return c && c.tone !== report.mainTone ? `${clean}&tone=${encodeURIComponent(c.tone)}` : clean;
+  }
+  const TONE_LABELS = { auto: 'Auto', brand: 'Brand colours', dark: 'Dark', light: 'Light' };
+  // The product colours a buyer can get whose logo is hard to see on them.
+  function hardColours(p, setup, report) {
+    if (!report || !report.supported) return [];
+    const o = p.options || {};
+    const buyable = buyerColours(o, setup && setup.colours) || (o.colour ? [o.colour] : []);
+    return (report.colours || []).filter(c => c.hardToSee && buyable.includes(c.key));
+  }
+  // The logo colour report for a product, fetched once per drawer (dropped when the logo colour changes).
+  async function loadTones(flow) {
+    const id = flow.product && flow.product.id;
+    if (simulate || !id) return null;
+    if (flow.tones && flow.tones.id === id) return flow.tones.report;
+    let report = null;
+    try { report = await send('GET', `/api/client/products/${encodeURIComponent(id)}/logo-tones`); } catch (e) { report = null; }
+    flow.tones = { id, report };
+    return report;
+  }
+  // Order, after a yes when the logo is hard to see on a colour that can be ordered.
+  async function orderChecked(body, flow) {
+    const hard = hardColours(flow.product, flow.setup, await loadTones(flow));
+    if (hard.length && !window.confirm(`The logo is hard to see on ${hard.map(c => c.label || c.key).join(', ')}. `
+      + 'You can change the logo colour on the Review step. Order anyway?')) {
+      if (flow.step !== 3) { flow.step = 3; flow.redraw(); }
+      return;
+    }
+    toOrder(body, flow);
+  }
+
   // "Navy default · 3 colours · Cotton · Embroidered", or "Navy · Cotton" for a one-colour product.
   function optionsLine(o, setup) {
     const lbl = (list, key) => ((Array.isArray(list) ? list : []).find(x => x.key === key) || {}).label || key;
@@ -583,7 +618,7 @@ export async function mount(container, widget, ctx) {
           if (flow.product) flow.step = 3;
           flow.redraw = draw;
           openFlow = flow;
-          if (start.order && flow.setup) toOrder(body, flow);
+          if (start.order && flow.setup) orderChecked(body, flow);
           else draw();
         })();
         return () => { gone = true; dropEditListener(flow); if (openFlow === flow) openFlow = null; };
@@ -998,29 +1033,125 @@ export async function mount(container, widget, ctx) {
     }
     const o = p.options || {};
     const offered = buyerColours(o, flow.setup.colours);
+    const lbl = k => ((flow.setup.colours || []).find(x => x.key === k) || {}).label || k;
+    const open = p.status !== 'ORDERED' && p.status !== 'RETIRED';
+    // The colour whose logo the "on this colour only" control changes: the one picked in the strip.
+    if (!flow.toneColour || !(offered || []).includes(flow.toneColour)) flow.toneColour = o.colour || null;
+    let strip = null;
+    let toneBox = null;
     // Sold in several colours: the design on each of them, so the client approves it on all.
-    if (offered && shots.length) {
-      const lbl = k => ((flow.setup.colours || []).find(x => x.key === k) || {}).label || k;
-      const each = el('div', 'mp-kit');
-      each.appendChild(el('span', 'mp-card-sub', 'On every colour'));
-      const strip = el('div', 'mp-strip');
-      strip.setAttribute('role', 'group');
-      strip.setAttribute('aria-label', 'The design on each colour');
+    const paintStrip = report => {
+      if (!strip) return;
+      strip.innerHTML = '';
+      const per = (report && report.setting && report.setting.colours) || {};
       offered.forEach(k => {
-        const u = withColour(shots[0], k);
+        const c = report && report.supported ? (report.colours || []).find(x => x.key === k) : null;
+        const u = report ? withTone(shots[0], k, report) : (k === o.colour ? shots[0] : withColour(shots[0], k).replace(/&tone=[^&]*/, ''));
         const b = button('', 'mp-strip-btn', () => {
           paint(g.stage, u, images, simulate, `${p.name}, ${lbl(k)}`);
           strip.querySelectorAll('.mp-strip-btn').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+          flow.toneColour = k;
+          if (toneBox && report) paintTones(report);
         });
-        b.setAttribute('aria-label', lbl(k));
-        b.setAttribute('aria-pressed', String(k === o.colour));
+        b.setAttribute('aria-label', lbl(k) + (c && c.hardToSee ? ', logo hard to see' : '') + (per[k] ? ', logo colour changed' : ''));
+        b.setAttribute('aria-pressed', String(k === flow.toneColour));
         const t = el('span', 'mp-thumb');
         paint(t, u, images, simulate, '');
-        b.append(t, el('span', 'mp-strip-label', lbl(k)));
+        // The badges sit beside the thumb, not in it: painting the picture replaces the thumb's content.
+        const face = el('span', 'mp-strip-face');
+        face.appendChild(t);
+        if (c && c.hardToSee) face.appendChild(el('span', 'mp-strip-hard', 'Hard to see'));
+        if (per[k]) face.appendChild(el('span', 'mp-strip-dot'));
+        b.append(face, el('span', 'mp-strip-label', lbl(k)));
         strip.appendChild(b);
       });
+    };
+    if (offered && shots.length) {
+      const each = el('div', 'mp-kit');
+      each.appendChild(el('span', 'mp-card-sub', 'On every colour'));
+      strip = el('div', 'mp-strip');
+      strip.setAttribute('role', 'group');
+      strip.setAttribute('aria-label', 'The design on each colour');
       each.appendChild(strip);
       body.appendChild(each);
+      paintStrip(flow.tones && flow.tones.id === p.id ? flow.tones.report : null);
+    }
+    // The logo colour: Auto (what reads best on each colour), the logo's own colours, dark or light,
+    // for every colour and for one colour on its own. Only for designs printed without a background.
+    const saveTone = async (next, chips) => {
+      if (simulate) { msg.textContent = 'Preview: nothing changes.'; return; }
+      if (!draft && !window.confirm('Changing the logo colour means approving this product again before it can be ordered. Go ahead?')) return;
+      toneBox.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      msg.textContent = 'Updating the photos…';
+      try {
+        await send('PATCH', `/api/client/resources/${encodeURIComponent(p.id)}`, { ...o, logoTone: next });
+        flow.product = await send('GET', `/api/client/products/${encodeURIComponent(p.id)}`);
+        flow.tones = null;
+        changed(flow.product);
+        live.textContent = 'Logo colour changed.';
+        flow.redraw();
+      } catch (e) {
+        msg.textContent = failText(e, 'Changing the logo colour');
+        toneBox.querySelectorAll('button').forEach(b => { b.disabled = false; });
+      }
+    };
+    const chipRow = (label, keys, current, onPick) => {
+      const row = el('div', 'mp-chips');
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', label);
+      keys.forEach(k => {
+        const b = button(k === 'same' ? 'Same as all' : TONE_LABELS[k], 'mp-chip', () => { if (k !== current) onPick(k); });
+        b.setAttribute('aria-pressed', String(k === current));
+        row.appendChild(b);
+      });
+      return row;
+    };
+    const paintTones = report => {
+      toneBox.innerHTML = '';
+      if (!report || !report.supported) { toneBox.hidden = true; return; }
+      toneBox.hidden = false;
+      const set = report.setting || { all: 'auto', colours: {} };
+      const per = set.colours || {};
+      const choices = report.choices || ['dark', 'light'];
+      toneBox.appendChild(el('span', 'mp-heading', 'Logo colour'));
+      if (!open) {
+        const c = (report.colours || []).find(x => x.key === o.colour);
+        toneBox.appendChild(el('p', 'mp-muted', TONE_LABELS[c ? c.tone : set.all] || 'Auto'));
+        return;
+      }
+      toneBox.appendChild(chipRow('Logo colour on every colour', ['auto', ...choices], set.all,
+        k => saveTone({ all: k, colours: {} })));
+      toneBox.appendChild(el('p', 'mp-muted mp-change-note', set.all === 'auto'
+        ? 'Auto uses whatever reads best on each product colour.'
+        : `The logo prints ${set.all === 'brand' ? 'in its own colours' : set.all} on every colour.`));
+      const k = flow.toneColour;
+      const c = k && (report.colours || []).find(x => x.key === k);
+      if (offered && offered.length > 1 && c) {
+        const one = el('div', 'mp-tone-one');
+        one.appendChild(el('span', 'mp-card-sub', `Logo on ${lbl(k)} only`));
+        one.appendChild(chipRow(`Logo colour on ${lbl(k)} only`, ['same', ...choices], per[k] || 'same', t => {
+          const colours = { ...per };
+          if (t === 'same') delete colours[k]; else colours[k] = t;
+          saveTone({ all: set.all, colours });
+        }));
+        toneBox.appendChild(one);
+      }
+      const hard = hardColours(p, flow.setup, report);
+      if (hard.length) {
+        const flag = el('div', 'mp-flag');
+        flag.setAttribute('role', 'note');
+        flag.append(el('strong', '', `The logo is hard to see on ${hard.map(x => x.label || x.key).join(', ')}`),
+          el('p', 'mp-muted', 'Pick another logo colour for ' + (hard.length === 1 ? 'it' : 'them') + ', or order it as it is.'));
+        toneBox.appendChild(flag);
+      }
+    };
+    if (!simulate) {
+      toneBox = el('div', 'mp-tone');
+      toneBox.hidden = true;
+      body.appendChild(toneBox);
+      const ready = r => { if (!toneBox.isConnected) return; paintTones(r); paintStrip(r); };
+      if (flow.tones && flow.tones.id === p.id) ready(flow.tones.report);
+      else loadTones(flow).then(ready);
     }
     if (p.status !== 'ORDERED' && p.status !== 'RETIRED'
       && (flow.setup.colours || []).length + (flow.setup.stocks || []).length + decorationsOf(flow.setup).length > 1) {
@@ -1124,7 +1255,7 @@ export async function mount(container, widget, ctx) {
     } else {
       if (changeBtn) all.push(changeBtn);
       const order = ctx.mountWidget && p.status !== 'RETIRED'
-        ? button(p.status === 'ORDERED' ? 'Order again' : 'Order', 'mp-btn mp-btn-primary', () => toOrder(body, flow)) : null;
+        ? button(p.status === 'ORDERED' ? 'Order again' : 'Order', 'mp-btn mp-btn-primary', () => orderChecked(body, flow)) : null;
       if (order) all.push(order);
       if (order) actions.append(order);
     }
@@ -1148,7 +1279,7 @@ export async function mount(container, widget, ctx) {
       if (ctx.panel) ctx.panel.close();
       showOnHome(p.id);
     }));
-    if (ctx.mountWidget) actions.appendChild(button('Buy it', 'mp-btn mp-btn-primary', () => toOrder(body, flow)));
+    if (ctx.mountWidget) actions.appendChild(button('Buy it', 'mp-btn mp-btn-primary', () => orderChecked(body, flow)));
     body.appendChild(actions);
   }
 
@@ -1397,9 +1528,21 @@ export async function mount(container, widget, ctx) {
     let studio = false;
     let offEdit = null;
     const orderBtn = button(p.status === 'INCLUDED' && p.freeQty > 0 ? `Order ${p.freeQty} free`
-      : p.status === 'ORDERED' ? 'Order again' : p.status === 'DRAFT' ? 'Review and order' : 'Order', 'mp-btn mp-btn-primary', () => {
+      : p.status === 'ORDERED' ? 'Order again' : p.status === 'DRAFT' ? 'Review and order' : 'Order', 'mp-btn mp-btn-primary', async () => {
       if (studio || !ctx.mountWidget) return;
       studio = true;
+      // A yes first when the logo is hard to see on a colour that can be ordered; no opens Review.
+      if (!simulate) {
+        const probe = { product: p, setup: null };
+        try { probe.setup = await send('GET', `/api/client/products/new/${encodeURIComponent(p.templateId)}`); } catch (e) { probe.setup = null; }
+        const hard = hardColours(p, probe.setup, await loadTones(probe));
+        if (hard.length && !window.confirm(`The logo is hard to see on ${hard.map(c => c.label || c.key).join(', ')}. `
+          + (p.status === 'ORDERED' ? 'Order anyway?' : 'You can change the logo colour on the Review step. Order anyway?'))) {
+          studio = false;
+          if (p.status !== 'ORDERED') createFlow({ product: p });
+          return;
+        }
+      }
       orderBtn.hidden = true;
       offEdit = orderIn(orderHost, p);
     });

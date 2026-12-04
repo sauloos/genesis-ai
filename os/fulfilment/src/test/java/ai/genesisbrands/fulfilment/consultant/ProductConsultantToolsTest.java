@@ -143,7 +143,7 @@ class ProductConsultantToolsTest {
 
     @Test
     void confirmingMakesTheDraftAndLinksToItsReview() {
-        ProductActionHandler handler = new ProductActionHandler(drafts, templates, catalog, "/live/home");
+        ProductActionHandler handler = new ProductActionHandler(drafts, templates, catalog, products, resources, "/live/home");
         when(drafts.create(eq("c1"), eq("t-tee"), eq("Black"), eq("small"), any(ArtDirection.class))).thenReturn(product("r1", "DRAFT", "DRAFT"));
         ConsultantActionHandler.Done done = handler.complete("c1",
             Map.of("op", "create", "templateId", "t-tee", "colour", "Black", "instructions", "small"));
@@ -155,11 +155,31 @@ class ProductConsultantToolsTest {
 
     @Test
     void refusalsAtConfirmTimeBecomeTheCardsMessage() {
-        ProductActionHandler handler = new ProductActionHandler(drafts, templates, catalog, "/live/home");
+        ProductActionHandler handler = new ProductActionHandler(drafts, templates, catalog, products, resources, "/live/home");
         when(drafts.change(eq("c1"), eq("r1"), anyString(), any(ArtDirection.class))).thenThrow(new OrderException(429, "No designs left this month."));
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
             () -> handler.complete("c1", Map.of("op", "change", "productId", "r1", "feedback", "bigger")));
         assertEquals(429, e.getStatusCode().value());
         assertEquals("No designs left this month.", e.getReason());
+    }
+
+    @Test
+    void confirmingALogoColourForOneColourKeepsTheOtherChanges() {
+        ProductActionHandler handler = new ProductActionHandler(drafts, templates, catalog, products, resources, "/live/home");
+        ProductService.Product p = product("r1", "READY", "PROOF_READY");
+        ProductService.Product withTone = new ProductService.Product(p.id(), p.name(), p.templateId(), p.templateName(), p.category(),
+            p.status(), p.workflowStatus(), p.artworkAssetId(), p.sides(), p.files(), p.previewUrl(), p.photos(),
+            Map.of("colour", "black", "logoTone", Map.of("all", "dark", "colours", Map.of("white", "brand"))),
+            0, List.of(), false, null, Instant.now(), Instant.now());
+        when(products.get("c1", "r1")).thenReturn(withTone);
+        handler.complete("c1", Map.of("op", "logoTone", "productId", "r1", "tone", "light", "colour", "black"));
+        ArgumentCaptor<Map<String, Object>> opts = ArgumentCaptor.forClass(Map.class);
+        verify(resources).setOptions(eq("c1"), eq("r1"), opts.capture());
+        assertEquals(Map.of("all", "dark", "colours", Map.of("white", "brand", "black", "light")), opts.getValue().get("logoTone"));
+        assertEquals("black", opts.getValue().get("colour"));
+
+        handler.complete("c1", Map.of("op", "logoTone", "productId", "r1", "tone", "reset", "colour", "white"));
+        verify(resources, org.mockito.Mockito.times(2)).setOptions(eq("c1"), eq("r1"), opts.capture());
+        assertEquals(Map.of("all", "dark", "colours", Map.of()), opts.getValue().get("logoTone"));
     }
 }

@@ -18,6 +18,7 @@ import ai.genesisbrands.fulfilment.ShippingAddressRepository;
 import ai.genesisbrands.fulfilment.orders.OrderException;
 import ai.genesisbrands.fulfilment.orders.PrintOrderService;
 import ai.genesisbrands.fulfilment.render.Decorations;
+import ai.genesisbrands.fulfilment.render.LogoTone;
 import ai.genesisbrands.fulfilment.routing.PartnerVariants;
 import ai.genesisbrands.platform.print.PrintPartner;
 import ai.genesisbrands.fulfilment.templates.TemplateSpecValidator;
@@ -52,7 +53,7 @@ public class ResourceService {
     private static final Logger log = LoggerFactory.getLogger(ResourceService.class);
     private static final ObjectMapper JSON = new ObjectMapper();
     /** Option keys the client may set. */
-    private static final Set<String> KNOWN = Set.of("size", "stock", "colour", "colours", "quantity", "rush", Decorations.OPTION);
+    private static final Set<String> KNOWN = Set.of("size", "stock", "colour", "colours", "quantity", "rush", Decorations.OPTION, LogoTone.OPTION);
     /** Option keys a starter kit sets on a resource it pre-designs; kept across option changes. */
     private static final List<String> PERK_KEYS = List.of("kitItemId", "freeQty");
     static final String PROOF_PNG = "proof-png";
@@ -332,6 +333,10 @@ public class ResourceService {
         if (!in.containsKey(Decorations.OPTION) && before.get(Decorations.OPTION) != null) {
             clean.put(Decorations.OPTION, before.get(Decorations.OPTION));
         }
+        // The logo colour is changed on its own (Review step); other option saves keep it.
+        if (!in.containsKey(LogoTone.OPTION) && before.get(LogoTone.OPTION) != null) {
+            clean.put(LogoTone.OPTION, before.get(LogoTone.OPTION));
+        }
         if (!redesigned && r.getAssetId() != null && needsRedesign(template, before, clean)) {
             throw OrderException.conflict("This decoration has different limits, so the design must be made again for it. "
                 + "Change it from the product's Options step.");
@@ -373,6 +378,9 @@ public class ResourceService {
     static boolean sameProduct(Map<String, Object> before, Map<String, Object> after) {
         if (!java.util.Objects.equals(str(before.get("stock")), str(after.get("stock")))) return false;
         if (!java.util.Objects.equals(str(before.get(Decorations.OPTION)), str(after.get(Decorations.OPTION)))) return false;
+        if (!LogoTone.Setting.of(before.get(LogoTone.OPTION)).equals(LogoTone.Setting.of(after.get(LogoTone.OPTION)))) {
+            return false;
+        }
         Set<String> was = colourSet(before.get("colours"));
         Set<String> now = colourSet(after.get("colours"));
         if (!was.equals(now)) return false;
@@ -445,6 +453,31 @@ public class ResourceService {
                     } else {
                         out.put(k, key);
                     }
+                }
+                case LogoTone.OPTION -> {
+                    // {all: auto|brand|dark|light, colours: {colourKey: brand|dark|light}}
+                    if (!(v instanceof Map<?, ?> m)) { problems.add("Logo colour must be an object."); continue; }
+                    Object all = m.get("all");
+                    if (all != null && !LogoTone.AUTO.equals(all) && !LogoTone.isTone(all)) {
+                        problems.add("'" + all + "' is not a logo colour.");
+                        continue;
+                    }
+                    JsonNode arr = schema.get("colours");
+                    Set<String> keys = new java.util.HashSet<>();
+                    if (arr != null && arr.isArray()) for (JsonNode o : arr) keys.add(o.path("key").asText(""));
+                    Map<String, String> per = new LinkedHashMap<>();
+                    if (m.get("colours") instanceof Map<?, ?> cs) {
+                        for (Map.Entry<?, ?> c : cs.entrySet()) {
+                            String ck = String.valueOf(c.getKey());
+                            if (!keys.contains(ck)) problems.add("'" + ck + "' is not an available colour.");
+                            else if (!LogoTone.isTone(c.getValue())) problems.add("'" + c.getValue() + "' is not a logo colour.");
+                            else per.put(ck, String.valueOf(c.getValue()));
+                        }
+                    } else if (m.get("colours") != null) {
+                        problems.add("Logo colours per colour must be an object.");
+                    }
+                    LogoTone.Setting set = new LogoTone.Setting(all == null ? null : String.valueOf(all), per);
+                    if (!set.isDefault()) out.put(k, set.toMap());
                 }
                 case "rush" -> {
                     if (!(v instanceof Boolean)) problems.add("Rush must be true or false.");
