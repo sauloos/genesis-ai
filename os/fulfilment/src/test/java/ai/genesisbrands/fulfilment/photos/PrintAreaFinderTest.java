@@ -10,6 +10,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 class PrintAreaFinderTest {
 
@@ -117,6 +118,37 @@ class PrintAreaFinderTest {
         double cx = (c.get(0).get(0).doubleValue() + c.get(1).get(0).doubleValue()) / 2;
         assertThat(cx).isBetween(740.0, 860.0);       // centred on the seam
         assertThat(a).containsKey("bends");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aCapLogoSitsAtTheSameHeightOnTheCrownInEveryPhotoAndFillsTheRealSize() throws Exception {
+        // The Dad hat on a sofa (turned, seen from above) and in the studio (straight on).
+        double[] sofa = shareUp(PrintAreaFinder.capArea(answer("""
+            {"found":true,"seamMid":[752,365],"brimLeft":[470,590],"brimMid":[815,575],"brimRight":[995,520]}"""),
+            1, 1536, 1024, new PrintAreaFinder.RealArea(102, 44, "mm", true)), 815, 575, 752, 365);
+        double[] studio = shareUp(PrintAreaFinder.capArea(answer("""
+            {"found":true,"seamMid":[766,345],"brimLeft":[400,600],"brimMid":[766,612],"brimRight":[1130,600]}"""),
+            1, 1536, 1024, new PrintAreaFinder.RealArea(102, 44, "mm", true)), 766, 612, 766, 345);
+        assertThat(studio[0]).isCloseTo(sofa[0], within(0.01));
+        assertThat(studio[1]).isCloseTo(sofa[1], within(0.01));
+        assertThat(studio[1]).isGreaterThan(0.5);    // the top reaches past halfway up the seam
+        Map<String, Object> a = PrintAreaFinder.capArea(answer("""
+            {"found":true,"seamMid":[766,345],"brimLeft":[400,600],"brimMid":[766,612],"brimRight":[1130,600]}"""),
+            1, 1536, 1024, new PrintAreaFinder.RealArea(102, 44, "mm", true));
+        List<List<Number>> c = (List<List<Number>>) a.get("corners");
+        double bottom = c.get(2).get(0).doubleValue() - c.get(3).get(0).doubleValue();
+        assertThat(bottom / 730).isBetween(0.58, 0.62); // 4 in of a 7.6 in front, seen as its chord
+    }
+
+    /** Bottom and top of the area at the seam, as shares of the way from brim to button. */
+    @SuppressWarnings("unchecked")
+    private static double[] shareUp(Map<String, Object> a, double mx, double my, double bx, double by) {
+        List<List<Number>> bends = (List<List<Number>>) a.get("bends");
+        double crown = 2 * Math.hypot(bx - mx, by - my);
+        double top = Math.hypot(bends.get(0).get(0).doubleValue() - mx, bends.get(0).get(1).doubleValue() - my);
+        double bot = Math.hypot(bends.get(2).get(0).doubleValue() - mx, bends.get(2).get(1).doubleValue() - my);
+        return new double[]{bot / crown, top / crown};
     }
 
     @Test

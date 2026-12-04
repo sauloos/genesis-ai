@@ -76,6 +76,12 @@ final class PrintAreaFinder {
 
     /** A cap's front panels together, measured round the crown along the brim, in mm. */
     static final double CAP_FRONT_MM = 194;
+    /** The crown seen from above is about a circle of this radius (a 58 cm head), in mm. */
+    static final double CAP_RADIUS_MM = 92;
+    /** The front centre seam from the brim to the button, in mm. */
+    static final double CAP_SEAM_MM = 110;
+    /** How far above the brim an embroidered front logo starts: half an inch. */
+    static final double CAP_LIFT_MM = 12.7;
     /** The usual embroidered front logo when the template gives no size: 4.5 x 2.25 in. */
     static final double CAP_LOGO_W_MM = 114, CAP_LOGO_H_MM = 57;
 
@@ -105,11 +111,13 @@ final class PrintAreaFinder {
         double wMm = real != null ? real.w() : CAP_LOGO_W_MM, hMm = real != null ? real.h() : CAP_LOGO_H_MM;
         if (real != null && "in".equalsIgnoreCase(real.unit())) { wMm *= 25.4; hMm *= 25.4; }
         else if (real != null && "cm".equalsIgnoreCase(real.unit())) { wMm *= 10; hMm *= 10; }
-        double f = Math.max(0.3, Math.min(0.85, wMm / CAP_FRONT_MM));
-        // Height on the photo: the nearer half is the least foreshortened, so it sets the scale.
-        double pxPerMm = half / (CAP_FRONT_MM / 2);
-        double hs = Math.min(0.5, hMm * pxPerMm / crown);
-        double s0 = 0.14, s1 = Math.min(0.85, s0 + hs);
+        // Across: the brim points are the ends of a curved front, so the photo shows its chord, and
+        // the middle (where the logo is) takes more of that chord than its share of the curve.
+        double f = Math.max(0.3, Math.min(0.85, chord(wMm / 2) / chord(CAP_FRONT_MM / 2)));
+        // Up: a share of the seam from brim to button, the same on every photo of the cap however
+        // wide it looks, so a logo sits at the same height on the crown in each.
+        double hs = Math.min(0.6, hMm / CAP_SEAM_MM);
+        double s0 = CAP_LIFT_MM / CAP_SEAM_MM, s1 = Math.min(0.85, s0 + hs);
         double[][] c = {edge(l, m, r, ux, uy, s1, -f), edge(l, m, r, ux, uy, s1, f),
             edge(l, m, r, ux, uy, s0, f), edge(l, m, r, ux, uy, s0, -f)};
         double sm = (s0 + s1) / 2;
@@ -133,6 +141,11 @@ final class PrintAreaFinder {
             throw new IllegalArgumentException("The cap points the vision model found do not form a surface.");
         }
         return out;
+    }
+
+    /** Half the chord of a stretch of the crown {@code 2 * halfArcMm} long, centred on the seam. */
+    static double chord(double halfArcMm) {
+        return CAP_RADIUS_MM * Math.sin(Math.min(Math.PI / 2, halfArcMm / CAP_RADIUS_MM));
     }
 
     /**
