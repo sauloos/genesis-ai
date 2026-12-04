@@ -38,6 +38,7 @@ export function mount(container, widget, ctx = {}) {
   const config = widget.config || {};
   const allowCustom = String(config.allowCustom ?? 'true') !== 'false';
   const accountUrl = typeof config.accountUrl === 'string' && config.accountUrl.startsWith('/') ? config.accountUrl : '/live/account';
+  const hideWhenEmpty = String(config.hideWhenEmpty ?? 'false') === 'true';
   let disposed = false;
   container.classList.add('bname');
 
@@ -46,6 +47,7 @@ export function mount(container, widget, ctx = {}) {
     renderLoading(container);
     try {
       const res = await api('/api/client/brand-name');
+      if (res.status === 404 && hideWhenEmpty) { container.replaceChildren(); container.hidden = true; return; }
       if (res.status === 404) return renderEmpty(container, 'Your name and the words that say what you do appear here once your brand is ready.');
       if (!res.ok) throw new Error();
       show(await res.json());

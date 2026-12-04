@@ -37,7 +37,9 @@ public class BrandNameWidget implements WidgetDescriptor {
             new WidgetConfigOption("allowCustom", "Let the client type their own words",
                 WidgetConfigOption.OptionType.BOOLEAN, null, "true"),
             new WidgetConfigOption("accountUrl", "Where the legal name is edited",
-                WidgetConfigOption.OptionType.STRING, null, "/live/account"));
+                WidgetConfigOption.OptionType.STRING, null, "/live/account"),
+            new WidgetConfigOption("hideWhenEmpty", "Hide until the brand is ready",
+                WidgetConfigOption.OptionType.BOOLEAN, null, "false"));
     }
 
     @Override
