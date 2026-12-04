@@ -191,7 +191,7 @@ public final class FulfilmentClientTools {
                     schema(Map.of("assetId", string("From resources_list_assets"),
                         "templateId", string("From resources_list_templates")), "assetId", "templateId"),
                     a -> api.resource(resources.create(client, text(a, "assetId"), text(a, "templateId")))),
-                tool("resources_set_options", "Set a resource's options (size, stock, colour, quantity) from its optionChoices. "
+                tool("resources_set_options", "Set a resource's options (size, stock, colour, decoration, quantity) from its optionChoices. "
                         + "This withdraws any earlier proof approval.",
                     schema(Map.of("resourceId", string("The resource's id"),
                         "options", object("Option values by key")), "resourceId", "options"),

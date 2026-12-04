@@ -51,6 +51,49 @@ class PartnerVariantsTest {
         assertThat(PartnerVariants.offeredColours(t, List.of("cloudprinter"))).isEmpty();
     }
 
+    private static PrintTemplate hat() {
+        PrintTemplate t = ai.genesisbrands.fulfilment.render.DecorationsTest.hat();
+        t.setPartnerSkusJson("{\"printify\":\"1446/99/front\",\"gelato\":\"cap_emb\"}");
+        t.setPartnerVariantsJson(PartnerVariants.write(Map.of(
+            "printify", List.of(new Variant("1446/99/111/front", "black", null, Map.of(), List.of())),
+            PartnerVariants.key("printify", "dtf"), List.of(new Variant("1446/99/111/front_dtf", "black", null, Map.of(), List.of())))));
+        return t;
+    }
+
+    @Test
+    void theDefaultDecorationRoutesToTheTemplatesOwnPositions() {
+        PrintTemplate t = hat();
+        var r = PartnerVariants.resolve(t, "printify", Map.of("colour", "black", "decoration", "embroidery"), "US").orElseThrow();
+        assertThat(r.sku()).isEqualTo("1446/99/111/front");
+        assertThat(PartnerVariants.resolve(t, "printify", Map.of("colour", "black"), "US").orElseThrow().sku())
+            .isEqualTo("1446/99/111/front");
+        // every partner of the template makes the default
+        var g = PartnerVariants.resolve(t, "gelato", Map.of("colour", "black", "decoration", "embroidery"), "US").orElseThrow();
+        assertThat(g.sku()).isEqualTo("cap_emb");
+        assertThat(g.options()).doesNotContainKey("decoration").containsEntry("colour", "black");
+    }
+
+    @Test
+    void anotherDecorationRoutesOnlyToThePartnersItNamesAndTheirVariants() {
+        PrintTemplate t = hat();
+        assertThat(PartnerVariants.resolve(t, "printify", Map.of("colour", "black", "decoration", "dtf"), "US").orElseThrow().sku())
+            .isEqualTo("1446/99/111/front_dtf");
+        assertThat(PartnerVariants.resolve(t, "printify", Map.of("colour", "white", "decoration", "dtf"), "US")).isEmpty();
+        assertThat(PartnerVariants.resolve(t, "gelato", Map.of("colour", "black", "decoration", "dtf"), "US")).isEmpty();
+        assertThat(PartnerVariants.resolve(t, "printify", Map.of("decoration", "laser"), "US")).isEmpty();
+    }
+
+    @Test
+    void withoutSyncedVariantsTheDecorationsOwnSkuIsUsedAndTheDecorationIsNotAPartnerOption() {
+        PrintTemplate t = hat();
+        t.setPartnerVariantsJson(null);
+        var r = PartnerVariants.resolve(t, "printify", Map.of("colour", "black", "decoration", "dtf"), "US").orElseThrow();
+        assertThat(r.sku()).isEqualTo("1446/99/front_dtf");
+        assertThat(r.options()).doesNotContainKey("decoration").containsEntry("colour", "black");
+        assertThat(PartnerVariants.key("printify", null)).isEqualTo("printify");
+        assertThat(PartnerVariants.key("printify", "dtf")).isEqualTo("printify@dtf");
+    }
+
     @Test
     void withReplacesOnePartnerAndKeepsTheOthers() {
         PrintTemplate t = template();

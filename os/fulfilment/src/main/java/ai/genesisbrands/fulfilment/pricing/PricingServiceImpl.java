@@ -280,7 +280,11 @@ public class PricingServiceImpl implements PricingService {
                 log.warn("Partner quote failed for template {}, using the estimate: {}", template.getId(), e.getMessage());
             }
         }
-        BigDecimal estimate = perCurrency(template.getBaseCostJson(), currency, null, null);
+        // A decoration with its own estimate (a DTF transfer costs less than stitching) wins.
+        BigDecimal estimate = ai.genesisbrands.fulfilment.render.Decorations
+            .baseCost(template.getPrintSpecJson(), options.get(ai.genesisbrands.fulfilment.render.Decorations.OPTION), currency)
+            .map(BigDecimal::valueOf)
+            .orElseGet(() -> perCurrency(template.getBaseCostJson(), currency, null, null));
         if (estimate == null) throw new IllegalArgumentException("No print partner can make this item for that country");
         Object ship = settings.get("estimatedShipping");
         BigDecimal shipping = ship instanceof Map<?, ?> m ? number(m.get(currency), 0) : BigDecimal.ZERO;

@@ -10,6 +10,7 @@ import ai.genesisbrands.fulfilment.photos.ProductPhotoService;
 import ai.genesisbrands.fulfilment.resources.ResourceService;
 import ai.genesisbrands.fulfilment.render.Cylinder;
 import ai.genesisbrands.fulfilment.render.Decoration;
+import ai.genesisbrands.fulfilment.render.Decorations;
 import ai.genesisbrands.fulfilment.render.MockupCompositor;
 import ai.genesisbrands.fulfilment.render.TwoUpScene;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
@@ -119,23 +120,27 @@ public class LibraryController {
                                                @PathVariable String photoId,
                                                @RequestParam(required = false) String colour,
                                                @RequestParam(required = false) Integer turn,
+                                               @RequestParam(required = false) String decoration,
                                                HttpServletRequest req) throws IOException {
         String clientRef = clientId(req);
         ClientAsset a = owned(clientRef, assetId);
         if (a.getPreviewKey() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No preview");
-        PrintTemplate t = templates.findById(templateId).filter(x -> !x.isDigitalOnly())
+        PrintTemplate raw = templates.findById(templateId).filter(x -> !x.isDigitalOnly())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such product"));
+        // The client's decoration (stitched or printed); an unknown one shows the default.
+        PrintTemplate t = Decorations.effective(raw,
+            Decorations.find(raw.getPrintSpecJson(), decoration).map(Decorations.Option::key).orElse(null));
         ProductPhoto p = photos.find(photoId).filter(x -> photos.belongsTo(x, t))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such photo"));
         long designVersion = a.getUpdatedAt() == null ? 0 : a.getUpdatedAt().toEpochMilli();
         // Only a colour the product is sold in, and only on a photo that can be recoloured.
         String hex = ProductPhotoService.recolourable(p) && colour != null
             ? MockupColours.find(swatches(t.getId()), colour).map(MockupColours.Swatch::hex).orElse(null) : null;
-        Decoration decoration = Decoration.of(t.getPrintSpecJson());
+        Decoration look = Decoration.of(t.getPrintSpecJson());
         Cylinder cyl = t.getPrintSpecJson() == null ? null : Cylinder.of(PrintSpec.parse(t.getPrintSpecJson(), json));
         int view = cyl == null ? 0 : Cylinder.view(turn);
         String formatKey = "mockup-" + p.getId() + "-" + p.version() + "-" + designVersion
-            + (hex == null ? "" : "-" + hex.substring(1)) + decoration.cacheTag()
+            + (hex == null ? "" : "-" + hex.substring(1)) + look.cacheTag()
             + (cyl == null ? "" : "-w" + view) + (photos.round(p) ? "-round" : "")
             + (photos.transform(p).wrap() ? "-aop" : "");
         String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
@@ -143,7 +148,7 @@ public class LibraryController {
         try {
             jpg = store.get(clientRef, key);
         } catch (IOException | RuntimeException miss) {
-            jpg = photos.composite(p, store.get(clientRef, a.getPreviewKey()), hex, decoration, cyl, view);
+            jpg = photos.composite(p, store.get(clientRef, a.getPreviewKey()), hex, look, cyl, view);
             try {
                 store.put(clientRef, a.getId(), formatKey, jpg);
             } catch (IOException ignored) {

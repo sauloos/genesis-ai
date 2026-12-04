@@ -1,6 +1,7 @@
 package ai.genesisbrands.fulfilment.routing;
 
 import ai.genesisbrands.fulfilment.PrintTemplate;
+import ai.genesisbrands.fulfilment.render.Decorations;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -66,10 +67,29 @@ public final class PartnerVariants {
      * @param country ISO alpha-2 destination, or null when not known yet
      */
     public static Optional<Resolved> resolve(PrintTemplate t, String partnerId, Map<String, String> chosen, String country) {
-        Map<String, String> picked = chosen == null ? Map.of() : chosen;
-        List<Variant> list = read(t).get(partnerId);
+        Map<String, String> picked = new LinkedHashMap<>(chosen == null ? Map.of() : chosen);
+        // The decoration picks the partner position (embroidery or DTF); it is never a partner option.
+        String decoration = picked.remove(Decorations.OPTION);
+        List<Variant> list;
+        Optional<String> templateSku;
+        Optional<Decorations.Option> option = t == null ? Optional.empty() : Decorations.find(t.getPrintSpecJson(), decoration);
+        if (decoration != null && !decoration.isBlank() && t != null
+            && !Decorations.offered(t.getPrintSpecJson()).isEmpty() && option.isEmpty()) {
+            return Optional.empty(); // a decoration the template no longer offers
+        }
+        if (option.isPresent() && !Decorations.isDefault(t.getPrintSpecJson(), option.get().key())
+            && !option.get().partnerSkus().isEmpty()) {
+            // Made only by the partners it names, from the variants synced for it.
+            String sku = option.get().partnerSkus().get(partnerId);
+            if (sku == null) return Optional.empty();
+            list = read(t).get(key(partnerId, option.get().key()));
+            templateSku = Optional.of(sku);
+        } else {
+            list = read(t).get(partnerId);
+            templateSku = PartnerSkus.skuFor(t, partnerId);
+        }
         if (list == null || list.isEmpty()) {
-            return PartnerSkus.skuFor(t, partnerId).map(sku -> new Resolved(sku, picked));
+            return templateSku.map(sku -> new Resolved(sku, Map.copyOf(picked)));
         }
         String colour = picked.get("colour");
         String size = picked.get("size");
@@ -98,6 +118,14 @@ public final class PartnerVariants {
             for (Variant v : list) if (v.colour() != null) out.add(v.colour());
         }
         return any ? Optional.of(out) : Optional.empty();
+    }
+
+    /**
+     * Where a partner's variants are stored: its id for the template's own SKU (the default
+     * decoration), {@code <partnerId>@<decoration>} for a decoration with SKUs of its own.
+     */
+    public static String key(String partnerId, String decorationKey) {
+        return decorationKey == null || decorationKey.isBlank() ? partnerId : partnerId + "@" + decorationKey;
     }
 
     /** Replaces one partner's variants, keeping the others. */

@@ -3,6 +3,7 @@ package ai.genesisbrands.fulfilment.templates;
 import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.admin.CommerceAdminGuard;
+import ai.genesisbrands.fulfilment.render.Decorations;
 import ai.genesisbrands.fulfilment.routing.PartnerSkus;
 import ai.genesisbrands.fulfilment.routing.PartnerVariants;
 import ai.genesisbrands.fulfilment.routing.PartnerVariants.Variant;
@@ -66,14 +67,31 @@ public class PartnerVariantAdminController {
 
     public record Choice(String key, String label, String hex) {}
 
-    public record FetchBody(String partner, String catalogue, String sku) {}
+    /** {@code decoration}: a decoration with SKUs of its own (DTF on a hat), to fetch for its SKU instead. */
+    public record FetchBody(String partner, String catalogue, String sku, String decoration) {
+        public FetchBody(String partner, String catalogue, String sku) {
+            this(partner, catalogue, sku, null);
+        }
+    }
+
+    /** A decoration with SKUs of its own: its partners' SKUs and stored variant counts. */
+    public record DecorationView(String key, String label, String method, Map<String, String> partnerSkus,
+                                 Map<String, Integer> stored) {}
 
     public record FetchedColour(String key, String label, String hex, String partnerLabel, List<String> sizes,
                                 int countries, int variants) {}
 
     public record Fetched(String partner, String sku, List<FetchedColour> colours, List<Choice> sizes, List<Variant> variants) {}
 
-    public record SaveBody(String partner, List<Variant> variants, List<Choice> colours, List<Choice> sizes) {}
+    /**
+     * {@code decoration}: save the variants for that decoration ({@code <partner>@<decoration>});
+     * the template's colours and sizes are then left as they are, and only variants of them are kept.
+     */
+    public record SaveBody(String partner, List<Variant> variants, List<Choice> colours, List<Choice> sizes, String decoration) {
+        public SaveBody(String partner, List<Variant> variants, List<Choice> colours, List<Choice> sizes) {
+            this(partner, variants, colours, sizes, null);
+        }
+    }
 
     private final PrintTemplateRepository templates;
     private final ObjectProvider<PrintPartner> partners;
@@ -103,7 +121,32 @@ public class PartnerVariantAdminController {
         out.put("colours", choices(schema, "colours"));
         out.put("sizes", choices(schema, "sizes"));
         out.put("variants", stored);
+        out.put("decorations", decorationViews(t, stored));
         return out;
+    }
+
+    /** The decorations that name SKUs of their own (the default decoration uses the template's). */
+    static List<DecorationView> decorationViews(PrintTemplate t, Map<String, List<Variant>> stored) {
+        List<DecorationView> out = new ArrayList<>();
+        List<Decorations.Option> all = Decorations.offered(t.getPrintSpecJson());
+        for (int i = 1; i < all.size(); i++) {
+            Decorations.Option o = all.get(i);
+            if (o.partnerSkus().isEmpty()) continue;
+            Map<String, Integer> counts = new LinkedHashMap<>();
+            o.partnerSkus().keySet().forEach(pid ->
+                counts.put(pid, stored.getOrDefault(PartnerVariants.key(pid, o.key()), List.of()).size()));
+            out.add(new DecorationView(o.key(), o.label(), o.method(), o.partnerSkus(), counts));
+        }
+        return out;
+    }
+
+    /** A decoration with SKUs of its own, or null for the template's own SKUs. */
+    private static Decorations.Option ownSkus(PrintTemplate t, String decoration) {
+        if (decoration == null || decoration.isBlank()) return null;
+        Decorations.Option o = Decorations.find(t.getPrintSpecJson(), decoration.trim())
+            .orElseThrow(() -> bad("This template does not offer the decoration '" + decoration + "'."));
+        if (Decorations.isDefault(t.getPrintSpecJson(), o.key()) || o.partnerSkus().isEmpty()) return null;
+        return o;
     }
 
     @GetMapping("/catalogues")
@@ -119,7 +162,10 @@ public class PartnerVariantAdminController {
         PrintTemplate t = find(id);
         PrintPartner p = partner(body == null ? null : body.partner());
         if (!p.listsVariants()) throw bad(p.displayName() + " cannot list colours and sizes.");
+        Decorations.Option own = ownSkus(t, body.decoration());
         String sku = body.sku() != null && !body.sku().isBlank() ? body.sku().trim()
+            : own != null ? java.util.Optional.ofNullable(own.partnerSkus().get(p.partnerId())).orElseThrow(() ->
+                bad("The decoration '" + own.label() + "' has no " + p.displayName() + " SKU (print spec decorations)."))
             : PartnerSkus.skuFor(t, p.partnerId()).orElseThrow(() ->
                 bad("Set a " + p.displayName() + " SKU for this template first (Partner SKUs)."));
         String catalogue = body.catalogue() == null || body.catalogue().isBlank() ? null : body.catalogue().trim();
@@ -134,6 +180,20 @@ public class PartnerVariantAdminController {
         PrintPartner p = partner(body.partner());
         List<String> errors = validate(body);
         if (!errors.isEmpty()) throw bad(String.join(" ", errors));
+        Decorations.Option own = ownSkus(t, body.decoration());
+        if (own != null) {
+            if (!own.partnerSkus().containsKey(p.partnerId())) {
+                throw bad("The decoration '" + own.label() + "' has no " + p.displayName() + " SKU.");
+            }
+            // The decoration's own variants: the template's colours and sizes stay as they are.
+            JsonNode current = schema(t);
+            Set<String> sold = keys(body.colours());
+            sold.retainAll(keys(choices(current, "colours")));
+            List<Variant> kept = keep(body.variants(), sold, keys(choices(current, "sizes")));
+            t.setPartnerVariantsJson(PartnerVariants.with(t, PartnerVariants.key(p.partnerId(), own.key()), kept));
+            templates.save(t);
+            return get(id, req);
+        }
 
         ObjectNode schema = schema(t).deepCopy();
         schema.set("colours", toArray(body.colours(), true));

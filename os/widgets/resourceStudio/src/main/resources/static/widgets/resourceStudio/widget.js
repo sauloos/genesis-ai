@@ -14,7 +14,9 @@
 // make a new proof. The price shown is one figure (shipping and tax included); no partner is ever named.
 // Simulate mode (admin preview) makes a fake resource, quote and order and sends nothing.
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
-const OPTION_LISTS = [['size', 'sizes', 'Size'], ['stock', 'stocks', 'Paper / material'], ['colour', 'colours', 'Colour']];
+// decoration: embroidered or printed (a hat); a change with other limits is made from myProducts' Options step.
+const OPTION_LISTS = [['size', 'sizes', 'Size'], ['stock', 'stocks', 'Paper / material'], ['colour', 'colours', 'Colour'],
+  ['decoration', 'decorations', 'Decoration']];
 
 const money = (n, cur) => {
   try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur || 'USD' }).format(Number(n)); }

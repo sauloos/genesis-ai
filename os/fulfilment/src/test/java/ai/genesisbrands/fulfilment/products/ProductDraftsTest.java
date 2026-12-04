@@ -119,7 +119,7 @@ class ProductDraftsTest {
         order.verify(generation).designForTemplate(eq(tee), eq("c1"), eq("Small logo on the left chest"), isNull(), isNull(), any());
         order.verify(resources).createFromTemplate("c1", "t-tee");
         verify(resources).replaceArtwork("c1", "r1", "a1");
-        verify(resources).setOptions("c1", "r1", Map.of("colour", "Black"));
+        verify(resources).setOptions("c1", "r1", Map.of("colour", "Black"), true);
         assertEquals(ClientAsset.STAGE_DRAFT, stored.get("a1").getStage());
     }
 
@@ -141,9 +141,71 @@ class ProductDraftsTest {
         InOrder order = inOrder(resources, generation);
         order.verify(resources).requireDesignRound("c1");
         order.verify(generation).designForTemplate(eq(tee), eq("c1"), isNull(), eq(ProductDrafts.REFRESH_FEEDBACK), eq(content), any());
-        verify(resources).setOptions("c1", "r-new", Map.of("colour", "Navy"));
+        verify(resources).setOptions("c1", "r-new", Map.of("colour", "Navy"), true);
         verify(resources, never()).replaceArtwork(eq("c1"), eq("r-old"), anyString());
         assertEquals(ClientAsset.STAGE_DRAFT, stored.get("a2").getStage());
+    }
+
+    private void hat() {
+        tee.setPrintSpecJson(ai.genesisbrands.fulfilment.render.DecorationsTest.HAT);
+        when(generation.canDesign(any())).thenReturn(true);
+        when(generation.designForTemplate(any(), eq("c1"), any(), any(), any(), any())).thenAnswer(inv -> {
+            asset("a2", ClientAsset.STAGE_READY);
+            return new AssetGenerationService.AssetResult("a2", "merch-graphics", "TSHIRT", "Hat", Map.of(), "",
+                null, null, null, List.of(), List.of());
+        });
+    }
+
+    @Test
+    void createDesignsForTheChosenDecorationsLimits() {
+        hat();
+        ClientResource r = resource("r1", ClientResource.DRAFT, null);
+        when(resources.createFromTemplate("c1", "t-tee")).thenReturn(r);
+        when(resources.replaceArtwork("c1", "r1", "a2")).thenReturn(r);
+
+        drafts.create("c1", "t-tee", null, null, null, "dtf", null, null);
+
+        verify(generation).designForTemplate(org.mockito.ArgumentMatchers.argThat(t ->
+            ai.genesisbrands.fulfilment.render.Decoration.of(t.getPrintSpecJson()).method().equals("print")), eq("c1"), any(), any(), any(), any());
+        verify(resources).setOptions("c1", "r1", Map.of("decoration", "dtf"), true);
+        assertThrows(OrderException.class, () -> drafts.create("c1", "t-tee", null, null, null, "laser", null, null));
+    }
+
+    @Test
+    void aDecorationWithOtherLimitsMakesTheDesignAgainWithoutUsingADesign() {
+        hat();
+        asset("a1", ClientAsset.STAGE_DRAFT);
+        ClientResource r = resource("r1", ClientResource.APPROVED, "a1");
+        when(resources.optionsOf(r)).thenReturn(Map.of("colour", "black"));
+        when(resources.contentOf("c1", r)).thenReturn(Map.of("headline", "Hi"));
+        ClientResource now = new ClientResource();
+        now.setId("r1");
+        now.setAssetId("a2");
+        now.setChangesUsed(2);
+        when(resources.replaceArtwork("c1", "r1", "a2")).thenReturn(now);
+
+        drafts.redecorate("c1", "r1", "dtf");
+
+        verify(generation).designForTemplate(org.mockito.ArgumentMatchers.argThat(t ->
+                ai.genesisbrands.fulfilment.render.Decoration.of(t.getPrintSpecJson()).method().equals("print")),
+            eq("c1"), isNull(), org.mockito.ArgumentMatchers.contains("Printed transfer (DTF)"), eq(Map.of("headline", "Hi")), any());
+        verify(resources, never()).requireDesignRound(any());
+        verify(resources, never()).useDesignRound(any());
+        assertEquals(0, now.getChangesUsed());
+        verify(resources).setOptions("c1", "r1", Map.of("colour", "black", "decoration", "dtf"), true);
+    }
+
+    @Test
+    void theSameDecorationOrAnUnknownOneChangesNothing() {
+        hat();
+        ClientResource r = resource("r1", ClientResource.APPROVED, "a1");
+        when(resources.optionsOf(r)).thenReturn(Map.of());
+        drafts.redecorate("c1", "r1", "embroidery");
+        assertThrows(OrderException.class, () -> drafts.redecorate("c1", "r1", "laser"));
+        resource("r2", ClientResource.ORDERED, "a1");
+        assertThrows(OrderException.class, () -> drafts.redecorate("c1", "r2", "dtf"));
+        verify(generation, never()).designForTemplate(any(), any(), any(), any(), any(), any());
+        verify(resources, never()).setOptions(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
     }
 
     @Test

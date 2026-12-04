@@ -170,6 +170,69 @@ class ResourceServiceTest {
         assertNull(resource.getProofApprovedAt());
     }
 
+    private void withDecorations() {
+        template.setPrintSpecJson(ai.genesisbrands.fulfilment.render.DecorationsTest.HAT);
+    }
+
+    @Test
+    void anOfferedDecorationIsAcceptedAndAnUnknownOneRefused() {
+        withDecorations();
+        assertEquals("dtf", ResourceService.validateOptions(template, Map.of("decoration", "dtf")).get("decoration"));
+        assertNull(ResourceService.validateOptions(template, Map.of("decoration", " ")).get("decoration"));
+        assertEquals(400, assertThrows(OrderException.class,
+            () -> ResourceService.validateOptions(template, Map.of("decoration", "laser"))).status());
+        template.setPrintSpecJson(null);
+        assertEquals(400, assertThrows(OrderException.class,
+            () -> ResourceService.validateOptions(template, Map.of("decoration", "dtf"))).status());
+    }
+
+    @Test
+    void aDecorationWithOtherLimitsNeedsTheDesignMadeAgain() {
+        withDecorations();
+        service.proof(ME, "r1", LayoutRenderer.Format.PNG);
+        service.approveProof(ME, "r1");
+        assertEquals(409, assertThrows(OrderException.class,
+            () -> service.setOptions(ME, "r1", Map.of("decoration", "dtf"))).status());
+        assertEquals(ClientResource.APPROVED, resource.getStatus());
+        // after the redesign (ProductDrafts.redecorate) it is set, and the approval is withdrawn
+        service.setOptions(ME, "r1", Map.of("decoration", "dtf"), true);
+        assertEquals("dtf", service.optionsOf(resource).get("decoration"));
+        assertEquals(ClientResource.DRAFT, resource.getStatus());
+        assertNull(resource.getProofApprovedAt());
+    }
+
+    @Test
+    void optionsWithoutADecorationKeepTheOneChosen() {
+        withDecorations();
+        service.setOptions(ME, "r1", Map.of("decoration", "dtf"), true);
+        service.proof(ME, "r1", LayoutRenderer.Format.PNG);
+        service.approveProof(ME, "r1");
+        service.setOptions(ME, "r1", Map.of("size", "std", "quantity", 50));
+        assertEquals("dtf", service.optionsOf(resource).get("decoration"));
+        assertEquals(ClientResource.APPROVED, resource.getStatus());
+    }
+
+    @Test
+    void choosingTheDefaultDecorationExplicitlyKeepsTheApproval() {
+        withDecorations();
+        service.proof(ME, "r1", LayoutRenderer.Format.PNG);
+        service.approveProof(ME, "r1");
+        service.setOptions(ME, "r1", Map.of("decoration", "embroidery"));
+        assertEquals(ClientResource.APPROVED, resource.getStatus());
+    }
+
+    @Test
+    void decorationRules() {
+        withDecorations();
+        assertEquals(true, ResourceService.needsRedesign(template, Map.of(), Map.of("decoration", "dtf")));
+        assertEquals(false, ResourceService.needsRedesign(template, Map.of(), Map.of("decoration", "embroidery")));
+        assertEquals("embroidery", ResourceService.withDefaultDecoration(template, Map.of()).get("decoration"));
+        assertEquals(false, ResourceService.sameProduct(Map.of("decoration", "embroidery"), Map.of("decoration", "dtf")));
+        template.setPrintSpecJson(null);
+        assertEquals(false, ResourceService.needsRedesign(template, Map.of(), Map.of("decoration", "dtf")));
+        assertNull(ResourceService.withDefaultDecoration(template, Map.of()).get("decoration"));
+    }
+
     @Test
     void sizeAndQuantityAtOrderKeepTheApproval() {
         service.proof(ME, "r1", LayoutRenderer.Format.PNG);
