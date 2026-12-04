@@ -20,21 +20,30 @@ class BrandNamesTest {
     }
 
     @Test
-    void neverRepeatsAWordOfTheNameInTheDescriptor() {
-        assertThat(BrandNames.descriptorBeside("One Way Coffee", "Coffee Roasters")).isEqualTo("Roasters");
+    void keepsTheLineUnderTheNameWholeButNeverSaysAWordTwiceInTheFullName() {
+        assertThat(BrandNames.descriptorUnder("One Way Coffee", "Coffee Roasters")).isEqualTo("Coffee Roasters");
         assertThat(BrandNames.fullName("One Way Coffee", "Coffee Roasters")).isEqualTo("One Way Coffee Roasters");
-        assertThat(BrandNames.descriptorBeside("Hearth Bakery", "Bakery & Coffee")).isEqualTo("Coffee");
+        assertThat(BrandNames.descriptorUnder("Hearth Bakery", "Bakery & Coffee")).isEqualTo("Bakery & Coffee");
         assertThat(BrandNames.fullName("Hearth Bakery", "Bakery & Coffee")).isEqualTo("Hearth Bakery & Coffee");
-        assertThat(BrandNames.descriptorBeside("Hearth Bakeries", "Family bakery")).isEqualTo("Family");
-        assertThat(BrandNames.descriptorBeside("Red Coffee House", "Coffee House")).isNull();
+        assertThat(BrandNames.descriptorUnder("Red Coffee House", "Coffee House")).isNull();
+        assertThat(BrandNames.descriptorUnder("Hearth Bakeries", "Bakery")).isNull();
         assertThat(BrandNames.fullName("Red Coffee House", "Coffee House")).isEqualTo("Red Coffee House");
     }
 
     @Test
+    void prefersTheFullNameTheAgentDecided() {
+        assertThat(BrandNames.fullName("One Way Coffee", "Coffee Roasters", "One Way Coffee Roasters & Bar"))
+            .isEqualTo("One Way Coffee Roasters & Bar");
+        assertThat(BrandNames.fullName("One Way Coffee", "Coffee Roasters", "Roasters of One Way"))
+            .isEqualTo("One Way Coffee Roasters");
+        assertThat(BrandNames.fullName("One Way Coffee", "Coffee Roasters", null)).isEqualTo("One Way Coffee Roasters");
+    }
+
+    @Test
     void keepsADescriptorThatAddsNewWords() {
-        assertThat(BrandNames.descriptorBeside("Hearth", "Family Bakery")).isEqualTo("Family Bakery");
+        assertThat(BrandNames.descriptorUnder("Hearth", "Family Bakery")).isEqualTo("Family Bakery");
         assertThat(BrandNames.fullName("Hearth", "Bread & Pastry")).isEqualTo("Hearth Bread & Pastry");
-        assertThat(BrandNames.descriptorBeside("Hearth", null)).isNull();
+        assertThat(BrandNames.descriptorUnder("Hearth", null)).isNull();
         assertThat(BrandNames.fullName("Hearth", " ")).isEqualTo("Hearth");
     }
 

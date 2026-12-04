@@ -20,7 +20,6 @@
 .bname-form-legal { font-size: 14px; color: var(--theme-text-muted); }
 .bname-none { font-style: italic; }
 .bname-where { margin: 0; font-size: 13px; line-height: 1.45; color: var(--theme-text-muted); max-width: 60ch; }
-.bname-note { margin: 0; padding: 8px 0; font-size: 13px; line-height: 1.45; color: var(--theme-text-muted); max-width: 65ch; }
 .bname-link { font-size: 13px; font-weight: 600; color: var(--theme-text-primary); }
 .bname-link:focus-visible { outline: 2px solid var(--theme-focus-ring, var(--theme-text-primary)); outline-offset: 2px; }
 

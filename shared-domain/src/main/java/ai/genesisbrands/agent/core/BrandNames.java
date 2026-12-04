@@ -14,25 +14,40 @@ public final class BrandNames {
         "(?i)[\\s,]+(ltd\\.?|limited|llc|l\\.l\\.c\\.|inc\\.?|incorporated|plc|gmbh|s\\.?a\\.?|"
             + "pty\\.? ltd\\.?|co\\.? ltd\\.?|corp\\.?|ltda\\.?|b\\.?v\\.?|ag)\\s*$");
 
-    /** Joining words that cannot start or end a descriptor once a repeated word is dropped. */
+    /** Joining words that cannot start or end what is left once a repeated word is dropped. */
     private static final java.util.Set<String> JOINERS = java.util.Set.of("&", "+", "and", "of", "the", "-", "/", "for");
 
     private BrandNames() {}
 
     /**
-     * The descriptor as it sits beside the brand name: without the words the name already says,
-     * so "One Way Coffee" with "Coffee Roasters" reads "Roasters" under the name, never "Coffee"
-     * twice. Null when nothing is left, or when either is blank.
+     * The descriptor as it sits on its own line under the brand name. That line is read by itself,
+     * so it stays whole even when it shares a word with the name: "One Way Coffee" over
+     * "COFFEE ROASTERS". Null only when it merely echoes the name and adds nothing ("Coffee" under
+     * "One Way Coffee"), or when either is blank.
      */
-    public static String descriptorBeside(String brandName, String descriptor) {
+    public static String descriptorUnder(String brandName, String descriptor) {
+        if (descriptor == null || descriptor.isBlank()) return null;
+        if (brandName == null || brandName.isBlank()) return descriptor.strip();
         String rest = unrepeated(brandName, descriptor);
-        return rest == null ? null : trimJoiners(rest, true);
+        return rest == null || trimJoiners(rest, true) == null ? null : descriptor.strip();
     }
 
     /**
-     * The brand name and descriptor written as one name, without repeating a word:
-     * "One Way Coffee Roasters", "Hearth Bakery & Coffee". The brand name alone when the
-     * descriptor adds nothing.
+     * The full name as the Copy agent decided it when it is usable (it keeps the brand name),
+     * else {@link #fullName(String, String)}.
+     */
+    public static String fullName(String brandName, String descriptor, String decided) {
+        if (decided != null && !decided.isBlank() && brandName != null && !brandName.isBlank()
+            && decided.toLowerCase(java.util.Locale.ROOT).contains(brandName.strip().toLowerCase(java.util.Locale.ROOT))) {
+            return decided.strip();
+        }
+        return fullName(brandName, descriptor);
+    }
+
+    /**
+     * The brand name and descriptor written as one name in running text, without saying a word
+     * twice: "One Way Coffee Roasters", "Hearth Bakery & Coffee". The brand name alone when the
+     * descriptor adds nothing. The fallback when the Copy agent has not decided the full name.
      */
     public static String fullName(String brandName, String descriptor) {
         if (brandName == null || brandName.isBlank()) return brandName;

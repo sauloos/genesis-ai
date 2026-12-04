@@ -5,6 +5,7 @@ import ai.genesisbrands.agent.brandbook.BrandBookInput;
 import ai.genesisbrands.agent.brandbook.BrandBookOutput;
 import ai.genesisbrands.agent.brandbook.BrandBookTemplateRenderer;
 import ai.genesisbrands.agent.copy.CopyAgent;
+import ai.genesisbrands.agent.core.BrandNames;
 import ai.genesisbrands.agent.copy.CopyOutput;
 import ai.genesisbrands.agent.core.AgentRevision;
 import ai.genesisbrands.agent.logo.LogoAgent;
@@ -397,16 +398,28 @@ public class AgentRegenerationService {
 
     /** Queues setting the descriptor the client chose (already tidied) on one direction. */
     public AgentRegenerationJob queueDescriptor(String engagementId, String direction, String descriptor) {
+        return queueDescriptor(engagementId, direction, descriptor, null);
+    }
+
+    /**
+     * Queues setting the descriptor the client chose, with the full name the caller already decided
+     * (the Consultant does), or null to have the Copy agent decide it. The job note carries both,
+     * one per line; a descriptor is always one line.
+     */
+    public AgentRegenerationJob queueDescriptor(String engagementId, String direction, String descriptor, String fullName) {
         if (descriptor == null || descriptor.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Send the words that say what you do");
         }
-        return queueAdminJob(engagementId, direction, CLIENT_DESCRIPTOR_JOB, descriptor);
+        String full = CopyAgent.tidyFullName(fullName);
+        return queueAdminJob(engagementId, direction, CLIENT_DESCRIPTOR_JOB,
+            descriptor.strip() + (full == null ? "" : "\n" + full));
     }
 
     /**
      * Sets the client's descriptor on the direction's Copy output, then re-renders the brand book
-     * and the logo package (whose family gains the "with descriptor" version). No model is called,
-     * so it costs the client nothing; the previous output is archived as a version.
+     * and the logo package (whose family gains the "with descriptor" version). The only model call is
+     * a one-line one deciding the full name, made only when neither the caller nor the Copy agent's
+     * own options give it; the client is not charged. The previous output is archived as a version.
      */
     @Async
     public void applyDescriptor(String jobId) {
@@ -424,7 +437,16 @@ public class AgentRegenerationService {
             DirectionOutput dir = findDirectionOutput(engagement, job.getDirection());
             if (dir == null || dir.copy() == null) throw new RuntimeException("Direction not found: " + job.getDirection());
 
-            CopyOutput.NameSystem names = withClientDescriptor(dir.copy().names(), job.getFeedback(), engagement.getLegalName());
+            String[] note = job.getFeedback().split("\n", 2);
+            String descriptor = note[0].strip();
+            String fullName = note.length > 1 ? note[1].strip() : null;
+            CopyOutput.Descriptor option = dir.copy().names() == null ? null : dir.copy().names().option(descriptor);
+            if ((fullName == null || fullName.isBlank()) && (option == null || option.fullName() == null)) {
+                String brandName = dir.brief() != null && dir.brief().brand() != null
+                    ? BrandNames.tradingName(dir.brief().brand().name()) : null;
+                fullName = copyAgent.fullName(brandName, descriptor);
+            }
+            CopyOutput.NameSystem names = withClientDescriptor(dir.copy().names(), descriptor, fullName, engagement.getLegalName());
             CopyOutput copy = dir.copy().withNames(names);
             DirectionOutput rebuilt = new DirectionOutput(dir.direction(), dir.brief(), copy, dir.visualIdentity(),
                 dir.logo(), dir.playbook(), dir.brandBook(), dir.pdfBlobPath(), dir.logoZipBlobPath(), dir.logoFamily());
@@ -461,9 +483,15 @@ public class AgentRegenerationService {
 
     /** {@code names} with the client's choice; a direction made before names existed gets a system of its own. */
     static CopyOutput.NameSystem withClientDescriptor(CopyOutput.NameSystem names, String descriptor, String legalName) {
+        return withClientDescriptor(names, descriptor, null, legalName);
+    }
+
+    /** As above, with the full name decided for the client's own words, or null when an option already gives it. */
+    static CopyOutput.NameSystem withClientDescriptor(CopyOutput.NameSystem names, String descriptor, String fullName,
+                                                      String legalName) {
         CopyOutput.NameSystem base = names != null ? names
             : new CopyOutput.NameSystem(List.of(), null, null, null, null);
-        CopyOutput.NameSystem chosen = base.withChosen(descriptor, "client");
+        CopyOutput.NameSystem chosen = base.withChosen(descriptor, "client", fullName == null || fullName.isBlank() ? null : fullName.strip());
         return legalName != null && !legalName.isBlank() ? chosen.withLegalName(legalName.strip()) : chosen;
     }
 
@@ -797,7 +825,7 @@ public class AgentRegenerationService {
         if (before == null || !"client".equals(before.chosenBy()) || before.chosen() == null || regenerated == null) return regenerated;
         CopyOutput.NameSystem fresh = regenerated.names() != null ? regenerated.names()
             : new CopyOutput.NameSystem(List.of(), null, null, null, before.legalName());
-        return regenerated.withNames(fresh.withChosen(before.chosen(), "client"));
+        return regenerated.withNames(fresh.withChosen(before.chosen(), "client", before.chosenFullName()));
     }
 
     private String renderAndStorePdf(DirectionOutput dir, String generationId) {

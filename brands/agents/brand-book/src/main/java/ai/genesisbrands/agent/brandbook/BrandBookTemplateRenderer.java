@@ -822,8 +822,9 @@ public class BrandBookTemplateRenderer {
 
     /** The ladder of name forms: brand name, with descriptor, full name in text and, when given, the legal name. Empty without a descriptor. */
     static String buildNameSystemHtml(String brandName, CopyOutput.NameSystem names) {
-        // Without the words the name already says: "One Way Coffee" + "Coffee Roasters" shows "Roasters".
-        String descriptor = names == null ? null : ai.genesisbrands.agent.core.BrandNames.descriptorBeside(brandName, names.descriptor());
+        // The line under the name stays whole ("COFFEE ROASTERS" under "One Way Coffee"); only the
+        // full name in text merges a shared word, as the Copy agent decided it.
+        String descriptor = names == null ? null : ai.genesisbrands.agent.core.BrandNames.descriptorUnder(brandName, names.descriptor());
         if (descriptor == null || descriptor.isBlank() || brandName == null || brandName.isBlank()) return "";
         String legal = names.legalName();
         boolean hasLegal = legal != null && !legal.isBlank() && !legal.strip().equalsIgnoreCase(brandName.strip());
@@ -832,7 +833,7 @@ public class BrandBookTemplateRenderer {
             "The logo, and the first choice everywhere: small items, social avatars, anywhere people already know us.");
         nameRow(sb, "With descriptor", "is-descriptor", esc(brandName) + "<small>" + esc(descriptor) + "</small>",
             "Signs, labels, business cards and website headers: first meetings, where people need to know what we do.");
-        nameRow(sb, "Full name", "is-full", esc(ai.genesisbrands.agent.core.BrandNames.fullName(brandName, names.descriptor())),
+        nameRow(sb, "Full name", "is-full", esc(ai.genesisbrands.agent.core.BrandNames.fullName(brandName, names.descriptor(), names.fullName())),
             "Set in the body font, never drawn as a logo: email signatures, press, the first line of an About page.");
         if (hasLegal) nameRow(sb, "Legal name", "is-legal", esc(legal.strip()),
             "Invoices, receipts and terms only. Never on a product, a sign or a logo.");

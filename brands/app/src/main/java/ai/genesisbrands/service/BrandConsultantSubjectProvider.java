@@ -151,10 +151,9 @@ public class BrandConsultantSubjectProvider implements ConsultantSubjectProvider
         sb.append("Descriptor (what they do, shown under the name on signs and labels): ").append(names.descriptor())
           .append("client".equals(names.chosenBy()) ? " (chosen by the client)" : " (our recommendation, not yet confirmed)").append("\n");
         if (brandName != null && !brandName.isBlank()) {
-            String shown = ai.genesisbrands.agent.core.BrandNames.descriptorBeside(brandName, names.descriptor());
-            sb.append("Under the name it reads: ").append(shown == null ? "(nothing; the name already says it)" : shown)
-              .append(". Full name in text: ").append(ai.genesisbrands.agent.core.BrandNames.fullName(brandName, names.descriptor()))
-              .append(". Words the name already says are never repeated.\n");
+            sb.append("Full name in running text: ").append(ai.genesisbrands.agent.core.BrandNames.fullName(brandName, names.descriptor(), names.fullName()))
+              .append(". Under the name the descriptor stays whole as its own line, even when it shares a word with the name;"
+                  + " written as one name in text, a word is never said twice.\n");
         }
         if (names.descriptors() != null && !names.descriptors().isEmpty()) {
             sb.append("Descriptor options proposed: ").append(names.descriptors().stream()

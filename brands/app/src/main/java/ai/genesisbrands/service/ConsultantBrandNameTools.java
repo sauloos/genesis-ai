@@ -40,8 +40,12 @@ public class ConsultantBrandNameTools implements ConsultantToolProvider, Consult
         this.actions = actions;
     }
 
-    /** {@code descriptor}: two to four plain words for what the business does, e.g. "Coffee Roasters". */
-    public record SetDescriptorInput(String descriptor) {}
+    /**
+     * @param descriptor two to four plain words for what the business does, e.g. "Coffee Roasters"
+     * @param fullName   the brand name and descriptor as one name in running text, never saying a word
+     *                   twice ("One Way Coffee Roasters"); optional
+     */
+    public record SetDescriptorInput(String descriptor, String fullName) {}
 
     @Override
     public List<ToolCallback> toolsFor(String subjectId) {
@@ -52,7 +56,11 @@ public class ConsultantBrandNameTools implements ConsultantToolProvider, Consult
             .description("Change the client's descriptor: the two to four words under their brand name that say what they do"
                 + " (e.g. \"Coffee Roasters\"), used on signs, labels, business cards, the brand book and the logo"
                 + " version with descriptor. Use one of the proposed options or the client's own words; never a tagline,"
-                + " never the brand name, never a company suffix such as Ltd. Free. The client confirms before anything changes.")
+                + " never only the brand name again, never a company suffix such as Ltd. The descriptor is read as its own line"
+                + " under the name, so keep it a complete phrase even when it shares a word with the name (\"Coffee Roasters\""
+                + " under \"One Way Coffee\", not \"Roasters\"). Also give fullName: the name and descriptor written as one"
+                + " name in text, never saying a word twice (\"One Way Coffee Roasters\"). Free. The client confirms before"
+                + " anything changes.")
             .inputType(SetDescriptorInput.class)
             .build());
     }
@@ -71,6 +79,8 @@ public class ConsultantBrandNameTools implements ConsultantToolProvider, Consult
             Map<String, String> params = new TreeMap<>();
             params.put("engagementId", engagementId);
             params.put("descriptor", words);
+            String full = CopyAgent.tidyFullName(in.fullName());
+            if (full != null) params.put("fullName", full);
             store.propose(e.getClientUserId(), new ConsultantActions.Proposal(TYPE,
                 "Use “" + words + "” to say what you do?",
                 "Your brand book and logo files will be updated with these words. It takes about a minute.",
@@ -78,7 +88,7 @@ public class ConsultantBrandNameTools implements ConsultantToolProvider, Consult
             return "A confirmation card is now shown under your reply. Nothing has changed yet: tell the client in one short"
                 + " sentence to press Confirm on the card. Do not call this tool again for the same request.";
         }
-        AgentRegenerationJob job = start(e, words);
+        AgentRegenerationJob job = start(e, words, in.fullName());
         return "Started. Job id: " + job.getId() + ". The brand book and logo files will use “" + words + "” in about a minute.";
     }
 
@@ -100,12 +110,12 @@ public class ConsultantBrandNameTools implements ConsultantToolProvider, Consult
         if (direction == null || !entitlements.owns(e, direction)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Choose a direction first.");
         }
-        start(e, words);
+        start(e, words, params.get("fullName"));
         return "Started. Your brand book and logo files will say “" + words + "” in about a minute.";
     }
 
-    private AgentRegenerationJob start(Engagement e, String words) {
-        AgentRegenerationJob job = regeneration.queueDescriptor(e.getId(), e.getChosenDirection(), words);
+    private AgentRegenerationJob start(Engagement e, String words, String fullName) {
+        AgentRegenerationJob job = regeneration.queueDescriptor(e.getId(), e.getChosenDirection(), words, fullName);
         regeneration.applyDescriptor(job.getId());
         return job;
     }

@@ -190,15 +190,17 @@ public class CopyAgent {
             for (Object o : list) {
                 String text = null;
                 String reason = null;
+                String fullName = null;
                 if (o instanceof Map<?, ?> d) {
                     text = d.get("text") == null ? null : d.get("text").toString();
                     reason = d.get("reason") == null ? null : d.get("reason").toString().strip();
+                    fullName = tidyFullName(d.get("fullName") == null ? null : d.get("fullName").toString());
                 } else if (o != null) {
                     text = o.toString();
                 }
                 text = tidyDescriptor(text);
                 if (text == null || !seen.add(text.toLowerCase(java.util.Locale.ROOT))) continue;
-                out.add(new CopyOutput.Descriptor(text, reason == null || reason.isBlank() ? null : reason));
+                out.add(new CopyOutput.Descriptor(text, reason == null || reason.isBlank() ? null : reason, fullName));
                 if (out.size() == 4) break;
             }
         }
@@ -210,6 +212,38 @@ public class CopyAgent {
         String legal = legalRaw == null ? null : legalRaw.toString().strip();
         if (legal != null && (legal.isEmpty() || "null".equalsIgnoreCase(legal))) legal = null;
         return new CopyOutput.NameSystem(List.copyOf(out), recommended, null, "recommended", legal);
+    }
+
+    /** A full name fit for running text: one line, no surrounding quotes or full stop, at most 80 characters; else null. */
+    public static String tidyFullName(String text) {
+        if (text == null) return null;
+        String t = text.replaceAll("\\s+", " ").strip().replaceAll("^[\"'“‘]+|[\"'”’.]+$", "").strip();
+        return t.isEmpty() || "null".equalsIgnoreCase(t) || t.length() > 80 ? null : t;
+    }
+
+    /**
+     * How the brand name and a descriptor the client wrote themselves read as one name in running
+     * text, decided by the Copy model under the same rule it follows for its own options. One short
+     * call; null when it gives nothing usable, and callers then fall back to {@code BrandNames.fullName}.
+     */
+    public String fullName(String brandName, String descriptor) {
+        if (brandName == null || brandName.isBlank() || descriptor == null || descriptor.isBlank()) return null;
+        try {
+            AgentProperties.AgentConfig config = agentProperties.get(AGENT_ID);
+            String raw = chatClient.prompt()
+                .system(agentProperties.systemPrompt(AGENT_ID))
+                .user("## Task\nThe brand is \"" + brandName.strip() + "\" and the client chose the descriptor \""
+                    + descriptor.strip() + "\" (it sits under the name as written). Apply your rule for the full "
+                    + "name and write ONLY that name as plain text on one line: no JSON, no quotes, nothing else.")
+                .options(AnthropicChatOptions.builder().model(config.getModel()).maxTokens(60).build())
+                .call()
+                .content();
+            String t = tidyFullName(raw == null ? null : raw.lines().findFirst().orElse(null));
+            return t != null && t.toLowerCase(java.util.Locale.ROOT).contains(brandName.strip().toLowerCase(java.util.Locale.ROOT)) ? t : null;
+        } catch (Exception e) {
+            log.warn("CopyAgent full name failed for {}: {}", brandName, e.getMessage());
+            return null;
+        }
     }
 
     /** A descriptor fit for a sign: one line, no surrounding quotes or full stop, at most 40 characters. */

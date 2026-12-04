@@ -101,4 +101,20 @@ class NameSystemTest {
         assertThat(NamesBackfillService.skipReason(new EngagementOrchestratorService.DirectionOutput(
             "ANCHORED", null, null, null, null, null, null, null, null, null))).isEqualTo("no copy");
     }
+
+    @Test
+    void fullNameComesFromTheAgentsOptionOrTheClientsDecidedOne() {
+        CopyOutput.NameSystem names = new CopyOutput.NameSystem(List.of(
+            new CopyOutput.Descriptor("Coffee Roasters", "plain", "One Way Coffee Roasters"),
+            new CopyOutput.Descriptor("Roastery & Bar", "warm", "One Way Coffee Roastery & Bar")),
+            "Coffee Roasters", null, null, null);
+        assertThat(names.fullName()).isEqualTo("One Way Coffee Roasters");
+        assertThat(names.withChosen("roastery & bar", "client").fullName()).isEqualTo("One Way Coffee Roastery & Bar");
+        CopyOutput.NameSystem own = AgentRegenerationService.withClientDescriptor(names, "Coffee Bar", "One Way Coffee Bar", null);
+        assertThat(own.fullName()).isEqualTo("One Way Coffee Bar");
+        assertThat(own.descriptor()).isEqualTo("Coffee Bar");
+        CopyOutput kept = AgentRegenerationService.keepClientDescriptor(own,
+            new CopyOutput("e", "t", "m", "s", "p", null, null, List.of(), List.of(), "r", 1).withNames(names));
+        assertThat(kept.names().fullName()).isEqualTo("One Way Coffee Bar");
+    }
 }

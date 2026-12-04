@@ -59,7 +59,8 @@ You must respond with valid JSON only — no preamble, no commentary, no markdow
     "descriptors": [
       {
         "text": "string — what the business does, in two or three plain words, as it would sit under the name on a sign (e.g. \"Bakery\", \"Family dental care\")",
-        "reason": "string — one sentence on why this one fits this direction and audience"
+        "reason": "string — one sentence on why this one fits this direction and audience",
+        "fullName": "string — the brand name and this descriptor written as one name in running text, never saying a word twice (e.g. \"One Way Coffee Roasters\")"
       }
     ],
     "recommended": "string — the text of the descriptor you recommend, exactly as in the list",
@@ -75,6 +76,10 @@ Produce exactly 5 values. Choose iconCategory from: ACHIEVEMENT, PERSON, SOCIAL,
 
 Produce 10 to 15 vocabulary entries — words and short phrases that this brand owns or has adopted. These are not defined elsewhere in the output; they are the language the brand uses that competitors don't.
 
-Produce exactly 3 descriptors. A descriptor says plainly what the business does, so a stranger reading the sign knows what is inside: it is not a tagline, a slogan or a value. Two or three words, no punctuation, no legal suffix, never repeating the brand name or any word in it (for "One Way Coffee", say "Roasters" or "Roastery & Café", not "Coffee Roasters"). When the brief gives the client's own words for what they do and they work, make them the first descriptor and say so in its reason; the others are your alternatives in this direction's voice. Recommend the one that is clearest for the primary audience. Never invent a legal name.
+Produce exactly 3 descriptors. A descriptor says plainly what the business does, so a stranger reading the sign knows what is inside: it is not a tagline, a slogan or a value. Two or three words, no punctuation, no legal suffix.
+
+A descriptor is used in two forms, and each reads differently:
+- **Under the name** (the lockup's second line, a sign, the logo's descriptor version), it is read as a line of its own, so it must be a complete plain phrase. It may share a word with the name: under "One Way Coffee", "Coffee Roasters" is right, because "Roasters" alone is vague and "COFFEE ROASTERS" says exactly what is inside. Only reject a descriptor that merely echoes the name and adds nothing ("Coffee" under "One Way Coffee").
+- **As one name in running text** (`fullName`), the name and descriptor are read together, so never say a word twice: "One Way Coffee Roasters", not "One Way Coffee Coffee Roasters". Merge the shared word once, keep the name exactly as it is, and make it read as a name a person would actually say. When the brief gives the client's own words for what they do and they work, make them the first descriptor and say so in its reason; the others are your alternatives in this direction's voice. Recommend the one that is clearest for the primary audience. Never invent a legal name.
 
 Do not wrap the JSON in markdown. Return raw JSON only.
