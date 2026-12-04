@@ -31,6 +31,19 @@ class BrandNamesTest {
     }
 
     @Test
+    void theNameOverTheLineDoesNotSayItsFirstWordsAgain() {
+        assertThat(BrandNames.nameOver("One Way Coffee", "Coffee Roasters")).isEqualTo("One Way");
+        assertThat(BrandNames.nameOver("Hearth Bakery", "Bakery & Coffee")).isEqualTo("Hearth");
+        assertThat(BrandNames.nameOver("Red Coffee House", "Coffee House Roasters")).isEqualTo("Red");
+        // Only words the line opens with, never all of the name, never a word in the middle.
+        assertThat(BrandNames.nameOver("Coffee", "Coffee Roasters")).isEqualTo("Coffee");
+        assertThat(BrandNames.nameOver("Hearth Bakery", "Family Bakery")).isEqualTo("Hearth Bakery");
+        assertThat(BrandNames.nameOver("Bread & Co", "Coffee Roasters")).isEqualTo("Bread & Co");
+        assertThat(BrandNames.nameOver("One Way Coffee", null)).isEqualTo("One Way Coffee");
+        assertThat(BrandNames.nameOver("Red Coffee House", "Coffee House")).isEqualTo("Red Coffee House");
+    }
+
+    @Test
     void prefersTheFullNameTheAgentDecided() {
         assertThat(BrandNames.fullName("One Way Coffee", "Coffee Roasters", "One Way Coffee Roasters & Bar"))
             .isEqualTo("One Way Coffee Roasters & Bar");

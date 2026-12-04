@@ -33,6 +33,28 @@ public final class BrandNames {
     }
 
     /**
+     * The brand name as it sits over {@link #descriptorUnder} in a stacked lockup. The pair is read
+     * together, so a word the line under it starts with is not said above it too: "One Way" over
+     * "COFFEE ROASTERS", not "One Way Coffee" over it. Only the name's last words that open the
+     * descriptor are dropped, and never all of the name; otherwise the name stays as it is.
+     */
+    public static String nameOver(String brandName, String descriptor) {
+        if (brandName == null || brandName.isBlank()) return brandName;
+        String under = descriptorUnder(brandName, descriptor);
+        if (under == null) return brandName.strip();
+        String[] name = brandName.strip().split("\\s+");
+        String[] desc = under.split("\\s+");
+        for (int n = Math.min(name.length - 1, desc.length); n >= 1; n--) {
+            boolean same = true;
+            for (int i = 0; i < n && same; i++) same = key(name[name.length - n + i]).equals(key(desc[i]));
+            if (!same) continue;
+            String left = trimJoiners(String.join(" ", java.util.Arrays.copyOf(name, name.length - n)), false);
+            return left == null ? brandName.strip() : left;
+        }
+        return brandName.strip();
+    }
+
+    /**
      * The full name as the Copy agent decided it when it is usable (it keeps the brand name),
      * else {@link #fullName(String, String)}.
      */

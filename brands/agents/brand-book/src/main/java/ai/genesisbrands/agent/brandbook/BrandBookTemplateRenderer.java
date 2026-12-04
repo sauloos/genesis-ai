@@ -831,7 +831,8 @@ public class BrandBookTemplateRenderer {
         StringBuilder sb = new StringBuilder("<div class=\"bb-name\">");
         nameRow(sb, "Brand name", "is-brand", esc(brandName),
             "The logo, and the first choice everywhere: small items, social avatars, anywhere people already know us.");
-        nameRow(sb, "With descriptor", "is-descriptor", esc(brandName) + "<small>" + esc(descriptor) + "</small>",
+        nameRow(sb, "With descriptor", "is-descriptor",
+            esc(ai.genesisbrands.agent.core.BrandNames.nameOver(brandName, names.descriptor())) + "<small>" + esc(descriptor) + "</small>",
             "Signs, labels, business cards and website headers: first meetings, where people need to know what we do.");
         nameRow(sb, "Full name", "is-full", esc(ai.genesisbrands.agent.core.BrandNames.fullName(brandName, names.descriptor(), names.fullName())),
             "Set in the body font, never drawn as a logo: email signatures, press, the first line of an About page.");

@@ -80,7 +80,8 @@ export function mount(container, widget, ctx = {}) {
     const full = data.fullName || (data.descriptor ? `${data.brandName} ${data.descriptor}` : data.brandName);
     if (shown) {
       const lockup = el('div', 'bname-form bname-form-lockup');
-      lockup.append(el('span', null, data.brandName), el('small', null, shown));
+      // The name over the line never repeats the words the line starts with ("One Way" / "COFFEE ROASTERS").
+      lockup.append(el('span', null, data.nameShown || data.brandName), el('small', null, shown));
       ladderRow(ladder, 'With what you do', lockup,
         'Signs, labels, business cards and your website header: first meetings, where people need to know what you do.');
     }

@@ -19,9 +19,11 @@ public interface BrandNameSource {
      * @param descriptorShown the descriptor as its own line under the name, kept whole ("Coffee Roasters"
      *                   under "One Way Coffee"); null when it only echoes the name
      * @param fullName   name and descriptor as one name in text, no word said twice ("One Way Coffee Roasters")
+     * @param nameShown  the name over {@code descriptorShown} in the stacked form, without the words the
+     *                   line under it starts with ("One Way" over "Coffee Roasters")
      */
     record Names(String brandName, String descriptor, String chosenBy, List<Option> options, String legalName,
-                 String descriptorShown, String fullName) {}
+                 String descriptorShown, String fullName, String nameShown) {}
 
     /** The active brand's names, or empty when it has no finished, chosen direction yet. */
     Optional<Names> namesFor(String clientUserId);
