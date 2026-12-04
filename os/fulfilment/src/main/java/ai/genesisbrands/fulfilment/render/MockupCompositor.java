@@ -112,7 +112,8 @@ public final class MockupCompositor {
     /**
      * How the design sits in the area.
      *
-     * @param fit     {@code contain} or {@code cover}
+     * @param fit     {@code contain}, {@code cover} or {@code fill} (a whole sheet: the design's
+     *                corners on the area's corners)
      * @param rotate  degrees clockwise
      * @param opacity 0 to 1
      * @param blend   {@code normal} or {@code multiply}
@@ -144,12 +145,19 @@ public final class MockupCompositor {
         }
     }
 
+    /** The fit for a whole printed sheet: the design's corners go to the area's corners. */
+    public static final String FILL = "fill";
+
     /** The placed rectangle for a design of {@code dw × dh} in an area (before rotation). */
     static double[] place(double dw, double dh, Area a, String fit) {
         return place(dw, dh, a.x(), a.y(), a.w(), a.h(), fit);
     }
 
     private static double[] place(double dw, double dh, double ax, double ay, double aw, double ah, String fit) {
+        // fill: the area is the printed sheet itself (its corners are the paper's corners), so the
+        // design's edges go to its edges; a perspective view foreshortens the sheet, so its
+        // average width and height are not the paper's real proportions.
+        if (FILL.equalsIgnoreCase(fit)) return new double[]{ax, ay, aw, ah};
         double sx = aw / dw;
         double sy = ah / dh;
         double s = "cover".equalsIgnoreCase(fit) ? Math.max(sx, sy) : Math.min(sx, sy);

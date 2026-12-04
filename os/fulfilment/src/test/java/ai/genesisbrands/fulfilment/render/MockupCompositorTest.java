@@ -21,6 +21,30 @@ class MockupCompositorTest {
     }
 
     @Test
+    void aWholeSheetPutsTheDesignsCornersOnThePapersCorners() throws Exception {
+        // A sheet seen at an angle: the quad is shorter than the paper really is, so contain would
+        // leave bare paper and cover would crop the letterhead's header and footer.
+        MockupCompositor.Area a = new MockupCompositor.Area(10, 20, 200, 100);
+        assertThat(MockupCompositor.place(70, 99, a, MockupCompositor.FILL)).containsExactly(10, 20, 200, 100);
+        MockupCompositor.Area sheet = MockupCompositor.Area.from(java.util.Map.of("corners",
+            java.util.List.of(java.util.List.of(60, 20), java.util.List.of(140, 20),
+                java.util.List.of(150, 120), java.util.List.of(50, 120))));
+        BufferedImage design = new BufferedImage(70, 99, BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = design.createGraphics();
+        g.setColor(Color.RED); g.fillRect(0, 0, 70, 99);
+        g.setColor(Color.BLUE); g.fillRect(0, 0, 70, 8); g.fillRect(0, 91, 70, 8); // header and footer
+        g.dispose();
+        java.io.ByteArrayOutputStream d = new java.io.ByteArrayOutputStream();
+        ImageIO.write(design, "png", d);
+        BufferedImage img = ImageIO.read(new ByteArrayInputStream(MockupCompositor.composite(
+            png(200, 140, Color.WHITE), d.toByteArray(), sheet, new MockupCompositor.Transform("fill", 0, 1, "normal"))));
+        assertThat(new Color(img.getRGB(100, 22))).isEqualTo(Color.BLUE);   // header at the paper's top
+        assertThat(new Color(img.getRGB(100, 118))).isEqualTo(Color.BLUE);  // footer at its bottom
+        assertThat(new Color(img.getRGB(62, 70))).isEqualTo(Color.RED);     // no bare paper at the sides
+        assertThat(new Color(img.getRGB(138, 70))).isEqualTo(Color.RED);
+    }
+
+    @Test
     void theDesignLandsOnlyInThePrintArea() throws Exception {
         byte[] base = png(100, 100, Color.WHITE);
         byte[] design = png(10, 10, Color.RED);

@@ -243,7 +243,8 @@ public class ProductPhotoAdminController {
             Map<String, Object> m = json.convertValue(body.transform(), new TypeReference<>() {});
             MockupCompositor.Transform tr = MockupCompositor.transform(m);
             Map<String, Object> clean = new LinkedHashMap<>();
-            clean.put("fit", "cover".equalsIgnoreCase(tr.fit()) ? "cover" : "contain");
+            String fit = tr.fit() == null ? "" : tr.fit().toLowerCase(java.util.Locale.ROOT);
+            clean.put("fit", fit.equals("cover") || fit.equals(MockupCompositor.FILL) ? fit : "contain");
             clean.put("rotate", tr.rotate());
             clean.put("opacity", Math.max(0, Math.min(1, tr.opacity())));
             clean.put("blend", "multiply".equalsIgnoreCase(tr.blend()) ? "multiply" : "normal");

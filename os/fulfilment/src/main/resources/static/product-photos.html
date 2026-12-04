@@ -454,8 +454,9 @@ function photoCard(p) {
         <option value="place" ${tr.mode !== 'wrap' ? 'selected' : ''}>On the print area</option>
         <option value="wrap" ${tr.mode === 'wrap' ? 'selected' : ''}>All over (covers the whole product, clipped to its mask)</option></select></div>
       <div class="as-field"><label for="${tid}-fit">Fit</label><select id="${tid}-fit">
-        <option value="contain" ${tr.fit !== 'cover' ? 'selected' : ''}>Whole design shows</option>
-        <option value="cover" ${tr.fit === 'cover' ? 'selected' : ''}>Fill the area</option></select></div>
+        <option value="contain" ${tr.fit !== 'cover' && tr.fit !== 'fill' ? 'selected' : ''}>Whole design shows</option>
+        <option value="cover" ${tr.fit === 'cover' ? 'selected' : ''}>Fill the area</option>
+        <option value="fill" ${tr.fit === 'fill' ? 'selected' : ''}>Whole sheet: corners on the paper's corners</option></select></div>
       <div class="as-field"><label for="${tid}-blend">Blend</label><select id="${tid}-blend">
         <option value="normal" ${tr.blend !== 'multiply' ? 'selected' : ''}>Normal</option>
         <option value="multiply" ${tr.blend === 'multiply' ? 'selected' : ''}>Multiply (shows fabric and shadows)</option></select></div>
