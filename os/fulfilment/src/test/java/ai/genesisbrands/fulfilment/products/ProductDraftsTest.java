@@ -266,6 +266,32 @@ class ProductDraftsTest {
     }
 
     @Test
+    void anAdminRemakeCostsTheClientNothingAndKeepsTheOldRound() {
+        asset("a1", ClientAsset.STAGE_DRAFT);
+        designs("a2");
+        ClientResource r = resource("r1", ClientResource.DRAFT, "a1");
+        r.setChangesUsed(1);
+        when(rows.findById("r1")).thenReturn(java.util.Optional.of(r));
+        when(resources.contentOf("c1", r)).thenReturn(Map.of());
+        when(resources.list("c1")).thenReturn(List.of());
+        ClientResource after = new ClientResource();
+        after.setId("r1");
+        after.setStatus(ClientResource.DRAFT);
+        after.setAssetId("a2");
+        after.setChangesUsed(1);
+        when(resources.replaceArtwork("c1", "r1", "a2")).thenReturn(after);
+
+        drafts.remake("r1", "Use the ONE|WAY wordmark.");
+
+        verify(generation).designForTemplate(eq(tee), eq("c1"), isNull(),
+            eq(ProductDrafts.REMAKE_FEEDBACK + " Use the ONE|WAY wordmark."), any(), any());
+        verify(resources, never()).requireDesignRound(any());
+        verify(resources, never()).useDesignRound(any());
+        assertEquals(1, after.getChangesUsed());
+        assertTrue(after.getRoundsJson().contains("a1"));
+    }
+
+    @Test
     void aRoundPastTheIncludedChangesUsesADesignAndStartsAFreshSet() {
         asset("a1", ClientAsset.STAGE_DRAFT);
         designs("a2");

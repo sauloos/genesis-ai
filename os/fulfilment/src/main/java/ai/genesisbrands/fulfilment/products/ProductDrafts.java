@@ -317,6 +317,30 @@ public class ProductDrafts {
         return products.get(clientRef, id);
     }
 
+    /** What the designer is told when an admin remakes a design after a fix on our side. */
+    static final String REMAKE_FEEDBACK = "Make this design again from the current brand. Use the brand name exactly as the "
+        + "brand kit gives it, never with a legal form (Ltd, LLC, Inc), and use the brand's real logo version.";
+
+    /**
+     * Admin only: a new design for a product after a fault on our side (a wrong logo, a legal form
+     * in the name). It uses none of the client's designs or changes, keeps the current artwork as
+     * an earlier round the client can switch back to, and withdraws an approval like any change.
+     */
+    public ProductService.Product remake(String id, String note) {
+        ClientResource r = resourceRows.findById(id).orElseThrow(() -> OrderException.notFound("No such product."));
+        String clientRef = r.getClientRef();
+        if (r.getRetiredAt() != null) throw OrderException.conflict("This product is retired.");
+        if (ClientResource.ORDERED.equals(r.getStatus())) throw OrderException.conflict("This item has been ordered.");
+        PrintTemplate t = Decorations.effective(resources.templateOf(r), resources.optionsOf(r));
+        if (!designable(t)) throw OrderException.conflict("This product is laid out from the brand automatically; it re-lays out at its next proof.");
+        String fb = text(note) == null ? REMAKE_FEEDBACK : REMAKE_FEEDBACK + " " + text(note);
+        String previousAsset = r.getAssetId();
+        String artwork = design(clientRef, t, null, fb, resources.contentOf(clientRef, r), ArtDirection.of(ArtDirection.REFRESH));
+        ClientResource now = resources.replaceArtwork(clientRef, id, artwork);
+        keepRound(clientRef, now, previousAsset);
+        return products.get(clientRef, id);
+    }
+
     /** What the designer is told when the decoration changes: keep the design, fit the new limits. */
     static String redecorateFeedback(Decorations.Option to) {
         String limits = to.decoration().designNote();
