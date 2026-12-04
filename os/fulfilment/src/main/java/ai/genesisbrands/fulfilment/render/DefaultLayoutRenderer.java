@@ -154,14 +154,14 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
     private Prepared prepare(PrintTemplate template, Map<String, Object> brandTokens, Map<String, Object> content, boolean proof) {
         if (template == null) throw new IllegalArgumentException("A template is required");
         PrintSpec spec = PrintSpec.parse(template.getPrintSpecJson(), mapper);
-        PageGeometry g = PageGeometry.of(spec, proof);
+        Decoration decoration = Decoration.of(template.getPrintSpecJson());
+        PageGeometry g = geometry(spec, decoration, template.getPrintSpecJson(), proof, mapper);
         LayoutFamily family = LayoutFamily.parse(spec.layout());
         if (family == null) {
             family = kinds.familyFor(template.getAssetKind(), template.getProducedBy());
         }
         String label = template.getName() != null ? template.getName() : String.valueOf(template.getAssetKind());
         BrandTokens brand = BrandTokens.fromMap(brandTokens);
-        Decoration decoration = Decoration.of(template.getPrintSpecJson());
         String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, family, brand,
             LayoutContent.from(content), proof, webFonts, label, decoration));
         return new Prepared(html, spec, g, family, label, brand, decoration);
@@ -169,10 +169,26 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
 
     /** Another side or panel of the same template: its own spec and content, the base's family, label and brand. */
     private Prepared prepare(PrintSpec spec, Prepared base, Map<String, Object> content, boolean proof) {
-        PageGeometry g = PageGeometry.of(spec, proof);
+        PageGeometry g = base.decoration.embroidery() && base.geometry.safe() < base.spec.safeMm()
+            ? PageGeometry.of(spec, proof).stitched() : PageGeometry.of(spec, proof);
         String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, base.family, base.brand,
             LayoutContent.from(content), proof, webFonts, base.label, base.decoration));
         return new Prepared(html, spec, g, base.family, base.label, base.brand, base.decoration);
+    }
+
+    /**
+     * The page for a spec. A stitched design runs to the embroidery area's edge
+     * ({@link PageGeometry#stitched}), unless the spec sets its own inset.
+     */
+    static PageGeometry geometry(PrintSpec spec, Decoration decoration, String specJson, boolean proof, ObjectMapper mapper) {
+        PageGeometry g = PageGeometry.of(spec, proof);
+        if (!decoration.embroidery()) return g;
+        try {
+            if (specJson != null && mapper.readTree(specJson).has("safe")) return g;
+        } catch (Exception ignored) {
+            // an unreadable spec already failed in PrintSpec.parse
+        }
+        return g.stitched();
     }
 
     private HtmlPageRasterizer raster() {

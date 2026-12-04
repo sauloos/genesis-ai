@@ -45,6 +45,17 @@ public record PageGeometry(double trimW, double trimH, double bleed, double safe
         return new PageGeometry(spec.trimWmm(), spec.trimHmm(), spec.bleedMm(), spec.safeMm(), marks, spec.digital());
     }
 
+    /**
+     * Embroidery's inset. A partner's embroidery area is already the field the machine can sew,
+     * with its own margin to the seams and brim, so the design runs to it, just clear of the edge.
+     */
+    public static final double STITCH_SAFE_MM = 0.5;
+
+    /** This page with embroidery's inset, unless the spec's own inset is smaller. */
+    public PageGeometry stitched() {
+        return new PageGeometry(trimW, trimH, bleed, Math.min(safe, STITCH_SAFE_MM), marks, digital);
+    }
+
     /** Distance from each page edge to the trim. */
     public double margin() {
         return marks ? bleed + MARK_GAP + MARK_LENGTH + MARK_MARGIN : bleed;

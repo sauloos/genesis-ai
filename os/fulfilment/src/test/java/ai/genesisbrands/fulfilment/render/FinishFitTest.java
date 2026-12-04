@@ -43,6 +43,25 @@ class FinishFitTest {
     }
 
     @Test
+    void anEmbroideredLogoFillsTheStitchFieldAPrintKeepsItsMargin() {
+        String cap = "{\"trim\":{\"w\":102,\"h\":44,\"unit\":\"mm\"},\"bleed\":0,\"layout\":\"mark\",\"decoration\":\"embroidery\"}";
+        PrintSpec spec = PrintSpec.parse(cap, JSON);
+        PageGeometry g = DefaultLayoutRenderer.geometry(spec, Decoration.of(cap), cap, false, JSON);
+        assertThat(g.safe()).isCloseTo(0.5, within(1e-9));
+        assertThat(g.safeArea().h()).isCloseTo(43, within(1e-9));
+        String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, LayoutFamily.MARK,
+            BrandTokens.sampleBrand(), LayoutContent.from(Map.of("variant", "logo")), false, false, "t", Decoration.of(cap)));
+        assertThat(html).contains(".emb .mark.v-logo .logo{height:100cqmin}");
+
+        String printed = cap.replace(",\"decoration\":\"embroidery\"", "");
+        PrintSpec ps = PrintSpec.parse(printed, JSON);
+        assertThat(DefaultLayoutRenderer.geometry(ps, Decoration.of(printed), printed, false, JSON).safe()).isCloseTo(3, within(1e-9));
+        // a spec that sets its own inset keeps it, stitched or not
+        String own = cap.replace("\"bleed\":0", "\"bleed\":0,\"safe\":2");
+        assertThat(DefaultLayoutRenderer.geometry(PrintSpec.parse(own, JSON), Decoration.of(own), own, false, JSON).safe()).isCloseTo(2, within(1e-9));
+    }
+
+    @Test
     void wordsFitByGreedyWrap() {
         assertThat(LayoutComposer.Fit.lines("One Way Coffee", 1, 20)).isEqualTo(1);
         assertThat(LayoutComposer.Fit.lines("One Way Coffee", 1, 8)).isEqualTo(2);

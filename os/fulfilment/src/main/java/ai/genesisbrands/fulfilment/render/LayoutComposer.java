@@ -219,7 +219,7 @@ public final class LayoutComposer {
         s.append(".mark.wide.v-logo-and-tagline{flex-direction:row;gap:6cqmin}");
         s.append(".mark.wide.v-logo-and-tagline .logo{height:86cqmin;flex:0 1 auto;min-width:0}.mark.wide.v-logo-and-tagline .tag{text-align:left;max-width:max(58%,calc(100% - 92cqmin))}");
         // Stitched: thread cannot hold hairlines or tight tracking.
-        s.append(".emb .badge{border-width:max(1.6mm,2.4cqmin)}.emb .badge .logo{height:56cqmin}.emb .mark .tag{letter-spacing:.04em;line-height:1.1}");
+        s.append(".emb .badge{border-width:max(1.6mm,2.4cqmin)}.emb .badge .logo{height:56cqmin}.emb .mark .tag{letter-spacing:.04em;line-height:1.1}.emb .mark.v-logo .logo{height:100cqmin}");
         // Stitches hold only heavy strokes: thin text drops out of the satin columns.
         s.append(".emb .mark .tag,.emb .mark .wm,.emb .hl,.emb .sh{font-weight:900}");
         // Only the brand's regular weights are loaded, and a serif's hairlines are far under a
@@ -439,6 +439,9 @@ public final class LayoutComposer {
         double sw = g.trimW() - 2 * g.safe(), sh = g.trimH() - 2 * g.safe();
         double q = Math.min(sw, sh) / 100; // mm per cqmin
         Fit fit = new Fit(Math.max(MIN_TEXT_MM, k.decoration().minTextMm()), k.decoration().embroidery());
+        // A logo carrying the mark on its own fills a stitch field to the edge (its inset is the
+        // partner's own, PageGeometry.stitched); a print keeps a little air around it.
+        String alone = k.decoration().embroidery() ? "100cqmin" : "88cqmin";
         boolean hasLogo = t.hasLogo();
         double wmMm = fit.size(wmPct * q);
         double tagMm = fit.size(5 * q);
@@ -454,7 +457,7 @@ public final class LayoutComposer {
                     h.append(wordmark(word, wmLines));
                     room -= fit.wordHeight(wmLines, wmMm) + 4 * q;
                 } else {
-                    h.append(logo(t, "88cqmin"));
+                    h.append(logo(t, alone));
                     room = 0;
                 }
                 if (tag != null && fit.tagFits(tag, tagMm, sw, room)) h.append("<div class=\"tag\">").append(esc(tag)).append("</div>");
@@ -470,10 +473,10 @@ public final class LayoutComposer {
                 } else if (wide) {
                     // Side by side: the line has what the logo leaves of the width, full height.
                     showLine = line != null && fit.tagFits(line, tagMm, Math.max(0.58 * sw, sw - 92 * q), sh);
-                    h.append(showLine ? logo(t) : logo(t, "88cqmin"));
+                    h.append(showLine ? logo(t) : logo(t, alone));
                 } else {
                     showLine = line != null && fit.tagFits(line, tagMm, sw, sh - 62 * q);
-                    h.append(showLine ? logo(t) : logo(t, "88cqmin"));
+                    h.append(showLine ? logo(t) : logo(t, alone));
                 }
                 if (showLine) h.append("<div class=\"tag\">").append(esc(line)).append("</div>");
             }
