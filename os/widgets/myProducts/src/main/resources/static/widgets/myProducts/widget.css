@@ -130,6 +130,11 @@
   border-radius: 12px; background: color-mix(in srgb, var(--theme-text-primary) 3%, var(--theme-card-bg)); }
 .mp-change .mp-change-note { margin: 0; font-size: 0.85rem; }
 .mp-change .mp-change-btn { align-self: flex-start; }
+.mp-flag { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--theme-warning) 45%, var(--theme-card-border));
+  background: color-mix(in srgb, var(--theme-warning) 10%, var(--theme-card-bg)); color: var(--theme-text-primary); }
+.mp-flag p { margin: 0; font-size: 0.9rem; }
+.mp-flag[hidden] { display: none; }
 .mp-textarea:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 1px; }
 .mp-create .mp-actions .mp-btn-quiet { margin-left: 0; margin-right: auto; }
 

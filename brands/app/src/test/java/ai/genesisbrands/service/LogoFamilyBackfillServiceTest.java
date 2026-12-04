@@ -34,12 +34,14 @@ class LogoFamilyBackfillServiceTest {
     private EngagementRepository repo;
     private LogoExportService export;
     private LogoFamilyBackfillService service;
+    private ai.genesisbrands.agent.logo.LogoFormClassifier classifier;
 
     @BeforeEach
     void setUp() {
         repo = mock(EngagementRepository.class);
         export = mock(LogoExportService.class);
-        service = new LogoFamilyBackfillService(repo, export, mapper);
+        classifier = mock(ai.genesisbrands.agent.logo.LogoFormClassifier.class);
+        service = new LogoFamilyBackfillService(repo, export, mapper, classifier);
     }
 
     private DirectionOutput dir(String name, LogoFamily family) {
@@ -108,5 +110,23 @@ class LogoFamilyBackfillServiceTest {
         var r = service.run(false, null, false);
         assertEquals(1, r.failed());
         verify(repo, never()).save(any());
+    }
+
+    @Test
+    void redoRemakesAnExistingFamilyAndStoresTheLogoForm() throws Exception {
+        var old = new LogoFamily("horizontal", List.of(new LogoFamily.Version("horizontal", Map.of("full", "/api/assets/a.png"))));
+        Engagement e = engagement("EVOLVED", dir("EVOLVED", old));
+        when(classifier.classify(any())).thenReturn(LogoOutput.WORDMARK);
+        var fam = new LogoFamily("lockup", List.of(new LogoFamily.Version("lockup", Map.of("full", "/api/assets/b.png"))));
+        when(export.export(anyString(), anyString(), any(), anyString(), any(), anyString()))
+            .thenReturn(new LogoExportService.Package("new.zip", fam));
+        assertEquals(0, service.run(true, null, false, false).wouldMake());
+        var r = service.run(false, null, false, true);
+        assertEquals(1, r.made());
+        var out = mapper.readValue(e.getResultsJson(), EngagementResults.class).directions().get(0);
+        assertEquals("lockup", out.logoFamily().primary());
+        assertEquals(LogoOutput.WORDMARK, out.logo().form());
+        verify(export).export(anyString(), anyString(), org.mockito.ArgumentMatchers.argThat(l -> l.isWordmark()),
+            anyString(), org.mockito.ArgumentMatchers.argThat(in -> in.wordmark() && "lockup".equals(in.primary())), anyString());
     }
 }

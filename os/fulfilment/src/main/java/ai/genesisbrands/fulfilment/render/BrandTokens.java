@@ -161,9 +161,29 @@ public record BrandTokens(String name, String tagline, String primary, String se
     }
 
     private static String font(String v, String fallback) {
-        if (v == null) return fallback;
-        String f = v.split(",")[0].replace("'", "").replace("\"", "").trim();
-        return FONT.matcher(f).matches() ? f : fallback;
+        String f = fontFamily(v);
+        return f == null ? fallback : f;
+    }
+
+    private static final Pattern WEIGHT_WORDS = Pattern.compile(
+        "(?i)\\s+(thin|hairline|extra\\s*light|ultra\\s*light|light|regular|book|normal|medium|semi\\s*bold|demi\\s*bold|"
+            + "extra\\s*bold|ultra\\s*bold|bold|black|heavy|italic|condensed|expanded|extended)$");
+
+    /**
+     * The font family a Google Fonts URL can name, from what a brief writes: the first family of a
+     * stack, without quotes, a parenthetical ("Archivo (Black/Expanded)") or trailing weight and
+     * width words ("Inter Bold"). Null when nothing usable is left.
+     */
+    public static String fontFamily(String v) {
+        if (v == null) return null;
+        String f = v.split(",")[0].replace("'", "").replace("\"", "");
+        f = f.replaceAll("\\([^)]*\\)?", " ").replaceAll("\\s+", " ").trim();
+        for (int i = 0; i < 3; i++) {
+            String cut = WEIGHT_WORDS.matcher(f).replaceFirst("").trim();
+            if (cut.isEmpty() || cut.equals(f)) break;
+            f = cut;
+        }
+        return !f.isEmpty() && FONT.matcher(f).matches() ? f : null;
     }
 
     private static String clean(String v, String fallback, int max) {

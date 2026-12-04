@@ -30,10 +30,11 @@ public class AdminLogoFamilyController {
     public LogoFamilyBackfillService.Report run(@RequestParam(defaultValue = "true") boolean dryRun,
                                                 @RequestParam(required = false) String engagementId,
                                                 @RequestParam(defaultValue = "false") boolean allDirections,
+                                                @RequestParam(defaultValue = "false") boolean redo,
                                                 HttpServletRequest req) {
         if (!adminAuth.isAdminRequest(req) && !adminSession.hasValidSession(req)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Admin credentials required");
         }
-        return backfill.run(dryRun, engagementId, allDirections);
+        return backfill.run(dryRun, engagementId, allDirections, redo);
     }
 }

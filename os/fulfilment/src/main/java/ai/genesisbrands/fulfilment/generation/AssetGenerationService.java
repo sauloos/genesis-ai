@@ -244,17 +244,50 @@ public class AssetGenerationService {
         boolean reviewing = agentProperties.has(evaluatorKey) && revisions > 0;
         Map<String, Object> clean = FaceContent.clean(content);
         DefaultLayoutRenderer.RenderSet out = renderer.renderAll(template, brand.toMap(), clean, req.proof());
+        String flag = null;
         if (reviewing) {
-            // Each review that asks for changes buys one revision; the last revision is not re-reviewed.
+            // Each review that asks for changes buys one revision; the last revision gets one more
+            // look, so a design the reviewer still doubts says so instead of passing silently.
+            boolean revised = false;
             for (int round = 1; round <= revisions; round++) {
                 Review r = review(evaluatorKey, brief, content, round, liveSubject, art.bestPractice(), proofImages(out, decoration));
                 reviews.add(r);
                 log.info("{} round {} for {}: {}", evaluatorKey, round, label, r.verdict());
+                revised = false;
                 if (!"REVISE".equals(r.verdict())) break;
                 String fb = r.summary() + (r.issues().isEmpty() ? "" : "\n- " + String.join("\n- ", r.issues()));
+                // The agent only writes words; which logo is placed is the director's call, so a
+                // logo complaint goes back to the director unless the client pinned the version.
+                if (director != null && logoRelated(fb) && req.direction().logoVersion() == null) {
+                    ProductArtDirector.ArtBrief again = director.direct(new ProductArtDirector.Ask(req.kind(), label,
+                        agent.agentId(), spec, family.name().toLowerCase(Locale.ROOT), brand, clientBrand, req.clientRef(),
+                        req.direction(), req.hints(), joinFeedback(req.feedback(), "The reviewer of the proof said: " + fb),
+                        decoration));
+                    if (!again.isEmpty()) {
+                        log.info("Art brief redone for {} after a logo review: {} -> {}", label, art.logoVersion(), again.logoVersion());
+                        art = again;
+                        if (art.logoVersion() != null && clientBrand != null) {
+                            brand = brands.forClient(req.clientRef(), art.logoVersion(), art.colourway()).orElse(brand);
+                        }
+                        brief = brief(req, spec, family, label, brand, kindInfo.map(AssetKindCatalog.AssetKind::hints).orElse(""),
+                            decoration) + art.text();
+                    }
+                }
                 content = ask(agent.agentId(), revisionPrompt(brief, content, fb), liveSubject);
                 clean = FaceContent.clean(content);
                 out = renderer.renderAll(template, brand.toMap(), clean, req.proof());
+                revised = true;
+            }
+            if (revised) {
+                Review last = review(evaluatorKey, brief, content, revisions + 1, liveSubject, art.bestPractice(),
+                    proofImages(out, decoration));
+                reviews.add(last);
+                log.info("{} final look for {}: {}", evaluatorKey, label, last.verdict());
+                if ("REVISE".equals(last.verdict())) {
+                    flag = last.summary() == null || last.summary().isBlank() ? "The reviewer still has doubts about this design."
+                        : last.summary();
+                    warnings.add("Still flagged by the reviewer: " + flag);
+                }
             }
         }
         LayoutContent laid = LayoutContent.from(content);
@@ -265,7 +298,7 @@ public class AssetGenerationService {
             if (req.clientRef() == null || req.clientRef().isBlank()) {
                 warnings.add("Not saved: a client is needed to save an asset.");
             } else {
-                assetId = save(req, agent.agentId(), template, label, laid, clean, out, direction(art, reviews, req));
+                assetId = save(req, agent.agentId(), template, label, laid, clean, out, direction(art, reviews, req, flag));
             }
         }
         return new AssetResult(assetId, agent.agentId(), req.kind(), label, clean, out.html(), out.pdf(), out.previewPng(),
@@ -485,8 +518,21 @@ public class AssetGenerationService {
     }
 
     /** What directed this design, kept beside it so the client and the Consultant can see why. */
-    private static Map<String, Object> direction(ProductArtDirector.ArtBrief art, List<Review> reviews, AssetRequest req) {
+    private static final java.util.regex.Pattern LOGO_WORDS = java.util.regex.Pattern.compile(
+        "(?i)\\b(logo|logos|symbol|wordmark|lockup|monogram|icon|legal form|ltd|llc|inc)\\b");
+
+    /** True when a review's complaint is about the logo: which version, its crop, or the name it spells. */
+    static boolean logoRelated(String feedback) {
+        return feedback != null && LOGO_WORDS.matcher(feedback).find();
+    }
+
+    private static String joinFeedback(String client, String reviewer) {
+        return client == null || client.isBlank() ? reviewer : client.trim() + "\n" + reviewer;
+    }
+
+    static Map<String, Object> direction(ProductArtDirector.ArtBrief art, List<Review> reviews, AssetRequest req, String flag) {
         Map<String, Object> d = new java.util.LinkedHashMap<>();
+        if (flag != null) d.put("flagged", flag);
         d.put("origin", req.direction().origin());
         if (art.logoVersion() != null) d.put("logoVersion", art.logoVersion());
         if (art.colourway() != null) d.put("colourway", art.colourway());
@@ -568,6 +614,7 @@ public class AssetGenerationService {
         a.setProducedBy(agentId);
         a.setStage(ClientAsset.STAGE_READY);
         a.setWorkspaceId(activeWorkspace(client));
+        if (direction != null && direction.get("flagged") instanceof String f) a.setReviewNote(clip(f, 500));
         assets.save(a);
         return id;
     }

@@ -250,7 +250,14 @@ public final class LayoutComposer {
             u.append("family=").append(fams.get(i).replace(' ', '+')).append(":wght@400;600;700");
         }
         u.append("&display=block");
-        return "<link rel=\"stylesheet\" href=\"" + esc(u.toString()) + "\">";
+        StringBuilder links = new StringBuilder("<link rel=\"stylesheet\" href=\"" + esc(u.toString()) + "\">");
+        // Google answers 400 to the whole weighted request when one family lacks a weight; a plain
+        // request per family still loads it.
+        for (String f : fams) {
+            links.append("<link rel=\"stylesheet\" href=\"")
+                .append(esc("https://fonts.googleapis.com/css2?family=" + f.replace(' ', '+') + "&display=block")).append("\">");
+        }
+        return links.toString();
     }
 
     // ---- Bleed panels ------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 package ai.genesisbrands.agent.logo;
 
+import ai.genesisbrands.fulfilment.render.BrandTokens;
 import ai.genesisbrands.fulfilment.render.HtmlPageRasterizer;
 import ai.genesisbrands.fulfilment.render.SvgSanitizer;
 import ai.genesisbrands.service.BlobStorageService;
@@ -40,7 +41,6 @@ public class LogoFamilyRenderer {
 
     private static final Logger log = LoggerFactory.getLogger(LogoFamilyRenderer.class);
     private static final String ASSET_URL_PREFIX = "/api/assets/";
-    private static final Pattern FONT = Pattern.compile("^[A-Za-z0-9 ]{1,60}$");
     private static final Pattern HEX = Pattern.compile("^#[0-9a-fA-F]{6}$");
     private static final List<String> ORDER = List.of(LogoFamily.LOCKUP, LogoFamily.HORIZONTAL,
         LogoFamily.STACKED, LogoFamily.SYMBOL, LogoFamily.WORDMARK, LogoFamily.ICON);
@@ -71,8 +71,15 @@ public class LogoFamilyRenderer {
      * @param inkHex     the colour the name is set in and one-colour ways use; dark enough for white paper
      * @param iconHex    the app icon's ground
      * @param primary    the key of the version that is "the" logo
+     * @param wordmark   the logo is the name set as a wordmark: no symbol + name versions are composed,
+     *                   because they would repeat the name next to a crop of itself
      */
-    public record Input(String brandName, String headlineFont, String inkHex, String iconHex, String primary) {}
+    public record Input(String brandName, String headlineFont, String inkHex, String iconHex, String primary,
+                        boolean wordmark) {
+        public Input(String brandName, String headlineFont, String inkHex, String iconHex, String primary) {
+            this(brandName, headlineFont, inkHex, iconHex, primary, false);
+        }
+    }
 
     /** The files of one family, keyed like {@link LogoFamily.Version#files()} but as bytes. */
     record Made(String key, Map<String, byte[]> files) {}
@@ -120,6 +127,11 @@ public class LogoFamilyRenderer {
         byte[] symbol = symbolPng == null ? null : clean(symbolPng);
         byte[] lockup = lockupPng == null ? null : clean(lockupPng);
         if (lockup != null) out.add(ways(LogoFamily.LOCKUP, lockup, ink));
+        if (in.wordmark() && lockup != null) {
+            // The lockup is the name already; the cut-out device only becomes the app icon.
+            if (symbol != null) out.add(iconOf(symbol, in, ink));
+            return out;
+        }
 
         HtmlPageRasterizer r = rasterizer.getIfAvailable();
         String name = in.brandName() == null ? "" : in.brandName().strip();
@@ -132,13 +144,17 @@ public class LogoFamilyRenderer {
         }
         if (symbol != null) {
             out.add(ways(LogoFamily.SYMBOL, symbol, ink));
-            String ground = hex(in.iconHex(), ink);
-            Map<String, byte[]> icon = new LinkedHashMap<>();
-            icon.put(LogoFamily.FULL, icon(symbol, ground, ICON, ICON_SYMBOL));
-            icon.put(LogoFamily.FAVICON, icon(symbol, ground, FAVICON, FAVICON_SYMBOL));
-            out.add(new Made(LogoFamily.ICON, icon));
+            out.add(iconOf(symbol, in, ink));
         }
         return out;
+    }
+
+    private static Made iconOf(byte[] symbol, Input in, String ink) {
+        String ground = hex(in.iconHex(), ink);
+        Map<String, byte[]> icon = new LinkedHashMap<>();
+        icon.put(LogoFamily.FULL, icon(symbol, ground, ICON, ICON_SYMBOL));
+        icon.put(LogoFamily.FAVICON, icon(symbol, ground, FAVICON, FAVICON_SYMBOL));
+        return new Made(LogoFamily.ICON, icon);
     }
 
     private static void add(List<Made> out, String key, byte[] full, String ink) {
@@ -227,12 +243,16 @@ public class LogoFamilyRenderer {
     }
 
     private static String page(String font, String ink, String body) {
-        boolean web = font != null && FONT.matcher(font.strip()).matches();
-        String family = web ? font.strip() : null;
+        String family = BrandTokens.fontFamily(font);
+        boolean web = family != null;
         StringBuilder s = new StringBuilder("<!doctype html><html><head><meta charset=\"utf-8\">");
         if (web) {
+            String q = family.replace(' ', '+');
+            // The weighted request fails as a whole for a family without those weights; the plain one still loads it.
             s.append("<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=")
-                .append(family.replace(' ', '+')).append(":wght@400;600;700&amp;display=block\">");
+                .append(q).append(":wght@400;600;700&amp;display=block\">")
+                .append("<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=")
+                .append(q).append("&amp;display=block\">");
         }
         s.append("<style>html,body{margin:0;background:transparent}")
             .append(".l{position:absolute;left:").append(MARGIN).append("px;top:").append(MARGIN)

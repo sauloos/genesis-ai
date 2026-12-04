@@ -27,12 +27,23 @@ public record ClientBrand(
     /**
      * One version of the logo (horizontal, stacked, symbol, wordmark, icon, lockup) and its files.
      *
-     * @param files colour way (full, one, reversed...) → asset URL ({@code /api/assets/...}), full colour first
+     * @param files       colour way (full, one, reversed...) → asset URL ({@code /api/assets/...}), full colour first
+     * @param primary     this version is "the" logo: what "the logo" or "logo only" means
+     * @param description what the version shows ("the name set as a wordmark, no separate symbol"), or null
      */
-    public record LogoVersion(String key, Map<String, String> files) {
+    public record LogoVersion(String key, Map<String, String> files, boolean primary, String description) {
         public LogoVersion {
             files = files == null ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(files));
         }
+
+        public LogoVersion(String key, Map<String, String> files) {
+            this(key, files, false, null);
+        }
+    }
+
+    /** The primary logo version, else the first, else null. */
+    public LogoVersion primaryLogo() {
+        return logos.stream().filter(LogoVersion::primary).findFirst().orElse(logos.isEmpty() ? null : logos.get(0));
     }
 
     /** {@code hex} is #rrggbb; {@code role} is a hint (primary, secondary, accent, neutral) or null. */

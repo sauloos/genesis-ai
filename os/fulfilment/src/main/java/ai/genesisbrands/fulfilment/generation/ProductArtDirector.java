@@ -5,6 +5,7 @@ import ai.genesisbrands.fulfilment.render.BrandTokens;
 import ai.genesisbrands.fulfilment.render.Decoration;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.repository.ClientUserRepository;
+import ai.genesisbrands.service.BlobStorageService;
 import ai.genesisbrands.service.ClientBrand;
 import ai.genesisbrands.service.ClientOwnSubjectResolver;
 import ai.genesisbrands.service.ConsultantSubject;
@@ -167,9 +168,11 @@ public class ProductArtDirector {
             sources.add("Brain (" + hits.size() + " passages)");
         }
         in.append("\n").append(OUTPUT);
+        List<byte[]> images = logoImages(ask.clientBrand());
 
         try {
-            String reply = model.generate(AGENT_KEY, in.toString(), ask.clientRef());
+            String reply = images.isEmpty() ? model.generate(AGENT_KEY, in.toString(), ask.clientRef())
+                : model.generate(AGENT_KEY, in.toString(), ask.clientRef(), images);
             Map<String, Object> m = parse(reply);
             if (m == null) {
                 log.warn("Art director reply was not JSON for {}", ask.kind());
@@ -198,6 +201,10 @@ public class ProductArtDirector {
           "rationale": "why, in two sentences, citing the best practice or knowledge you used"
         }
         A pinned logo version or colour way in the request cannot be changed.
+        "The logo", "logo only" or "just the logo" means the PRIMARY version, as it is: never a symbol, a
+        crop or the app icon in its place. Pick another version only for a reason you can name (a small
+        or square space, a name already set nearby), and look at the attached images to see what each
+        version really shows before you choose.
         What the client asked for comes first (for example "logo and tagline" means the logo and the tagline,
         not the name): where it meets a best-practice limit, find the form of it that works (fewer words,
         set larger, one line) rather than dropping or replacing it. Use the brand name exactly as given.
@@ -206,6 +213,7 @@ public class ProductArtDirector {
     ArtBrief brief(Ask ask, Map<String, Object> m, String practice, List<String> sources) {
         ArtDirection pin = pinned(ask);
         String version = pin.logoVersion() != null ? pin.logoVersion() : known(ask.clientBrand(), str(m, "logoVersion"));
+        if (version == null) version = primaryKey(ask.clientBrand());
         String colourway = pin.colourway() != null ? pin.colourway() : colourwayOf(ask.clientBrand(), version, str(m, "colourway"));
         StringBuilder s = new StringBuilder("# Art direction (from the creative director; follow it)\n");
         line(s, "Concept", str(m, "concept"));
@@ -238,6 +246,12 @@ public class ProductArtDirector {
         return v == null ? null : v.key();
     }
 
+    /** The brand's primary logo version, so "the logo" places what the client approved as primary. */
+    static String primaryKey(ClientBrand brand) {
+        ClientBrand.LogoVersion v = brand == null ? null : brand.primaryLogo();
+        return v == null ? null : v.key();
+    }
+
     static String colourwayOf(ClientBrand brand, String version, String colourway) {
         if (brand == null || version == null) return null;
         ClientBrand.LogoVersion v = brand.logo(version);
@@ -254,15 +268,50 @@ public class ProductArtDirector {
         if (b == null || b.logos().isEmpty()) {
             return "Logo: " + (ask.brand().hasLogo() ? "one primary logo" : "none yet (the name is set as a wordmark)");
         }
-        StringBuilder s = new StringBuilder("Logo versions (version: colour ways):\n");
+        StringBuilder s = new StringBuilder("Logo versions (version: colour ways; what it shows). "
+            + "Their full-colour images are attached in this order:\n");
+        ClientBrand.LogoVersion primary = b.primaryLogo();
         for (ClientBrand.LogoVersion v : b.logos()) {
-            s.append("- ").append(v.key()).append(": ").append(String.join(", ", v.files().keySet())).append('\n');
+            s.append("- ").append(v.key()).append(v == primary ? " (PRIMARY: \"the logo\")" : "").append(": ")
+                .append(String.join(", ", v.files().keySet()));
+            if (v.description() != null && !v.description().isBlank()) s.append("; ").append(v.description());
+            s.append('\n');
         }
         if (ask.direction().logoVersion() != null) {
             s.append("Pinned by the client: ").append(ask.direction().logoVersion())
                 .append(ask.direction().colourway() == null ? "" : ", " + ask.direction().colourway()).append('\n');
         }
         return s.toString().stripTrailing();
+    }
+
+    private static final int MAX_LOGO_IMAGES = 6;
+    private static final int MAX_LOGO_IMAGE_BYTES = 3_000_000;
+
+    private BlobStorageService blobs;
+
+    /** Optional: without it the director reads the versions' descriptions but not their images. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setBlobs(BlobStorageService blobs) {
+        this.blobs = blobs;
+    }
+
+    /** Each listed version's full-colour PNG, in the listed order; a version that cannot be read is left out. */
+    List<byte[]> logoImages(ClientBrand b) {
+        if (blobs == null || b == null || b.logos().isEmpty()) return List.of();
+        List<byte[]> out = new ArrayList<>();
+        for (ClientBrand.LogoVersion v : b.logos()) {
+            if (out.size() >= MAX_LOGO_IMAGES) break;
+            String url = v.files().getOrDefault("full", v.files().isEmpty() ? null : v.files().values().iterator().next());
+            if (url == null || !url.startsWith("/api/assets/") || url.contains("..")) continue;
+            try {
+                byte[] png = blobs.download(url.substring("/api/assets/".length()));
+                if (png != null && png.length > 0 && png.length <= MAX_LOGO_IMAGE_BYTES) out.add(png);
+            } catch (Exception e) {
+                log.debug("Art director: logo image {} unreadable: {}", url, e.getMessage());
+            }
+        }
+        // Mismatched order would mislabel the images; send them only when every version came through.
+        return out.size() == Math.min(b.logos().size(), MAX_LOGO_IMAGES) ? out : List.of();
     }
 
     // ---- Brain -----------------------------------------------------------------------------

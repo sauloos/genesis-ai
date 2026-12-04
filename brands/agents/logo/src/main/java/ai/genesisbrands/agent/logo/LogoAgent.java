@@ -202,7 +202,10 @@ public class LogoAgent {
             symbolUrl,
             str(art, "symbolDescription"),
             pool.stream().map(Candidate::url).toList(),
-            selection.rationale()
+            selection.rationale(),
+            chosen.concept() == null ? null
+                : chosen.concept().wordmark() ? LogoOutput.WORDMARK : LogoOutput.COMBINATION,
+            chosen.concept() == null ? null : chosen.concept().nameVersion()
         );
     }
 

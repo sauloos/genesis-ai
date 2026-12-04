@@ -2,7 +2,9 @@ package ai.genesisbrands.service;
 
 import ai.genesisbrands.agent.logo.LogoFamily;
 import ai.genesisbrands.agent.logo.LogoFamilyRenderer;
+import ai.genesisbrands.agent.logo.LogoOutput;
 import ai.genesisbrands.agent.visualidentity.VisualIdentityOutput;
+import ai.genesisbrands.fulfilment.render.BrandTokens;
 import ai.genesisbrands.fulfilment.render.Colours;
 import ai.genesisbrands.service.EngagementOrchestratorService.DirectionOutput;
 
@@ -27,16 +29,28 @@ final class LogoFamilyInputs {
      * @param primary the version to make primary; see {@link #primaryFor}
      */
     static LogoFamilyRenderer.Input of(DirectionOutput dir, String primary) {
-        String name = dir.brief() != null && dir.brief().brand() != null ? dir.brief().brand().name() : null;
+        return of(dir, dir.logo(), primary);
+    }
+
+    /**
+     * The family's inputs for {@code logo}, which may be newer than {@code dir.logo()}. The name is
+     * the one the logo concept set, else the brief's name, never with its legal form; a wordmark
+     * logo is its own primary, because nothing else is composed beside it.
+     */
+    static LogoFamilyRenderer.Input of(DirectionOutput dir, LogoOutput logo, String primary) {
+        String briefName = dir.brief() != null && dir.brief().brand() != null ? dir.brief().brand().name() : null;
+        String set = logo != null && logo.nameVersion() != null && !logo.nameVersion().isBlank() ? logo.nameVersion() : briefName;
+        String name = BrandTokens.displayName(set);
+        boolean wordmark = logo != null && logo.isWordmark();
         VisualIdentityOutput visual = dir.visualIdentity();
-        String font = visual != null && visual.typography() != null ? visual.typography().headlineFont() : null;
+        String font = BrandTokens.fontFamily(visual != null && visual.typography() != null ? visual.typography().headlineFont() : null);
         List<String> palette = visual == null || visual.colorPalette() == null ? List.of()
             : visual.colorPalette().stream().map(VisualIdentityOutput.ColorSwatch::hex)
                 .filter(h -> h != null && HEX.matcher(h).matches()).toList();
         String ink = ink(palette);
         String first = palette.isEmpty() ? null : palette.get(0);
         String icon = first != null && Colours.contrast(first, "#ffffff") >= INK_CONTRAST ? first : ink;
-        return new LogoFamilyRenderer.Input(name, font, ink, icon, primary);
+        return new LogoFamilyRenderer.Input(name, font, ink, icon, wordmark ? LogoFamily.LOCKUP : primary, wordmark);
     }
 
     /** The first palette colour that reads on white, else the darkest, else near-black. */

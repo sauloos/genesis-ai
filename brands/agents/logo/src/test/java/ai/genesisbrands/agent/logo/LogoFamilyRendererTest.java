@@ -121,6 +121,29 @@ class LogoFamilyRendererTest {
     }
 
     @Test
+    void aWordmarkLogoGetsNoComposedVersionsAndNoSymbol() throws IOException {
+        MemoryBlobs blobs = new MemoryBlobs();
+        blobs.upload("l.png", symbol());
+        blobs.upload("s.png", symbol());
+        FakeRasterizer raster = new FakeRasterizer();
+        LogoOutput logo = new LogoOutput("e", LogoOutput.Method.IDEOGRAM, null, null, null,
+            "/api/assets/l.png", null, null, 1, "/api/assets/s.png", null, null, null);
+        var in = new LogoFamilyRenderer.Input("One Way", "Archivo", "#2F5D50", "#2F5D50", LogoFamily.LOCKUP, true);
+        LogoFamily family = renderer(blobs, raster).render("e", "DISRUPTIVE", "g", logo, in);
+        assertEquals("lockup", family.primary());
+        assertEquals(List.of("lockup", "icon"), family.versions().stream().map(LogoFamily.Version::key).toList());
+        assertTrue(raster.pages.isEmpty(), "nothing is composed beside a wordmark");
+    }
+
+    @Test
+    void aFontWithAParentheticalStillLoadsFromGoogleFonts() {
+        String html = LogoFamilyRenderer.wordmarkHtml("One Way", "Archivo (Black/Expanded)", "#111111").html();
+        assertTrue(html.contains("family=Archivo:wght@400;600;700"), html);
+        assertTrue(html.contains("family=Archivo&amp;display=block"), "a plain request loads it when the weights fail");
+        assertTrue(html.contains("font-family:'Archivo',"));
+    }
+
+    @Test
     void aRegenerationKeepsTheApprovedImagePrimary() throws IOException {
         MemoryBlobs blobs = new MemoryBlobs();
         blobs.upload("l.png", symbol());

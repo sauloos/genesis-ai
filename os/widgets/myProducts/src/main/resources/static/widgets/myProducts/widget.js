@@ -989,6 +989,13 @@ export async function mount(container, widget, ctx) {
         : 'The preview appears here.'));
     }
     body.appendChild(g.wrap);
+    // The proof reviewer still doubted the last version: say so, so the client looks closely.
+    if (p.reviewNote && p.status !== 'ORDERED' && p.status !== 'RETIRED') {
+      const flag = el('div', 'mp-flag');
+      flag.setAttribute('role', 'note');
+      flag.append(el('strong', '', 'Our design check still has a doubt about this version'), el('p', 'mp-muted', p.reviewNote));
+      body.appendChild(flag);
+    }
     const o = p.options || {};
     const offered = buyerColours(o, flow.setup.colours);
     // Sold in several colours: the design on each of them, so the client approves it on all.

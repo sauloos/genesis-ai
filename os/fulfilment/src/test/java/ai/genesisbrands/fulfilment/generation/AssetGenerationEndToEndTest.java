@@ -98,7 +98,9 @@ class AssetGenerationEndToEndTest {
             "stationery", "business-card", null, null, "Business card for Maya Chen", null, null, false, false));
 
         verify(model, times(2)).generate(eq("stationery"), any(), any());
-        assertThat(r.reviews()).extracting(AssetGenerationService.Review::verdict).containsExactly("REVISE");
+        // the revised proof gets one final look; it passed, so nothing is flagged
+        assertThat(r.reviews()).extracting(AssetGenerationService.Review::verdict).containsExactly("REVISE", "ACCEPT");
+        assertThat(r.warnings()).noneMatch(w -> w.startsWith("Still flagged"));
         assertThat(r.html()).contains("Maya Chen");
         assertThat(r.assetId()).isNull();
 

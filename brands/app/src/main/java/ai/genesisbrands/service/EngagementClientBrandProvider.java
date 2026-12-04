@@ -1,5 +1,7 @@
 package ai.genesisbrands.service;
 
+import ai.genesisbrands.agent.logo.LogoFamily;
+import ai.genesisbrands.agent.logo.LogoFamilyText;
 import ai.genesisbrands.agent.logo.LogoOutput;
 import ai.genesisbrands.agent.visualidentity.VisualIdentityOutput;
 import ai.genesisbrands.model.Engagement;
@@ -66,13 +68,34 @@ public class EngagementClientBrandProvider implements ClientBrandProvider {
             + (e.getUpdatedAt() == null ? 0 : e.getUpdatedAt().toEpochMilli());
         List<ClientBrand.LogoVersion> logos = new ArrayList<>();
         if (dir.logoFamily() != null) {
+            String primary = dir.logoFamily().primary();
             for (var v : dir.logoFamily().versions()) {
                 if (v != null && v.key() != null && v.files() != null && !v.files().isEmpty()) {
-                    logos.add(new ClientBrand.LogoVersion(v.key(), v.files()));
+                    logos.add(new ClientBrand.LogoVersion(v.key(), v.files(), v.key().equals(primary),
+                        describe(v.key(), logo)));
                 }
             }
         }
         return new ClientBrand(name, tagline, palette, heading, body, svg, url, version, logos);
+    }
+
+    /** What a logo version shows, in words a designer can place without seeing it. */
+    static String describe(String key, LogoOutput logo) {
+        boolean wordmark = logo != null && logo.isWordmark();
+        String symbol = logo == null || logo.symbolDescription() == null || logo.symbolDescription().isBlank()
+            ? null : logo.symbolDescription().strip();
+        return switch (key) {
+            case LogoFamily.LOCKUP -> wordmark
+                ? "the logo as drawn: the name set as a wordmark, any device inside the letters, no separate symbol"
+                : LogoOutput.SYMBOL.equals(logo == null ? null : logo.form())
+                    ? "the logo as drawn: a symbol with no name"
+                    : "the logo as drawn: symbol and name together" + (symbol == null ? "" : " (symbol: " + symbol + ")");
+            case LogoFamily.SYMBOL -> "the symbol alone, no name" + (symbol == null ? "" : ": " + symbol);
+            case LogoFamily.ICON -> wordmark
+                ? "a square app icon of the wordmark's device on the brand colour; not the logo itself"
+                : "a square app icon: the symbol on the brand colour";
+            default -> LogoFamilyText.label(key) + ": " + LogoFamilyText.note(key);
+        };
     }
 
     private static List<ClientBrand.Swatch> swatches(VisualIdentityOutput visual) {

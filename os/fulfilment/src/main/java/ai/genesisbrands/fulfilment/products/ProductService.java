@@ -86,10 +86,19 @@ public class ProductService {
                           String status, String workflowStatus, String artworkAssetId, List<String> sides, List<ArtworkFile> files,
                           String previewUrl, List<String> photos, Map<String, Object> options, int freeQty, List<Usage> usages,
                           boolean outdated, Instant retiredAt, Instant createdAt, Instant updatedAt, List<Round> rounds,
-                          int changesUsed, int changesIncluded) {
+                          int changesUsed, int changesIncluded, String reviewNote) {
 
         public Product {
             rounds = rounds == null ? List.of() : List.copyOf(rounds);
+        }
+
+        public Product(String id, String name, String templateId, String templateName, String category,
+                       String status, String workflowStatus, String artworkAssetId, List<String> sides, List<ArtworkFile> files,
+                       String previewUrl, List<String> photos, Map<String, Object> options, int freeQty, List<Usage> usages,
+                       boolean outdated, Instant retiredAt, Instant createdAt, Instant updatedAt, List<Round> rounds,
+                       int changesUsed, int changesIncluded) {
+            this(id, name, templateId, templateName, category, status, workflowStatus, artworkAssetId, sides, files, previewUrl,
+                photos, options, freeQty, usages, outdated, retiredAt, createdAt, updatedAt, rounds, changesUsed, changesIncluded, null);
         }
 
         public Product(String id, String name, String templateId, String templateName, String category,
@@ -350,7 +359,8 @@ public class ProductService {
             status, r.getStatus(), r.getAssetId(), sides(art), files(art), preview, photoUrls, options, ProductStatus.freeQty(options),
             used, outdated && !ProductStatus.ORDERED.equals(status) && !ProductStatus.RETIRED.equals(status),
             r.getRetiredAt(), r.getCreatedAt(), r.getUpdatedAt(), rounds,
-            r.getChangesUsed() == null ? 0 : r.getChangesUsed(), ProductDrafts.CHANGES_INCLUDED);
+            r.getChangesUsed() == null ? 0 : r.getChangesUsed(), ProductDrafts.CHANGES_INCLUDED,
+            art == null ? null : art.getReviewNote());
     }
 
     /** The draft's earlier rounds that still exist, oldest first. */

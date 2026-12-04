@@ -1,6 +1,8 @@
 package ai.genesisbrands.service;
 
 import ai.genesisbrands.agent.logo.LogoExportService;
+import ai.genesisbrands.agent.logo.LogoFormClassifier;
+import ai.genesisbrands.agent.logo.LogoOutput;
 import ai.genesisbrands.model.Engagement;
 import ai.genesisbrands.repository.EngagementRepository;
 import ai.genesisbrands.service.EngagementOrchestratorService.DirectionOutput;
@@ -16,9 +18,11 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Gives the directions of already-delivered engagements the logo family. Deterministic and free:
- * it only calls {@link LogoExportService#export} (the layout renderer plus the ZIP). It never calls
- * a model and never touches the logo, Copy, Visual Identity, Playbook or Brand Book output.
+ * Gives the directions of already-delivered engagements the logo family, or ({@code redo}) makes
+ * it again. It calls {@link LogoExportService#export} (the layout renderer plus the ZIP) and, for a
+ * logo made before its form was recorded, one vision call ({@link LogoFormClassifier}) whose answer
+ * is stored on the logo. It never redraws the logo or touches Copy, Visual Identity, Playbook or
+ * Brand Book output.
  * A dry run (the default at the controller) lists what would be made and writes nothing.
  */
 @Service
@@ -29,12 +33,14 @@ public class LogoFamilyBackfillService {
     private final EngagementRepository engagementRepo;
     private final LogoExportService logoExportService;
     private final ObjectMapper objectMapper;
+    private final LogoFormClassifier formClassifier;
 
     public LogoFamilyBackfillService(EngagementRepository engagementRepo, LogoExportService logoExportService,
-                                     ObjectMapper objectMapper) {
+                                     ObjectMapper objectMapper, LogoFormClassifier formClassifier) {
         this.engagementRepo = engagementRepo;
         this.logoExportService = logoExportService;
         this.objectMapper = objectMapper;
+        this.formClassifier = formClassifier;
     }
 
     public record Item(String engagementId, String clientUserId, String direction, String outcome, String detail) {}
@@ -46,6 +52,11 @@ public class LogoFamilyBackfillService {
      * @param allDirections    every direction, instead of the chosen one only
      */
     public Report run(boolean dryRun, String onlyEngagementId, boolean allDirections) {
+        return run(dryRun, onlyEngagementId, allDirections, false);
+    }
+
+    /** As {@link #run(boolean, String, boolean)}; {@code redo} also remakes families that exist. */
+    public Report run(boolean dryRun, String onlyEngagementId, boolean allDirections, boolean redo) {
         List<Engagement> candidates = engagementRepo.findAllByStatusOrderByCreatedAtDesc(Engagement.Status.DONE).stream()
             .filter(e -> e.getSource() == Engagement.Source.CLIENT)
             .filter(e -> e.getPaymentStatus() == Engagement.PaymentStatus.PAID)
@@ -68,7 +79,7 @@ public class LogoFamilyBackfillService {
             for (DirectionOutput dir : directions) {
                 if (dir == null || dir.direction() == null) continue;
                 if (!allDirections && !isTarget(e, dir, directions)) continue;
-                String skip = skipReason(dir);
+                String skip = skipReason(dir, redo);
                 if (skip != null) {
                     items.add(new Item(e.getId(), e.getClientUserId(), dir.direction(), "skipped", skip));
                     continue;
@@ -79,7 +90,7 @@ public class LogoFamilyBackfillService {
                     continue;
                 }
                 try {
-                    if (makeFor(e.getId(), dir.direction())) {
+                    if (makeFor(e.getId(), dir.direction(), redo)) {
                         made++;
                         items.add(new Item(e.getId(), e.getClientUserId(), dir.direction(), "made", null));
                     } else {
@@ -107,7 +118,11 @@ public class LogoFamilyBackfillService {
 
     /** Why a direction cannot get a family, or null when it can. */
     static String skipReason(DirectionOutput dir) {
-        if (dir.logoFamily() != null && !dir.logoFamily().versions().isEmpty()) return "already has a family";
+        return skipReason(dir, false);
+    }
+
+    static String skipReason(DirectionOutput dir, boolean redo) {
+        if (!redo && dir.logoFamily() != null && !dir.logoFamily().versions().isEmpty()) return "already has a family";
         if (dir.brief() == null || dir.visualIdentity() == null) return "no brief or visual identity";
         if (dir.logo() == null || !(dir.logo().isImage() || dir.logo().svgMarkup() != null)) return "no logo";
         return null;
@@ -119,14 +134,24 @@ public class LogoFamilyBackfillService {
      * change is not stomped; client-owned fields are re-synced from the row).
      */
     boolean makeFor(String engagementId, String direction) throws Exception {
+        return makeFor(engagementId, direction, false);
+    }
+
+    boolean makeFor(String engagementId, String direction, boolean redo) throws Exception {
         Engagement fresh = engagementRepo.findById(engagementId).orElseThrow();
         DirectionOutput dir = find(fresh, direction);
-        if (dir == null || skipReason(dir) != null) return false;
+        if (dir == null || skipReason(dir, redo) != null) return false;
+        LogoOutput logo = dir.logo();
+        if (logo.form() == null) {
+            String form = formClassifier.classify(logo);
+            if (form != null) logo = logo.withForm(form);
+        }
         var visual = dir.visualIdentity();
         String primaryHex = visual.colorPalette() != null && !visual.colorPalette().isEmpty()
             ? visual.colorPalette().get(0).hex() : "#000000";
-        LogoExportService.Package pkg = logoExportService.export(engagementId, dir.direction(), dir.logo(), primaryHex,
-            LogoFamilyInputs.of(dir, LogoFamilyInputs.primaryFor(dir, false)), "family-" + UUID.randomUUID());
+        // A wordmark leads with itself; otherwise a remake keeps the primary the client had.
+        LogoExportService.Package pkg = logoExportService.export(engagementId, dir.direction(), logo, primaryHex,
+            LogoFamilyInputs.of(dir, logo, LogoFamilyInputs.primaryFor(dir, false)), "family-" + UUID.randomUUID());
         if (pkg == null || pkg.family() == null || pkg.family().versions().isEmpty()) return false;
 
         Engagement current = engagementRepo.findById(engagementId).orElseThrow();
@@ -137,7 +162,9 @@ public class LogoFamilyBackfillService {
             DirectionOutput d = directions.get(i);
             if (d.direction().equalsIgnoreCase(direction)) {
                 String zip = pkg.zipBlobPath() != null ? pkg.zipBlobPath() : d.logoZipBlobPath();
-                directions.set(i, new DirectionOutput(d.direction(), d.brief(), d.copy(), d.visualIdentity(), d.logo(),
+                LogoOutput kept = d.logo() != null && d.logo().form() == null && logo.form() != null
+                    ? d.logo().withForm(logo.form()) : d.logo();
+                directions.set(i, new DirectionOutput(d.direction(), d.brief(), d.copy(), d.visualIdentity(), kept,
                     d.playbook(), d.brandBook(), d.pdfBlobPath(), zip, pkg.family()));
                 replaced = true;
             }

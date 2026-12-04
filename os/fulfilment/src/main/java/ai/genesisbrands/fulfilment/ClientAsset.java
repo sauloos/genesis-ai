@@ -81,6 +81,10 @@ public class ClientAsset {
     @Column(name = "workspace_id", length = 200)
     private String workspaceId;
 
+    /** What the proof reviewer still doubted after the last revision, or null when it passed. */
+    @Column(name = "review_note", length = 500)
+    private String reviewNote;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
