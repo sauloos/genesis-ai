@@ -94,6 +94,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.security:spring-security-crypto'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    // Bean Validation provider (Spring MVC logs a missing one at startup; validation-api arrives via swagger-core)
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
     // Outbound mail for lifecycle emails; inert until the app sets spring.mail.host.
     implementation 'org.springframework.boot:spring-boot-starter-mail'
 
