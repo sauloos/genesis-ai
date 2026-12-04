@@ -92,10 +92,27 @@ class ProductMaskTest {
         double[] target = ProductMask.lab(navy.getRGB());
         double[] lit = ProductMask.lab(out.getRGB(55, 100));
         double[] shaded = ProductMask.lab(out.getRGB(145, 100));
-        // Near the target, and the shaded side is still darker than the lit side.
-        assertThat(Math.abs(lit[1] - target[1]) + Math.abs(lit[2] - target[2])).isLessThan(8);
-        assertThat(Math.abs((lit[0] + shaded[0]) / 2 - target[0])).isLessThan(6);
+        double[] middle = ProductMask.lab(out.getRGB(100, 100));
+        // The product's middle tone is the target, and the shaded side is still darker than the lit side.
+        assertThat(Math.abs(middle[1] - target[1]) + Math.abs(middle[2] - target[2])).isLessThan(8);
+        assertThat(Math.abs(middle[0] - target[0])).isLessThan(6);
         assertThat(shaded[0]).isLessThan(lit[0]);
+    }
+
+    @Test
+    void aDarkColourOnAWhiteProductKeepsItsShadeAndSheen() {
+        double ym = 0.70;                               // a white cap's median
+        double[] spruce = {0.0284, 0.0685, 0.0420};     // #2f4a3a, linear
+        double[] mid = ProductMask.lab(ProductMask.shaded(ym, ym, spruce));
+        double[] swatch = ProductMask.lab(0x2f4a3a);
+        assertThat(Math.abs(mid[0] - swatch[0])).isLessThan(1.5);
+        double[] fold = ProductMask.lab(ProductMask.shaded(0.45, ym, spruce));
+        double[] lit = ProductMask.lab(ProductMask.shaded(0.95, ym, spruce));
+        // Folds and light both show: several levels either side, not a flat cut-out.
+        assertThat(mid[0] - fold[0]).isGreaterThan(6);
+        assertThat(lit[0] - mid[0]).isGreaterThan(6);
+        // Sheen is near-white light, so the lit side is less saturated relative to its lightness.
+        assertThat(Math.hypot(lit[1], lit[2]) / lit[0]).isLessThan(Math.hypot(mid[1], mid[2]) / mid[0]);
     }
 
     @Test

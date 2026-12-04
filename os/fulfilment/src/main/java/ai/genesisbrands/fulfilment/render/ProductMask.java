@@ -17,8 +17,10 @@ import java.util.ArrayDeque;
  *   <li>{@link #fromPoint}: the admin clicks the product; the region grows over neighbours of a
  *       similar colour. Free and exact on studio shots, weak where product and backdrop match.</li>
  * </ul>
- * {@link #recolour} keeps the photo's light and shade and swaps the hue: in Lab, the product's
- * lightness is mapped around its median onto the target's lightness, and a/b take the target's.
+ * {@link #recolour} keeps the photo's light and shade and swaps the hue. A light product made darker
+ * is shaded in linear light (shade multiplies the colour, highlights add sheen: {@link #shaded});
+ * otherwise, in Lab, the product's lightness is mapped around its median onto the target's
+ * lightness, and a/b take the target's.
  */
 public final class ProductMask {
 
@@ -122,19 +124,71 @@ public final class ProductMask {
         BufferedImage m = mask.getWidth() == w && mask.getHeight() == h ? mask : normalise(mask, w, h);
         double median = medianLightness(photo, m);
         double[] t = lab(target.getRGB());
+        double[] tl = linear(target.getRGB());
+        double ym = finv((median + 16) / 116);          // the median's luminance, linear
+        boolean shade = median > 50 && luma(tl) < ym;  // a light product made darker
         BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 int rgb = photo.getRGB(x, y);
                 int a = m.getRaster().getSample(x, y, 0);
                 if (a == 0) { out.setRGB(x, y, rgb); continue; }
-                double[] p = lab(rgb);
-                double l = mapLightness(p[0], median, t[0]);
-                int tinted = rgb(new double[]{l, t[1], t[2]});
+                int tinted;
+                if (shade) {
+                    tinted = shaded(luma(linear(rgb)), ym, tl);
+                } else {
+                    double l = mapLightness(lab(rgb)[0], median, t[0]);
+                    tinted = rgb(new double[]{l, t[1], t[2]});
+                }
                 out.setRGB(x, y, a == 255 ? tinted : mix(rgb, tinted, a / 255.0));
             }
         }
         return out;
+    }
+
+    /**
+     * A pixel of a light product (luminance {@code y}, the product's median {@code ym}) in a darker
+     * colour {@code t} (linear RGB). Cloth is matte colour plus a little sheen, so the two are treated
+     * apart, in linear light: shade multiplies the colour, so folds darken and lose their colour as
+     * real cloth does, on a slightly steeper curve because a white product's shade is soft; light
+     * above the median adds near-white sheen, which is what shows seams, stitching and the light
+     * across a dark cap. The old way gave every pixel the swatch's own hue and chroma and only a few
+     * levels of lightness, so a dark colour looked painted on.
+     */
+    static int shaded(double y, double ym, double[] t) {
+        double ty = luma(t);
+        double[] c = t.clone();
+        if (ty < DARK_LIT_Y) {                         // lit very dark cloth reads as charcoal, not #111
+            double k = DARK_LIT_Y / Math.max(ty, 1e-6);
+            for (int i = 0; i < 3; i++) c[i] *= k;
+            ty = DARK_LIT_Y;
+        }
+        double dark = Math.max(0, Math.min(1, (ym - ty) / ym));
+        double s = y / ym;
+        double[] o = new double[3];
+        if (s <= 1) {
+            double f = Math.pow(s, 1 + SHADE_CURVE * dark);
+            for (int i = 0; i < 3; i++) o[i] = c[i] * f;
+        } else {
+            double sheen = SHEEN * dark * (y - ym);
+            for (int i = 0; i < 3; i++) o[i] = c[i] * (1 + (1 - dark) * (s - 1)) + sheen;
+        }
+        return channel(o[0]) << 16 | channel(o[1]) << 8 | channel(o[2]);
+    }
+
+    /** How much steeper shade falls on a dark colour than on the light photo (0 = same ratio). */
+    static final double SHADE_CURVE = 0.6;
+    /** Share of the photo's light above the median that a dark colour shows as sheen. */
+    static final double SHEEN = 0.35;
+    /** Luminance of Lab L {@link #DARK_LIT}. */
+    static final double DARK_LIT_Y = 0.0299;
+
+    private static double[] linear(int rgb) {
+        return new double[]{lin((rgb >> 16 & 0xff) / 255.0), lin((rgb >> 8 & 0xff) / 255.0), lin((rgb & 0xff) / 255.0)};
+    }
+
+    private static double luma(double[] l) {
+        return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
     }
 
     /**
