@@ -9,10 +9,14 @@ import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.render.AssetKindCatalog;
 import ai.genesisbrands.fulfilment.render.BrandTokenResolver;
 import ai.genesisbrands.fulfilment.render.BrandTokens;
+import ai.genesisbrands.fulfilment.render.Decoration;
 import ai.genesisbrands.fulfilment.render.DefaultLayoutRenderer;
+import ai.genesisbrands.fulfilment.render.EmbroideryLook;
+import ai.genesisbrands.fulfilment.render.EngravingLook;
 import ai.genesisbrands.fulfilment.render.FaceContent;
 import ai.genesisbrands.fulfilment.render.LayoutContent;
 import ai.genesisbrands.fulfilment.render.LayoutFamily;
+import ai.genesisbrands.fulfilment.render.MockupCompositor;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.platform.CoreAgent;
 import ai.genesisbrands.platform.OutputMode;
@@ -214,18 +218,21 @@ public class AssetGenerationService {
 
         // Orchestrator: the art brief from the brand foundation, the brand kit, Layer 1 best practice
         // for this type, tagged training and the Brain. Every origin goes through it.
+        Decoration decoration = Decoration.of(template.getPrintSpecJson());
         ProductArtDirector.ArtBrief art = ProductArtDirector.ArtBrief.NONE;
         if (director != null) {
             art = director.direct(new ProductArtDirector.Ask(req.kind(), label, agent.agentId(), spec,
                 family.name().toLowerCase(Locale.ROOT), brand, clientBrand, req.clientRef(), req.direction(),
-                req.hints(), req.feedback()));
+                req.hints(), req.feedback(), decoration));
+            log.info("Art brief for {} ({}): {}", label, req.kind(),
+                art.isEmpty() ? "none" : String.join(", ", art.sources()));
             if (art.logoVersion() != null && clientBrand != null) {
                 brand = brands.forClient(req.clientRef(), art.logoVersion(), art.colourway()).orElse(brand);
             }
         }
 
-        String brief = brief(req, spec, family, label, brand, kindInfo.map(AssetKindCatalog.AssetKind::hints).orElse(""))
-            + art.text();
+        String brief = brief(req, spec, family, label, brand, kindInfo.map(AssetKindCatalog.AssetKind::hints).orElse(""),
+            decoration) + art.text();
         String liveSubject = req.clientRef();
         Map<String, Object> content = ask(agent.agentId(), revisionPrompt(brief, req.previousContent(), req.feedback()), liveSubject);
 
@@ -240,8 +247,9 @@ public class AssetGenerationService {
         if (reviewing) {
             // Each review that asks for changes buys one revision; the last revision is not re-reviewed.
             for (int round = 1; round <= revisions; round++) {
-                Review r = review(evaluatorKey, brief, content, round, liveSubject, art.bestPractice(), proofImages(out));
+                Review r = review(evaluatorKey, brief, content, round, liveSubject, art.bestPractice(), proofImages(out, decoration));
                 reviews.add(r);
+                log.info("{} round {} for {}: {}", evaluatorKey, round, label, r.verdict());
                 if (!"REVISE".equals(r.verdict())) break;
                 String fb = r.summary() + (r.issues().isEmpty() ? "" : "\n- " + String.join("\n- ", r.issues()));
                 content = ask(agent.agentId(), revisionPrompt(brief, content, fb), liveSubject);
@@ -331,6 +339,11 @@ public class AssetGenerationService {
         """;
 
     String brief(AssetRequest req, PrintSpec spec, LayoutFamily family, String label, BrandTokens b, String kindHints) {
+        return brief(req, spec, family, label, b, kindHints, Decoration.PRINT);
+    }
+
+    String brief(AssetRequest req, PrintSpec spec, LayoutFamily family, String label, BrandTokens b, String kindHints,
+                 Decoration decoration) {
         StringBuilder s = new StringBuilder(3000);
         s.append("# Asset\n").append(label).append(" (kind: ").append(req.kind()).append(")\n");
         String unit = spec.unit().name().toLowerCase(Locale.ROOT);
@@ -343,10 +356,11 @@ public class AssetGenerationService {
                 .append(spec.rasterPrintFile() ? ", printed from a " + spec.dpi() + " dpi image" : ", printed from PDF").append(".\n");
         }
         if (spec.transparent()) s.append("The design prints on the product itself with no background panel.\n");
+        if (!decoration.designNote().isEmpty()) s.append(decoration.designNote()).append('\n');
         s.append("Layout: ").append(family.name().toLowerCase(Locale.ROOT)).append(", variants: ")
             .append(String.join(", ", family.variants())).append(".\n\n");
         s.append(sides(spec));
-        s.append("# Brand\nName: ").append(b.name()).append('\n');
+        s.append("# Brand\nName: ").append(b.name()).append(" (as written: never add a legal form such as Ltd or LLC)\n");
         if (!b.tagline().isEmpty()) s.append("Tagline: ").append(b.tagline()).append('\n');
         s.append("Colours: primary ").append(b.primary()).append(", secondary ").append(b.secondary()).append(", accent ")
             .append(b.accent()).append(", neutral ").append(b.neutral()).append(", paper ").append(b.paper()).append('\n');
@@ -439,6 +453,26 @@ public class AssetGenerationService {
     }
 
     /** The proof images to review: every side when there are several, else the preview; at most 4. */
+    /**
+     * The proof images, and for a stitched or engraved product the design as it will be made: the
+     * reviewer must see what the stitching keeps, not only the flat artwork.
+     */
+    static List<byte[]> proofImages(DefaultLayoutRenderer.RenderSet out, Decoration decoration) {
+        List<byte[]> images = new ArrayList<>(proofImages(out));
+        if (decoration == null || (!decoration.embroidery() && !decoration.engraving()) || images.isEmpty()) return images;
+        try {
+            java.awt.image.BufferedImage flat = MockupCompositor.read(images.get(0));
+            java.awt.image.BufferedImage made = decoration.embroidery()
+                ? EmbroideryLook.apply(flat, decoration.threads())
+                : EngravingLook.apply(flat, EngravingLook.tone(decoration.tone()));
+            if (images.size() >= 4) images.remove(images.size() - 1);
+            images.add(MockupCompositor.encode(made, "png"));
+        } catch (Exception e) {
+            log.warn("Could not make the {} look for review: {}", decoration.method(), e.getMessage());
+        }
+        return images;
+    }
+
     static List<byte[]> proofImages(DefaultLayoutRenderer.RenderSet out) {
         List<byte[]> images = new ArrayList<>();
         if (out.faces() != null && out.faces().size() > 1) {

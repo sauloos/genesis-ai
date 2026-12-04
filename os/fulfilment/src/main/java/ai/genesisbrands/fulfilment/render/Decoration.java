@@ -33,6 +33,24 @@ public record Decoration(String method, int threads, String tone) {
         return "embroidery".equals(method);
     }
 
+    /** Smallest type size (mm) the method can make legible: stitched capitals need about 6 mm. */
+    public double minTextMm() {
+        return embroidery() ? 8.0 : 2.2; // an 8 mm body sets capitals about 6 mm tall
+    }
+
+    /** What the method can make, for briefs; empty for print. */
+    public String designNote() {
+        if (embroidery()) {
+            return "Embroidered, at most " + threads + " thread colours. Satin stitches drop anything under about 1 mm: "
+                + "no thin outlines, rings or hairlines, no small detail. Text is set at least 6 mm tall, so use very few "
+                + "words (a short line at most) and leave out anything that would not fit at that size.";
+        }
+        if (engraving()) {
+            return "Engraved in one tone: no colour, no gradients, no fills that rely on colour contrast; bold shapes and clear text.";
+        }
+        return "";
+    }
+
     public boolean engraving() {
         return "engraving".equals(method);
     }

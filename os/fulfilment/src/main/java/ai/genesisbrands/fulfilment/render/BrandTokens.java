@@ -78,9 +78,28 @@ public record BrandTokens(String name, String tagline, String primary, String se
             paper = b.palette().stream().map(ClientBrand.Swatch::hex).filter(h -> h != null && HEX.matcher(h).matches())
                 .filter(h -> Colours.luminance(h) > 0.85).findFirst().orElse("#ffffff");
         }
-        return new BrandTokens(b.name(), b.tagline(), roles.get("primary"), roles.get("secondary"),
+        return new BrandTokens(displayName(b.name()), b.tagline(), roles.get("primary"), roles.get("secondary"),
             roles.get("accent"), roles.get("neutral"), paper, b.headingFont(), b.bodyFont(),
             b.logoSvg(), null, b.logoUrl(), false);
+    }
+
+    private static final Pattern LEGAL_SUFFIX = Pattern.compile(
+        "(?i)[\\s,]+(ltd\\.?|limited|llc|l\\.l\\.c\\.|inc\\.?|incorporated|plc|gmbh|corp\\.?|corporation|"
+            + "pty\\.?\\s+ltd\\.?|pty|s\\.?a\\.?|s\\.?l\\.?|b\\.?v\\.?|lda\\.?|ltda\\.?|s\\.?r\\.?l\\.?|llp|lp)$");
+
+    /**
+     * The name a brand shows on its products: the registered name without its legal form
+     * ("One Way Coffee LTD" shows as "One Way Coffee"). A name that is only a legal form is kept.
+     */
+    public static String displayName(String name) {
+        if (name == null) return null;
+        String n = name.trim();
+        for (int i = 0; i < 2; i++) {
+            String cut = LEGAL_SUFFIX.matcher(n).replaceFirst("").trim();
+            if (cut.isEmpty() || cut.equals(n)) break;
+            n = cut;
+        }
+        return n;
     }
 
     /** This brand with a resolved raster logo. */

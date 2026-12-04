@@ -147,7 +147,8 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
             s.layout(), s.printFile(), s.transparent(), s.shape(), List.of());
     }
 
-    private record Prepared(String html, PrintSpec spec, PageGeometry geometry, LayoutFamily family, String label, BrandTokens brand) {}
+    private record Prepared(String html, PrintSpec spec, PageGeometry geometry, LayoutFamily family, String label, BrandTokens brand,
+                            Decoration decoration) {}
 
     private Prepared prepare(PrintTemplate template, Map<String, Object> brandTokens, Map<String, Object> content, boolean proof) {
         if (template == null) throw new IllegalArgumentException("A template is required");
@@ -159,17 +160,18 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
         }
         String label = template.getName() != null ? template.getName() : String.valueOf(template.getAssetKind());
         BrandTokens brand = BrandTokens.fromMap(brandTokens);
+        Decoration decoration = Decoration.of(template.getPrintSpecJson());
         String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, family, brand,
-            LayoutContent.from(content), proof, webFonts, label));
-        return new Prepared(html, spec, g, family, label, brand);
+            LayoutContent.from(content), proof, webFonts, label, decoration));
+        return new Prepared(html, spec, g, family, label, brand, decoration);
     }
 
     /** Another side or panel of the same template: its own spec and content, the base's family, label and brand. */
     private Prepared prepare(PrintSpec spec, Prepared base, Map<String, Object> content, boolean proof) {
         PageGeometry g = PageGeometry.of(spec, proof);
         String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, base.family, base.brand,
-            LayoutContent.from(content), proof, webFonts, base.label));
-        return new Prepared(html, spec, g, base.family, base.label, base.brand);
+            LayoutContent.from(content), proof, webFonts, base.label, base.decoration));
+        return new Prepared(html, spec, g, base.family, base.label, base.brand, base.decoration);
     }
 
     private HtmlPageRasterizer raster() {

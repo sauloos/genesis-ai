@@ -2,6 +2,7 @@ package ai.genesisbrands.fulfilment.generation;
 
 import ai.genesisbrands.agent.config.AgentProperties;
 import ai.genesisbrands.fulfilment.render.BrandTokens;
+import ai.genesisbrands.fulfilment.render.Decoration;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.repository.ClientUserRepository;
 import ai.genesisbrands.service.ClientBrand;
@@ -101,7 +102,17 @@ public class ProductArtDirector {
 
     /** What the director is asked about. */
     public record Ask(String kind, String label, String agentId, PrintSpec spec, String layout, BrandTokens brand,
-                      ClientBrand clientBrand, String clientRef, ArtDirection direction, String hints, String feedback) {}
+                      ClientBrand clientBrand, String clientRef, ArtDirection direction, String hints, String feedback,
+                      Decoration decoration) {
+        public Ask {
+            if (decoration == null) decoration = Decoration.PRINT;
+        }
+
+        public Ask(String kind, String label, String agentId, PrintSpec spec, String layout, BrandTokens brand,
+                   ClientBrand clientBrand, String clientRef, ArtDirection direction, String hints, String feedback) {
+            this(kind, label, agentId, spec, layout, brand, clientBrand, clientRef, direction, hints, feedback, Decoration.PRINT);
+        }
+    }
 
     public boolean enabled() {
         return agentProperties.has(AGENT_KEY);
@@ -115,6 +126,7 @@ public class ProductArtDirector {
         in.append("# Product\n").append(ask.label()).append(" (kind ").append(ask.kind()).append(", made by the ")
             .append(ask.agentId()).append(" agent on the ").append(ask.layout()).append(" layout)\n");
         in.append(sizeLine(ask.spec())).append('\n');
+        if (!ask.decoration().designNote().isEmpty()) in.append(ask.decoration().designNote()).append('\n');
         if (ask.spec().faces().size() > 1) {
             in.append("Sides: ").append(String.join(", ", ask.spec().faces().stream().map(PrintSpec.Face::label).toList())).append('\n');
         }
@@ -186,6 +198,9 @@ public class ProductArtDirector {
           "rationale": "why, in two sentences, citing the best practice or knowledge you used"
         }
         A pinned logo version or colour way in the request cannot be changed.
+        What the client asked for comes first (for example "logo and tagline" means the logo and the tagline,
+        not the name): where it meets a best-practice limit, find the form of it that works (fewer words,
+        set larger, one line) rather than dropping or replacing it. Use the brand name exactly as given.
         """;
 
     ArtBrief brief(Ask ask, Map<String, Object> m, String practice, List<String> sources) {

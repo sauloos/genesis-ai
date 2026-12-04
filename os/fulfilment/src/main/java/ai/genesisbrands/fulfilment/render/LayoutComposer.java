@@ -29,7 +29,17 @@ public final class LayoutComposer {
 
     /** Everything one composition needs. */
     public record Composition(PrintSpec spec, PageGeometry geometry, LayoutFamily family, BrandTokens brand,
-                              LayoutContent content, boolean proof, boolean webFonts, String label) {}
+                              LayoutContent content, boolean proof, boolean webFonts, String label,
+                              Decoration decoration) {
+        public Composition {
+            if (decoration == null) decoration = Decoration.PRINT;
+        }
+
+        public Composition(PrintSpec spec, PageGeometry geometry, LayoutFamily family, BrandTokens brand,
+                           LayoutContent content, boolean proof, boolean webFonts, String label) {
+            this(spec, geometry, family, brand, content, proof, webFonts, label, Decoration.PRINT);
+        }
+    }
 
     public static String compose(Composition k) {
         PageGeometry g = k.geometry();
@@ -51,7 +61,7 @@ public final class LayoutComposer {
         h.append("<!doctype html><html><head><meta charset=\"utf-8\"><title>").append(esc(k.label())).append("</title>");
         if (k.webFonts()) h.append(fontLink(t));
         h.append("<style>").append(css(k, bg, ink, headColour, accent, panel, panelInk, transparent)).append("</style></head><body>");
-        h.append("<div class=\"page\">");
+        h.append(k.decoration().embroidery() ? "<div class=\"page emb\">" : "<div class=\"page\">");
 
         // Bleed layer: background, motif and colour panels run to the bleed edge.
         h.append("<div class=\"bleed\">");
@@ -76,7 +86,11 @@ public final class LayoutComposer {
             h.append(panels(k, family, variant));
         }
 
+        // A wide strip (a cap front, a pen barrel) sets a logo and a line side by side. The safe area
+        // is the container, so a container query cannot restyle it: the class says it instead.
+        double sw = g.trimW() - 2 * g.safe(), sh = g.trimH() - 2 * g.safe();
         h.append("<div class=\"trim\"><div class=\"safe ").append(family.name().toLowerCase(Locale.ROOT))
+            .append(sh > 0 && sw / sh > 1.8 ? " wide" : "")
             .append(" v-").append(variant).append("\">");
         switch (family) {
             case CARD -> card(h, k, variant);
@@ -116,7 +130,7 @@ public final class LayoutComposer {
             .append(";--paper:").append(t.paper()).append(";--panel:").append(panel).append(";--panel-ink:").append(panelInk)
             .append(";--hf:'").append(t.headingFont()).append("',Georgia,'Times New Roman',serif")
             .append(";--bf:'").append(t.bodyFont()).append("',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif")
-            .append(";--min:").append(mm(MIN_TEXT_MM)).append("}");
+            .append(";--min:").append(mm(Math.max(MIN_TEXT_MM, k.decoration().minTextMm()))).append("}");
         s.append("*{box-sizing:border-box;margin:0;padding:0}");
         s.append("html,body{width:").append(mm(g.pageW())).append(";height:").append(mm(g.pageH()))
             .append(";overflow:hidden;background:").append(transparent || !g.marks() ? "transparent" : "#ffffff")
@@ -182,6 +196,14 @@ public final class LayoutComposer {
         s.append(".mark .wm{font-size:var(--wm-size)}.mark .tag{font-size:max(var(--min),5cqmin);letter-spacing:.18em;text-transform:uppercase;color:var(--head)}");
         s.append(".badge{width:92cqmin;height:92cqmin;border-radius:50%;border:2.4cqmin solid var(--head);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2cqmin;padding:10cqmin}");
         s.append(".badge .logo{height:30cqmin}.badge .wm{font-size:var(--badge-size);white-space:normal}");
+        // Logo and tagline, no name: stacked, or side by side on a wide strip (a cap front).
+        s.append(".mark.v-logo-and-tagline .logo{height:58cqmin;justify-content:center}.mark.v-logo-and-tagline .tag{max-width:100%}");
+        s.append(".mark.wide.v-logo-and-tagline{flex-direction:row;gap:6cqmin}");
+        s.append(".mark.wide.v-logo-and-tagline .logo{height:86cqmin;flex:0 1 auto;min-width:0}.mark.wide.v-logo-and-tagline .tag{text-align:left;max-width:58%}");
+        // Stitched: thread cannot hold hairlines or tight tracking.
+        s.append(".emb .badge{border-width:max(1.6mm,2.4cqmin)}.emb .badge .logo{height:56cqmin}.emb .mark .tag{letter-spacing:.04em;line-height:1.1}");
+        // Stitches hold only heavy strokes: thin text drops out of the satin columns.
+        s.append(".emb .mark .tag,.emb .mark .wm,.emb .hl,.emb .sh{font-weight:900}");
         // Sheet
         s.append(".sheet{gap:3cqmin}.sheet .grid{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:4cqmin;flex:1 1 auto;align-content:center}");
         s.append(".sheet .cell{display:flex;flex-direction:column;align-items:center;gap:1.5cqmin;font-size:max(var(--min),2.6cqmin);color:var(--head)}");
@@ -363,8 +385,20 @@ public final class LayoutComposer {
                 h.append("<div class=\"wm\">").append(esc(word)).append("</div>");
                 if (tag != null) h.append("<div class=\"tag\">").append(esc(tag)).append("</div>");
             }
+            case "logo-and-tagline" -> {
+                String line = tag != null ? tag : (t.tagline().isEmpty() ? null : t.tagline());
+                h.append(t.hasLogo() ? logo(t) : "<div class=\"wm\">" + esc(word) + "</div>");
+                if (line != null) h.append("<div class=\"tag\">").append(esc(line)).append("</div>");
+            }
             case "badge" -> {
                 h.append("<div class=\"badge\">");
+                if (k.decoration().embroidery()) {
+                    // Inside a stitched ring there is room for one bold element only: words at a
+                    // stitchable size would overflow it.
+                    h.append(t.hasLogo() ? logo(t) : "<div class=\"wm\">" + esc(word) + "</div>");
+                    h.append("</div>");
+                    return;
+                }
                 if (t.hasLogo()) h.append(logo(t));
                 h.append("<div class=\"wm\">").append(esc(word)).append("</div>");
                 if (tag != null) h.append("<div class=\"tag\" style=\"font-size:max(var(--min),3.6cqmin)\">").append(esc(tag)).append("</div>");

@@ -16,7 +16,7 @@ public enum LayoutFamily {
     /** Headline-led pieces: flyer, poster, banners, menus, social posts, slides. */
     POSTER(List.of("headline-top", "headline-bottom", "centered", "split")),
     /** A single mark on its own: apparel art, embroidery, stickers, avatars. */
-    MARK(List.of("logo", "wordmark", "logo-and-wordmark", "badge")),
+    MARK(List.of("logo", "wordmark", "logo-and-wordmark", "logo-and-tagline", "badge")),
     /** A repeating surface: pattern tile, tissue, tape, mug wrap. */
     PATTERN(List.of("dots", "stripes", "grid", "waves", "chevrons", "circles", "logo-repeat")),
     /** A sheet of graphic elements or icons. */
