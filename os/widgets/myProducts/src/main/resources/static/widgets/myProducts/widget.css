@@ -121,13 +121,21 @@
 .mp-logo-pin .mp-link { margin-left: auto; }
 .mp-areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 .mp-areas .mp-thumb { border-radius: 8px; }
-.mp-textarea { box-sizing: border-box; width: 100%; font: inherit; font-size: 14px; padding: 10px 12px; resize: vertical;
-  color: var(--theme-text-primary); background: var(--theme-card-bg); border: 1px solid var(--theme-card-border); border-radius: 10px; }
+/* 16px: smaller text makes iPhone Safari zoom the page when the field is tapped. */
+.mp-textarea { box-sizing: border-box; display: block; width: 100%; min-height: 104px; font: inherit; font-size: 16px; line-height: 1.4;
+  padding: 12px 14px; resize: vertical; color: var(--theme-text-primary); background: var(--theme-card-bg);
+  border: 1px solid color-mix(in srgb, var(--theme-text-primary) 22%, transparent); border-radius: 10px; }
+/* Ask for a change: one block with its own button, apart from the publish footer. */
+.mp-change { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--theme-card-border);
+  border-radius: 12px; background: color-mix(in srgb, var(--theme-text-primary) 3%, var(--theme-card-bg)); }
+.mp-change .mp-change-note { margin: 0; font-size: 0.85rem; }
+.mp-change .mp-change-btn { align-self: flex-start; }
 .mp-textarea:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 1px; }
 .mp-create .mp-actions .mp-btn-quiet { margin-left: 0; margin-right: auto; }
 
 @media (max-width: 480px) {
   .mp-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .mp-change .mp-change-btn { align-self: stretch; }
 }
 
 /* Your brand changed */

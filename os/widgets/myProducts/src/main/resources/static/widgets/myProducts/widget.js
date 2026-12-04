@@ -927,7 +927,8 @@ export async function mount(container, widget, ctx) {
     const head = el('div', 'mp-drawer-top');
     head.append(el('h3', 'mp-subtitle', p.name), pill(p.status));
     body.appendChild(head);
-    const shots = (p.photos && p.photos.length) ? p.photos : [p.previewUrl].filter(Boolean);
+    // The photos first, then the flat design itself: what goes to the printer.
+    const shots = (p.photos && p.photos.length) ? [...p.photos, p.previewUrl].filter(Boolean) : [p.previewUrl].filter(Boolean);
     const g = gallery(shots, `${p.name}`);
     if (!shots.length) {
       g.stage.appendChild(el('span', 'mp-card-sub', simulate
@@ -968,35 +969,35 @@ export async function mount(container, widget, ctx) {
       body.appendChild(row);
     }
     if (draft && p.rounds && p.rounds.length) body.appendChild(versions(flow, msg));
-    const status = el('p', 'mp-muted');
-    if ((p.files || []).length) status.appendChild(document.createTextNode('Print file ready · '));
-    status.appendChild(document.createTextNode('Changes: '));
-    status.appendChild(el('b', null, `${used} of ${inc} included used`));
-    body.appendChild(status);
+    // The file the printer gets, to open as it is.
+    const printFile = (p.files || []).find(f => /pdf/.test(f.mime || '')) || (p.files || [])[0];
+    if (printFile && p.artworkAssetId) {
+      const a = el('a', 'mp-link', /pdf/.test(printFile.mime || '') ? 'Open the print file (PDF)' : 'Open the print file');
+      a.href = `/api/client/library/assets/${encodeURIComponent(p.artworkAssetId)}/files/${encodeURIComponent(printFile.key)}?download=false`;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      body.appendChild(a);
+    }
 
     let area = null;
+    let changeCard = null;
     if (s.designable && p.status !== 'ORDERED') {
+      changeCard = el('div', 'mp-change');
       const id = `mp-fb-${Math.random().toString(36).slice(2, 8)}`;
       const label = el('label', 'mp-heading', 'Ask for a change');
       label.htmlFor = id;
       area = el('textarea', 'mp-textarea');
       area.id = id;
-      area.rows = 3;
+      area.rows = 4;
       area.maxLength = 2000;
       area.placeholder = 'For example: make the symbol smaller and use the darker blue.';
-      body.append(label, area);
       const left = inc - used;
-      body.appendChild(el('p', 'mp-muted', left > 0
+      const note = el('p', 'mp-muted mp-change-note', left > 0
         ? `${left} of ${inc} included ${left === 1 ? 'change' : 'changes'} left on this design.`
-        : `The ${inc} included changes are used. Another change uses 1 design${s.designsRemaining != null ? ` (${s.designsRemaining} left this month)` : ''} and gives this design ${inc} more.`));
-      if (!draft) body.appendChild(el('p', 'mp-muted', 'A change makes a new version for you to approve again.'));
-    }
-    if (s.designable && st.consultant && p.status !== 'ORDERED') {
-      // The Consultant can refine it too; its changes land here as a new version (see consultant.action.done).
-      body.appendChild(button('Refine with the Consultant', 'mp-link', () => {
-        flow.awaitingConsultant = true;
-        ask(`About my ${p.name.toLowerCase()} ${draft ? 'draft' : 'design'}: `, p);
-      }));
+        : `The ${inc} included changes are used. Another change uses 1 design${s.designsRemaining != null ? ` (${s.designsRemaining} left this month)` : ''} and gives this design ${inc} more.`);
+      changeCard.append(label, area, note);
+      if (!draft) changeCard.appendChild(el('p', 'mp-muted mp-change-note', 'A change makes a new version for you to approve again.'));
+      body.appendChild(changeCard);
     }
 
     const actions = el('div', 'mp-actions');
@@ -1021,6 +1022,8 @@ export async function mount(container, widget, ctx) {
           lock(false);
         }
       });
+      changeBtn.classList.add('mp-change-btn');
+      changeCard.appendChild(changeBtn);
     }
     if (draft) {
       const discard = button('Discard', 'mp-btn mp-btn-quiet', async () => {
@@ -1055,13 +1058,13 @@ export async function mount(container, widget, ctx) {
       publish.append(document.createTextNode('Approve and publish'), el('small', null, 'Adds it to your products · no design used'));
       all.push(discard, publish);
       if (changeBtn) all.push(changeBtn);
-      actions.append(discard, ...(changeBtn ? [changeBtn] : []), publish);
+      actions.append(discard, publish);
     } else {
       if (changeBtn) all.push(changeBtn);
       const order = ctx.mountWidget && p.status !== 'RETIRED'
         ? button(p.status === 'ORDERED' ? 'Order again' : 'Order', 'mp-btn mp-btn-primary', () => toOrder(body, flow)) : null;
       if (order) all.push(order);
-      actions.append(...(changeBtn ? [changeBtn] : []), ...(order ? [order] : []));
+      if (order) actions.append(order);
     }
     lock(false);
     body.appendChild(actions);
