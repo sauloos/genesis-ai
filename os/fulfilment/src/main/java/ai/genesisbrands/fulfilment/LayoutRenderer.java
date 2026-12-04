@@ -20,7 +20,7 @@ public interface LayoutRenderer {
      *
      * @param template    the template whose {@code printSpecJson} sets trim, bleed and print areas
      * @param brandTokens generic brand values keyed by token name
-     * @param options     the client's option choices (size, stock, colour)
+     * @param options     the client's option choices (size, stock, colour, decoration: see {@code render.Decorations})
      * @param format      the output wanted
      * @param proof       true for a proof (trim and bleed marks, watermark); false for print-ready
      * @param content     the layout's slot content (headline, body, contact, variant...) as an

@@ -291,8 +291,12 @@ public class ProductService {
         }
         if (photos == null) return out;
         Object colour = options(r.getOptionsJson()).get("colour");
-        String tint = colour instanceof String c && !c.isBlank()
-            ? "&colour=" + java.net.URLEncoder.encode(c, java.nio.charset.StandardCharsets.UTF_8) : "";
+        Object decoration = options(r.getOptionsJson()).get(ai.genesisbrands.fulfilment.render.Decorations.OPTION);
+        String tint = (colour instanceof String c && !c.isBlank()
+            ? "&colour=" + java.net.URLEncoder.encode(c, java.nio.charset.StandardCharsets.UTF_8) : "")
+            // a decoration other than the default shows its own look (printed, not stitched)
+            + (decoration instanceof String d && !ai.genesisbrands.fulfilment.render.Decorations.isDefault(t.getPrintSpecJson(), d)
+                ? "&decoration=" + java.net.URLEncoder.encode(d, java.nio.charset.StandardCharsets.UTF_8) : "");
         try {
             photos.forTemplate(t).stream()
                 .map(p -> LIBRARY + "/assets/" + art.getId() + "/mockups/" + t.getId() + "/" + p.getId() + "?v=" + p.version() + tint)

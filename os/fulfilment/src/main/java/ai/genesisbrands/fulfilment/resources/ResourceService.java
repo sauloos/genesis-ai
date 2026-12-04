@@ -16,6 +16,7 @@ import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ShippingAddressRepository;
 import ai.genesisbrands.fulfilment.orders.OrderException;
 import ai.genesisbrands.fulfilment.orders.PrintOrderService;
+import ai.genesisbrands.fulfilment.render.Decorations;
 import ai.genesisbrands.fulfilment.routing.PartnerVariants;
 import ai.genesisbrands.platform.print.PrintPartner;
 import ai.genesisbrands.fulfilment.templates.TemplateSpecValidator;
@@ -50,7 +51,7 @@ public class ResourceService {
     private static final Logger log = LoggerFactory.getLogger(ResourceService.class);
     private static final ObjectMapper JSON = new ObjectMapper();
     /** Option keys the client may set. */
-    private static final Set<String> KNOWN = Set.of("size", "stock", "colour", "colours", "quantity", "rush");
+    private static final Set<String> KNOWN = Set.of("size", "stock", "colour", "colours", "quantity", "rush", Decorations.OPTION);
     /** Option keys a starter kit sets on a resource it pre-designs; kept across option changes. */
     private static final List<String> PERK_KEYS = List.of("kitItemId", "freeQty");
     static final String PROOF_PNG = "proof-png";
@@ -88,7 +89,11 @@ public class ResourceService {
 
     /** What a client may pick for this template: the schema's choices, less colours nobody can make. */
     public Map<String, Object> choicesFor(PrintTemplate t) {
-        return ClientResourceController.choices(t.getOptionsSchemaJson(), offeredColours(t).orElse(null));
+        Map<String, Object> out = ClientResourceController.choices(t.getOptionsSchemaJson(), offeredColours(t).orElse(null));
+        // Embroidered or printed, when the partners make it more than one way.
+        List<Map<String, Object>> decorations = Decorations.choices(t.getPrintSpecJson());
+        if (!decorations.isEmpty()) out.put("decorations", decorations);
+        return out;
     }
 
     /** Tags new rows with the client's active workspace; absent in plain unit tests. */
@@ -263,6 +268,15 @@ public class ResourceService {
     }
 
     public ClientResource setOptions(String clientRef, String id, Map<String, Object> options) {
+        return setOptions(clientRef, id, options, false);
+    }
+
+    /**
+     * Sets the options. A new decoration whose layout limits differ (embroidered to printed) on a
+     * product with its own design is refused unless {@code redesigned}: the design was made for the
+     * old limits, so it must be designed again first ({@code ProductDrafts.redecorate}).
+     */
+    public ClientResource setOptions(String clientRef, String id, Map<String, Object> options, boolean redesigned) {
         ClientResource r = live(clientRef, id);
         if (ClientResource.ORDERED.equals(r.getStatus())) {
             throw OrderException.conflict("This item has been ordered and can no longer be changed.");
@@ -288,9 +302,17 @@ public class ResourceService {
             }
         }
         Map<String, Object> before = optionsOf(r);
+        // Options sent without a decoration keep the one the product has (older callers never send it).
+        if (!in.containsKey(Decorations.OPTION) && before.get(Decorations.OPTION) != null) {
+            clean.put(Decorations.OPTION, before.get(Decorations.OPTION));
+        }
+        if (!redesigned && r.getAssetId() != null && needsRedesign(template, before, clean)) {
+            throw OrderException.conflict("This decoration has different limits, so the design must be made again for it. "
+                + "Change it from the product's Options step.");
+        }
         for (String k : PERK_KEYS) if (before.get(k) != null) clean.put(k, before.get(k));
         r.setOptionsJson(write(clean));
-        if (sameProduct(before, clean)) return resources.save(r);
+        if (sameProduct(withDefaultDecoration(template, before), withDefaultDecoration(template, clean))) return resources.save(r);
         r.setStatus(ClientResource.DRAFT);
         r.setProofApprovedAt(null);
         r = resources.save(r);
@@ -299,7 +321,22 @@ public class ResourceService {
     }
 
     /** The options that make a different product (Options step); the rest are picked at order. */
-    static final List<String> DEFINING = List.of("colour", "stock");
+    static final List<String> DEFINING = List.of("colour", "stock", Decorations.OPTION);
+
+    /** The options with the default decoration filled in, so "none picked" and "the default" compare equal. */
+    static Map<String, Object> withDefaultDecoration(PrintTemplate t, Map<String, Object> options) {
+        String dk = Decorations.defaultKey(t.getPrintSpecJson());
+        if (dk == null || options.get(Decorations.OPTION) != null) return options;
+        Map<String, Object> out = new LinkedHashMap<>(options);
+        out.put(Decorations.OPTION, dk);
+        return out;
+    }
+
+    /** True when moving between these options changes the decoration's layout limits. */
+    static boolean needsRedesign(PrintTemplate t, Map<String, Object> before, Map<String, Object> after) {
+        if (Decorations.offered(t.getPrintSpecJson()).isEmpty()) return false;
+        return Decorations.limitsDiffer(t.getPrintSpecJson(), before.get(Decorations.OPTION), after.get(Decorations.OPTION));
+    }
 
     /**
      * Whether new options keep the approved design. Size, quantity and rush are chosen at order and
@@ -309,6 +346,7 @@ public class ResourceService {
      */
     static boolean sameProduct(Map<String, Object> before, Map<String, Object> after) {
         if (!java.util.Objects.equals(str(before.get("stock")), str(after.get("stock")))) return false;
+        if (!java.util.Objects.equals(str(before.get(Decorations.OPTION)), str(after.get(Decorations.OPTION)))) return false;
         Set<String> was = colourSet(before.get("colours"));
         Set<String> now = colourSet(after.get("colours"));
         if (!was.equals(now)) return false;
@@ -370,6 +408,16 @@ public class ResourceService {
                         problems.add("Quantity must be a whole number of at least 1.");
                     } else {
                         out.put(k, n.intValue());
+                    }
+                }
+                case Decorations.OPTION -> {
+                    // Only a decoration the template offers; the default needs no entry.
+                    String key = String.valueOf(v).trim();
+                    if (key.isEmpty()) continue;
+                    if (Decorations.offered(t.getPrintSpecJson()).stream().noneMatch(o -> o.key().equals(key))) {
+                        problems.add("'" + key + "' is not an available decoration.");
+                    } else {
+                        out.put(k, key);
                     }
                 }
                 case "rush" -> {

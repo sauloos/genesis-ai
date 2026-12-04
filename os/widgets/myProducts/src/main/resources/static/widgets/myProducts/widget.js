@@ -376,13 +376,24 @@ export async function mount(container, widget, ctx) {
     return `${clean}${clean.includes('?') ? '&' : '?'}colour=${encodeURIComponent(colour)}`;
   }
 
-  // "Navy default · 3 colours · Cotton", or "Navy · Cotton" for a one-colour product.
+  // "Navy default · 3 colours · Cotton · Embroidered", or "Navy · Cotton" for a one-colour product.
   function optionsLine(o, setup) {
     const lbl = (list, key) => ((Array.isArray(list) ? list : []).find(x => x.key === key) || {}).label || key;
     const many = buyerColours(o, setup.colours);
+    const decos = decorationsOf(setup);
+    const deco = decos.length ? (o.decoration || decos[0].key) : null;
     return [o.colour && (lbl(setup.colours, o.colour) + (many ? ' default' : '')), many && `${many.length} colours`,
-      o.stock && lbl(setup.stocks, o.stock)].filter(Boolean).join(' · ');
+      o.stock && lbl(setup.stocks, o.stock), deco && lbl(decos, deco)].filter(Boolean).join(' · ');
   }
+
+  // The ways the product can be made (embroidered or printed), default first; only listed when there is a choice.
+  const decorationsOf = setup => (setup && Array.isArray(setup.decorations) && setup.decorations.length > 1 ? setup.decorations : []);
+  // A different method (stitches vs print) has different layout limits, so the design is made again for it.
+  const remakes = (setup, from, to) => {
+    const list = decorationsOf(setup);
+    const m = k => ((list.find(d => d.key === k) || list[0] || {}).method);
+    return list.length > 0 && m(from) !== m(to);
+  };
 
   function card(p) {
     const c = button('', 'mp-card' + (st.highlight && st.highlight === p.id ? ' mp-card-new' : ''));
@@ -474,6 +485,9 @@ export async function mount(container, widget, ctx) {
       sides: [{ key: 'front', label: 'Front', size: '300 × 400 mm' }, { key: 'back', label: 'Back', size: '300 × 400 mm' }],
       colours: [{ key: 'white', label: 'White' }, { key: 'black', label: 'Black' }, { key: 'navy', label: 'Navy' }],
       stocks: [{ key: 'cotton', label: 'Cotton' }, { key: 'organic', label: 'Organic cotton' }],
+      // a hat is made two ways; other samples one way (no choice shown)
+      decorations: /hat|cap/i.test(name || '') ? [{ key: 'embroidery', label: 'Embroidered', method: 'embroidery' },
+        { key: 'dtf', label: 'Printed transfer (DTF)', method: 'print' }] : [],
       designable: true, designsRemaining: 4, designsPerMonth: 5, photos: [], changesIncluded: 2,
     };
   }
@@ -532,7 +546,7 @@ export async function mount(container, widget, ctx) {
   // { product, order? } to review a draft (or an approved product's design), `order` opening at Order.
   function createFlow(start) {
     if (!ctx.panel) return;
-    const flow = { step: 1, setup: null, colour: null, stock: null, instructions: start.instructions || '', product: start.product || null,
+    const flow = { step: 1, setup: null, colour: null, stock: null, decoration: null, instructions: start.instructions || '', product: start.product || null,
       busy: false, logo: start.logo || null };
     ctx.panel.open({
       title: start.product ? start.product.name : 'New product',
@@ -561,6 +575,8 @@ export async function mount(container, widget, ctx) {
             const o = (flow.product && flow.product.options) || {};
             if (o.colour && cs.some(c => c.key === o.colour)) flow.colour = o.colour;
             if (o.stock && ss.some(c => c.key === o.stock)) flow.stock = o.stock;
+            const ds = decorationsOf(flow.setup);
+            flow.decoration = ds.length ? ((ds.find(d => d.key === o.decoration) || ds[0]).key) : null;
             // Colours a buyer may choose at order; null means the product is always flow.colour.
             flow.colours = buyerColours(o, cs);
           }
@@ -769,6 +785,24 @@ export async function mount(container, widget, ctx) {
     } else if (stocks.length === 1) {
       section(body, 'Material').appendChild(el('span', 'mp-kit-chip', stocks[0].label || stocks[0].key));
     }
+    const decorations = decorationsOf(s);
+    if (decorations.length) {
+      const sec = section(body, 'Decoration');
+      const note = el('p', 'mp-muted');
+      const was = made ? ((made.options || {}).decoration || decorations[0].key) : null;
+      const explain = () => {
+        const d = decorations.find(x => x.key === flow.decoration) || decorations[0];
+        const how = d.method === 'embroidery'
+          ? 'Stitched in thread: bold shapes, a few colours, no fine text.'
+          : d.method === 'engraving' ? 'Engraved: one tone, cut into the surface.'
+            : 'Printed in full colour: fine detail and small text hold up.';
+        note.textContent = made && remakes(s, was, flow.decoration)
+          ? `${how} Your design is made again to fit it, without using a design.` : how;
+      };
+      sec.appendChild(choiceRow('Decoration', decorations, flow.decoration, d => { flow.decoration = d.key; explain(); }));
+      explain();
+      sec.appendChild(note);
+    }
     if (flow.logo && !made) {
       const sec = section(body, 'Logo');
       sec.appendChild(logoPin(flow));
@@ -783,15 +817,18 @@ export async function mount(container, widget, ctx) {
     // Already made: a new colour or material keeps the design and redraws the photos (no design used).
     const o = made.options || {};
     const wanted = () => (flow.colours && flow.colours.length > 1 ? flow.colours : null);
+    const wasDecoration = decorations.length ? (o.decoration || decorations[0].key) : null;
+    const decorationDiffers = () => (flow.decoration || null) !== wasDecoration;
     const differs = () => (flow.colour || null) !== (o.colour || null) || (flow.stock || null) !== (o.stock || null)
-      || !sameSet(wanted(), buyerColours(o, colours));
+      || !sameSet(wanted(), buyerColours(o, colours)) || decorationDiffers();
     actions.appendChild(el('p', 'mp-muted mp-actions-note', made.status === 'DRAFT'
       ? 'Same design, new photos. No design used.'
-      : 'Same design, no design used. A new colour, material or colour choice needs your approval again.'));
+      : 'Same design, no design used. A new colour, material, decoration or colour choice needs your approval again.'));
     const save = button('Back to review', 'mp-btn mp-btn-primary', async () => {
       if (!differs()) { flow.step = 3; flow.redraw(); return; }
       if (simulate) {
         const opts = { ...o, colour: flow.colour, stock: flow.stock };
+        if (flow.decoration) opts.decoration = flow.decoration;
         if (wanted()) opts.colours = wanted(); else delete opts.colours;
         flow.product = { ...made, options: opts };
         flow.step = 3;
@@ -799,11 +836,17 @@ export async function mount(container, widget, ctx) {
         return;
       }
       save.disabled = true;
-      msg.textContent = 'Updating the photos…';
+      const remake = decorationDiffers() && remakes(s, wasDecoration, flow.decoration);
+      msg.textContent = remake ? 'Making your design again for the new decoration. This can take a minute…' : 'Updating the photos…';
       try {
+        // A new decoration first: it may remake the design for its limits (never through the options PATCH).
+        if (decorationDiffers()) {
+          await send('POST', `/api/client/products/${encodeURIComponent(made.id)}/decoration`, { decoration: flow.decoration });
+        }
         const next = { ...o };
         if (flow.colour) next.colour = flow.colour;
         if (flow.stock) next.stock = flow.stock;
+        if (flow.decoration) next.decoration = flow.decoration;
         if (wanted()) next.colours = wanted(); else delete next.colours;
         await send('PATCH', `/api/client/resources/${encodeURIComponent(made.id)}`, next);
         flow.product = await send('GET', `/api/client/products/${encodeURIComponent(made.id)}`);
@@ -895,7 +938,8 @@ export async function mount(container, widget, ctx) {
     const make = button('', 'mp-btn mp-btn-primary mp-btn-stack', async () => {
       if (simulate) {
         flow.product = { ...sampleDraft(s), options: { ...(flow.colour ? { colour: flow.colour } : {}),
-          ...(flow.colours && flow.colours.length > 1 ? { colours: flow.colours } : {}), ...(flow.stock ? { stock: flow.stock } : {}) } };
+          ...(flow.colours && flow.colours.length > 1 ? { colours: flow.colours } : {}), ...(flow.stock ? { stock: flow.stock } : {}),
+          ...(flow.decoration ? { decoration: flow.decoration } : {}) } };
         flow.step = 3;
         flow.redraw();
         return;
@@ -904,7 +948,8 @@ export async function mount(container, widget, ctx) {
       msg.textContent = `Designing your ${s.name.toLowerCase()}. This can take a minute…`;
       try {
         flow.product = await send('POST', '/api/client/products/drafts',
-          { templateId: s.templateId, colour: flow.colour, stock: flow.stock, instructions: area ? area.value : null,
+          { templateId: s.templateId, colour: flow.colour, stock: flow.stock, decoration: flow.decoration,
+            instructions: area ? area.value : null,
             colours: flow.colours && flow.colours.length > 1 ? flow.colours : null,
             logoVersion: flow.logo ? flow.logo.version : null, colourway: flow.logo ? flow.logo.colourway : null });
         if (s.designsRemaining != null) s.designsRemaining = Math.max(0, s.designsRemaining - 1);
@@ -970,10 +1015,12 @@ export async function mount(container, widget, ctx) {
       each.appendChild(strip);
       body.appendChild(each);
     }
-    if (p.status !== 'ORDERED' && p.status !== 'RETIRED' && (flow.setup.colours || []).length + (flow.setup.stocks || []).length > 1) {
+    if (p.status !== 'ORDERED' && p.status !== 'RETIRED'
+      && (flow.setup.colours || []).length + (flow.setup.stocks || []).length + decorationsOf(flow.setup).length > 1) {
       const row = el('div', 'mp-picked');
       row.appendChild(el('span', 'mp-card-sub', optionsLine(o, flow.setup) || 'Options'));
-      row.appendChild(button('Change colour or material', 'mp-link', () => { flow.step = 1; flow.redraw(); }));
+      row.appendChild(button(decorationsOf(flow.setup).length ? 'Change options' : 'Change colour or material', 'mp-link',
+        () => { flow.step = 1; flow.redraw(); }));
       body.appendChild(row);
     }
     if (draft && p.rounds && p.rounds.length) body.appendChild(versions(flow, msg));

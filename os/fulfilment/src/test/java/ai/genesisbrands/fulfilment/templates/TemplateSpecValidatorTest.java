@@ -36,6 +36,30 @@ class TemplateSpecValidatorTest {
     }
 
     @Test
+    void decorations() {
+        assertEquals(0, TemplateSpecValidator.validatePrintSpec(
+            ai.genesisbrands.fulfilment.render.DecorationsTest.HAT, true).size());
+        var errs = TemplateSpecValidator.validatePrintSpec("""
+            {"trim":{"w":120,"h":55,"unit":"mm"},"bleed":0,"dpi":300,
+             "printAreas":[{"key":"front","x":0,"y":0,"w":120,"h":55}],
+             "decorations":[{"method":"embroidery","label":"A","threads":40},
+                            {"method":"embroidery","label":"B"},
+                            {"key":"dtf","method":"glue","partnerSkus":{"printify":""},"baseCost":{"usd":-1}}]}""", true);
+        assertTrue(errs.stream().anyMatch(e -> e.startsWith("printSpec.decorations[0].threads")));
+        assertTrue(errs.stream().anyMatch(e -> e.contains("decorations[1].key: duplicate")));
+        assertTrue(errs.stream().anyMatch(e -> e.startsWith("printSpec.decorations[2].method")));
+        assertTrue(errs.stream().anyMatch(e -> e.startsWith("printSpec.decorations[2].label")));
+        assertTrue(errs.stream().anyMatch(e -> e.startsWith("printSpec.decorations[2].partnerSkus.printify")));
+        assertTrue(errs.stream().anyMatch(e -> e.contains("decorations[2].baseCost")));
+        var specErr = TemplateSpecValidator.validatePrintSpec("""
+            {"trim":{"w":120,"h":55,"unit":"mm"},"bleed":0,"dpi":300,
+             "printAreas":[{"key":"front","x":0,"y":0,"w":120,"h":55}],
+             "decorations":[{"method":"embroidery","label":"A"},
+                            {"key":"dtf","method":"print","label":"B","spec":{"dpi":10}}]}""", true);
+        assertTrue(specErr.stream().anyMatch(e -> e.startsWith("printSpec.decorations[1].spec") && e.contains("dpi")), specErr.toString());
+    }
+
+    @Test
     void optionsSchema() {
         assertEquals(0, TemplateSpecValidator.validateOptionsSchema("""
             {"sizes":[{"key":"A4"}],"stocks":[{"key":"s"}],"quantityTiers":[50,100]}""").size());

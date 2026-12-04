@@ -9,6 +9,7 @@ import ai.genesisbrands.fulfilment.photos.MockupColours;
 import ai.genesisbrands.fulfilment.photos.ProductPhotoService;
 import ai.genesisbrands.fulfilment.render.Cylinder;
 import ai.genesisbrands.fulfilment.render.Decoration;
+import ai.genesisbrands.fulfilment.render.Decorations;
 import ai.genesisbrands.fulfilment.render.MockupCompositor;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.fulfilment.render.TwoUpScene;
@@ -47,13 +48,24 @@ public class DesignImages {
         return store.get(clientRef, a.getPreviewKey());
     }
 
-    /** The design composited onto one of its product's photos (JPEG); cached per photo version. */
+    /** The design composited onto one of its product's photos (JPEG), in the default decoration. */
     public byte[] mockup(String clientRef, String assetId, String templateId, String photoId, String colour, Integer turn)
         throws IOException {
+        return mockup(clientRef, assetId, templateId, photoId, colour, turn, null);
+    }
+
+    /**
+     * The design composited onto one of its product's photos (JPEG), stitched or printed as the
+     * named decoration shows it (an unknown one shows the default); cached per photo version.
+     */
+    public byte[] mockup(String clientRef, String assetId, String templateId, String photoId, String colour, Integer turn,
+                         String decorationKey) throws IOException {
         ClientAsset a = owned(clientRef, assetId);
         if (a.getPreviewKey() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No preview");
-        PrintTemplate t = templates.findById(templateId).filter(x -> !x.isDigitalOnly())
+        PrintTemplate raw = templates.findById(templateId).filter(x -> !x.isDigitalOnly())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such product"));
+        PrintTemplate t = Decorations.effective(raw,
+            Decorations.find(raw.getPrintSpecJson(), decorationKey).map(Decorations.Option::key).orElse(null));
         ProductPhoto p = photos.find(photoId).filter(x -> photos.belongsTo(x, t))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such photo"));
         long designVersion = a.getUpdatedAt() == null ? 0 : a.getUpdatedAt().toEpochMilli();

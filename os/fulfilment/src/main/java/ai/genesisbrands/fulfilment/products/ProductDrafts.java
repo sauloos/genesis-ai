@@ -13,6 +13,7 @@ import ai.genesisbrands.fulfilment.generation.ArtDirection;
 import ai.genesisbrands.fulfilment.generation.AssetGenerationService;
 import ai.genesisbrands.fulfilment.orders.OrderException;
 import ai.genesisbrands.fulfilment.photos.MockupColours;
+import ai.genesisbrands.fulfilment.render.Decorations;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.fulfilment.resources.ResourceService;
 import ai.genesisbrands.service.AgentCatalogService;
@@ -79,15 +80,24 @@ public class ProductDrafts {
      * {@code hex} when known) and materials ({@code stocks}), whether instructions apply
      * ({@code designable}), the designs left (null when unlimited) and how many rounds of changes
      * each design includes. {@code photos} take {@code &colour=<key>} to show the product in a colour.
+     * {@code decorations} lists {key, label, method} when the product is made more than one way
+     * (embroidered or printed), default first; empty otherwise.
      */
     public record Setup(String templateId, String name, String category, String size, List<Side> sides,
                         Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth,
-                        List<String> photos, Object stocks, int changesIncluded) {
+                        List<String> photos, Object stocks, int changesIncluded, Object decorations) {
+
+        public Setup(String templateId, String name, String category, String size, List<Side> sides,
+                     Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth,
+                     List<String> photos, Object stocks, int changesIncluded) {
+            this(templateId, name, category, size, sides, colours, designable, designsRemaining, designsPerMonth, photos,
+                stocks, changesIncluded, List.of());
+        }
 
         public Setup(String templateId, String name, String category, String size, List<Side> sides,
                      Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth, List<String> photos) {
             this(templateId, name, category, size, sides, colours, designable, designsRemaining, designsPerMonth, photos,
-                List.of(), CHANGES_INCLUDED);
+                List.of(), CHANGES_INCLUDED, List.of());
         }
     }
 
@@ -97,9 +107,10 @@ public class ProductDrafts {
         DesignAllowance.Allowance a = resources.allowance(clientRef).orElse(null);
         List<Side> sides = sides(t);
         Object stocks = choices.get("stocks");
+        Object decorations = choices.get("decorations");
         return new Setup(t.getId(), t.getName(), t.getCategory(), sides.isEmpty() ? null : sides.get(0).size(), sides,
             colours(t, choices.get("colours")), designable(t), a == null ? null : a.remaining(), a == null ? null : a.perMonth(),
-            photoUrls(t), stocks == null ? List.of() : stocks, CHANGES_INCLUDED);
+            photoUrls(t), stocks == null ? List.of() : stocks, CHANGES_INCLUDED, decorations == null ? List.of() : decorations);
     }
 
     /** The offered colours as {key, label, hex}; hex only when the product's swatches name it. */
@@ -154,7 +165,21 @@ public class ProductDrafts {
      */
     public ProductService.Product create(String clientRef, String templateId, String colour, List<String> colours,
                                          String stock, String instructions, ArtDirection direction) {
-        PrintTemplate t = printable(templateId);
+        return create(clientRef, templateId, colour, colours, stock, null, instructions, direction);
+    }
+
+    /**
+     * {@link #create} with the decoration too (embroidered or printed, when the product offers a
+     * choice): the design is made for that decoration's limits. Blank means the default.
+     */
+    public ProductService.Product create(String clientRef, String templateId, String colour, List<String> colours,
+                                         String stock, String decoration, String instructions, ArtDirection direction) {
+        PrintTemplate raw = printable(templateId);
+        String deco = decoration == null || decoration.isBlank() ? null : decoration.trim();
+        if (deco != null && Decorations.find(raw.getPrintSpecJson(), deco).isEmpty()) {
+            throw OrderException.invalid("'" + deco + "' is not an available decoration.");
+        }
+        PrintTemplate t = Decorations.effective(raw, deco);
         resources.requireDesignRound(clientRef);
         List<String> buyer = colours == null ? List.of()
             : colours.stream().filter(c -> c != null && !c.isBlank()).distinct().toList();
@@ -172,9 +197,11 @@ public class ProductDrafts {
         if (colour != null && !colour.isBlank()) picked.put("colour", colour);
         if (buyer.size() > 1) picked.put("colours", buyer);
         if (stock != null && !stock.isBlank()) picked.put("stock", stock);
+        if (deco != null) picked.put(Decorations.OPTION, deco);
         if (!picked.isEmpty()) {
             try {
-                resources.setOptions(clientRef, r.getId(), picked);
+                // the design was made for this decoration, so it needs no further check
+                resources.setOptions(clientRef, r.getId(), picked, true);
             } catch (OrderException e) {
                 log.info("Draft {} kept the default options: {}", r.getId(), e.getMessage());
             }
@@ -193,7 +220,8 @@ public class ProductDrafts {
     public ProductService.Product refresh(String clientRef, String id) {
         ClientResource old = resources.get(clientRef, id);
         if (old.getRetiredAt() != null) throw OrderException.conflict("This product is retired. Restore it first.");
-        PrintTemplate t = printable(old.getTemplateId());
+        Object decoration = resources.optionsOf(old).get(Decorations.OPTION);
+        PrintTemplate t = Decorations.effective(printable(old.getTemplateId()), decoration);
         resources.requireDesignRound(clientRef);
         String artwork = designable(t) ? design(clientRef, t, null, REFRESH_FEEDBACK, resources.contentOf(clientRef, old),
             ArtDirection.of(ArtDirection.REFRESH)) : null;
@@ -201,12 +229,13 @@ public class ProductDrafts {
         if (artwork != null) r = resources.replaceArtwork(clientRef, r.getId(), artwork);
         Map<String, Object> oldOptions = products.get(clientRef, old.getId()).options();
         Object colour = oldOptions.get("colour");
-        if (colour instanceof String c && !c.isBlank()) {
+        if ((colour instanceof String c && !c.isBlank()) || decoration != null) {
             Map<String, Object> keep = new java.util.LinkedHashMap<>();
-            keep.put("colour", c);
+            if (colour instanceof String c && !c.isBlank()) keep.put("colour", c);
             if (oldOptions.get("colours") instanceof List<?> list && list.size() > 1) keep.put("colours", list);
+            if (decoration != null) keep.put(Decorations.OPTION, decoration);
             try {
-                resources.setOptions(clientRef, r.getId(), keep);
+                resources.setOptions(clientRef, r.getId(), keep, true);
             } catch (OrderException e) {
                 log.info("Refreshed draft {} kept the default colour: {}", r.getId(), e.getMessage());
             }
@@ -231,7 +260,7 @@ public class ProductDrafts {
         if (ClientResource.ORDERED.equals(r.getStatus())) {
             throw OrderException.conflict("This item has been ordered and can no longer be changed.");
         }
-        PrintTemplate t = resources.templateOf(r);
+        PrintTemplate t = Decorations.effective(resources.templateOf(r), resources.optionsOf(r));
         if (!designable(t)) {
             throw OrderException.conflict("This product is laid out from your brand automatically, so it cannot take instructions.");
         }
@@ -247,6 +276,52 @@ public class ProductDrafts {
         resourceRows.save(now);
         keepRound(clientRef, now, previousAsset);
         return products.get(clientRef, id);
+    }
+
+    /**
+     * Changes how the product is decorated (embroidered or printed). Like a new material, the
+     * approval is withdrawn. When the new decoration has different layout limits (stitches need
+     * bigger text and fewer colours than print), the design is made again for them from the
+     * current one, without using a design, and the earlier rounds (made for the old limits) are
+     * archived. A product laid out from the brand alone is re-laid out at its next proof.
+     */
+    public ProductService.Product redecorate(String clientRef, String id, String decoration) {
+        String key = decoration == null ? "" : decoration.trim();
+        ClientResource r = resources.get(clientRef, id);
+        if (r.getRetiredAt() != null) throw OrderException.conflict("This product is retired. Restore it to change it.");
+        if (ClientResource.ORDERED.equals(r.getStatus())) {
+            throw OrderException.conflict("This item has been ordered and can no longer be changed.");
+        }
+        PrintTemplate raw = resources.templateOf(r);
+        Decorations.Option to = Decorations.find(raw.getPrintSpecJson(), key)
+            .orElseThrow(() -> OrderException.invalid("'" + key + "' is not an available decoration."));
+        Map<String, Object> options = new java.util.LinkedHashMap<>(resources.optionsOf(r));
+        Object from = options.get(Decorations.OPTION);
+        if (Decorations.find(raw.getPrintSpecJson(), from).map(o -> o.key().equals(to.key())).orElse(false)) {
+            return products.get(clientRef, id);
+        }
+        if (r.getAssetId() != null && Decorations.limitsDiffer(raw.getPrintSpecJson(), from, to.key())) {
+            PrintTemplate t = Decorations.effective(raw, to.key());
+            if (!designable(t)) {
+                throw OrderException.conflict("This design cannot be made again for " + to.label().toLowerCase(Locale.ROOT) + " right now.");
+            }
+            String artwork = design(clientRef, t, null, redecorateFeedback(to), resources.contentOf(clientRef, r),
+                ArtDirection.SHOP_DEFAULT);
+            ClientResource now = resources.replaceArtwork(clientRef, id, artwork);
+            dropRounds(clientRef, now);
+            now.setChangesUsed(0);
+            resourceRows.save(now);
+        }
+        options.put(Decorations.OPTION, to.key());
+        resources.setOptions(clientRef, id, options, true);
+        return products.get(clientRef, id);
+    }
+
+    /** What the designer is told when the decoration changes: keep the design, fit the new limits. */
+    static String redecorateFeedback(Decorations.Option to) {
+        String limits = to.decoration().designNote();
+        return "This product is now " + to.label() + " instead. Keep the message, logo and layout, and fit them to how it is "
+            + "now made" + (limits.isBlank() ? ": full-colour print, so fine detail and smaller text are possible again." : ". " + limits);
     }
 
     /** At most this many earlier rounds are kept on a draft; older ones are archived. */

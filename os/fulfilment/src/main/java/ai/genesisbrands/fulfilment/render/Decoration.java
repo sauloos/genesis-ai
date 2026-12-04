@@ -57,11 +57,24 @@ public record Decoration(String method, int threads, String tone) {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    /** The decoration a print spec names; print when it names none or cannot be read. */
+    /**
+     * The decoration a print spec names; print when it names none or cannot be read. A spec that
+     * offers a choice ({@code decorations}, see {@link Decorations}) makes its first, the default;
+     * {@link Decorations#effective} resolves the client's own pick.
+     */
     public static Decoration of(String printSpecJson) {
         if (printSpecJson == null || printSpecJson.isBlank()) return PRINT;
         try {
             JsonNode spec = JSON.readTree(printSpecJson);
+            JsonNode offered = spec.path("decorations");
+            if (offered.isArray() && !offered.isEmpty() && offered.get(0).isObject()) {
+                JsonNode first = offered.get(0);
+                com.fasterxml.jackson.databind.node.ObjectNode chosen = JSON.createObjectNode();
+                chosen.put("decoration", first.path("method").asText("print"));
+                if (first.hasNonNull("threads")) chosen.set("threads", first.get("threads"));
+                if (first.hasNonNull("engraveTone")) chosen.set("engraveTone", first.get("engraveTone"));
+                spec = chosen;
+            }
             return switch (spec.path("decoration").asText("").toLowerCase(Locale.ROOT)) {
                 case "embroidery" -> embroidery(spec.path("threads").asInt(EmbroideryLook.DEFAULT_THREADS));
                 case "engraving" -> engraving(spec.path("engraveTone").asText(null));

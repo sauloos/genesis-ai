@@ -27,7 +27,15 @@
     <div class="fa-fields one">
       <div class="as-field"><label for="f-spec">Print spec (JSON)</label>
         <textarea class="fa-code" id="f-spec" spellcheck="false"></textarea>
-        <div class="fa-help">trim {w,h,unit mm|in|px}, bleed, dpi 72-1200, colourMode CMYK|RGB, printAreas [{key,x,y,w,h}], decoration print|embroidery (match the partner's method; mockups then show stitching), threads 1-12</div></div>
+        <div class="fa-help">trim {w,h,unit mm|in|px}, bleed, dpi 72-1200, colourMode CMYK|RGB, printAreas [{key,x,y,w,h}], decoration print|embroidery (match the partner's method; mockups then show stitching), threads 1-12, decorations (the ways a client may choose, edited below)</div></div>
+      <div class="as-field" id="deco-block"><label for="deco-add">Decoration options</label>
+        <div class="fa-help">When a partner makes this product more than one way (a hat embroidered or with a printed DTF transfer), list each way. The first is the default; clients choose in the Options step only when there are two or more. Partner SKUs name the partner position for that way (e.g. printify = <code>1446/99/front_dtf</code>); left empty, the template's own SKUs make it. Its layout differences (print areas, ...) go in the print spec JSON as <code>spec</code> on that entry.</div>
+        <div class="as-table-wrap"><table class="as-table">
+          <thead><tr><th>Key</th><th>Label clients see</th><th>Method</th><th class="num">Threads</th><th>Partner SKUs (partner=SKU, ...)</th><th>Cost estimate (USD=14.5, ...)</th><th></th></tr></thead>
+          <tbody id="deco-rows"></tbody>
+        </table></div>
+        <div class="fa-row"><button class="as-btn as-btn-sm" id="deco-add" type="button">+ Add decoration</button>
+          <span class="fa-saved" id="deco-status" role="status"></span></div></div>
       <div class="as-field"><label for="f-options">Options schema (JSON)</label>
         <textarea class="fa-code" id="f-options" spellcheck="false"></textarea>
         <div class="fa-help">sizes, stocks, colours (each a list of {key,label}), quantityTiers (ascending whole numbers)</div></div>
@@ -133,6 +141,7 @@ function select(t) {
   $('f-active').checked = t ? !!t.active : true;
   $('f-digital').checked = !!t?.digitalOnly;
   $('f-spec').value = pretty(t?.printSpec);
+  renderDecorations();
   $('f-options').value = pretty(t?.optionsSchema);
   $('f-cost').value = pretty(t?.baseCost);
   $('f-skus').value = pretty(t?.partnerSkus);
@@ -239,6 +248,97 @@ $('thumbs').addEventListener('click', async e => {
   } catch (err) { $('m-status').textContent = err.message; }
 });
 
+// ------------------------------------------------------------ decoration options
+// The rows edit printSpec.decorations in the JSON above; a row's other keys (its `spec`) are kept.
+let decoKeep = []; // per row: the entry's keys the table does not show
+function specObject() {
+  try { const v = JSON.parse($('f-spec').value || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; }
+  catch { return null; }
+}
+const pairs = m => Object.entries(m || {}).map(([k, v]) => `${k}=${v}`).join(', ');
+function parsePairs(text, numbers) {
+  const out = {};
+  text.split(',').map(x => x.trim()).filter(Boolean).forEach(x => {
+    const i = x.indexOf('=');
+    if (i < 1) return;
+    const k = x.slice(0, i).trim();
+    const v = x.slice(i + 1).trim();
+    if (!v) return;
+    out[k] = numbers ? Number(v) : v;
+  });
+  return out;
+}
+function renderDecorations() {
+  const spec = specObject();
+  const list = spec && Array.isArray(spec.decorations) ? spec.decorations : [];
+  $('deco-status').textContent = spec ? '' : 'Fix the print spec JSON to edit decorations here.';
+  decoKeep = list.map(d => {
+    const { key, label, method, threads, partnerSkus, baseCost, ...rest } = d || {};
+    return rest;
+  });
+  $('deco-rows').innerHTML = list.length ? list.map((d, i) => `
+    <tr data-i="${i}">
+      <td><input type="text" class="as-input deco-key" value="${esc(d.key || '')}" placeholder="${esc(d.method || 'print')}" aria-label="Key"></td>
+      <td><input type="text" class="as-input deco-label" value="${esc(d.label || '')}" placeholder="${i ? 'Printed transfer (DTF)' : 'Embroidered'}" aria-label="Label clients see"></td>
+      <td><select class="as-select deco-method" aria-label="Method">${['embroidery', 'print', 'engraving']
+        .map(m => `<option value="${m}" ${(d.method || 'print') === m ? 'selected' : ''}>${m}</option>`).join('')}</select></td>
+      <td class="num"><input type="number" min="1" max="12" class="as-input deco-threads" value="${esc(d.threads ?? '')}" aria-label="Threads"></td>
+      <td><input type="text" class="as-input deco-skus" value="${esc(pairs(d.partnerSkus))}" placeholder="${i ? 'printify=…/front_dtf' : 'the template\'s own'}" aria-label="Partner SKUs"></td>
+      <td><input type="text" class="as-input deco-cost" value="${esc(pairs(d.baseCost))}" placeholder="the template's" aria-label="Cost estimate"></td>
+      <td>${i === 0 ? '<span class="fa-badge">Default</span>' : `<button type="button" class="as-btn as-btn-sm" data-deco-up="${i}">Make default</button>`}
+        <button type="button" class="as-btn as-btn-sm as-btn-danger" data-deco-del="${i}">Remove</button></td>
+    </tr>`).join('') : '<tr><td colspan="7" class="fa-help">Made one way only.</td></tr>';
+}
+function readDecorations() {
+  return [...document.querySelectorAll('#deco-rows tr[data-i]')].map(tr => {
+    const i = Number(tr.dataset.i);
+    const d = { ...(decoKeep[i] || {}) };
+    const key = tr.querySelector('.deco-key').value.trim();
+    if (key) d.key = key;
+    d.label = tr.querySelector('.deco-label').value.trim();
+    d.method = tr.querySelector('.deco-method').value;
+    const threads = tr.querySelector('.deco-threads').value.trim();
+    if (threads && d.method === 'embroidery') d.threads = Number(threads);
+    const skus = parsePairs(tr.querySelector('.deco-skus').value, false);
+    if (Object.keys(skus).length) d.partnerSkus = skus;
+    const cost = parsePairs(tr.querySelector('.deco-cost').value, true);
+    if (Object.keys(cost).length) d.baseCost = cost;
+    return d;
+  });
+}
+function writeDecorations(list) {
+  const spec = specObject();
+  if (!spec) { $('deco-status').textContent = 'Fix the print spec JSON to edit decorations here.'; return; }
+  if (list.length) spec.decorations = list; else delete spec.decorations;
+  $('f-spec').value = JSON.stringify(spec, null, 2);
+  renderDecorations();
+}
+$('deco-rows').addEventListener('change', () => writeDecorations(readDecorations()));
+$('deco-rows').addEventListener('click', e => {
+  const del = e.target.closest('button[data-deco-del]');
+  const up = e.target.closest('button[data-deco-up]');
+  if (!del && !up) return;
+  const list = readDecorations();
+  const i = Number((del || up).dataset[del ? 'decoDel' : 'decoUp']);
+  const [d] = list.splice(i, 1);
+  if (up) list.unshift(d);
+  writeDecorations(list);
+});
+$('deco-add').addEventListener('click', () => {
+  const spec = specObject();
+  const list = readDecorations();
+  if (!list.length) {
+    // The way it is made today becomes the default.
+    const method = (spec && spec.decoration) || 'print';
+    list.push({ key: method, label: method === 'embroidery' ? 'Embroidered' : method === 'engraving' ? 'Engraved' : 'Printed', method,
+      ...(spec && spec.threads ? { threads: spec.threads } : {}) });
+  }
+  const used = new Set(list.map(d => d.key || d.method));
+  list.push({ key: used.has('dtf') ? 'option' + (list.length + 1) : 'dtf', label: '', method: 'print' });
+  writeDecorations(list);
+});
+$('f-spec').addEventListener('input', renderDecorations);
+
 // ------------------------------------------------------------ colours from partners
 let pvInfo = null;  // GET partner-variants
 let pv = null;      // last fetch: {partner, sku, colours, sizes, variants}
@@ -269,9 +369,15 @@ function renderPartners() {
           <select class="as-select" id="pv-cat-${esc(p.id)}" aria-label="${esc(p.name)} catalogue"><option value="">Find it automatically</option></select></label>
           <button class="as-btn as-btn-sm" type="button" data-cats="${esc(p.id)}">List catalogues</button>` : ''}
         <button class="as-btn as-btn-sm" type="button" data-fetch="${esc(p.id)}" ${p.configured && p.sku ? '' : 'disabled'}>Fetch colours</button>
+        ${decorationsFor(p.id).map(d => `<button class="as-btn as-btn-sm" type="button" data-fetch="${esc(p.id)}" data-decoration="${esc(d.key)}"
+          ${p.configured ? '' : 'disabled'}>Fetch for ${esc(d.label)}</button>`).join('')}
       </div>
+      ${decorationsFor(p.id).map(d => `<div class="fa-help">${esc(d.label)}: SKU <code>${esc(d.partnerSkus[p.id])}</code>,
+        ${d.stored[p.id] ? d.stored[p.id] + ' variants saved' : 'no variants saved (orders use that SKU as it is)'}</div>`).join('')}
     </div>`).join('');
 }
+// The decorations with SKUs of their own at this partner (a DTF position on a hat).
+const decorationsFor = id => ((pvInfo && pvInfo.decorations) || []).filter(d => d.partnerSkus && d.partnerSkus[id]);
 
 $('pv-partners').addEventListener('click', async e => {
   const cats = e.target.closest('button[data-cats]');
@@ -290,16 +396,19 @@ $('pv-partners').addEventListener('click', async e => {
   }
   if (fetchBtn) {
     const id = fetchBtn.dataset.fetch;
+    const decoration = fetchBtn.dataset.decoration || null;
     const sel = $('pv-cat-' + id);
+    const was = fetchBtn.textContent;
     fetchBtn.disabled = true;
     fetchBtn.textContent = 'Fetching…';
     try {
       pv = await api(pvBase() + '/fetch', { method: 'POST',
-        body: JSON.stringify({ partner: id, catalogue: sel ? sel.value || null : null }) });
+        body: JSON.stringify({ partner: id, catalogue: sel ? sel.value || null : null, decoration }) });
+      pv.decoration = decoration;
       renderColours();
     } catch (err) { showErrors($('pv-errors'), err); }
     fetchBtn.disabled = false;
-    fetchBtn.textContent = 'Fetch colours';
+    fetchBtn.textContent = was;
   }
 });
 
@@ -311,7 +420,9 @@ function renderColours() {
   const rows = pv.colours.map(c => ({ ...c, sell: firstTime || sold.has(c.key), made: true }))
     .concat([...sold.values()].filter(c => !fetched.has(c.key))
       .map(c => ({ key: c.key, label: c.label, hex: c.hex, partnerLabel: null, sizes: [], countries: 0, sell: true, made: false })));
-  $('pv-summary').textContent = `${name} makes ${pv.colours.length} colour${pv.colours.length === 1 ? '' : 's'} in ${pv.variants.length} variants for ${pv.sku}.`;
+  const deco = pv.decoration ? ((pvInfo.decorations || []).find(d => d.key === pv.decoration) || { label: pv.decoration }) : null;
+  $('pv-summary').textContent = `${name} makes ${pv.colours.length} colour${pv.colours.length === 1 ? '' : 's'} in ${pv.variants.length} variants for ${pv.sku}`
+    + (deco ? ` (${deco.label}). Saving keeps the template's colours and sizes and stores the variants of the ticked ones for this decoration.` : '.');
   $('pv-rows').innerHTML = rows.map((c, i) => `
     <tr data-key="${esc(c.key)}">
       <td><input type="checkbox" class="pv-sell" id="pv-sell-${i}" ${c.sell ? 'checked' : ''} aria-label="Sell ${esc(c.label)}"></td>
@@ -321,7 +432,9 @@ function renderColours() {
       <td>${esc((c.sizes || []).join(', ')) || '—'}</td>
       <td class="num">${c.countries || '—'}</td>
     </tr>`).join('');
-  $('pv-sizes').checked = !(pvInfo.sizes || []).length && pv.sizes.length > 0;
+  $('pv-sizes').checked = !pv.decoration && !(pvInfo.sizes || []).length && pv.sizes.length > 0;
+  $('pv-sizes').disabled = !!pv.decoration;
+  $('pv-save').textContent = pv.decoration ? `Save ${deco.label} variants` : 'Save colours';
   $('pv-status').textContent = '';
   $('pv-result').hidden = false;
 }
@@ -336,7 +449,7 @@ $('pv-save').addEventListener('click', async () => {
     .filter(tr => tr.querySelector('.pv-sell').checked)
     .map(tr => ({ key: tr.dataset.key, label: tr.querySelector('.pv-label').value.trim(), hex: tr.querySelector('.pv-hex').value }));
   const body = { partner: pv.partner, variants: pv.variants, colours,
-    sizes: $('pv-sizes').checked ? pv.sizes : null };
+    sizes: $('pv-sizes').checked ? pv.sizes : null, decoration: pv.decoration || null };
   $('pv-save').disabled = true;
   try {
     pvInfo = await api(pvBase(), { method: 'PUT', body: JSON.stringify(body) });

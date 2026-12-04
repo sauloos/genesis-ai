@@ -91,6 +91,7 @@ public final class TemplateSpecValidator {
         if (threads != null && !(threads.isInt() && threads.asInt() >= 1 && threads.asInt() <= 12)) {
             errors.add("printSpec.threads: must be a whole number from 1 to 12");
         }
+        validateDecorations(root.get("decorations"), text, required, errors);
         JsonNode areas = root.get("printAreas");
         if (areas != null) {
             if (!areas.isArray()) {
@@ -113,6 +114,70 @@ public final class TemplateSpecValidator {
             }
         }
         return errors;
+    }
+
+    /**
+     * The decorations a client may choose between ({@code Decorations}): a list of
+     * {@code {key?, label, method, threads?, engraveTone?, partnerSkus?, baseCost?, spec?}}, the first
+     * the default. Keys (the method when left out) are unique; {@code spec} is checked laid over the
+     * rest of the print spec.
+     */
+    private static void validateDecorations(JsonNode decos, String specText, boolean required, List<String> errors) {
+        if (decos == null || decos.isNull()) return;
+        if (!decos.isArray()) { errors.add("printSpec.decorations: must be a list"); return; }
+        Set<String> keys = new HashSet<>();
+        for (int i = 0; i < decos.size(); i++) {
+            JsonNode d = decos.get(i);
+            String p = "printSpec.decorations[" + i + "]";
+            if (!d.isObject()) { errors.add(p + ": must be an object"); continue; }
+            String method = d.path("method").asText("");
+            if (!List.of("print", "embroidery", "engraving").contains(method)) {
+                errors.add(p + ".method: must be print, embroidery or engraving");
+            }
+            String key = d.hasNonNull("key") ? d.get("key").asText("") : method;
+            if (!key.matches("[A-Za-z0-9_-]{1,40}")) errors.add(p + ".key: letters, digits, - or _ (the method when left out)");
+            else if (!keys.add(key)) errors.add(p + ".key: duplicate '" + key + "'");
+            if (d.path("label").asText("").isBlank()) errors.add(p + ".label: required, the name clients see");
+            JsonNode threads = d.get("threads");
+            if (threads != null && !(threads.isInt() && threads.asInt() >= 1 && threads.asInt() <= 12)) {
+                errors.add(p + ".threads: must be a whole number from 1 to 12");
+            }
+            JsonNode tone = d.get("engraveTone");
+            if (tone != null && !(tone.isTextual() && tone.asText().matches("#[0-9a-fA-F]{6}"))) {
+                errors.add(p + ".engraveTone: must be a colour like #c8a253");
+            }
+            JsonNode skus = d.get("partnerSkus");
+            if (skus != null && !skus.isNull()) {
+                if (!skus.isObject()) errors.add(p + ".partnerSkus: must map a partner id to its SKU");
+                else skus.fields().forEachRemaining(e -> {
+                    if (!e.getValue().isTextual() || e.getValue().asText().isBlank()) {
+                        errors.add(p + ".partnerSkus." + e.getKey() + ": must be a SKU");
+                    }
+                });
+            }
+            JsonNode cost = d.get("baseCost");
+            if (cost != null && !cost.isNull()) {
+                try {
+                    validateCurrencyMap(JSON.writeValueAsString(cost), p + ".baseCost").forEach(errors::add);
+                } catch (Exception e) {
+                    errors.add(p + ".baseCost: not valid");
+                }
+            }
+            JsonNode spec = d.get("spec");
+            if (spec != null && !spec.isNull() && !spec.isObject()) errors.add(p + ".spec: must be an object of print spec keys");
+        }
+        if (errors.stream().noneMatch(e -> e.startsWith("printSpec.decorations"))) {
+            // Each decoration's spec keys must still make a valid spec.
+            for (int i = 0; i < decos.size(); i++) {
+                JsonNode spec = decos.get(i).get("spec");
+                if (spec == null || !spec.isObject() || spec.isEmpty()) continue;
+                String p = "printSpec.decorations[" + i + "].spec";
+                if (spec.has("decorations")) { errors.add(p + ": cannot hold decorations"); continue; }
+                String key = decos.get(i).hasNonNull("key") ? decos.get(i).get("key").asText() : decos.get(i).path("method").asText();
+                String applied = ai.genesisbrands.fulfilment.render.Decorations.applyTo(specText, key);
+                for (String e : validatePrintSpec(applied, required)) errors.add(p + " → " + e);
+            }
+        }
     }
 
     /** Validates an optionsSchema document (text). Blank is valid. */

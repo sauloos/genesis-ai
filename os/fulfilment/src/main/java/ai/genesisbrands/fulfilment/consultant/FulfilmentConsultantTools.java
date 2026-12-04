@@ -63,7 +63,7 @@ public class FulfilmentConsultantTools implements ConsultantToolProvider {
                             @JsonPropertyDescription("Template id from list_templates") String templateId) {}
 
     public record QuoteInput(@JsonPropertyDescription("Resource id from make_resource") String resourceId,
-                             @JsonPropertyDescription("Option values by key (size, stock, colour), from the template's optionChoices; may be empty")
+                             @JsonPropertyDescription("Option values by key (size, stock, colour, decoration), from the template's optionChoices; may be empty")
                              Map<String, Object> options,
                              @JsonPropertyDescription("How many to print") Integer quantity) {}
 

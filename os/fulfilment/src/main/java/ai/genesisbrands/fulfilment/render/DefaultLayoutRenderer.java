@@ -61,7 +61,8 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
 
     @Override
     public Rendered render(RenderRequest req) {
-        Prepared p = prepare(req.template(), req.brandTokens(), req.content(), req.proof());
+        // The client's decoration (embroidered or printed) sets the limits and the look.
+        Prepared p = prepare(Decorations.effective(req.template(), req.options()), req.brandTokens(), req.content(), req.proof());
         return switch (req.format()) {
             case HTML -> new Rendered("text/html", p.html.getBytes(StandardCharsets.UTF_8));
             case PDF -> new Rendered("application/pdf", pdf(p));
