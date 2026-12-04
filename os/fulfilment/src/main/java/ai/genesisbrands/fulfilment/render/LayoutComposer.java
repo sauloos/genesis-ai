@@ -61,7 +61,16 @@ public final class LayoutComposer {
         h.append("<!doctype html><html><head><meta charset=\"utf-8\"><title>").append(esc(k.label())).append("</title>");
         if (k.webFonts()) h.append(fontLink(t));
         h.append("<style>").append(css(k, bg, ink, headColour, accent, panel, panelInk, transparent)).append("</style></head><body>");
-        h.append(k.decoration().embroidery() ? "<div class=\"page emb\">" : "<div class=\"page\">");
+        Decoration deco = k.decoration();
+        h.append(deco.embroidery() ? "<div class=\"page emb\">" : deco.engraving() ? "<div class=\"page eng\">" : "<div class=\"page\">");
+        // A laser marks every covered pixel in one tone, so a logo's light shapes (a letter knocked
+        // out of a disc) would vanish into a solid blob. Light fills become see-through instead.
+        if (deco.engraving() && LogoTones.mixed(t)) {
+            h.append("<svg width=\"0\" height=\"0\" style=\"position:absolute\" aria-hidden=\"true\"><filter id=\"eng-knock\" ")
+                .append("color-interpolation-filters=\"sRGB\"><feColorMatrix type=\"matrix\" values=\"1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  ")
+                .append("-0.51 -1.716 -0.173 2 0\"/><feComponentTransfer><feFuncA type=\"discrete\" tableValues=\"0 1\"/>")
+                .append("</feComponentTransfer></filter></svg><style>.eng .logo svg,.eng .logo img{filter:url(#eng-knock)}</style>");
+        }
 
         // Bleed layer: background, motif and colour panels run to the bleed edge.
         h.append("<div class=\"bleed\">");
@@ -181,6 +190,12 @@ public final class LayoutComposer {
         s.append(".document .tx,.document .items{font-size:max(var(--min),2.2cqmin)}");
         s.append(".document footer{margin-top:auto;padding-top:2cqmin;border-top:.3mm solid var(--accent);font-size:max(var(--min),1.7cqmin);display:flex;justify-content:space-between;gap:3cqmin;opacity:.85}");
         s.append(".document.v-banded header{color:var(--panel-ink)}.document.v-banded header .ct,.document.v-banded header .wm{color:var(--panel-ink)}");
+        // The band grows with the header (a tall logo, a long address) and runs out to the bleed,
+        // so the headline below never sits on its edge.
+        String out = mm(g.safe() + g.bleed());
+        s.append(".document.v-banded{z-index:0}.document.v-banded header{position:relative;padding-bottom:3cqmin}")
+            .append(".document.v-banded header::before{content:\"\";position:absolute;z-index:-1;background:var(--panel);left:-").append(out)
+            .append(";right:-").append(out).append(";top:-").append(out).append(";bottom:0}");
         s.append(".document.v-sidebar{padding-left:30%}.document.v-sidebar header{position:absolute;left:0;top:0;width:24%;flex-direction:column;color:var(--panel-ink)}");
         s.append(".document.v-sidebar header .ct{text-align:left}.document.v-sidebar header .wm{color:var(--panel-ink);white-space:normal}");
         s.append(".document.v-sidebar .hl{margin-top:0}");
@@ -202,11 +217,18 @@ public final class LayoutComposer {
         // Logo and tagline, no name: stacked, or side by side on a wide strip (a cap front).
         s.append(".mark.v-logo-and-tagline .logo{height:58cqmin;justify-content:center}.mark.v-logo-and-tagline .tag{max-width:100%}");
         s.append(".mark.wide.v-logo-and-tagline{flex-direction:row;gap:6cqmin}");
-        s.append(".mark.wide.v-logo-and-tagline .logo{height:86cqmin;flex:0 1 auto;min-width:0}.mark.wide.v-logo-and-tagline .tag{text-align:left;max-width:58%}");
+        s.append(".mark.wide.v-logo-and-tagline .logo{height:86cqmin;flex:0 1 auto;min-width:0}.mark.wide.v-logo-and-tagline .tag{text-align:left;max-width:max(58%,calc(100% - 92cqmin))}");
         // Stitched: thread cannot hold hairlines or tight tracking.
         s.append(".emb .badge{border-width:max(1.6mm,2.4cqmin)}.emb .badge .logo{height:56cqmin}.emb .mark .tag{letter-spacing:.04em;line-height:1.1}");
         // Stitches hold only heavy strokes: thin text drops out of the satin columns.
         s.append(".emb .mark .tag,.emb .mark .wm,.emb .hl,.emb .sh{font-weight:900}");
+        // Only the brand's regular weights are loaded, and a serif's hairlines are far under a
+        // millimetre: an outline in the text's own colour thickens every stroke, open tracking
+        // keeps the letters apart.
+        s.append(".emb .mark .wm,.emb .hl{-webkit-text-stroke:.08em currentColor;letter-spacing:.04em}");
+        s.append(".emb .mark .tag,.emb .sh{-webkit-text-stroke:.05em currentColor}");
+        // Engraved: a laser cuts one tone and fine strokes burn away, so small lines go bold.
+        s.append(".eng .mark .tag{font-weight:700;letter-spacing:.1em;-webkit-text-stroke:.03em currentColor}.eng .mark .wm{font-weight:700;-webkit-text-stroke:.03em currentColor}");
         // Sheet
         s.append(".sheet{gap:3cqmin}.sheet .grid{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:4cqmin;flex:1 1 auto;align-content:center}");
         s.append(".sheet .cell{display:flex;flex-direction:column;align-items:center;gap:1.5cqmin;font-size:max(var(--min),2.6cqmin);color:var(--head)}");
@@ -252,11 +274,10 @@ public final class LayoutComposer {
         return switch (family) {
             case CARD -> switch (variant) {
                 case "split" -> panel(0, 0, g.bleed() + g.safe() + 0.42 * live, g.trimH() + 2 * g.bleed(), "var(--panel)");
-                case "edge" -> panel(0, 0, g.bleed() + Math.max(g.safe() * 0.7, 0.06 * g.trimW()), g.trimH() + 2 * g.bleed(), "var(--accent)");
+                case "edge" -> panel(0, 0, g.bleed() + edgeBar(g), g.trimH() + 2 * g.bleed(), "var(--accent)");
                 default -> "";
             };
             case DOCUMENT -> switch (variant) {
-                case "banded" -> panel(0, 0, g.trimW() + 2 * g.bleed(), g.bleed() + g.safe() + 0.11 * liveH + 0.4 * g.safe(), "var(--panel)");
                 case "sidebar" -> panel(0, 0, g.bleed() + g.safe() + 0.27 * live, g.trimH() + 2 * g.bleed(), "var(--panel)");
                 default -> "";
             };
@@ -269,6 +290,19 @@ public final class LayoutComposer {
             }
             default -> "";
         };
+    }
+
+    /** Width of an edge card's accent bar, from the trim's left edge, in mm. */
+    private static double edgeBar(PageGeometry g) {
+        return Math.max(g.safe() * 0.7, 0.06 * g.trimW());
+    }
+
+    /**
+     * How far an edge card's content moves in from the safe area's left so it clears the bar,
+     * with a gap like the one between the bar and the trim's other edges.
+     */
+    private static double edgeIndent(PageGeometry g) {
+        return Math.max(0, edgeBar(g) + Math.max(0.5 * g.safe(), 0.025 * g.trimW()) - g.safe());
     }
 
     private static String panel(double x, double y, double w, double h, String fill) {
@@ -291,7 +325,7 @@ public final class LayoutComposer {
                 h.append("</div>");
             }
             case "edge" -> {
-                h.append("<div class=\"main\">");
+                h.append("<div class=\"main\" style=\"padding-left:").append(mm(edgeIndent(k.geometry()))).append("\">");
                 if (c.showLogo()) h.append(logoOrWordmark(k, "6cqmin"));
                 textBlock(h, name, c.subhead(), c.body());
                 contact(h, c.contact());
@@ -385,40 +419,125 @@ public final class LayoutComposer {
         LayoutContent c = k.content();
         String word = c.headline() != null ? c.headline() : t.name();
         String tag = c.subhead() != null ? c.subhead() : null;
-        // Size the wordmark to its length so it fills the width without overflowing.
-        double wm = Math.min(30, 170.0 / Math.max(4, word.length()));
-        h.append("<style>.mark{--wm-size:max(var(--min),").append(fmt(wm)).append("cqmin)}.badge{--badge-size:max(var(--min),")
-            .append(fmt(Math.min(12, 90.0 / Math.max(4, word.length())))).append("cqmin)}</style>");
+        // Size the wordmark to its length so it fills the width without touching the edges.
+        double wmPct = Math.min(30, 150.0 / Math.max(4, word.length()));
+        double badgePct = Math.min(12, 90.0 / Math.max(4, word.length()));
+        h.append("<style>.mark{--wm-size:max(var(--min),").append(fmt(wmPct)).append("cqmin)}.badge{--badge-size:max(var(--min),")
+            .append(fmt(badgePct)).append("cqmin)}</style>");
+
+        // Type never goes below the method's floor, so on a small area (a pen barrel, a stitched
+        // beanie) words may not fit at all. Measure first: drop the tagline, then the name, and
+        // let the logo carry the mark, rather than print words cut off at the edge.
+        PageGeometry g = k.geometry();
+        double sw = g.trimW() - 2 * g.safe(), sh = g.trimH() - 2 * g.safe();
+        double q = Math.min(sw, sh) / 100; // mm per cqmin
+        Fit fit = new Fit(Math.max(MIN_TEXT_MM, k.decoration().minTextMm()), k.decoration().embroidery());
+        boolean hasLogo = t.hasLogo();
+        double wmMm = fit.size(wmPct * q);
+        double tagMm = fit.size(5 * q);
         switch (variant) {
-            case "wordmark" -> {
-                h.append("<div class=\"wm\">").append(esc(word)).append("</div>");
-                if (tag != null) h.append("<div class=\"tag\">").append(esc(tag)).append("</div>");
-            }
-            case "logo-and-wordmark" -> {
-                h.append(t.hasLogo() ? logo(t) : "");
-                h.append("<div class=\"wm\">").append(esc(word)).append("</div>");
-                if (tag != null) h.append("<div class=\"tag\">").append(esc(tag)).append("</div>");
+            case "wordmark", "logo-and-wordmark" -> {
+                boolean withLogo = "logo-and-wordmark".equals(variant) && hasLogo;
+                double room = sh - (withLogo ? 60 * q : 0);
+                int wmLines = fit.wordLines(word, wmMm, sw);
+                boolean showWord = wmLines <= 3 && fit.wordHeight(wmLines, wmMm) <= room;
+                if (!showWord && !hasLogo) showWord = true; // nothing else to show
+                if (showWord) {
+                    if (withLogo) h.append(logo(t));
+                    h.append(wordmark(word, wmLines));
+                    room -= fit.wordHeight(wmLines, wmMm) + 4 * q;
+                } else {
+                    h.append(logo(t, "88cqmin"));
+                    room = 0;
+                }
+                if (tag != null && fit.tagFits(tag, tagMm, sw, room)) h.append("<div class=\"tag\">").append(esc(tag)).append("</div>");
             }
             case "logo-and-tagline" -> {
                 String line = tag != null ? tag : (t.tagline().isEmpty() ? null : t.tagline());
-                h.append(t.hasLogo() ? logo(t) : "<div class=\"wm\">" + esc(word) + "</div>");
-                if (line != null) h.append("<div class=\"tag\">").append(esc(line)).append("</div>");
+                boolean wide = sh > 0 && sw / sh > 1.8;
+                boolean showLine;
+                if (!hasLogo) {
+                    int wmLines = fit.wordLines(word, wmMm, sw);
+                    h.append(wordmark(word, wmLines));
+                    showLine = line != null && fit.tagFits(line, tagMm, sw, sh - fit.wordHeight(wmLines, wmMm) - 4 * q);
+                } else if (wide) {
+                    // Side by side: the line has what the logo leaves of the width, full height.
+                    showLine = line != null && fit.tagFits(line, tagMm, Math.max(0.58 * sw, sw - 92 * q), sh);
+                    h.append(showLine ? logo(t) : logo(t, "88cqmin"));
+                } else {
+                    showLine = line != null && fit.tagFits(line, tagMm, sw, sh - 62 * q);
+                    h.append(showLine ? logo(t) : logo(t, "88cqmin"));
+                }
+                if (showLine) h.append("<div class=\"tag\">").append(esc(line)).append("</div>");
             }
             case "badge" -> {
                 h.append("<div class=\"badge\">");
-                if (k.decoration().embroidery()) {
-                    // Inside a stitched ring there is room for one bold element only: words at a
-                    // stitchable size would overflow it.
-                    h.append(t.hasLogo() ? logo(t) : "<div class=\"wm\">" + esc(word) + "</div>");
+                // Inside the ring: about 60% of its diameter is usable across, 67% down.
+                double inW = 60 * q, inH = 67 * q;
+                double bMm = fit.size(badgePct * q), bTagMm = fit.size(3.6 * q);
+                int wmLines = fit.wordLines(word, bMm, inW);
+                double room = inH - (hasLogo ? 32 * q : 0);
+                boolean showWord = !k.decoration().embroidery() && wmLines <= 2 && fit.wordHeight(wmLines, bMm) <= room;
+                if (!showWord) {
+                    // One bold element only: words at a size the method can make would overflow the ring.
+                    h.append(hasLogo ? logo(t, "56cqmin") : "<div class=\"wm\">" + esc(word) + "</div>");
                     h.append("</div>");
                     return;
                 }
-                if (t.hasLogo()) h.append(logo(t));
+                if (hasLogo) h.append(logo(t));
                 h.append("<div class=\"wm\">").append(esc(word)).append("</div>");
-                if (tag != null) h.append("<div class=\"tag\" style=\"font-size:max(var(--min),3.6cqmin)\">").append(esc(tag)).append("</div>");
+                room -= fit.wordHeight(wmLines, bMm) + 2 * q;
+                if (tag != null && fit.tagFits(tag, bTagMm, inW, room)) {
+                    h.append("<div class=\"tag\" style=\"font-size:max(var(--min),3.6cqmin)\">").append(esc(tag)).append("</div>");
+                }
                 h.append("</div>");
             }
-            default -> h.append(t.hasLogo() ? logo(t) : "<div class=\"wm\">" + esc(word) + "</div>");
+            default -> h.append(hasLogo ? logo(t) : "<div class=\"wm\">" + esc(word) + "</div>");
+        }
+    }
+
+    /** A mark's wordmark, allowed to wrap when it needs more than one line. */
+    private static String wordmark(String word, int lines) {
+        return "<div class=\"wm\"" + (lines > 1 ? " style=\"white-space:normal;text-wrap:balance\"" : "") + ">" + esc(word) + "</div>";
+    }
+
+    /**
+     * A rough measure of whether a mark's words fit, in mm: average glyph widths of a bold
+     * display face and of tracked capitals, with what stitching adds (outline, open tracking).
+     * Erring wide is fine; the cost of a miss is a smaller mark, not clipped words.
+     */
+    record Fit(double floorMm, boolean stitched) {
+        /** Rendered size of a type size given in mm, never under the floor. */
+        double size(double mm) {
+            return Math.max(floorMm, mm);
+        }
+
+        int wordLines(String text, double size, double width) {
+            return lines(text, size * (stitched ? 0.66 : 0.58), width);
+        }
+
+        double wordHeight(double lines, double size) {
+            return lines * size * 1.05;
+        }
+
+        /** A tagline fits in at most three lines that also fit the height left. */
+        boolean tagFits(String text, double size, double width, double height) {
+            int n = lines(text, size * (stitched ? 0.8 : 0.86), width);
+            return n <= 3 && n * size * (stitched ? 1.15 : 1.3) <= height;
+        }
+
+        /** Lines a greedy word wrap needs; 99 when one word alone is wider than the line. */
+        static int lines(String text, double charMm, double width) {
+            int max = (int) Math.floor(width / charMm);
+            if (max < 1) return 99;
+            int n = 1, used = 0;
+            for (String w : text.trim().split("\\s+")) {
+                if (w.length() > max) return 99;
+                if (used == 0) used = w.length();
+                else if (used + 1 + w.length() <= max) used += 1 + w.length();
+                else { n++; used = w.length(); }
+            }
+            return n;
         }
     }
 
@@ -492,6 +611,11 @@ public final class LayoutComposer {
 
     private static String logo(BrandTokens t) {
         return "<div class=\"logo\">" + logoInner(t) + "</div>";
+    }
+
+    /** The logo alone at a set height, when it carries a mark on its own. */
+    private static String logo(BrandTokens t, String height) {
+        return "<div class=\"logo\" style=\"height:" + height + ";justify-content:center\">" + logoInner(t) + "</div>";
     }
 
     private static String logoInner(BrandTokens t) {

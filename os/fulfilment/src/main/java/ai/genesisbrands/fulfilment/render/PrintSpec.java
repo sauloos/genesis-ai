@@ -14,7 +14,7 @@ import java.util.Locale;
  * transparent, shape, printAreas: [{key, x, y, w, h, label, panels: [{key, label, x, w}], face, circumference}] }}.
  * Each trim-sized print area is one printed side ({@link #faces()}). Only {@code trim} is required. Defaults:
  * {@code unit} mm; {@code bleed} 3 mm for a physical unit and 0 for {@code px}; {@code safe} 3 mm
- * (physical) or 5% of the short side ({@code px}); {@code dpi} 300; {@code colourMode} CMYK
+ * capped at 12% of the short side (physical) or 5% of the short side ({@code px}); {@code dpi} 300; {@code colourMode} CMYK
  * (physical) or RGB ({@code px}); {@code cropMarks} on when there is bleed; {@code printFile}
  * {@code pdf}.
  *
@@ -167,8 +167,10 @@ public record PrintSpec(double trimW, double trimH, Unit unit, double bleed, dou
         double physicalDefaultBleed = 3.0 / unit.toMm(1);
         double bleed = n.has("bleed") ? n.get("bleed").asDouble() : (digital ? 0 : physicalDefaultBleed);
         if (digital) bleed = 0;
+        // 3 mm in from the trim, but never more than 12% of the short side: on a pen barrel or a
+        // narrow label 3 mm would leave almost nothing to design in.
         double safe = n.has("safe") ? n.get("safe").asDouble()
-            : (digital ? Math.round(Math.min(w, h) * 0.05) : 3.0 / unit.toMm(1));
+            : (digital ? Math.round(Math.min(w, h) * 0.05) : Math.min(3.0 / unit.toMm(1), Math.min(w, h) * 0.12));
         // A round product keeps its content in the square inside the circle.
         if ("circle".equalsIgnoreCase(text(n, "shape")) && !n.has("safe")) safe = Math.max(safe, Math.min(w, h) * 0.15);
         int dpi = n.has("dpi") ? n.get("dpi").asInt() : 300;
