@@ -240,8 +240,11 @@ public class ProductPhotoService {
     }
 
     /** Where a photo in one colour is saved; a new mask or photo changes the version, so the key too. */
+    /** Bumped when {@code ProductMask.recolour} changes, so saved colour photos are made again. */
+    static final String RECOLOUR_VERSION = "2";
+
     static String colourKey(ProductPhoto p, Color c) {
-        return storageKey(p.getAssetKind(), p.getId() + "-colour-" + p.version() + "-"
+        return storageKey(p.getAssetKind(), p.getId() + "-colour" + RECOLOUR_VERSION + "-" + p.version() + "-"
             + String.format("%06x", c.getRGB() & 0xFFFFFF), "jpg");
     }
 

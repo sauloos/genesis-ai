@@ -143,11 +143,30 @@ public final class ProductMask {
      */
     static double mapLightness(double l, double median, double target) {
         if (median <= 0.5) return Math.min(100, target + l);
-        double slope = target / median;
-        if (l <= median) return slope * l;
-        double room = Math.max(1e-6, 100 - median);
-        return Math.min(100, target + Math.min(slope, (100 - target) / room) * (l - median));
+        // Dark cloth photographs lighter than its swatch where the light falls on it: lit black
+        // cotton reads as a deep charcoal, not as #111.
+        double lit = Math.max(target, DARK_LIT);
+        double slope = lit / median;
+        double out;
+        if (l <= median) {
+            out = slope * l;
+        } else {
+            double room = Math.max(1e-6, 100 - median);
+            out = lit + Math.min(slope, (100 - lit) / room) * (l - median);
+        }
+        // Scaling a light photo's shade onto a dark colour leaves a few levels of lightness, and
+        // folds, seams and sheen vanish into a flat cut-out: keep at least a share of the shade.
+        // Only dark colours need it (full share up to L 20, none from L 40): mid tones keep enough.
+        double share = MIN_SHADE * Math.max(0, Math.min(1, (40 - target) / 20));
+        double kept = lit + share * (l - median);
+        if (Math.abs(kept - lit) > Math.abs(out - lit)) out = kept;
+        return Math.max(0, Math.min(100, out));
     }
+
+    /** Lightness (Lab) of the lit side of a very dark product. */
+    static final double DARK_LIT = 20;
+    /** Share of the photo's own light and shade a recoloured product always keeps. */
+    static final double MIN_SHADE = 0.55;
 
     private static double medianLightness(BufferedImage photo, BufferedImage mask) {
         int[] hist = new int[101];

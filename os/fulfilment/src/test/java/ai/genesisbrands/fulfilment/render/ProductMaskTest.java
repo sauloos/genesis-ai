@@ -107,6 +107,10 @@ class ProductMaskTest {
         // Dark product made light: highlights use the remaining room, and stop at white.
         assertThat(ProductMask.mapLightness(100, 20, 90)).isCloseTo(100, within(1e-9));
         assertThat(ProductMask.mapLightness(60, 20, 90)).isCloseTo(95, within(1e-9));
+        // A very dark colour keeps a share of the photo's shade, around a lit side above the swatch.
+        assertThat(ProductMask.mapLightness(90, 90, 5)).isEqualTo(20);
+        assertThat(ProductMask.mapLightness(70, 90, 5)).isCloseTo(20 - 0.55 * 20, within(1e-9));
+        assertThat(ProductMask.mapLightness(100, 90, 5)).isCloseTo(20 + 0.55 * 10, within(1e-9));
     }
 
     @Test
