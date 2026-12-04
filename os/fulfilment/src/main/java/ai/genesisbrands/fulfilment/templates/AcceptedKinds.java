@@ -53,6 +53,31 @@ public final class AcceptedKinds {
         return !of(t).isEmpty();
     }
 
+    /** True when the template's trim is wider than tall, false when taller, null when it has no readable trim. */
+    public static Boolean landscapeTrim(PrintTemplate t) {
+        if (t == null || t.getPrintSpecJson() == null || t.getPrintSpecJson().isBlank()) return null;
+        try {
+            JsonNode trim = JSON.readTree(t.getPrintSpecJson()).path("trim");
+            double w = trim.path("w").asDouble(0), h = trim.path("h").asDouble(0);
+            return w > 0 && h > 0 && w != h ? w > h : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Drops the templates that print a file as it is (a book) with pages running the other way to
+     * that file; every other template stays. {@code landscape} null keeps them all.
+     */
+    public static List<PrintTemplate> fitShape(List<PrintTemplate> templates, Boolean landscape) {
+        if (landscape == null) return templates;
+        return templates.stream().filter(t -> {
+            if (!printsAsIs(t)) return true;
+            Boolean l = landscapeTrim(t);
+            return l == null || l.equals(landscape);
+        }).toList();
+    }
+
     /**
      * Whether an asset of {@code kind} may go on {@code t}, given every active template.
      *

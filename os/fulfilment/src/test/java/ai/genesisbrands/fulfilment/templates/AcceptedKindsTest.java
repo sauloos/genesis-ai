@@ -48,4 +48,16 @@ class AcceptedKindsTest {
         assertThat(AcceptedKinds.allows(book, "BRAND-BOOK", active)).isTrue();
         assertThat(AcceptedKinds.allows(card, "brand-book", active)).isFalse();
     }
+
+    @Test
+    void aBookIsOfferedOnlyTheWayRoundTheFileRuns() {
+        PrintTemplate wide = t("wide", "{\"trim\":{\"w\":280,\"h\":210},\"accepts\":[\"brand-book\"]}");
+        List<PrintTemplate> books = List.of(book, wide, card);
+        assertThat(AcceptedKinds.landscapeTrim(book)).isFalse();
+        assertThat(AcceptedKinds.landscapeTrim(wide)).isTrue();
+        assertThat(AcceptedKinds.landscapeTrim(tee)).isNull();
+        assertThat(AcceptedKinds.fitShape(books, true)).containsExactly(wide, card);
+        assertThat(AcceptedKinds.fitShape(books, false)).containsExactly(book, card);
+        assertThat(AcceptedKinds.fitShape(books, null)).containsExactly(book, wide, card);
+    }
 }

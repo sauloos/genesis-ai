@@ -70,6 +70,7 @@ public class LibraryController {
     private final ProductPhotoService photos;
     private final ResourceService resources;
     private final DesignImages images;
+    private final AssetShape shape;
 
     @GetMapping("/library")
     public LibraryService.Library mine(@RequestParam(defaultValue = "false") boolean showAll, HttpServletRequest req) {
@@ -198,7 +199,8 @@ public class LibraryController {
      * is reached from that file, never designed from nothing.
      */
     @GetMapping("/templates")
-    public List<TemplateCard> gallery(@RequestParam(required = false) String assetKind, HttpServletRequest req) {
+    public List<TemplateCard> gallery(@RequestParam(required = false) String assetKind,
+                                      @RequestParam(required = false) String assetId, HttpServletRequest req) {
         String clientRef = clientId(req);
         Map<String, LibraryEntry.Price> prices = new HashMap<>();
         List<TemplateCard> out = new ArrayList<>();
@@ -206,6 +208,10 @@ public class LibraryController {
         List<PrintTemplate> shown = assetKind == null || assetKind.isBlank()
             ? active.stream().filter(t -> !AcceptedKinds.printsAsIs(t)).toList()
             : AcceptedKinds.filter(assetKind, active);
+        // A book prints the file as it is, so only the one whose pages run the file's way is offered.
+        if (assetId != null && !assetId.isBlank() && shown.stream().anyMatch(AcceptedKinds::printsAsIs)) {
+            shown = AcceptedKinds.fitShape(shown, shape.landscape(clientRef, assetId).orElse(null));
+        }
         for (PrintTemplate t : shown) {
             out.add(card(t, t.isDigitalOnly() ? null : library.price(t.getId(), prices, clientRef)));
         }

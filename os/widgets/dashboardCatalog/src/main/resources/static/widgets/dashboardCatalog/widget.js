@@ -331,7 +331,11 @@ export async function mount(container, widget, ctx) {
     if (simulate) {
       state.templates = forKind(sampleTemplates(), assetKind);
     } else {
-      const url = '/api/client/templates' + (assetKind ? `?assetKind=${encodeURIComponent(assetKind)}` : '');
+      const q = new URLSearchParams();
+      if (assetKind) q.set('assetKind', assetKind);
+      // The file being used lets the server offer only the book whose pages run its way.
+      if (assetKind && assetId) q.set('assetId', assetId);
+      const url = '/api/client/templates' + (q.toString() ? `?${q}` : '');
       const res = await fetch(url, { headers: HEADERS });
       if (!res.ok) throw new Error(String(res.status));
       state.templates = (await res.json()).map(t => ({ ...t, sectorTags: t.sectorTags || [] }));

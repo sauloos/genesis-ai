@@ -3,6 +3,7 @@ package ai.genesisbrands.fulfilment.products;
 import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.credit.PrintCreditService;
+import ai.genesisbrands.fulfilment.library.AssetShape;
 import ai.genesisbrands.fulfilment.templates.AcceptedKinds;
 import ai.genesisbrands.service.ClientBrandProvider;
 import ai.genesisbrands.service.ClientNextStep;
@@ -42,20 +43,28 @@ public class ProductNextSteps implements ClientNextStepProvider {
     private final ObjectProvider<PrintCreditService> credit;
     private final ObjectProvider<ClientBrandProvider> brands;
     private final Supplier<LocalDate> today;
+    private final AssetShape shapes;
 
     @Autowired
     public ProductNextSteps(ProductService products, PrintTemplateRepository templates,
-                            ObjectProvider<PrintCreditService> credit, ObjectProvider<ClientBrandProvider> brands) {
-        this(products, templates, credit, brands, LocalDate::now);
+                            ObjectProvider<PrintCreditService> credit, ObjectProvider<ClientBrandProvider> brands,
+                            ObjectProvider<AssetShape> shapes) {
+        this(products, templates, credit, brands, LocalDate::now, shapes.getIfAvailable());
     }
 
     ProductNextSteps(ProductService products, PrintTemplateRepository templates, ObjectProvider<PrintCreditService> credit,
                      ObjectProvider<ClientBrandProvider> brands, Supplier<LocalDate> today) {
+        this(products, templates, credit, brands, today, null);
+    }
+
+    ProductNextSteps(ProductService products, PrintTemplateRepository templates, ObjectProvider<PrintCreditService> credit,
+                     ObjectProvider<ClientBrandProvider> brands, Supplier<LocalDate> today, AssetShape shapes) {
         this.products = products;
         this.templates = templates;
         this.credit = credit;
         this.brands = brands;
         this.today = today;
+        this.shapes = shapes;
     }
 
     @Override
@@ -67,7 +76,7 @@ public class ProductNextSteps implements ClientNextStepProvider {
         freeInKit(clientUserId, mine).ifPresent(out::add);
         secondLook(mine).ifPresent(out::add);
         out.add(season());
-        brandBook(mine).ifPresent(out::add);
+        brandBook(clientUserId, mine).ifPresent(out::add);
         return out;
     }
 
@@ -122,16 +131,24 @@ public class ProductNextSteps implements ClientNextStepProvider {
             null, null, null);
     }
 
-    /** The printed brand book, while the client has not made one. */
-    Optional<ClientNextStep> brandBook(List<ProductService.Product> mine) {
-        for (PrintTemplate t : templates.findByActiveTrueOrderByCategoryAscNameAsc()) {
-            if (t.isDigitalOnly() || !AcceptedKinds.printsAsIs(t)) continue;
-            if (mine.stream().anyMatch(p -> AcceptedKinds.printsAsIs(templateOf(p)))) return Optional.empty();
-            return Optional.of(new ClientNextStep("brand-book", "Order your printed brand book",
-                "A hardcover copy of your brand book, made from your PDF. Good for the team and for pitches.",
-                BRAND_BOOK, "See the book", SHOP + "?make=" + t.getId(), "product", null, null, null));
+    /** The printed brand book, while the client has not made one: the book whose pages run their file's way. */
+    Optional<ClientNextStep> brandBook(String clientUserId, List<ProductService.Product> mine) {
+        if (mine.stream().anyMatch(p -> AcceptedKinds.printsAsIs(templateOf(p)))) return Optional.empty();
+        // Portrait (the house style) first, unless the client's own file runs landscape.
+        List<PrintTemplate> books = templates.findByActiveTrueOrderByCategoryAscNameAsc().stream()
+            .filter(t -> !t.isDigitalOnly() && AcceptedKinds.printsAsIs(t))
+            .sorted(java.util.Comparator.comparing(t -> Boolean.TRUE.equals(AcceptedKinds.landscapeTrim(t)))).toList();
+        if (books.isEmpty()) return Optional.empty();
+        if (books.size() > 1 && shapes != null) {
+            java.util.Set<String> kinds = new java.util.HashSet<>();
+            books.forEach(t -> kinds.addAll(AcceptedKinds.of(t)));
+            List<PrintTemplate> fit = AcceptedKinds.fitShape(books, shapes.newestOfKind(clientUserId, kinds).orElse(null));
+            if (!fit.isEmpty()) books = fit;
         }
-        return Optional.empty();
+        PrintTemplate t = books.get(0);
+        return Optional.of(new ClientNextStep("brand-book", "Order your printed brand book",
+            "A hardcover copy of your brand book, made from your PDF. Good for the team and for pitches.",
+            BRAND_BOOK, "See the book", SHOP + "?make=" + t.getId(), "product", null, null, null));
     }
 
     private PrintTemplate templateOf(ProductService.Product p) {
