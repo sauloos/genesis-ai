@@ -870,8 +870,11 @@ export async function mount(container, widget, ctx) {
         flow.instructions = x.text;
         area.focus();
       })));
-      body.append(label, area, starters);
-      body.appendChild(el('p', 'mp-muted', 'Leave it blank and the designer follows your brand book.'));
+      // Same block as "Ask for a change" on Review: both are words for the designer.
+      const card = el('div', 'mp-change');
+      card.append(label, area, starters,
+        el('p', 'mp-muted mp-change-note', 'Leave it blank and the designer follows your brand book.'));
+      body.appendChild(card);
     } else {
       body.appendChild(el('p', 'mp-muted', 'This product is laid out from your brand automatically.'));
     }
