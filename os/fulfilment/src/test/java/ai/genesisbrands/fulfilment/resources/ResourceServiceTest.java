@@ -174,6 +174,66 @@ class ResourceServiceTest {
         assertEquals(100, service.optionsOf(resource).get("quantity"));
     }
 
+    private void withColours() {
+        template.setOptionsSchemaJson("{\"sizes\":[{\"key\":\"std\"}],\"stocks\":[{\"key\":\"matte\"}],"
+            + "\"colours\":[{\"key\":\"navy\"},{\"key\":\"white\"},{\"key\":\"black\"}],\"quantityTiers\":[50,100]}");
+    }
+
+    @Test
+    void buyerColoursAreValidatedAndTheDefaultMustBeOne() {
+        withColours();
+        service.setOptions(ME, "r1", Map.of("colour", "navy", "colours", List.of("navy", "white", "navy")));
+        assertEquals(List.of("navy", "white"), service.optionsOf(resource).get("colours"));
+
+        assertEquals(400, assertThrows(OrderException.class,
+            () -> service.setOptions(ME, "r1", Map.of("colours", List.of("navy", "pink")))).status());
+        assertEquals(400, assertThrows(OrderException.class,
+            () -> service.setOptions(ME, "r1", Map.of("colour", "black", "colours", List.of("navy", "white")))).status());
+
+        service.setOptions(ME, "r1", Map.of("colour", "white", "colours", List.of("white")));
+        assertNull(service.optionsOf(resource).get("colours"), "one colour means a fixed product");
+    }
+
+    @Test
+    void buyerColoursWithoutADefaultTakeTheFirst() {
+        withColours();
+        service.setOptions(ME, "r1", Map.of("colours", List.of("white", "black")));
+        assertEquals("white", service.optionsOf(resource).get("colour"));
+    }
+
+    @Test
+    void choosingAnOfferedColourAtOrderKeepsTheApproval() {
+        withColours();
+        service.setOptions(ME, "r1", Map.of("colour", "navy", "colours", List.of("navy", "white")));
+        service.proof(ME, "r1", LayoutRenderer.Format.PNG);
+        service.approveProof(ME, "r1");
+        service.setOptions(ME, "r1", Map.of("colour", "white", "colours", List.of("navy", "white"), "quantity", 50));
+        assertEquals(ClientResource.APPROVED, resource.getStatus());
+    }
+
+    @Test
+    void changingTheColourModeWithdrawsTheApproval() {
+        withColours();
+        service.setOptions(ME, "r1", Map.of("colour", "navy"));
+        service.proof(ME, "r1", LayoutRenderer.Format.PNG);
+        service.approveProof(ME, "r1");
+        service.setOptions(ME, "r1", Map.of("colour", "navy", "colours", List.of("navy", "white")));
+        assertEquals(ClientResource.DRAFT, resource.getStatus());
+    }
+
+    @Test
+    void sameProductRules() {
+        assertEquals(true, ResourceService.sameProduct(Map.of("colour", "navy"), Map.of("colour", "navy", "size", "l")));
+        assertEquals(false, ResourceService.sameProduct(Map.of("colour", "navy"), Map.of("colour", "white")));
+        assertEquals(true, ResourceService.sameProduct(
+            Map.of("colour", "navy", "colours", List.of("navy", "white")),
+            Map.of("colour", "white", "colours", List.of("white", "navy"))));
+        assertEquals(false, ResourceService.sameProduct(
+            Map.of("colour", "navy", "colours", List.of("navy", "white")),
+            Map.of("colour", "navy", "colours", List.of("navy", "white", "black"))));
+        assertEquals(false, ResourceService.sameProduct(Map.of("stock", "matte"), Map.of("stock", "gloss")));
+    }
+
     @Test
     void orderIsRefusedBeforeApprovalAndForAForeignQuote() {
         service.proof(ME, "r1", LayoutRenderer.Format.PNG);

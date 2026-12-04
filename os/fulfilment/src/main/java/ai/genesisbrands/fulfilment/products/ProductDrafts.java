@@ -145,13 +145,32 @@ public class ProductDrafts {
      */
     public ProductService.Product create(String clientRef, String templateId, String colour, String stock,
                                          String instructions, ArtDirection direction) {
+        return create(clientRef, templateId, colour, null, stock, instructions, direction);
+    }
+
+    /**
+     * {@link #create} where the buyer may choose the colour at order: {@code colours} lists the ones
+     * offered ({@code colour} is the default). The design is asked to read on every one of them.
+     */
+    public ProductService.Product create(String clientRef, String templateId, String colour, List<String> colours,
+                                         String stock, String instructions, ArtDirection direction) {
         PrintTemplate t = printable(templateId);
         resources.requireDesignRound(clientRef);
-        String artwork = designable(t) ? design(clientRef, t, text(instructions), null, null, direction) : null;
+        List<String> buyer = colours == null ? List.of()
+            : colours.stream().filter(c -> c != null && !c.isBlank()).distinct().toList();
+        String ask = text(instructions);
+        if (buyer.size() > 1) {
+            String names = String.join(", ", buyer);
+            String note = "This product is sold in several colours (" + names + "), chosen by the buyer: "
+                + "use a logo colour way and colours that read clearly on every one of them.";
+            ask = ask == null ? note : ask + "\n" + note;
+        }
+        String artwork = designable(t) ? design(clientRef, t, ask, null, null, direction) : null;
         ClientResource r = resources.createFromTemplate(clientRef, t.getId());
         if (artwork != null) r = resources.replaceArtwork(clientRef, r.getId(), artwork);
         Map<String, Object> picked = new java.util.LinkedHashMap<>();
         if (colour != null && !colour.isBlank()) picked.put("colour", colour);
+        if (buyer.size() > 1) picked.put("colours", buyer);
         if (stock != null && !stock.isBlank()) picked.put("stock", stock);
         if (!picked.isEmpty()) {
             try {
@@ -180,10 +199,14 @@ public class ProductDrafts {
             ArtDirection.of(ArtDirection.REFRESH)) : null;
         ClientResource r = resources.createFromTemplate(clientRef, t.getId());
         if (artwork != null) r = resources.replaceArtwork(clientRef, r.getId(), artwork);
-        Object colour = products.get(clientRef, old.getId()).options().get("colour");
+        Map<String, Object> oldOptions = products.get(clientRef, old.getId()).options();
+        Object colour = oldOptions.get("colour");
         if (colour instanceof String c && !c.isBlank()) {
+            Map<String, Object> keep = new java.util.LinkedHashMap<>();
+            keep.put("colour", c);
+            if (oldOptions.get("colours") instanceof List<?> list && list.size() > 1) keep.put("colours", list);
             try {
-                resources.setOptions(clientRef, r.getId(), Map.of("colour", c));
+                resources.setOptions(clientRef, r.getId(), keep);
             } catch (OrderException e) {
                 log.info("Refreshed draft {} kept the default colour: {}", r.getId(), e.getMessage());
             }

@@ -172,3 +172,11 @@
   .mp-card-new { animation: mp-glow 1.6s ease-out 2; }
   @keyframes mp-glow { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--theme-success) 15%, transparent); } }
 }
+
+/* Colour mode: always one colour, or the buyer chooses from ticked colours. */
+.mp-colour-mode { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 12px;
+  border-top: 1px solid var(--theme-card-border); }
+.mp-colour-mode .mp-muted { margin: 0; }
+.mp-chip[aria-disabled="true"] { cursor: default; }
+.mp-strip-btn .mp-strip-label { display: block; padding: 2px 4px; font-size: 0.75rem; text-align: center;
+  color: var(--theme-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

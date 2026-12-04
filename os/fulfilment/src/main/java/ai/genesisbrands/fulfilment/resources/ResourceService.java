@@ -50,7 +50,7 @@ public class ResourceService {
     private static final Logger log = LoggerFactory.getLogger(ResourceService.class);
     private static final ObjectMapper JSON = new ObjectMapper();
     /** Option keys the client may set. */
-    private static final Set<String> KNOWN = Set.of("size", "stock", "colour", "quantity", "rush");
+    private static final Set<String> KNOWN = Set.of("size", "stock", "colour", "colours", "quantity", "rush");
     /** Option keys a starter kit sets on a resource it pre-designs; kept across option changes. */
     private static final List<String> PERK_KEYS = List.of("kitItemId", "freeQty");
     static final String PROOF_PNG = "proof-png";
@@ -271,18 +271,26 @@ public class ResourceService {
         PERK_KEYS.forEach(in::remove); // the server set these; a client echoing them back is not an error
         PrintTemplate template = templateOf(r);
         Map<String, Object> clean = validateOptions(template, in);
+        Optional<Set<String>> offered = offeredColours(template);
         Object colour = clean.get("colour");
-        if (colour != null && offeredColours(template).map(c -> !c.contains(colour)).orElse(false)) {
+        if (colour != null && offered.map(c -> !c.contains(colour)).orElse(false)) {
             throw OrderException.invalid("'" + colour + "' is not an available colour.");
+        }
+        if (clean.get("colours") instanceof List<?> buyerColours) {
+            for (Object c : buyerColours) {
+                if (offered.map(o -> !o.contains(c)).orElse(false)) {
+                    throw OrderException.invalid("'" + c + "' is not an available colour.");
+                }
+            }
+            if (colour == null) clean.put("colour", buyerColours.get(0));
+            else if (!buyerColours.contains(colour)) {
+                throw OrderException.invalid("The default colour must be one of the colours a buyer can choose.");
+            }
         }
         Map<String, Object> before = optionsOf(r);
         for (String k : PERK_KEYS) if (before.get(k) != null) clean.put(k, before.get(k));
         r.setOptionsJson(write(clean));
-        // Size, quantity and rush are chosen at order and never change the printed design; only a
-        // new colour or material is a different product, so only those withdraw the approval.
-        boolean sameProduct = DEFINING.stream().allMatch(k -> java.util.Objects.equals(
-            before.get(k) == null ? null : String.valueOf(before.get(k)), clean.get(k) == null ? null : String.valueOf(clean.get(k))));
-        if (sameProduct) return resources.save(r);
+        if (sameProduct(before, clean)) return resources.save(r);
         r.setStatus(ClientResource.DRAFT);
         r.setProofApprovedAt(null);
         r = resources.save(r);
@@ -292,6 +300,34 @@ public class ResourceService {
 
     /** The options that make a different product (Options step); the rest are picked at order. */
     static final List<String> DEFINING = List.of("colour", "stock");
+
+    /**
+     * Whether new options keep the approved design. Size, quantity and rush are chosen at order and
+     * never change the printed design; a new material does. A product with {@code colours} (the
+     * buyer chooses) was approved on each of them, so a pick inside that list keeps the approval;
+     * changing the list itself, or a fixed product's colour, needs approving again.
+     */
+    static boolean sameProduct(Map<String, Object> before, Map<String, Object> after) {
+        if (!java.util.Objects.equals(str(before.get("stock")), str(after.get("stock")))) return false;
+        Set<String> was = colourSet(before.get("colours"));
+        Set<String> now = colourSet(after.get("colours"));
+        if (!was.equals(now)) return false;
+        String from = str(before.get("colour"));
+        String to = str(after.get("colour"));
+        if (java.util.Objects.equals(from, to)) return true;
+        return !now.isEmpty() && now.contains(from) && now.contains(to);
+    }
+
+    private static String str(Object o) {
+        return o == null ? null : String.valueOf(o);
+    }
+
+    private static Set<String> colourSet(Object o) {
+        if (!(o instanceof List<?> l)) return Set.of();
+        Set<String> out = new java.util.HashSet<>();
+        for (Object x : l) if (x != null) out.add(String.valueOf(x));
+        return out;
+    }
 
     /** Checks each option against the template's optionsSchema; returns the cleaned map. */
     static Map<String, Object> validateOptions(PrintTemplate t, Map<String, Object> options) {
@@ -314,6 +350,20 @@ public class ResourceService {
                     }
                     if (!ok) problems.add("'" + v + "' is not an available " + k + ".");
                     else out.put(k, String.valueOf(v));
+                }
+                case "colours" -> {
+                    // The colours a buyer may choose at order; fewer than two means the colour is fixed.
+                    if (!(v instanceof List<?> l)) { problems.add("Colours must be a list."); continue; }
+                    JsonNode arr = schema.get("colours");
+                    Set<String> keys = new java.util.HashSet<>();
+                    if (arr != null && arr.isArray()) for (JsonNode o : arr) keys.add(o.path("key").asText(""));
+                    List<String> picked = new ArrayList<>();
+                    for (Object c : l) {
+                        String s = String.valueOf(c);
+                        if (!keys.contains(s)) problems.add("'" + s + "' is not an available colour.");
+                        else if (!picked.contains(s)) picked.add(s);
+                    }
+                    if (picked.size() > 1) out.put(k, picked);
                 }
                 case "quantity" -> {
                     if (!(v instanceof Number n) || n.doubleValue() != Math.floor(n.doubleValue()) || n.intValue() < 1 || n.intValue() > 100000) {

@@ -224,7 +224,55 @@ public class ProductPhotoService {
     public byte[] recolouredPhoto(ProductPhoto p, String hex) throws IOException {
         Color c = recolourable(p) ? parseHex(hex) : null;
         if (c == null) return null;
-        return MockupCompositor.encode(recoloured(p, c), "jpg");
+        // Saved once per photo version and colour: the first request makes it, every later one reuses it.
+        String key = colourKey(p, c);
+        try {
+            return blobs.download(key);
+        } catch (IOException | RuntimeException miss) {
+            byte[] jpg = MockupCompositor.encode(recoloured(p, c), "jpg");
+            try {
+                blobs.upload(key, jpg);
+            } catch (IOException | RuntimeException e) {
+                log.debug("Colour photo {} not saved: {}", key, e.toString());
+            }
+            return jpg;
+        }
+    }
+
+    /** Where a photo in one colour is saved; a new mask or photo changes the version, so the key too. */
+    static String colourKey(ProductPhoto p, Color c) {
+        return storageKey(p.getAssetKind(), p.getId() + "-colour-" + p.version() + "-"
+            + String.format("%06x", c.getRGB() & 0xFFFFFF), "jpg");
+    }
+
+    /**
+     * Makes and saves the photo in every colour its products are sold in, in the background, so
+     * clients never wait for a repaint. Runs when a mask is saved; a colour added later is made on
+     * its first view instead.
+     */
+    public void prepareColours(ProductPhoto p) {
+        if (!recolourable(p)) return;
+        String id = p.getId();
+        generator.submit(() -> {
+            ProductPhoto fresh = photos.findById(id).orElse(null);
+            if (fresh == null || !recolourable(fresh)) return;
+            List<PrintTemplate> owners = fresh.getTemplateId() != null
+                ? templates.findById(fresh.getTemplateId()).map(List::of).orElse(List.of())
+                : fresh.getAssetKind() == null ? List.of() : templates.findByAssetKindAndActiveTrue(fresh.getAssetKind());
+            java.util.Set<String> hexes = new java.util.LinkedHashSet<>();
+            for (PrintTemplate t : owners) {
+                MockupColours.of(t.getOptionsSchemaJson(), Optional.empty()).forEach(s -> hexes.add(s.hex()));
+            }
+            int made = 0;
+            for (String hex : hexes) {
+                try {
+                    if (recolouredPhoto(fresh, hex) != null) made++;
+                } catch (Exception e) {
+                    log.info("Colour {} of photo {} not prepared: {}", hex, id, e.toString());
+                }
+            }
+            log.info("Prepared photo {} in {} colours", id, made);
+        });
     }
 
     private BufferedImage base(ProductPhoto p) throws IOException {
@@ -283,6 +331,7 @@ public class ProductPhotoService {
         p.setMaskStatus(null);
         ProductPhoto saved = photos.save(p);
         if (old != null) deleteQuietly(old);
+        prepareColours(saved);
         return saved;
     }
 

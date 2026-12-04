@@ -257,7 +257,9 @@ public class PricingServiceImpl implements PricingService {
         if (r != null) {
             try {
                 Map<String, String> chosen = new LinkedHashMap<>();
-                options.forEach((k, v) -> { if (!"rush".equals(k) && v != null) chosen.put(k, String.valueOf(v)); });
+                options.forEach((k, v) -> {
+                    if (!"rush".equals(k) && v != null && !(v instanceof Map) && !(v instanceof List)) chosen.put(k, String.valueOf(v));
+                });
                 for (PrintPartner partner : r.candidates(template, country)) {
                     PartnerVariants.Resolved variant = PartnerVariants.resolve(template, partner.partnerId(), chosen, country).orElse(null);
                     if (variant == null) continue;

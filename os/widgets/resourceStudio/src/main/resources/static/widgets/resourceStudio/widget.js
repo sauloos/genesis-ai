@@ -349,6 +349,16 @@ export async function mount(container, widget, ctx) {
       form.appendChild(chipGroup(label, items, st.res.options[key] || items[0].key,
         v => scheduleApply({ ...opts(), [key]: v }, err)));
     });
+    // A product sold in several colours: the buyer picks one of those the client offered (keeps the approval).
+    const offered = Array.isArray(st.res.options.colours) ? st.res.options.colours : [];
+    if (orderOnly && offered.length > 1) {
+      const items = (choices.colours || []).filter(c => offered.includes(c.key));
+      if (items.length > 1) {
+        form.appendChild(chipGroup('Colour', items, st.res.options.colour || items[0].key,
+          v => scheduleApply({ ...opts(), colour: v }, err)));
+        form.appendChild(el('p', 'rs-note', 'The design is approved on every one of these colours.'));
+      }
+    }
     const tiers = (choices.quantityTiers || []).map(Number).filter(n => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
     const qty = Number(st.res.options.quantity) || (tiers.length ? tiers[0] : 1);
     form.appendChild(quantityField(tiers, qty, n => scheduleApply({ ...opts(), quantity: n }, err)));

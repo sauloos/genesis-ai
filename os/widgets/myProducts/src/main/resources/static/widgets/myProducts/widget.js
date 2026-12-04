@@ -362,9 +362,26 @@ export async function mount(container, widget, ctx) {
   function subline(p) {
     if (p.status === 'DRAFT') return 'Review draft';
     if (p.status === 'ORDERED') return 'Order again';
-    if (p.status === 'INCLUDED' && p.freeQty > 0) return `${sidesText(p.sides)} · ${p.freeQty} free`;
     if (p.status === 'RETIRED') return 'Retired';
-    return `${sidesText(p.sides)} · Ready to order`;
+    const cs = p.options && Array.isArray(p.options.colours) && p.options.colours.length > 1 ? p.options.colours.length : 0;
+    const sides = [sidesText(p.sides), cs ? `${cs} colours` : ''].filter(Boolean).join(' · ');
+    if (p.status === 'INCLUDED' && p.freeQty > 0) return `${sides} · ${p.freeQty} free`;
+    return `${sides} · Ready to order`;
+  }
+
+  // A colour key put on a photo URL in place of the one it has.
+  function withColour(u, colour) {
+    if (!u) return u;
+    const clean = u.replace(/([?&])colour=[^&]*(&|$)/, (m, a, b) => (b ? a : '')).replace(/[?&]$/, '');
+    return `${clean}${clean.includes('?') ? '&' : '?'}colour=${encodeURIComponent(colour)}`;
+  }
+
+  // "Navy default · 3 colours · Cotton", or "Navy · Cotton" for a one-colour product.
+  function optionsLine(o, setup) {
+    const lbl = (list, key) => ((Array.isArray(list) ? list : []).find(x => x.key === key) || {}).label || key;
+    const many = buyerColours(o, setup.colours);
+    return [o.colour && (lbl(setup.colours, o.colour) + (many ? ' default' : '')), many && `${many.length} colours`,
+      o.stock && lbl(setup.stocks, o.stock)].filter(Boolean).join(' · ');
   }
 
   function card(p) {
@@ -539,6 +556,8 @@ export async function mount(container, widget, ctx) {
             const o = (flow.product && flow.product.options) || {};
             if (o.colour && cs.some(c => c.key === o.colour)) flow.colour = o.colour;
             if (o.stock && ss.some(c => c.key === o.stock)) flow.stock = o.stock;
+            // Colours a buyer may choose at order; null means the product is always flow.colour.
+            flow.colours = buyerColours(o, cs);
           }
           if (flow.product) flow.step = 3;
           flow.redraw = draw;
@@ -639,6 +658,68 @@ export async function mount(container, widget, ctx) {
     return row;
   }
 
+  // The colours a buyer may choose (two or more of the product's own), else null: always one colour.
+  function buyerColours(o, colours) {
+    const list = Array.isArray(o && o.colours) ? o.colours.filter(k => (colours || []).some(c => c.key === k)) : [];
+    return list.length > 1 ? list : null;
+  }
+
+  const sameSet = (a, b) => {
+    const x = (a || []).slice().sort().join('|');
+    const y = (b || []).slice().sort().join('|');
+    return x === y;
+  };
+
+  // "When someone buys it": always the chosen colour, or the buyer picks from colours the client ticks.
+  function colourMode(sec, flow, colours, name) {
+    const box = el('div', 'mp-colour-mode');
+    sec.appendChild(box);
+    const draw = () => {
+      box.innerHTML = '';
+      box.appendChild(el('span', 'mp-card-sub', 'When someone buys it'));
+      const modes = [
+        { key: 'fixed', label: `Always ${name(flow.colour)}` },
+        { key: 'buyer', label: 'Let the buyer choose' },
+      ];
+      box.appendChild(choiceRow('When someone buys it', modes, flow.colours ? 'buyer' : 'fixed', m => {
+        if (m.key === 'fixed') flow.colours = null;
+        else if (!flow.colours) flow.colours = colours.map(c => c.key);
+        draw();
+      }));
+      if (!flow.colours) {
+        box.appendChild(el('p', 'mp-muted', `Every order is ${name(flow.colour)}.`));
+        return;
+      }
+      const ticks = el('div', 'mp-chips');
+      ticks.setAttribute('role', 'group');
+      ticks.setAttribute('aria-label', 'Colours a buyer can choose');
+      colours.forEach(c => {
+        const isDefault = c.key === flow.colour;
+        const on = isDefault || flow.colours.includes(c.key);
+        const b = button('', 'mp-chip mp-swatch', () => {
+          if (isDefault) return;
+          const next = flow.colours.includes(c.key) ? flow.colours.filter(k => k !== c.key) : [...flow.colours, c.key];
+          flow.colours = next.includes(flow.colour) ? next : [flow.colour, ...next];
+          draw();
+        });
+        const dot = el('span', 'mp-swatch-dot');
+        if (c.hex) dot.style.setProperty('--mp-swatch', c.hex); // the product's own colour, from its data
+        else dot.classList.add('mp-swatch-none');
+        b.append(dot, document.createTextNode((c.label || c.key) + (isDefault ? ' · default' : '')));
+        b.setAttribute('aria-pressed', String(on));
+        if (isDefault) b.setAttribute('aria-disabled', 'true');
+        ticks.appendChild(b);
+      });
+      box.appendChild(ticks);
+      const n = flow.colours.length;
+      box.appendChild(el('p', 'mp-muted', n > 1
+        ? `Buyers choose from ${n} colours. ${name(flow.colour)} is shown first. The design is made to read on all of them.`
+        : 'Tick at least one more colour, or keep it one colour.'));
+    };
+    draw();
+    return draw;
+  }
+
   // Step 1, Options: what the product is (colour, material, logo). Size and quantity come at Order.
   function stepOptions(body, flow, msg) {
     const s = flow.setup;
@@ -661,9 +742,13 @@ export async function mount(container, widget, ctx) {
       const name = c => (colours.find(x => x.key === c) || {}).label || c;
       head.textContent = `Colour · ${name(flow.colour)}`;
       if (colours.some(c => c.hex) && (s.photos || []).length) head.appendChild(el('span', 'mp-note-tag', 'photos follow it'));
+      let redrawMode = null;
       sec.appendChild(choiceRow('Colour', colours, flow.colour, c => {
         flow.colour = c.key;
+        // the default is always one of the buyer's colours
+        if (flow.colours && !flow.colours.includes(c.key)) flow.colours = [c.key, ...flow.colours];
         head.firstChild.textContent = `Colour · ${name(c.key)}`;
+        if (redrawMode) redrawMode();
         if ((s.photos || []).length) {
           const next = gallery(inColour(s.photos, flow.colour), s.name);
           shots.wrap.replaceWith(next.wrap);
@@ -671,6 +756,7 @@ export async function mount(container, widget, ctx) {
         }
       }, true));
       sec.appendChild(el('p', 'mp-muted', 'Only colours our printers stock. A photo we cannot recolour is shown as shot.'));
+      if (colours.length > 1) redrawMode = colourMode(sec, flow, colours, name);
     }
     if (stocks.length > 1) {
       const sec = section(body, 'Material');
@@ -691,19 +777,29 @@ export async function mount(container, widget, ctx) {
     }
     // Already made: a new colour or material keeps the design and redraws the photos (no design used).
     const o = made.options || {};
-    const differs = () => (flow.colour || null) !== (o.colour || null) || (flow.stock || null) !== (o.stock || null);
+    const wanted = () => (flow.colours && flow.colours.length > 1 ? flow.colours : null);
+    const differs = () => (flow.colour || null) !== (o.colour || null) || (flow.stock || null) !== (o.stock || null)
+      || !sameSet(wanted(), buyerColours(o, colours));
     actions.appendChild(el('p', 'mp-muted mp-actions-note', made.status === 'DRAFT'
       ? 'Same design, new photos. No design used.'
-      : 'Same design, no design used. A new colour or material needs your approval again.'));
+      : 'Same design, no design used. A new colour, material or colour choice needs your approval again.'));
     const save = button('Back to review', 'mp-btn mp-btn-primary', async () => {
       if (!differs()) { flow.step = 3; flow.redraw(); return; }
-      if (simulate) { flow.product = { ...made, options: { ...o, colour: flow.colour, stock: flow.stock } }; flow.step = 3; flow.redraw(); return; }
+      if (simulate) {
+        const opts = { ...o, colour: flow.colour, stock: flow.stock };
+        if (wanted()) opts.colours = wanted(); else delete opts.colours;
+        flow.product = { ...made, options: opts };
+        flow.step = 3;
+        flow.redraw();
+        return;
+      }
       save.disabled = true;
       msg.textContent = 'Updating the photos…';
       try {
         const next = { ...o };
         if (flow.colour) next.colour = flow.colour;
         if (flow.stock) next.stock = flow.stock;
+        if (wanted()) next.colours = wanted(); else delete next.colours;
         await send('PATCH', `/api/client/resources/${encodeURIComponent(made.id)}`, next);
         flow.product = await send('GET', `/api/client/products/${encodeURIComponent(made.id)}`);
         changed(flow.product);
@@ -790,7 +886,8 @@ export async function mount(container, widget, ctx) {
     actions.appendChild(button('Back', 'mp-btn', () => { flow.step = 1; flow.redraw(); }));
     const make = button('', 'mp-btn mp-btn-primary mp-btn-stack', async () => {
       if (simulate) {
-        flow.product = { ...sampleDraft(s), options: { ...(flow.colour ? { colour: flow.colour } : {}), ...(flow.stock ? { stock: flow.stock } : {}) } };
+        flow.product = { ...sampleDraft(s), options: { ...(flow.colour ? { colour: flow.colour } : {}),
+          ...(flow.colours && flow.colours.length > 1 ? { colours: flow.colours } : {}), ...(flow.stock ? { stock: flow.stock } : {}) } };
         flow.step = 3;
         flow.redraw();
         return;
@@ -800,6 +897,7 @@ export async function mount(container, widget, ctx) {
       try {
         flow.product = await send('POST', '/api/client/products/drafts',
           { templateId: s.templateId, colour: flow.colour, stock: flow.stock, instructions: area ? area.value : null,
+            colours: flow.colours && flow.colours.length > 1 ? flow.colours : null,
             logoVersion: flow.logo ? flow.logo.version : null, colourway: flow.logo ? flow.logo.colourway : null });
         if (s.designsRemaining != null) s.designsRemaining = Math.max(0, s.designsRemaining - 1);
         flow.step = 3;
@@ -837,12 +935,35 @@ export async function mount(container, widget, ctx) {
         : 'The preview appears here.'));
     }
     body.appendChild(g.wrap);
+    const o = p.options || {};
+    const offered = buyerColours(o, flow.setup.colours);
+    // Sold in several colours: the design on each of them, so the client approves it on all.
+    if (offered && shots.length) {
+      const lbl = k => ((flow.setup.colours || []).find(x => x.key === k) || {}).label || k;
+      const each = el('div', 'mp-kit');
+      each.appendChild(el('span', 'mp-card-sub', 'On every colour'));
+      const strip = el('div', 'mp-strip');
+      strip.setAttribute('role', 'group');
+      strip.setAttribute('aria-label', 'The design on each colour');
+      offered.forEach(k => {
+        const u = withColour(shots[0], k);
+        const b = button('', 'mp-strip-btn', () => {
+          paint(g.stage, u, images, simulate, `${p.name}, ${lbl(k)}`);
+          strip.querySelectorAll('.mp-strip-btn').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        });
+        b.setAttribute('aria-label', lbl(k));
+        b.setAttribute('aria-pressed', String(k === o.colour));
+        const t = el('span', 'mp-thumb');
+        paint(t, u, images, simulate, '');
+        b.append(t, el('span', 'mp-strip-label', lbl(k)));
+        strip.appendChild(b);
+      });
+      each.appendChild(strip);
+      body.appendChild(each);
+    }
     if (p.status !== 'ORDERED' && p.status !== 'RETIRED' && (flow.setup.colours || []).length + (flow.setup.stocks || []).length > 1) {
-      const o = p.options || {};
-      const lbl = (list, key) => ((list || []).find(x => x.key === key) || {}).label || key;
       const row = el('div', 'mp-picked');
-      row.appendChild(el('span', 'mp-card-sub', [o.colour && lbl(flow.setup.colours, o.colour), o.stock && lbl(flow.setup.stocks, o.stock)]
-        .filter(Boolean).join(' · ') || 'Options'));
+      row.appendChild(el('span', 'mp-card-sub', optionsLine(o, flow.setup) || 'Options'));
       row.appendChild(button('Change colour or material', 'mp-link', () => { flow.step = 1; flow.redraw(); }));
       body.appendChild(row);
     }
@@ -954,10 +1075,8 @@ export async function mount(container, widget, ctx) {
     const shots = (p.photos && p.photos.length) ? p.photos : [p.previewUrl].filter(Boolean);
     card.appendChild(gallery(shots.slice(0, 1), p.name).wrap);
     card.appendChild(el('h3', 'mp-subtitle', p.name));
-    const o = p.options || {};
-    const label = (list, key) => ((Array.isArray(list) ? list : []).find(x => x.key === key) || {}).label || key;
-    const facts = [o.stock && label(flow.setup.stocks, o.stock), o.colour && label(flow.setup.colours, o.colour)].filter(Boolean);
-    card.appendChild(el('p', 'mp-muted', `${facts.length ? facts.join(' · ') + '. ' : ''}Ready to order whenever you like.`));
+    const facts = optionsLine(p.options || {}, flow.setup);
+    card.appendChild(el('p', 'mp-muted', `${facts ? facts + '. ' : ''}Ready to order whenever you like.`));
     body.appendChild(card);
     const actions = el('div', 'mp-actions');
     actions.appendChild(button('Done, show it on Home', 'mp-btn', () => {
