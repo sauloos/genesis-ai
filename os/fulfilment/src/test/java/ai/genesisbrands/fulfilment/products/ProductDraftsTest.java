@@ -68,7 +68,7 @@ class ProductDraftsTest {
         tee.setPrintSpecJson("{\"trim\":{\"w\":300,\"h\":400,\"unit\":\"mm\"}}");
         when(templates.findById("t-tee")).thenReturn(Optional.of(tee));
         when(generation.canDesign(tee)).thenReturn(true);
-        when(catalog.isAvailableForLiveView("merch-graphics")).thenReturn(true);
+        when(catalog.isAvailableForCustomerTools("merch-graphics")).thenReturn(true);
         when(assets.findByIdAndClientRef(anyString(), eq("c1"))).thenAnswer(inv -> Optional.ofNullable(stored.get(inv.<String>getArgument(0))));
         when(assets.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(products.get(eq("c1"), anyString())).thenReturn(null);
@@ -165,7 +165,7 @@ class ProductDraftsTest {
 
     @Test
     void aTemplateWhoseAgentIsHiddenIsLaidOutFromTheBrand() {
-        when(catalog.isAvailableForLiveView("merch-graphics")).thenReturn(false);
+        when(catalog.isAvailableForCustomerTools("merch-graphics")).thenReturn(false);
         ClientResource r = resource("r1", ClientResource.DRAFT, null);
         when(resources.createFromTemplate("c1", "t-tee")).thenReturn(r);
 

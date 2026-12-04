@@ -391,12 +391,16 @@ public class ProductDrafts {
         return t;
     }
 
-    /** Instructions apply when the template's agent is installed and offered to clients. */
+    /**
+     * Instructions apply when the template's agent is installed and offered to clients, as a
+     * live-view card or Consultant only (the product orchestrator reaches it the way Consultant
+     * tools do; asset agents default to Consultant only, with no dashboard card).
+     */
     boolean designable(PrintTemplate t) {
         AssetGenerationService g = generation.getIfAvailable();
         if (g == null || !g.canDesign(t)) return false;
         AgentCatalogService c = catalog.getIfAvailable();
-        return c == null || c.isAvailableForLiveView(t.getProducedBy());
+        return c == null || c.isAvailableForCustomerTools(t.getProducedBy());
     }
 
     List<Side> sides(PrintTemplate t) {
