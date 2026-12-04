@@ -70,8 +70,17 @@ function imageCache() {
 
 function paint(box, url, images, simulate, alt) {
   box.innerHTML = IMG_ICON;
+  box.classList.remove('mp-loading');
+  box.removeAttribute('aria-busy');
   if (!url || simulate) return;
+  // A photo in a new logo colour can take a while to make: show that it is coming.
+  box.classList.add('mp-loading');
+  box.setAttribute('aria-busy', 'true');
+  box.dataset.painting = url;
   images.get(url).then(u => {
+    if (box.dataset.painting !== url) return;
+    box.classList.remove('mp-loading');
+    box.removeAttribute('aria-busy');
     if (!u || !box.isConnected) return;
     const img = document.createElement('img');
     img.src = u;
@@ -1030,7 +1039,12 @@ export async function mount(container, widget, ctx) {
     if (p.reviewNote && p.status !== 'ORDERED' && p.status !== 'RETIRED') {
       const flag = el('div', 'mp-flag');
       flag.setAttribute('role', 'note');
-      flag.append(el('strong', '', 'Our design check still has a doubt about this version'), el('p', 'mp-muted', p.reviewNote));
+      // One plain line; the reviewer's own words (often technical) only on request.
+      const more = document.createElement('details');
+      more.className = 'mp-flag-more';
+      more.append(el('summary', '', 'What it noticed'), el('p', 'mp-muted', p.reviewNote));
+      flag.append(el('strong', '', 'Worth a close look'),
+        el('p', '', 'Our design check had one doubt it could not settle. Look at the photos before you order.'), more);
       body.appendChild(flag);
     }
     const o = p.options || {};
@@ -1453,7 +1467,7 @@ export async function mount(container, widget, ctx) {
 
     // Stage: product photos first, then each printed side flat.
     const views = [];
-    (p.photos || []).forEach((u, i) => views.push({ label: (p.photos.length > 1 ? `Photo ${i + 1}` : 'On the product'), url: u }));
+    (p.photos || []).forEach((u, i) => views.push({ label: (p.photos.length > 1 ? `Photo ${i + 1}` : 'On the product'), url: u, photo: true }));
     const faceKeys = new Set((p.files || []).map(f => f.key));
     (p.sides || []).forEach(s => {
       const url = faceKeys.has(`face-${s}`) && p.artworkAssetId
@@ -1464,6 +1478,16 @@ export async function mount(container, widget, ctx) {
     if (!views.length && p.previewUrl) views.push({ label: 'Artwork', url: p.previewUrl });
     const stage = el('div', 'mp-stage');
     body.appendChild(stage);
+    // The colour picked in the order step: product photos show it, with the logo colour it takes there.
+    let colour = null;
+    let tones = null;
+    let current = 0;
+    const urlOf = v => (v.photo && colour ? withTone(v.url, colour, tones) : v.url);
+    const show = i => {
+      current = i;
+      const v = views[i];
+      paint(stage, v && urlOf(v), images, simulate, v ? `${p.name}, ${v.label}` : '');
+    };
     if (views.length > 1) {
       const vchips = el('div', 'mp-chips');
       vchips.setAttribute('role', 'group');
@@ -1471,14 +1495,27 @@ export async function mount(container, widget, ctx) {
       views.forEach((v, i) => {
         const b = button(v.label, 'mp-chip', () => {
           vchips.querySelectorAll('.mp-chip').forEach((x, j) => x.setAttribute('aria-pressed', String(j === i)));
-          paint(stage, v.url, images, simulate, `${p.name}, ${v.label}`);
+          show(i);
         });
         b.setAttribute('aria-pressed', String(i === 0));
         vchips.appendChild(b);
       });
       body.appendChild(vchips);
     }
-    paint(stage, views[0] && views[0].url, images, simulate, views[0] ? `${p.name}, ${views[0].label}` : '');
+    show(0);
+    const offColour = ctx.bus ? ctx.bus.on('resource.colour', async e => {
+      if (!e || e.resourceId !== p.id || !e.colour) return;
+      colour = String(e.colour);
+      if (!tones && !simulate) tones = await loadTones({ product: p });
+      // A flat side stays as it is; only switch to a photo when one is on show.
+      if (!views[current] || !views[current].photo) {
+        const first = views.findIndex(v => v.photo);
+        if (first < 0) return;
+        body.querySelectorAll('.mp-chips[aria-label="Views"] .mp-chip').forEach((x, j) => x.setAttribute('aria-pressed', String(j === first)));
+        current = first;
+      }
+      show(current);
+    }) : null;
 
     // Artwork: one card per side with its files.
     const art = section(body, 'Artwork');
@@ -1576,7 +1613,10 @@ export async function mount(container, widget, ctx) {
     });
     actions.appendChild(retire);
     body.append(actions, msg);
-    return () => { if (typeof offEdit === 'function') offEdit(); };
+    return () => {
+      if (typeof offEdit === 'function') offEdit();
+      if (typeof offColour === 'function') offColour();
+    };
   }
 
   function section(body, heading) {

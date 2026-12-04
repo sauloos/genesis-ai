@@ -245,12 +245,15 @@ public class AssetGenerationService {
         Map<String, Object> clean = FaceContent.clean(content);
         DefaultLayoutRenderer.RenderSet out = renderer.renderAll(template, brand.toMap(), clean, req.proof());
         String flag = null;
+        // A product printed without a background gets its logo in a light or dark version per
+        // product colour, so the reviewer must not doubt contrast on colours the proof does not show.
+        String toneNote = ai.genesisbrands.fulfilment.library.DesignTones.supports(template) ? TONE_NOTE : "";
         if (reviewing) {
             // Each review that asks for changes buys one revision; the last revision gets one more
             // look, so a design the reviewer still doubts says so instead of passing silently.
             boolean revised = false;
             for (int round = 1; round <= revisions; round++) {
-                Review r = review(evaluatorKey, brief, content, round, liveSubject, art.bestPractice(), proofImages(out, decoration));
+                Review r = review(evaluatorKey, brief + toneNote, content, round, liveSubject, art.bestPractice(), proofImages(out, decoration));
                 reviews.add(r);
                 log.info("{} round {} for {}: {}", evaluatorKey, round, label, r.verdict());
                 revised = false;
@@ -279,7 +282,7 @@ public class AssetGenerationService {
                 revised = true;
             }
             if (revised) {
-                Review last = review(evaluatorKey, brief, content, revisions + 1, liveSubject, art.bestPractice(),
+                Review last = review(evaluatorKey, brief + toneNote, content, revisions + 1, liveSubject, art.bestPractice(),
                     proofImages(out, decoration));
                 reviews.add(last);
                 log.info("{} final look for {}: {}", evaluatorKey, label, last.verdict());
@@ -516,6 +519,15 @@ public class AssetGenerationService {
         if (images.isEmpty() && out.previewPng() != null) images.add(out.previewPng());
         return images;
     }
+
+    static final String TONE_NOTE = """
+        # Product colours
+        This design prints without a background on products sold in several colours. The logo is
+        switched automatically to a light or dark version for each product colour where the proof's
+        colours would be hard to see, so do not ask for changes because of contrast against product
+        colours the proof does not show.
+
+        """;
 
     /** What directed this design, kept beside it so the client and the Consultant can see why. */
     private static final java.util.regex.Pattern LOGO_WORDS = java.util.regex.Pattern.compile(

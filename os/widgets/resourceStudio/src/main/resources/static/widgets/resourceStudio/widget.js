@@ -372,7 +372,12 @@ export async function mount(container, widget, ctx) {
       const items = (choices.colours || []).filter(c => offered.includes(c.key));
       if (items.length > 1) {
         form.appendChild(chipGroup('Colour', items, st.res.options.colour || items[0].key,
-          v => { scheduleApply({ ...opts(), colour: v }, err); renderPhotos(); }));
+          v => {
+            scheduleApply({ ...opts(), colour: v }, err);
+            renderPhotos();
+            // A host showing its own product photos repaints them in this colour.
+            if (ctx.bus) ctx.bus.emit('resource.colour', { resourceId: st.res.id, colour: v });
+          }));
         form.appendChild(el('p', 'rs-note', 'The design is approved on every one of these colours.'));
       }
     }
