@@ -17,6 +17,7 @@ public final class LogoFamilyText {
             case LogoFamily.STACKED -> "Stacked";
             case LogoFamily.SYMBOL -> "Symbol";
             case LogoFamily.WORDMARK -> "Wordmark";
+            case LogoFamily.DESCRIPTOR -> "With descriptor";
             case LogoFamily.ICON -> "App icon and favicon";
             default -> key;
         };
@@ -29,6 +30,7 @@ public final class LogoFamilyText {
             case LogoFamily.STACKED -> "symbol above the name, for square and tall spaces";
             case LogoFamily.SYMBOL -> "the mark alone, for small spaces and social avatars";
             case LogoFamily.WORDMARK -> "the name alone, when the symbol is already nearby";
+            case LogoFamily.DESCRIPTOR -> "the logo with what you do beneath it, for signs, labels and first meetings";
             case LogoFamily.ICON -> "for apps, browser tabs and profile pictures";
             default -> "";
         };

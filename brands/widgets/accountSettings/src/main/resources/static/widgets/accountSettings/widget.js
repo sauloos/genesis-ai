@@ -7,6 +7,7 @@ const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-k
 // ── Simulate data ──────────────────────────────────────────────────────────
 
 const SAMPLE_PROFILE = { id: 'sample', name: 'Jane Doe', email: 'jane@example.com', createdAt: new Date().toISOString() };
+const SAMPLE_BRANDS = [{ brandKey: 'name:hearth', brandName: 'Hearth', legalName: 'Hearth Bakery Ltd', active: true }];
 const SAMPLE_SUBSCRIPTION = { packageKey: 'package.medium', packageLabel: 'Growth', createdAt: new Date().toISOString(), expiresAt: null };
 
 const FAQ = [
@@ -88,7 +89,14 @@ function renderProfile(panel, ctx) {
         </div>
         <p class="acs-flash" style="display:none"></p>
       </form>
+      <section class="acs-legal" hidden>
+        <h3 class="acs-section-title">Legal name</h3>
+        <p class="acs-hint">The registered name for invoices and contracts, if it differs from your brand name. We never put it on your logo or products.</p>
+        <div class="acs-legal-list"></div>
+      </section>
     `;
+
+    renderLegalNames(panel.querySelector('.acs-legal'), ctx);
 
     if (ctx.simulate) return;
 
@@ -131,6 +139,63 @@ function renderProfile(panel, ctx) {
   }
 
   init();
+}
+
+async function renderLegalNames(section, ctx) {
+  let brands = SAMPLE_BRANDS;
+  if (!ctx.simulate) {
+    try {
+      const res = await apiFetch(ctx, '/api/client/account/brands');
+      brands = res.ok ? await res.json() : [];
+    } catch (_) {
+      brands = [];
+    }
+  }
+  const named = brands.filter(b => b.brandKey && b.brandKey.startsWith('name:'));
+  if (!named.length) return;
+  section.hidden = false;
+  const list = section.querySelector('.acs-legal-list');
+  const many = named.length > 1;
+  named.forEach((b, i) => {
+    const form = document.createElement('form');
+    form.className = 'acs-form acs-legal-form';
+    form.noValidate = true;
+    const id = `acs-legal-${i}`;
+    form.innerHTML = `
+      <div class="acs-field">
+        <label class="acs-label" for="${id}">${many ? escHtml(b.brandName) : 'Registered name'}</label>
+        <input class="acs-input" id="${id}" type="text" maxlength="200"
+               placeholder="e.g. ${escHtml(b.brandName)} Ltd" value="${escHtml(b.legalName || '')}" autocomplete="organization" />
+      </div>
+      <div class="acs-actions">
+        <button class="acs-btn-primary" type="submit">Save legal name</button>
+      </div>
+      <p class="acs-flash" style="display:none"></p>`;
+    list.appendChild(form);
+    if (ctx.simulate) return;
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = form.querySelector('[type="submit"]');
+      const flashEl = form.querySelector('.acs-flash');
+      btn.disabled = true;
+      try {
+        const res = await apiFetch(ctx, '/api/client/account/brands/legal-name', {
+          method: 'PATCH',
+          body: JSON.stringify({ brandKey: b.brandKey, legalName: form.querySelector('input').value.trim() }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          flash(flashEl, err.message || 'Could not save. Try again.', false);
+        } else {
+          flash(flashEl, 'Legal name saved.', true);
+        }
+      } catch (_) {
+        flash(flashEl, 'Could not save. Try again.', false);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
 }
 
 function renderSecurity(panel, ctx) {

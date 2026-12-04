@@ -200,6 +200,11 @@ QUESTIONS += [
       config=text("e.g. Willow & Rye")),
     q("SHORT_TEXT", "And who are we talking to — your name and role?",
       "setup.respondent", "setup", "s-who", config=text("e.g. Sam, founder")),
+    q("SHORT_TEXT", "Is the business registered under a different name?",
+      "setup.legalName", "setup", "s-who", required=False,
+      help="Only if it's different, for example 'Hearth Bakery Ltd'. We use it on invoices, "
+           "never on your logo or products. You can change it later in your account.",
+      config=text("e.g. Willow & Rye Ltd", 160)),
     q("LONG_TEXT", "Why is the business called that? What should the name make people think of?",
       "setup.nameMeaning", "setup", "s-name", voice=True,
       help="The real reason, even if it's simple. We build the logo on what the name means "
@@ -211,6 +216,11 @@ QUESTIONS += [
            "'Hearth Bakery'. Leave out Ltd or LLC; that's for contracts, not the "
            "logo. We'll suggest some too.",
       config=text("Hearth · Hearth Bakery", 240)),
+    q("SHORT_TEXT", "What do you do, in two or three words?",
+      "setup.descriptor", "setup", "s-name", required=False,
+      help="How you'd finish \"Hearth is a …\" on a sign. We'll suggest a few and "
+           "recommend one; you choose.",
+      config=text("e.g. Bakery", 60)),
 
     q("SHORT_TEXT",
       "In one sentence, as you'd say it to a stranger at a bus stop — what do you do?",

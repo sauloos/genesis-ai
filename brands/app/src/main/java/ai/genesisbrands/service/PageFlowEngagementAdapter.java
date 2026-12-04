@@ -47,6 +47,7 @@ public class PageFlowEngagementAdapter implements FlowEngagementTrigger {
         e.setClientUserId(clientUserId);
         // Read-back lines resolved now from the client's own answers, and the ids needed to resume later.
         e.setReadBackJson(readBack.resolveJson(questions, answers));
+        e.setLegalName(legalName(questions, answers));
         if (!answers.isEmpty() && !questions.isEmpty()) {
             e.setResumeResponseId(answers.get(0).getResponseId());
             e.setResumeQuestionnaireId(questions.get(0).getQuestionnaireId());
@@ -71,6 +72,18 @@ public class PageFlowEngagementAdapter implements FlowEngagementTrigger {
             orchestrator.runEngagementWithAnswers(engagementId, questions, answers);
         }
         return engagementId;
+    }
+
+    /** The client's registered name from setup.legalName, trimmed; null when not answered. */
+    static String legalName(List<QuestionnaireQuestion> questions, List<QuestionnaireAnswer> answers) {
+        try {
+            Object v = QuestionnaireSignals.collect(questions, answers).get("setup.legalName");
+            if (v == null) return null;
+            String s = v.toString().strip();
+            return s.isEmpty() ? null : s.length() > 200 ? s.substring(0, 200) : s;
+        } catch (Exception ex) {
+            return null; // a courtesy field; never stops an engagement being created
+        }
     }
 
     private void sendJourneyStartedEmail(String clientUserId, String engagementId) {

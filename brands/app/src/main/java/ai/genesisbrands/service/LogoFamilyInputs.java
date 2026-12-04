@@ -50,7 +50,9 @@ final class LogoFamilyInputs {
         String ink = ink(palette);
         String first = palette.isEmpty() ? null : palette.get(0);
         String icon = first != null && Colours.contrast(first, "#ffffff") >= INK_CONTRAST ? first : ink;
-        return new LogoFamilyRenderer.Input(name, font, ink, icon, wordmark ? LogoFamily.LOCKUP : primary, wordmark);
+        String descriptor = dir.copy() != null && dir.copy().names() != null ? dir.copy().names().descriptor() : null;
+        return new LogoFamilyRenderer.Input(name, font, ink, icon, wordmark ? LogoFamily.LOCKUP : primary, wordmark,
+            descriptor);
     }
 
     /** The first palette colour that reads on white, else the darkest, else near-black. */

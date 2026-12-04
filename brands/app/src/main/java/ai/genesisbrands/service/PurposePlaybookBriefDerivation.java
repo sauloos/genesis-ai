@@ -421,7 +421,22 @@ public class PurposePlaybookBriefDerivation {
                 + "the name; never a legal suffix):\n");
             versions.forEach(v -> sb.append("- ").append(v).append("\n"));
         }
+        String descriptor = str(name.get("descriptor"));
+        if (present(descriptor)) {
+            sb.append("\nThe client's own words for what they do (a descriptor that sits beneath the name "
+                + "on signs and labels; propose better ones, keep theirs as an option when it works): ")
+                .append(descriptor.strip()).append("\n");
+        }
+        String legal = str(name.get("legalName"));
+        if (present(legal)) {
+            sb.append("\nRegistered (legal) name, for invoices and legal lines only, never on a logo, "
+                + "product or marketing copy: ").append(legal.strip()).append("\n");
+        }
         return sb.isEmpty() ? "" : "\n\n" + sb.toString().strip();
+    }
+
+    private static boolean present(String s) {
+        return s != null && !s.isBlank() && !"null".equals(s.strip());
     }
 
     /**

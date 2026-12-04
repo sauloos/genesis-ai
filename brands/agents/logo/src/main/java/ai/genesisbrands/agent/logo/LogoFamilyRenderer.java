@@ -43,12 +43,15 @@ public class LogoFamilyRenderer {
     private static final String ASSET_URL_PREFIX = "/api/assets/";
     private static final Pattern HEX = Pattern.compile("^#[0-9a-fA-F]{6}$");
     private static final List<String> ORDER = List.of(LogoFamily.LOCKUP, LogoFamily.HORIZONTAL,
-        LogoFamily.STACKED, LogoFamily.SYMBOL, LogoFamily.WORDMARK, LogoFamily.ICON);
+        LogoFamily.STACKED, LogoFamily.DESCRIPTOR, LogoFamily.SYMBOL, LogoFamily.WORDMARK, LogoFamily.ICON);
 
     /** CSS pixels; rasterized at {@link #SCALE}. Symbol height ≈ twice the letters' cap height. */
     static final int H_SYMBOL = 170, H_TEXT = 120, H_GAP = 52;
     static final int S_SYMBOL = 220, S_TEXT = 100, S_GAP = 34;
     static final int W_TEXT = 130;
+    /** The descriptor version: the primary logo at this height, the descriptor at most this share of it. */
+    static final int D_LOGO = 220;
+    static final double D_TEXT_SHARE = 0.2;
     static final double SCALE = 2;
     static final int MARGIN = 40;
     static final int ICON = 512, FAVICON = 32;
@@ -73,11 +76,18 @@ public class LogoFamilyRenderer {
      * @param primary    the key of the version that is "the" logo
      * @param wordmark   the logo is the name set as a wordmark: no symbol + name versions are composed,
      *                   because they would repeat the name next to a crop of itself
+     * @param descriptor what the business does ("Bakery"), set beneath the primary logo as its own
+     *                   version; null for none
      */
     public record Input(String brandName, String headlineFont, String inkHex, String iconHex, String primary,
-                        boolean wordmark) {
+                        boolean wordmark, String descriptor) {
         public Input(String brandName, String headlineFont, String inkHex, String iconHex, String primary) {
-            this(brandName, headlineFont, inkHex, iconHex, primary, false);
+            this(brandName, headlineFont, inkHex, iconHex, primary, false, null);
+        }
+
+        public Input(String brandName, String headlineFont, String inkHex, String iconHex, String primary,
+                     boolean wordmark) {
+            this(brandName, headlineFont, inkHex, iconHex, primary, wordmark, null);
         }
     }
 
@@ -130,6 +140,7 @@ public class LogoFamilyRenderer {
         if (in.wordmark() && lockup != null) {
             // The lockup is the name already; the cut-out device only becomes the app icon.
             if (symbol != null) out.add(iconOf(symbol, in, ink));
+            addDescriptor(out, in, ink);
             return out;
         }
 
@@ -146,7 +157,24 @@ public class LogoFamilyRenderer {
             out.add(ways(LogoFamily.SYMBOL, symbol, ink));
             out.add(iconOf(symbol, in, ink));
         }
+        addDescriptor(out, in, ink);
         return out;
+    }
+
+    /** The primary version (else the lockup, else the first name-bearing one) with the descriptor beneath. */
+    private void addDescriptor(List<Made> out, Input in, String ink) {
+        String descriptor = in.descriptor() == null ? "" : in.descriptor().strip();
+        HtmlPageRasterizer r = rasterizer.getIfAvailable();
+        if (descriptor.isEmpty() || r == null) return;
+        byte[] base = null;
+        for (String key : List.of(in.primary() == null ? "" : in.primary(), LogoFamily.LOCKUP,
+                LogoFamily.HORIZONTAL, LogoFamily.WORDMARK)) {
+            base = out.stream().filter(m -> m.key().equals(key)).findFirst()
+                .map(m -> m.files().get(LogoFamily.FULL)).orElse(null);
+            if (base != null) break;
+        }
+        if (base == null) return;
+        add(out, LogoFamily.DESCRIPTOR, compose(r, descriptorHtml(descriptor, in.headlineFont(), ink, base)), ink);
     }
 
     private static Made iconOf(byte[] symbol, Input in, String ink) {
@@ -242,6 +270,29 @@ public class LogoFamilyRenderer {
         return new Page(page(font, ink, "<div class=\"l\">" + text(name, W_TEXT) + "</div>"), w, h);
     }
 
+    /**
+     * The logo with the descriptor beneath in spaced capitals, never wider than the logo: the size
+     * is the smaller of a fifth of the logo's height and what fits its width.
+     */
+    static Page descriptorHtml(String descriptor, String font, String ink, byte[] logo) {
+        int logoW = widthAt(logo, D_LOGO);
+        int size = descriptorSize(descriptor, logoW);
+        int gap = Math.max(12, (int) (size * 0.9));
+        int w = Math.min(8000, 2 * MARGIN + logoW);
+        int h = 2 * MARGIN + D_LOGO + gap + (int) (size * 1.4);
+        String body = "<div class=\"l st\" style=\"gap:" + gap + "px;width:" + logoW + "px\">" + img(logo, D_LOGO)
+            + "<span class=\"t d\" style=\"font-size:" + size + "px\">" + esc(descriptor) + "</span></div>";
+        return new Page(page(font, ink, body), w, h);
+    }
+
+    /** At most a fifth of the logo's height, and small enough that the spaced capitals fit its width. */
+    static int descriptorSize(String descriptor, int logoWidth) {
+        int byHeight = (int) (D_LOGO * D_TEXT_SHARE);
+        // A spaced capital is about 0.9 of its size wide.
+        int byWidth = (int) (logoWidth / Math.max(1, descriptor.length() * 0.9));
+        return Math.max(10, Math.min(byHeight, byWidth));
+    }
+
     private static String page(String font, String ink, String body) {
         String family = BrandTokens.fontFamily(font);
         boolean web = family != null;
@@ -258,6 +309,7 @@ public class LogoFamilyRenderer {
             .append(".l{position:absolute;left:").append(MARGIN).append("px;top:").append(MARGIN)
             .append("px;display:flex;align-items:center;white-space:nowrap}")
             .append(".l.st{flex-direction:column}")
+            .append(".t.d{font-weight:500;text-transform:uppercase;letter-spacing:.22em;text-align:center}")
             .append(".s{display:block;width:auto}")
             .append(".t{font-family:").append(web ? "'" + family + "'," : "").append("Georgia,'Times New Roman',serif;")
             .append("font-weight:600;line-height:1.15;letter-spacing:.01em;color:").append(ink).append("}")

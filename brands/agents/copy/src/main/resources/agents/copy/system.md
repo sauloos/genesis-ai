@@ -55,6 +55,16 @@ You must respond with valid JSON only — no preamble, no commentary, no markdow
       "meaning": "string — one sentence on what it signals and why the brand uses it"
     }
   ],
+  "names": {
+    "descriptors": [
+      {
+        "text": "string — what the business does, in two or three plain words, as it would sit under the name on a sign (e.g. \"Bakery\", \"Family dental care\")",
+        "reason": "string — one sentence on why this one fits this direction and audience"
+      }
+    ],
+    "recommended": "string — the text of the descriptor you recommend, exactly as in the list",
+    "legalName": "string or null — the registered (legal) name exactly as the brief gives it, or null when the brief gives none"
+  },
   "reasoning": "string — 2 to 3 sentences explaining the key creative choices and how they embody the direction"
 }
 ```
@@ -64,5 +74,7 @@ Produce exactly one example per principle in the tone guide. Three principles, t
 Produce exactly 5 values. Choose iconCategory from: ACHIEVEMENT, PERSON, SOCIAL, PLAYFUL, FORMAL, NATURE, STRUCTURE, INNOVATION — pick the one that best matches the value's spirit.
 
 Produce 10 to 15 vocabulary entries — words and short phrases that this brand owns or has adopted. These are not defined elsewhere in the output; they are the language the brand uses that competitors don't.
+
+Produce exactly 3 descriptors. A descriptor says plainly what the business does, so a stranger reading the sign knows what is inside: it is not a tagline, a slogan or a value. Two or three words, no punctuation, no legal suffix, never repeating the brand name. When the brief gives the client's own words for what they do and they work, make them the first descriptor and say so in its reason; the others are your alternatives in this direction's voice. Recommend the one that is clearest for the primary audience. Never invent a legal name.
 
 Do not wrap the JSON in markdown. Return raw JSON only.

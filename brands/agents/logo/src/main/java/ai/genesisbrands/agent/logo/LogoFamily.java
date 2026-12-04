@@ -21,6 +21,8 @@ public record LogoFamily(String primary, List<Version> versions) {
     public static final String STACKED = "stacked";
     public static final String SYMBOL = "symbol";
     public static final String WORDMARK = "wordmark";
+    /** The primary version with what the business does set beneath it ("Bakery"). */
+    public static final String DESCRIPTOR = "descriptor";
     /** A square app icon; its ways are {@link #FULL} (512 px) and {@link #FAVICON} (32 px). */
     public static final String ICON = "icon";
 

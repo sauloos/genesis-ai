@@ -208,3 +208,10 @@
   line-height: 1.6;
   margin: 0;
 }
+
+/* Legal name, per brand */
+.acs-legal { display: flex; flex-direction: column; gap: 10px; margin-top: 32px; padding-top: 24px;
+  border-top: 1px solid var(--theme-border); max-width: 480px; }
+.acs-section-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--theme-text); }
+.acs-hint { margin: 0; font-size: 13px; line-height: 1.5; color: var(--theme-text-muted); }
+.acs-legal-list { display: flex; flex-direction: column; gap: 20px; margin-top: 6px; }

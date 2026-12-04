@@ -36,6 +36,12 @@ public interface EngagementRepository extends JpaRepository<Engagement, String> 
                     @Param("active") Collection<Engagement.Status> active, @Param("message") String message,
                     @Param("now") Instant now, @Param("cutoff") Instant cutoff);
 
+    /** Sets the registered name on these engagements only, so a running pipeline's save never races it. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Engagement e set e.legalName = :legalName where e.id in :ids")
+    int setLegalName(@Param("ids") Collection<String> ids, @Param("legalName") String legalName);
+
     /** Writes the progress record and heartbeat only, so a step boundary never overwrites other fields. */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)

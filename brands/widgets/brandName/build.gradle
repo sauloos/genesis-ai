@@ -1,0 +1,13 @@
+// Widget module — the client's name forms and descriptor choice. Its controller reaches the
+// engagement only through BrandNameSource, which the adopting app implements.
+configurations {
+    compileOnly { extendsFrom annotationProcessor }
+}
+
+dependencies {
+    implementation project(':os:widget-sdk')
+    compileOnly project(':os:runtime')
+    compileOnly 'org.springframework.boot:spring-boot-starter-web'
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+}

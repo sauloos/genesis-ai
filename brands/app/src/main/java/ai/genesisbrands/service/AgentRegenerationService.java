@@ -392,6 +392,81 @@ public class AgentRegenerationService {
         return queueAdminJob(engagementId, direction, ADMIN_TEXT_PATCH_JOB, find + "\u001f" + replace);
     }
 
+    /** The job id a client's descriptor choice (no model call; brand book and logo family remade) is tracked under. */
+    public static final String CLIENT_DESCRIPTOR_JOB = "client-descriptor";
+
+    /** Queues setting the descriptor the client chose (already tidied) on one direction. */
+    public AgentRegenerationJob queueDescriptor(String engagementId, String direction, String descriptor) {
+        if (descriptor == null || descriptor.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Send the words that say what you do");
+        }
+        return queueAdminJob(engagementId, direction, CLIENT_DESCRIPTOR_JOB, descriptor);
+    }
+
+    /**
+     * Sets the client's descriptor on the direction's Copy output, then re-renders the brand book
+     * and the logo package (whose family gains the "with descriptor" version). No model is called,
+     * so it costs the client nothing; the previous output is archived as a version.
+     */
+    @Async
+    public void applyDescriptor(String jobId) {
+        scoped(jobId, () -> applyDescriptorWork(jobId));
+    }
+
+    private void applyDescriptorWork(String jobId) {
+        AgentRegenerationJob job = jobRepo.findById(jobId)
+            .orElseThrow(() -> new RuntimeException("Regeneration job not found: " + jobId));
+        job.setStatus(AgentRegenerationJob.Status.RUNNING);
+        jobRepo.save(job);
+        try {
+            Engagement engagement = engagementRepo.findById(job.getEngagementId())
+                .orElseThrow(() -> new RuntimeException("Engagement not found: " + job.getEngagementId()));
+            DirectionOutput dir = findDirectionOutput(engagement, job.getDirection());
+            if (dir == null || dir.copy() == null) throw new RuntimeException("Direction not found: " + job.getDirection());
+
+            CopyOutput.NameSystem names = withClientDescriptor(dir.copy().names(), job.getFeedback(), engagement.getLegalName());
+            CopyOutput copy = dir.copy().withNames(names);
+            DirectionOutput rebuilt = new DirectionOutput(dir.direction(), dir.brief(), copy, dir.visualIdentity(),
+                dir.logo(), dir.playbook(), dir.brandBook(), dir.pdfBlobPath(), dir.logoZipBlobPath(), dir.logoFamily());
+            rebuilt = rebuilt.withPdfBlobPath(renderAndStorePdf(rebuilt, jobId));
+            if (rebuilt.logo() != null && rebuilt.visualIdentity() != null) {
+                rebuilt = rebuilt.withLogoPackage(exportLogoPackage(rebuilt, dir, jobId));
+            }
+
+            Engagement fresh = engagementRepo.findById(job.getEngagementId()).orElseThrow();
+            EngagementResults results = objectMapper.readValue(fresh.getResultsJson(), EngagementResults.class);
+            List<DirectionOutput> directions = new ArrayList<>(results.directions());
+            for (int i = 0; i < directions.size(); i++) {
+                if (directions.get(i).direction().equalsIgnoreCase(job.getDirection())) {
+                    archiveVersion(job.getEngagementId(), job.getDirection(), directions.get(i), jobId);
+                    directions.set(i, rebuilt);
+                }
+            }
+            fresh.setResultsJson(objectMapper.writeValueAsString(new EngagementResults(directions)));
+            fresh.setUpdatedAt(Instant.now());
+            saveEngagement(fresh);
+
+            job.setStatus(AgentRegenerationJob.Status.DONE);
+            job.setCompletedAt(Instant.now());
+            jobRepo.save(job);
+            log.info("Descriptor job {}: {} of engagement {} now says what it does", jobId, job.getDirection(), job.getEngagementId());
+        } catch (Exception e) {
+            log.error("Descriptor job {} failed: {}", jobId, e.getMessage(), e);
+            job.setStatus(AgentRegenerationJob.Status.FAILED);
+            job.setErrorMessage(e.getMessage());
+            job.setCompletedAt(Instant.now());
+            jobRepo.save(job);
+        }
+    }
+
+    /** {@code names} with the client's choice; a direction made before names existed gets a system of its own. */
+    static CopyOutput.NameSystem withClientDescriptor(CopyOutput.NameSystem names, String descriptor, String legalName) {
+        CopyOutput.NameSystem base = names != null ? names
+            : new CopyOutput.NameSystem(List.of(), null, null, null, null);
+        CopyOutput.NameSystem chosen = base.withChosen(descriptor, "client");
+        return legalName != null && !legalName.isBlank() ? chosen.withLegalName(legalName.strip()) : chosen;
+    }
+
     private AgentRegenerationJob queueAdminJob(String engagementId, String direction, String marker, String note) {
         Engagement engagement = engagementRepo.findById(engagementId)
             .orElseThrow(() -> new NoSuchElementException("Engagement not found: " + engagementId));
@@ -660,7 +735,14 @@ public class AgentRegenerationService {
         boolean logoZipAffected = false;
 
         switch (agentId) {
-            case "copy" -> copy = copyAgent.executeWithRevision(dir.brief(), copy, revision);
+            case "copy" -> {
+                CopyOutput.NameSystem before = copy != null ? copy.names() : null;
+                copy = keepClientDescriptor(before, copyAgent.executeWithRevision(dir.brief(), copy, revision));
+                // A different descriptor changes the logo family's "with descriptor" version.
+                logoZipAffected = !java.util.Objects.equals(
+                    before == null ? null : before.descriptor(),
+                    copy.names() == null ? null : copy.names().descriptor());
+            }
             case "visual-identity" -> {
                 visual = visualAgent.executeWithRevision(dir.brief(), visual, revision);
                 logoZipAffected = true;
@@ -708,6 +790,14 @@ public class AgentRegenerationService {
         }
 
         return rebuilt;
+    }
+
+    /** A descriptor the client chose survives a Copy regeneration; the new options are kept beside it. */
+    static CopyOutput keepClientDescriptor(CopyOutput.NameSystem before, CopyOutput regenerated) {
+        if (before == null || !"client".equals(before.chosenBy()) || before.chosen() == null || regenerated == null) return regenerated;
+        CopyOutput.NameSystem fresh = regenerated.names() != null ? regenerated.names()
+            : new CopyOutput.NameSystem(List.of(), null, null, null, before.legalName());
+        return regenerated.withNames(fresh.withChosen(before.chosen(), "client"));
     }
 
     private String renderAndStorePdf(DirectionOutput dir, String generationId) {

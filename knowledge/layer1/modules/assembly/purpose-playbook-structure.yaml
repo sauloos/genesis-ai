@@ -50,7 +50,7 @@ sections:
     title: Cover
     required: true
     contains: [businessName, legalName, nameMeaning, nameVersions, descriptor, sector, date, engagementRef]
-    from: [setup.businessName, setup.nameMeaning, setup.nameVersions, setup.oneLiner, setup.sector, setup.respondent]
+    from: [setup.businessName, setup.legalName, setup.nameMeaning, setup.nameVersions, setup.descriptor, setup.oneLiner, setup.sector, setup.respondent]
     guidance: >
       businessName is the trading name without any legal suffix (Ltd, Limited, LLC, Inc, PLC,
       GmbH); legalName is the registered form, given only when it differs. nameMeaning states

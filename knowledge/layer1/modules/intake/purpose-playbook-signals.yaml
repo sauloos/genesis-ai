@@ -82,6 +82,26 @@ sections:
           Bakery"). The playbook may propose a plain descriptor version from the core
           offer, marked as proposed. The logo concepts are drawn across these versions.
 
+      - signal_key: setup.descriptor
+        required: false
+        derives: [playbook.cover.descriptor, copy.names, logo.descriptorVersion]
+        probing_question: "What do you do, in two or three words?"
+        derivation_note: >
+          The words that finish "<name> is a …" on a sign or a label, in the client's own
+          words (e.g. "Bakery", "Family dental care"). The Copy agent proposes descriptors with
+          a recommendation and keeps the client's own words as one option when they work. The
+          descriptor sits beneath the name in the "with descriptor" logo version and in the
+          brand book's name ladder.
+
+      - signal_key: setup.legalName
+        required: false
+        derives: [playbook.cover.legalName, account.legalName]
+        probing_question: "Is the business registered under a different name? (for invoices)"
+        derivation_note: >
+          The registered form, such as "Hearth Bakery Ltd". Used only on invoices, contracts
+          and legal lines; never on a logo, product or marketing copy. Also saved to the
+          client's account settings. When missing, legalName is not on record; never invent one.
+
       - signal_key: setup.oneLiner
         required: true
         substantive: true

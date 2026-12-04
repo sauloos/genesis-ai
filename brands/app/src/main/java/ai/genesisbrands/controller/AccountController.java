@@ -5,6 +5,9 @@ import ai.genesisbrands.model.ClientUser;
 import ai.genesisbrands.repository.ClientGrantRepository;
 import ai.genesisbrands.repository.ClientUserRepository;
 import ai.genesisbrands.security.ClientAuthHelper;
+import ai.genesisbrands.model.Engagement;
+import ai.genesisbrands.repository.EngagementRepository;
+import ai.genesisbrands.service.ClientBrands;
 import ai.genesisbrands.service.EmailVerificationService;
 import ai.genesisbrands.service.PaymentService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -46,6 +49,8 @@ public class AccountController {
     private final ClientGrantRepository grantRepo;
     private final EmailVerificationService emailVerificationService;
     private final PaymentService paymentService;
+    private final ClientBrands clientBrands;
+    private final EngagementRepository engagementRepo;
 
     @Value("${genesis.email.base-url:https://www.genesisbrands.ai}")
     private String baseUrl;
@@ -199,6 +204,43 @@ public class AccountController {
         return Map.of("url", url);
     }
 
+    // ── Brands (legal names) ──────────────────────────────────────────────────
+
+    /** Each of the client's brands with the registered name used on its invoices. */
+    @GetMapping("/brands")
+    public List<BrandLegalName> brands(HttpServletRequest req) {
+        ClientUser client = requireClient(req);
+        String active = clientBrands.active(client.getId()).map(ClientBrands.Brand::key).orElse(null);
+        return clientBrands.brands(client.getId()).stream()
+            .map(b -> new BrandLegalName(b.key(), b.name(), legalNameOf(b), b.key().equals(active)))
+            .toList();
+    }
+
+    /** Sets (or clears, with a blank value) the registered name on every engagement of one brand. */
+    @PatchMapping("/brands/legal-name")
+    public BrandLegalName setLegalName(@RequestBody LegalNameRequest body, HttpServletRequest req) {
+        ClientUser client = requireClient(req);
+        if (body == null || body.brandKey() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a brand.");
+        }
+        ClientBrands.Brand brand = clientBrands.brands(client.getId()).stream()
+            .filter(b -> b.key().equals(body.brandKey())).findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Brand not found."));
+        String value = body.legalName() == null ? null : body.legalName().strip();
+        if (value != null && value.isEmpty()) value = null;
+        if (value != null && value.length() > 200) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Keep the legal name under 200 characters.");
+        }
+        engagementRepo.setLegalName(brand.engagements().stream().map(Engagement::getId).toList(), value);
+        return new BrandLegalName(brand.key(), brand.name(), value, false);
+    }
+
+    /** The newest engagement's legal name that is set, since every engagement of a brand shares it. */
+    static String legalNameOf(ClientBrands.Brand brand) {
+        return brand.engagements().stream().map(Engagement::getLegalName)
+            .filter(n -> n != null && !n.isBlank()).findFirst().orElse(null);
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private ClientUser requireClient(HttpServletRequest req) {
@@ -215,6 +257,10 @@ public class AccountController {
     }
 
     public record UpdateProfileRequest(String name, String email) {}
+
+    public record BrandLegalName(String brandKey, String brandName, String legalName, boolean active) {}
+
+    public record LegalNameRequest(String brandKey, String legalName) {}
 
     public record ChangePasswordRequest(String currentPassword, String newPassword) {}
 

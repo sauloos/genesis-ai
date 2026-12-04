@@ -62,6 +62,10 @@ public class Engagement {
     @Column(name = "client_user_id", length = 36)
     private String clientUserId;
 
+    /** The registered name for invoices (setup.legalName), never shown on designs. Null when not given. */
+    @Column(name = "legal_name", length = 200)
+    private String legalName;
+
     /** DirectionBrief.CreativeDirection name (ANCHORED/EVOLVED/DISRUPTIVE) once the
      *  client has picked a direction on the results page. Null until then. */
     @Column(name = "chosen_direction")

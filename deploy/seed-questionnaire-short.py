@@ -60,7 +60,7 @@ import urllib.error
 import urllib.request
 
 TITLE = "Brand Discovery — Express"
-DESCRIPTION = ("Six short acts, 28 questions. No design words needed. "
+DESCRIPTION = ("Six short acts, 34 questions. No design words needed. "
                "We turn what you say into your complete brand identity.")
 
 # ── Argument parsing ──────────────────────────────────────────────────────────
@@ -197,8 +197,9 @@ QUESTIONS = []
 
 
 # ── Act 0 — Identity ─────────────────────────────────────────────────────────
-# 5 questions: business name, one-liner, sector, stage, website.
-# Dropped from full: respondent, nameMeaning, nameVersions, publicFace, teamSize.
+# 8 questions: business name, legal name, one-liner, descriptor, name versions, sector,
+# stage, website.
+# Dropped from full: respondent, nameMeaning, publicFace, teamSize.
 # Rationale: name meaning and team size are low-priority signals; respondent is a
 # formality; the AI derives what it needs from origin and oneLiner.
 
@@ -207,10 +208,29 @@ QUESTIONS += [
       "setup.businessName", "setup", "s-name",
       config=text("e.g. Willow & Rye")),
 
+    q("SHORT_TEXT", "Is the business registered under a different name?",
+      "setup.legalName", "setup", "s-name", required=False,
+      help="Only if it's different, for example 'Hearth Bakery Ltd'. We use it on invoices, "
+           "never on your logo or products. You can change it later in your account.",
+      config=text("e.g. Willow & Rye Ltd", 160)),
+
     q("SHORT_TEXT", "In one sentence, as you'd say it to a stranger — what do you do?",
       "setup.oneLiner", "setup", "s-name",
       help="We'll set this in four different typefaces so you judge type with your own words.",
       config=text("We make the thing people come back for.", 240)),
+
+    q("SHORT_TEXT", "What do you do, in two or three words?",
+      "setup.descriptor", "setup", "s-name", required=False,
+      help="How you'd finish \"Hearth is a …\" on a sign. We'll suggest a few and "
+           "recommend one; you choose.",
+      config=text("e.g. Bakery", 60)),
+
+    q("SHORT_TEXT",
+      "Any other versions of the name you use, or would happily use?",
+      "setup.nameVersions", "setup", "s-name", required=False,
+      help="A shorter one, or one that says what you do — for example 'Hearth' and "
+           "'Hearth Bakery'. Leave out Ltd or LLC. We'll suggest some too.",
+      config=text("Hearth · Hearth Bakery", 240)),
 
     q("SHORT_TEXT", "Which sector are you in?",
       "setup.sector", "setup", "s-shape",
@@ -335,9 +355,10 @@ QUESTIONS += [
 
 
 # ── Act 4 — Look and feel ─────────────────────────────────────────────────────
-# 6 questions: 2 sliders, palette like/dislike, one admired brand (name + why).
+# 9 questions: 2 sliders, palette like/dislike, one admired brand (name + why), current
+# logo upload + what to do with it + how they feel about it.
 # Dropped from full: 5 more sliders, 8 forced-choice image pairs, typeSpecimen,
-# currentLogo/logoIntent/logoFeelings, existingAssets, 2 more admired brands,
+# existingAssets, 2 more admired brands,
 # placements, mustKeep.
 # Rationale: era + mood together define the visual territory sufficiently for an
 # express run. Palette like/dislike are the two highest-signal palette choices (dislike
@@ -376,6 +397,27 @@ QUESTIONS += [
     q("LONG_TEXT", "What is it about them?",
       "look.admired[0].why", "look", "l-admired",
       help="The feeling, not the logo."),
+
+    q("FILE_UPLOAD", "Got a logo already? Drop it in — any format.",
+      "look.currentLogo", "look", "l-logo", required=False,
+      help="AI, EPS, PDF, PNG, a photo of a sign — whatever you have.",
+      config={"accept": "", "maxFiles": 6, "cta": "Click to choose your logo files"}),
+]
+
+# On their own screen: the condition can only be evaluated once the upload has been saved,
+# which happens when the client leaves the screen above.
+QUESTIONS += [
+    q("SINGLE_SELECT", "And what should we do with it?", "look.logoIntent", "look",
+      "l-logo-intent", when="look.currentLogo is present",
+      help="This tells us where your centre of gravity is — we'll still show you all three "
+           "directions.",
+      config=choices(["keep it", "evolve it", "start fresh", "not sure"])),
+
+    q("LONG_TEXT", "How do you feel about it? What do you like, and what bothers you?",
+      "look.currentLogoFeelings", "look", "l-logo-intent", when="look.currentLogo is present",
+      required=False, voice=True,
+      help="A line or two is plenty: where it came from, what you'd never lose, what never felt right.",
+      config=text("We love the leaf, but the lettering always felt dated")),
 ]
 
 

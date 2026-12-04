@@ -281,3 +281,22 @@
 .bb-tone-do span, .bb-tone-dont span { display: block; font: 700 5.8pt/1.2 var(--font-body); letter-spacing: 0.16em;
   text-transform: uppercase; margin-bottom: 0.8mm; text-decoration: none; color: var(--primary-ink); }
 .bb-tone-dont span { color: var(--text-mid); }
+
+/* ── Our name: the ladder of name forms ── */
+.bb-name { display: flex; flex-direction: column; gap: 0; }
+.bb-name-row { display: grid; grid-template-columns: 38mm minmax(0, 1fr); gap: 2mm 6mm; padding: 4.5mm 0;
+  border-top: 0.3mm solid color-mix(in srgb, var(--text-dark) 12%, transparent); break-inside: avoid; }
+.bb-name-label { font-family: var(--font-body); font-size: 6.5pt; font-weight: 700; letter-spacing: 0.16em;
+  text-transform: uppercase; color: var(--primary-ink); padding-top: 1.2mm; }
+.bb-name-form { font-family: var(--font-heading); color: var(--text-dark); line-height: 1.1; overflow-wrap: anywhere; }
+.bb-name-form.is-brand { font-size: 24pt; font-weight: 700; }
+.bb-name-form.is-descriptor { font-size: 15pt; font-weight: 600; }
+.bb-name-form.is-descriptor small { display: block; font-size: 8pt; font-weight: 500; letter-spacing: 0.22em;
+  text-transform: uppercase; color: var(--text-mid); margin-top: 1.4mm; }
+.bb-name-form.is-full { font-family: var(--font-body); font-size: 12pt; font-weight: 500; }
+.bb-name-form.is-legal { font-family: var(--font-body); font-size: 9.5pt; font-weight: 400; color: var(--text-mid); }
+.bb-name-where { grid-column: 2; font-family: var(--font-body); font-size: 7.8pt; line-height: 1.5; color: var(--text-mid); }
+.bb-name-donts { margin-top: 5mm; padding: 4mm 5mm; background: color-mix(in srgb, var(--text-dark) 5%, var(--white)); }
+.bb-name-donts-title { font-family: var(--font-body); font-size: 6.5pt; font-weight: 700; letter-spacing: 0.16em;
+  text-transform: uppercase; color: var(--text-dark); margin-bottom: 2mm; }
+.bb-name-donts ul { margin: 0; padding-left: 4mm; font-family: var(--font-body); font-size: 7.8pt; line-height: 1.6; color: var(--text-dark); }

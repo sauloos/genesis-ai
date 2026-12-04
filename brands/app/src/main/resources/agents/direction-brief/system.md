@@ -79,7 +79,9 @@ Return JSON only — no preamble, no commentary, no markdown fence.
   },
   "name": {
     "meaning": "why the business is called what it is, in the founder's words as the cover gives them, or null when the playbook does not record it — never invented",
-    "versions": ["each version of the name the brand may use: the core name, the name with a descriptor of what it does; the client's own first, then at most one plain descriptor version you propose from the core offer, suffixed (proposed)"]
+    "versions": ["each version of the name the brand may use: the core name, the name with a descriptor of what it does; the client's own first, then at most one plain descriptor version you propose from the core offer, suffixed (proposed)"],
+    "descriptor": "what the business does in two or three words, in the client's own words as the cover gives them (e.g. \"Bakery\"), or null when not on record — never invented",
+    "legalName": "the registered name exactly as the cover gives it, only when it differs from the brand name, or null — it belongs on invoices and legal lines only"
   },
   "invariants": [
     "a constraint every direction must honour, phrased as a constraint"

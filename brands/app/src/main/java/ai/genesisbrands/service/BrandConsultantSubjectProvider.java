@@ -141,6 +141,20 @@ public class BrandConsultantSubjectProvider implements ConsultantSubjectProvider
      * brand, these are what they could switch to. Directions outside their package are left out
      * entirely, so the chat never describes (or offers to change) work they have not bought.
      */
+    /** The name forms, so the Consultant can explain them and change the descriptor with set_descriptor. */
+    static void appendNames(StringBuilder sb, ai.genesisbrands.agent.copy.CopyOutput.NameSystem names) {
+        if (names == null || names.descriptor() == null) return;
+        sb.append("Descriptor (what they do, shown under the name on signs and labels): ").append(names.descriptor())
+          .append("client".equals(names.chosenBy()) ? " (chosen by the client)" : " (our recommendation, not yet confirmed)").append("\n");
+        if (names.descriptors() != null && !names.descriptors().isEmpty()) {
+            sb.append("Descriptor options proposed: ").append(names.descriptors().stream()
+                .map(ai.genesisbrands.agent.copy.CopyOutput.Descriptor::text).collect(Collectors.joining(", "))).append("\n");
+        }
+        if (names.legalName() != null && !names.legalName().isBlank()) {
+            sb.append("Legal name (invoices only, never on designs): ").append(names.legalName()).append("\n");
+        }
+    }
+
     String buildAlternates(Engagement e, DirectionOutput chosen) {
         List<DirectionOutput> others;
         try {
@@ -323,6 +337,7 @@ public class BrandConsultantSubjectProvider implements ConsultantSubjectProvider
             if (copy.toneGuide() != null && copy.toneGuide().principles() != null && !copy.toneGuide().principles().isEmpty()) {
                 sb.append("Tone principles: ").append(String.join(", ", copy.toneGuide().principles())).append("\n");
             }
+            appendNames(sb, copy.names());
         }
         if (visual != null) {
             if (visual.colorPalette() != null && !visual.colorPalette().isEmpty()) {

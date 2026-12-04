@@ -46,6 +46,42 @@ public class CopyAgent {
         return run(brief, previous, revision, previous.iteration() + 1);
     }
 
+    /**
+     * Only the names (descriptor options and a recommendation) for copy made before names existed.
+     * Same system prompt as a full run, so an admin's prompt override applies; the rest of the copy
+     * is given as context and left as it is. Null when the model gives no usable descriptor.
+     */
+    @SuppressWarnings("unchecked")
+    public CopyOutput.NameSystem suggestNames(DirectionBrief brief, CopyOutput existing) {
+        AgentProperties.AgentConfig config = agentProperties.get(AGENT_ID);
+        StringBuilder sb = new StringBuilder(assemblePrompt(brief, List.of(), null, null));
+        if (existing != null) {
+            sb.append("## Copy already written for this brand (keep to its voice)\n")
+              .append("Tagline: ").append(existing.tagline()).append("\n")
+              .append("Elevator pitch: ").append(existing.elevatorPitch()).append("\n\n");
+        }
+        sb.append("## Task\nThis brand's copy is already done. Write ONLY the names part: return a raw JSON object")
+          .append(" {\"names\": {...}} with the names schema and rules from your instructions, and nothing else.\n");
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            String raw = chatClient.prompt()
+                .system(agentProperties.systemPrompt(AGENT_ID))
+                .user(sb.toString())
+                .options(AnthropicChatOptions.builder().model(config.getModel()).maxTokens(1500).build())
+                .call()
+                .content();
+            try {
+                String json = raw.strip();
+                if (json.startsWith("```")) json = json.replaceAll("^```[a-z]*\\n?", "").replaceAll("```$", "").strip();
+                Map<String, Object> map = objectMapper.reader().with(JsonReadFeature.ALLOW_TRAILING_COMMA).readValue(json, Map.class);
+                CopyOutput.NameSystem names = parseNames(map.containsKey("names") ? map.get("names") : map);
+                if (names != null) return names.withChosen(null, "suggested");
+            } catch (Exception e) {
+                log.warn("CopyAgent names parse failed on attempt {}/2: {}", attempt, e.getMessage());
+            }
+        }
+        return null;
+    }
+
     // ── Runtime extraction seam: assemblePrompt moves to AgentRuntime ─────────
 
     private CopyOutput run(DirectionBrief brief, CopyOutput previous, AgentRevision revision, int iteration) {
@@ -139,6 +175,52 @@ public class CopyAgent {
         return sb.toString();
     }
 
+    /**
+     * The descriptor options, tidied: trimmed, de-duplicated (ignoring case), at most four, each
+     * short enough to sit under a logo. The recommendation must be one of them, else the first.
+     * Null when the model gave none, so older copy and failed fields read the same.
+     */
+    @SuppressWarnings("unchecked")
+    public static CopyOutput.NameSystem parseNames(Object raw) {
+        if (!(raw instanceof Map<?, ?> m)) return null;
+        Map<String, Object> names = (Map<String, Object>) m;
+        List<CopyOutput.Descriptor> out = new java.util.ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        if (names.get("descriptors") instanceof List<?> list) {
+            for (Object o : list) {
+                String text = null;
+                String reason = null;
+                if (o instanceof Map<?, ?> d) {
+                    text = d.get("text") == null ? null : d.get("text").toString();
+                    reason = d.get("reason") == null ? null : d.get("reason").toString().strip();
+                } else if (o != null) {
+                    text = o.toString();
+                }
+                text = tidyDescriptor(text);
+                if (text == null || !seen.add(text.toLowerCase(java.util.Locale.ROOT))) continue;
+                out.add(new CopyOutput.Descriptor(text, reason == null || reason.isBlank() ? null : reason));
+                if (out.size() == 4) break;
+            }
+        }
+        if (out.isEmpty()) return null;
+        String rec = tidyDescriptor(names.get("recommended") == null ? null : names.get("recommended").toString());
+        String recommended = out.stream().map(CopyOutput.Descriptor::text)
+            .filter(t -> t.equalsIgnoreCase(rec == null ? "" : rec)).findFirst().orElse(out.get(0).text());
+        Object legalRaw = names.get("legalName");
+        String legal = legalRaw == null ? null : legalRaw.toString().strip();
+        if (legal != null && (legal.isEmpty() || "null".equalsIgnoreCase(legal))) legal = null;
+        return new CopyOutput.NameSystem(List.copyOf(out), recommended, null, "recommended", legal);
+    }
+
+    /** A descriptor fit for a sign: one line, no surrounding quotes or full stop, at most 40 characters. */
+    public static String tidyDescriptor(String text) {
+        if (text == null) return null;
+        String t = text.replaceAll("\\s+", " ").strip();
+        t = t.replaceAll("^[\"'“‘]+|[\"'”’.]+$", "").strip();
+        if (t.isEmpty() || "null".equalsIgnoreCase(t) || t.length() > CopyOutput.NameSystem.MAX_DESCRIPTOR) return null;
+        return t;
+    }
+
     // ── Runtime extraction seam: parse moves to AgentRuntime ─
 
     @SuppressWarnings("unchecked")
@@ -192,7 +274,8 @@ public class CopyAgent {
                 values,
                 vocabulary,
                 (String) map.get("reasoning"),
-                iteration
+                iteration,
+                parseNames(map.get("names"))
             );
         } catch (Exception e) {
             throw new IllegalStateException("Failed to parse CopyAgent output: " + e.getMessage() + "\nRaw: " + raw, e);

@@ -642,8 +642,10 @@ public class BrandBookTemplateRenderer {
         for (int i = 1; i <= 3; i++) subs.put("{{PHOTO_EXAMPLES_" + i + "_DATA}}", ctx.photo("examples-" + i));
         subs.put("{{PHOTO_APP_DATA}}",    ctx.photo("stationery"));
 
+        String nameHtml = buildNameSystemHtml(brandName, copy.names());
+        subs.put("{{NAME_SYSTEM_HTML}}", nameHtml);
         // Section filter first, so excluded sections are never numbered or listed in the contents.
-        String html = paginate(filterSections(templateHtml, includedSections));
+        String html = paginate(filterSections(namePage(templateHtml, !nameHtml.isEmpty()), includedSections));
         subs.put("{{CONTENTS_HTML}}", buildContentsHtml(html));
         return injectRasterLogoCss(substitute(html, subs));
     }
@@ -805,6 +807,46 @@ public class BrandBookTemplateRenderer {
           .append("<div class=\"vision-pillar-label\">").append(label).append("</div>")
           .append("<div class=\"vision-pillar-text\">").append(esc(text)).append("</div>")
           .append("</div>");
+    }
+
+    private static final Pattern NAME_PAGE = Pattern.compile("<!-- NAME-PAGE -->\\n?(.*?)<!-- /NAME-PAGE -->\\n?", Pattern.DOTALL);
+
+    /** Keeps the "Our name" page (without its markers) when there is a descriptor, else removes it. */
+    static String namePage(String html, boolean keep) {
+        java.util.regex.Matcher m = NAME_PAGE.matcher(html);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) m.appendReplacement(sb, keep ? java.util.regex.Matcher.quoteReplacement(m.group(1)) : "");
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    /** The ladder of name forms: brand name, with descriptor, full name in text and, when given, the legal name. Empty without a descriptor. */
+    static String buildNameSystemHtml(String brandName, CopyOutput.NameSystem names) {
+        String descriptor = names == null ? null : names.descriptor();
+        if (descriptor == null || descriptor.isBlank() || brandName == null || brandName.isBlank()) return "";
+        String legal = names.legalName();
+        boolean hasLegal = legal != null && !legal.isBlank() && !legal.strip().equalsIgnoreCase(brandName.strip());
+        StringBuilder sb = new StringBuilder("<div class=\"bb-name\">");
+        nameRow(sb, "Brand name", "is-brand", esc(brandName),
+            "The logo, and the first choice everywhere: small items, social avatars, anywhere people already know us.");
+        nameRow(sb, "With descriptor", "is-descriptor", esc(brandName) + "<small>" + esc(descriptor) + "</small>",
+            "Signs, labels, business cards and website headers: first meetings, where people need to know what we do.");
+        nameRow(sb, "Full name", "is-full", esc(brandName + " " + descriptor),
+            "Set in the body font, never drawn as a logo: email signatures, press, the first line of an About page.");
+        if (hasLegal) nameRow(sb, "Legal name", "is-legal", esc(legal.strip()),
+            "Invoices, receipts and terms only. Never on a product, a sign or a logo.");
+        sb.append("<div class=\"bb-name-donts\"><div class=\"bb-name-donts-title\">Don't</div><ul>")
+          .append("<li>Add a company suffix such as Ltd or LLC to a design</li>")
+          .append("<li>Shorten the name to initials</li>")
+          .append("<li>Set the descriptor larger than the name, or use it without the name</li>")
+          .append("</ul></div></div>");
+        return sb.toString();
+    }
+
+    private static void nameRow(StringBuilder sb, String label, String kind, String formHtml, String where) {
+        sb.append("<div class=\"bb-name-row\"><div class=\"bb-name-label\">").append(label).append("</div>")
+          .append("<div class=\"bb-name-form ").append(kind).append("\">").append(formHtml).append("</div>")
+          .append("<div class=\"bb-name-where\">").append(where).append("</div></div>");
     }
 
     private String buildValuesHtml(List<CopyOutput.BrandValue> values) {
