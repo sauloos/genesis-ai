@@ -9,9 +9,6 @@ import ai.genesisbrands.fulfilment.photos.MockupColours;
 import ai.genesisbrands.fulfilment.photos.ProductPhotoService;
 import ai.genesisbrands.fulfilment.resources.ResourceService;
 import ai.genesisbrands.fulfilment.render.Cylinder;
-import ai.genesisbrands.fulfilment.render.Decoration;
-import ai.genesisbrands.fulfilment.render.MockupCompositor;
-import ai.genesisbrands.fulfilment.render.TwoUpScene;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.fulfilment.render.ProductSketch;
 import ai.genesisbrands.model.ClientUser;
@@ -67,6 +64,7 @@ public class LibraryController {
     private final ObjectMapper json;
     private final ProductPhotoService photos;
     private final ResourceService resources;
+    private final DesignImages images;
 
     @GetMapping("/library")
     public LibraryService.Library mine(@RequestParam(defaultValue = "false") boolean showAll, HttpServletRequest req) {
@@ -120,37 +118,7 @@ public class LibraryController {
                                                @RequestParam(required = false) String colour,
                                                @RequestParam(required = false) Integer turn,
                                                HttpServletRequest req) throws IOException {
-        String clientRef = clientId(req);
-        ClientAsset a = owned(clientRef, assetId);
-        if (a.getPreviewKey() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No preview");
-        PrintTemplate t = templates.findById(templateId).filter(x -> !x.isDigitalOnly())
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such product"));
-        ProductPhoto p = photos.find(photoId).filter(x -> photos.belongsTo(x, t))
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such photo"));
-        long designVersion = a.getUpdatedAt() == null ? 0 : a.getUpdatedAt().toEpochMilli();
-        // Only a colour the product is sold in, and only on a photo that can be recoloured.
-        String hex = ProductPhotoService.recolourable(p) && colour != null
-            ? MockupColours.find(swatches(t.getId()), colour).map(MockupColours.Swatch::hex).orElse(null) : null;
-        Decoration decoration = Decoration.of(t.getPrintSpecJson());
-        Cylinder cyl = t.getPrintSpecJson() == null ? null : Cylinder.of(PrintSpec.parse(t.getPrintSpecJson(), json));
-        int view = cyl == null ? 0 : Cylinder.view(turn);
-        String formatKey = "mockup-" + p.getId() + "-" + p.version() + "-" + designVersion
-            + (hex == null ? "" : "-" + hex.substring(1)) + decoration.cacheTag()
-            + (cyl == null ? "" : "-w" + view) + (photos.round(p) ? "-round" : "")
-            + (photos.transform(p).wrap() ? "-aop" : "");
-        String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
-        byte[] jpg;
-        try {
-            jpg = store.get(clientRef, key);
-        } catch (IOException | RuntimeException miss) {
-            jpg = photos.composite(p, store.get(clientRef, a.getPreviewKey()), hex, decoration, cyl, view);
-            try {
-                store.put(clientRef, a.getId(), formatKey, jpg);
-            } catch (IOException ignored) {
-                // serve it anyway; the next view composites again
-            }
-        }
-        return file(jpg, "image/jpeg", null);
+        return file(images.mockup(clientId(req), assetId, templateId, photoId, colour, turn), "image/jpeg", null);
     }
 
     /**
@@ -159,30 +127,7 @@ public class LibraryController {
      */
     @GetMapping("/library/assets/{assetId}/two-up")
     public ResponseEntity<byte[]> twoUp(@PathVariable String assetId, HttpServletRequest req) throws IOException {
-        String clientRef = clientId(req);
-        ClientAsset a = owned(clientRef, assetId);
-        List<ClientAssetStore.StoredFormat> formats = storedFormats(a);
-        PrintSpec spec = a.getTemplateId() == null ? null : templates.findById(a.getTemplateId())
-            .filter(t -> t.getPrintSpecJson() != null)
-            .map(t -> PrintSpec.parse(t.getPrintSpecJson(), json)).orElse(null);
-        if (!TwoUpScene.fits(spec, formats)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No two sides");
-        long designVersion = a.getUpdatedAt() == null ? 0 : a.getUpdatedAt().toEpochMilli();
-        String formatKey = "two-up-" + designVersion;
-        String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
-        byte[] jpg;
-        try {
-            jpg = store.get(clientRef, key);
-        } catch (IOException | RuntimeException miss) {
-            List<String> sides = TwoUpScene.sideKeys(formats);
-            jpg = TwoUpScene.jpg(MockupCompositor.read(store.get(clientRef, sides.get(0))),
-                MockupCompositor.read(store.get(clientRef, sides.get(1))));
-            try {
-                store.put(clientRef, a.getId(), formatKey, jpg);
-            } catch (IOException ignored) {
-                // serve it anyway; the next view draws it again
-            }
-        }
-        return file(jpg, "image/jpeg", null);
+        return file(images.twoUp(clientId(req), assetId), "image/jpeg", null);
     }
 
     private List<ClientAssetStore.StoredFormat> storedFormats(ClientAsset a) {
@@ -217,10 +162,7 @@ public class LibraryController {
 
     @GetMapping("/library/assets/{assetId}/preview")
     public ResponseEntity<byte[]> preview(@PathVariable String assetId, HttpServletRequest req) throws IOException {
-        String clientRef = clientId(req);
-        ClientAsset a = owned(clientRef, assetId);
-        if (a.getPreviewKey() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No preview");
-        return file(store.get(clientRef, a.getPreviewKey()), "image/png", null);
+        return file(images.preview(clientId(req), assetId), "image/png", null);
     }
 
     @GetMapping("/library/assets/{assetId}/files/{formatKey}")

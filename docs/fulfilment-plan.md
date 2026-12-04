@@ -564,3 +564,27 @@ Branch `feat/fulfilment-consultant`. Code is in `os/fulfilment` (`consultant/`, 
   - The `Idempotency-Key` header (REST) or `idempotency_key` (MCP) returns the same order on replay. The cap sums the key's non-cancelled orders in the current UTC calendar month (`PrintOrder.connectorKeyId`). Every connector order sends the existing `OrderNotifier` email, naming the key.
   - The cap check runs under a per-key lock in one process; across replicas a concurrent order could overshoot it, which the hold window covers.
 - **Deferred:** tying a chat approval to a chat thread (tools get no chat id, so it is per client and resource), shipping-address CRUD over connectors, reorder over connectors, an admin UI for the scope and cap (the issue endpoints accept them).
+
+### Product design over connectors (2026-12-03)
+
+A client's own app or model designs products through the one product pipeline (`ProductDrafts` → `AssetGenerationService` → `ProductArtDirector`) with origin `ArtDirection.CONNECTOR`. The code is in `os/fulfilment` `connect/` (`ConnectorProductDesigns`, `ProductDesignConnector.Rest` + `.Tools`).
+
+- **REST** `/api/connect/products`:
+  - `GET /designable`
+  - `POST /designs` (202, a job)
+  - `GET /designs`, `GET /designs/{jobId}`
+  - `GET` (list), `GET /{id}`, `GET /{id}/images/{index}`
+  - `POST /{id}/changes` (202, a job)
+  - `POST /{id}/approve`
+  - `DELETE /{id}` (discard a draft)
+- **MCP:** `products_list_designable`, `products_start_design`, `products_get_design_job`, `products_list_design_jobs`, `products_list`, `products_get`, `products_get_image` (base64), `products_request_change`, `products_approve`, `products_discard`.
+- **Jobs:** a design takes minutes, so it runs as a `ProductDesignJob` row (RUNNING → READY | FAILED with `errorStatus`) on a small background pool, and the caller polls. A row still RUNNING after 30 minutes (a restart) is shown FAILED.
+- **Charging is the Shop's:**
+  - A new design uses one design. Each design includes `CHANGES_INCLUDED` rounds, and a later round uses one more.
+  - Under a per-client lock, a start is refused with 429 when the designs left, minus the running jobs that will use one, reach 0. A client has at most 2 runs at once.
+  - `ProductDrafts` itself checks and charges again when the run makes the draft.
+- **Gating and identity:**
+  - The client is the key's. A template with `producedBy` is listed and designed only while `isAvailableForCustomerTools` allows its agent.
+  - Approving publishes the draft and approves its proof, so it needs `orders:write`, like `resources_approve_proof`.
+- **Images:** the session-only `/api/client/library/...` pictures (two-up, mockups, flat design) are served to the key by index through `DesignImages`, which `LibraryController` also uses.
+- **Not exposed yet:** going back to an earlier round, refresh from the current brand, logo-version or colourway choice.
