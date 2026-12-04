@@ -100,4 +100,31 @@ class PrintAreaFinderTest {
         assertThat(PrintAreaFinder.prompt("TOTE", null, 1536, 1024)).contains("keep clear of seams")
             .doesNotContain("centre seam");
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void capAreaSitsOnTheFrontPanelsAndTiltsWithTheBrim() throws Exception {
+        // A cap turned so its brim rises to the right: the area must rise with it, not stay level.
+        Map<String, Object> a = PrintAreaFinder.capArea(answer("""
+            {"found":true,"seamMid":[800,380],"brimLeft":[470,610],"brimMid":[812,612],"brimRight":[985,555]}"""),
+            1, 1536, 1024, null);
+        List<List<Number>> c = (List<List<Number>>) a.get("corners");
+        double tlY = c.get(0).get(1).doubleValue(), trY = c.get(1).get(1).doubleValue();
+        double brY = c.get(2).get(1).doubleValue(), blY = c.get(3).get(1).doubleValue();
+        assertThat(trY).isLessThan(tlY);              // top edge rises to the right
+        assertThat(brY).isLessThan(blY);              // and so does the bottom
+        assertThat(blY).isLessThan(612);              // above the brim
+        double cx = (c.get(0).get(0).doubleValue() + c.get(1).get(0).doubleValue()) / 2;
+        assertThat(cx).isBetween(740.0, 860.0);       // centred on the seam
+        assertThat(a).containsKey("bends");
+    }
+
+    @Test
+    void capAreaNeedsAllFourPoints() {
+        assertThatThrownBy(() -> PrintAreaFinder.capArea(answer("""
+            {"found":true,"seamMid":[800,380],"brimLeft":[470,610]}"""), 1, 1536, 1024, null))
+            .isInstanceOf(RuntimeException.class);
+        assertThat(PrintAreaFinder.byLandmarks("CAP")).isTrue();
+        assertThat(PrintAreaFinder.byLandmarks("MUG")).isFalse();
+    }
 }

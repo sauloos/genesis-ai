@@ -438,10 +438,18 @@ public class ProductPhotoService {
             BufferedImage base = base(p);
             PrintAreaFinder.Sent sent = PrintAreaFinder.shrink(base);
             BufferedImage img = sent.image();
-            JsonNode answer = client.askAboutImage(
-                PrintAreaFinder.prompt(p.getAssetKind(), p.getLabel(), img.getWidth(), img.getHeight(), realArea(p)),
-                MockupCompositor.encode(img, "jpg"), "image/jpeg", "print_area", PrintAreaFinder.schema());
-            Map<String, Object> area = PrintAreaFinder.toArea(answer, sent.scale(), base.getWidth(), base.getHeight());
+            PrintAreaFinder.RealArea real = realArea(p);
+            Map<String, Object> area;
+            if (PrintAreaFinder.byLandmarks(p.getAssetKind())) {
+                JsonNode answer = client.askAboutImage(PrintAreaFinder.capPrompt(p.getLabel(), img.getWidth(), img.getHeight()),
+                    MockupCompositor.encode(img, "jpg"), "image/jpeg", "cap_landmarks", PrintAreaFinder.capSchema());
+                area = PrintAreaFinder.capArea(answer, sent.scale(), base.getWidth(), base.getHeight(), real);
+            } else {
+                JsonNode answer = client.askAboutImage(
+                    PrintAreaFinder.prompt(p.getAssetKind(), p.getLabel(), img.getWidth(), img.getHeight(), real),
+                    MockupCompositor.encode(img, "jpg"), "image/jpeg", "print_area", PrintAreaFinder.schema());
+                area = PrintAreaFinder.toArea(answer, sent.scale(), base.getWidth(), base.getHeight());
+            }
             ProductPhoto fresh = photos.findById(id).orElse(null);
             if (fresh == null) return;
             fresh.setPrintAreaJson(json.writeValueAsString(area));

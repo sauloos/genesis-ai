@@ -40,6 +40,123 @@ final class PrintAreaFinder {
     private PrintAreaFinder() {}
 
     /**
+     * Products whose surface is found from landmarks rather than drawn corners. Asked for corners and
+     * bends, the model drew a level, symmetric box on every cap however the cap was tilted or turned.
+     * It points at a cap's physical features well, and the curved surface follows from them in code.
+     */
+    static boolean byLandmarks(String assetKind) {
+        return "CAP".equals(assetKind);
+    }
+
+    static String capPrompt(String label, int width, int height) {
+        PhotoPrompts.Product p = PhotoPrompts.product("CAP", label);
+        return "This is a product photo of " + p.subject() + ". It is " + width + "x" + height
+            + " pixels; x grows to the right and y downwards from the top-left corner.\n"
+            + "Point at four features of the cap's front, exactly where they are in this photo (the cap may be tilted, "
+            + "turned or seen from above; do not straighten anything):\n"
+            + "- seamMid: a point on the front centre seam halfway up between the brim and the button on top (on a "
+            + "cap with no centre seam, the middle of the front at that height).\n"
+            + "- brimMid: where the crown meets the top of the brim, directly below the front centre seam (the seam "
+            + "running down the middle of the front; on a cap with no centre seam, the middle of the front).\n"
+            + "- brimLeft and brimRight: where the crown meets the top of the brim, directly below the seams that end "
+            + "the two front panels on the left and right of the photo (where the front meets the side panels or the "
+            + "mesh). When a side is turned away, its point is close to brimMid; that is expected.\n"
+            + "When several caps are visible, use the largest, most front-facing one.\n"
+            + "found: false if the cap's front cannot be seen.";
+    }
+
+    static Map<String, Object> capSchema() {
+        Map<String, Object> point = Map.of("type", "array", "items", Map.of("type", "number"));
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("found", Map.of("type", "boolean"));
+        for (String k : List.of("seamMid", "brimLeft", "brimMid", "brimRight")) props.put(k, point);
+        return Map.of("type", "object", "additionalProperties", false,
+            "required", List.of("found", "seamMid", "brimLeft", "brimMid", "brimRight"), "properties", props);
+    }
+
+    /** A cap's front panels together, measured round the crown along the brim, in mm. */
+    static final double CAP_FRONT_MM = 194;
+    /** The usual embroidered front logo when the template gives no size: 4.5 x 2.25 in. */
+    static final double CAP_LOGO_W_MM = 114, CAP_LOGO_H_MM = 57;
+
+    /**
+     * The print area on a cap from its landmarks (in the sent photo's pixels, scaled back by
+     * {@code scale}). The crown-brim line through brimLeft, brimMid and brimRight gives the tilt and
+     * the bow; the centre seam sitting off the middle of that line is the turn, so the half turning
+     * away comes out narrower; the seam halfway up gives the crown's height and which way is up. The area is
+     * the partner's real size, centred on the seam, a little above the brim, narrowing with the dome.
+     */
+    static Map<String, Object> capArea(JsonNode answer, double scale, int width, int height, RealArea real) {
+        if (answer == null || !answer.path("found").asBoolean(false)) {
+            throw new IllegalArgumentException("The vision model could not find the cap's front in this photo.");
+        }
+        double[] b = pt(answer.path("seamMid"), scale), l = pt(answer.path("brimLeft"), scale),
+            m = pt(answer.path("brimMid"), scale), r = pt(answer.path("brimRight"), scale);
+        if (b == null || l == null || m == null || r == null) {
+            throw new IllegalArgumentException("The vision model did not point at the cap's seam and brim.");
+        }
+        // Up the seam to the button: twice the way to the seam's midpoint.
+        double ux = 2 * (b[0] - m[0]), uy = 2 * (b[1] - m[1]);
+        double crown = Math.hypot(ux, uy);
+        double half = Math.max(Math.hypot(m[0] - l[0], m[1] - l[1]), Math.hypot(r[0] - m[0], r[1] - m[1]));
+        if (crown < 20 || half < 20 || l[0] >= r[0]) {
+            throw new IllegalArgumentException("The cap's seam and brim points the vision model found do not form a front.");
+        }
+        double wMm = real != null ? real.w() : CAP_LOGO_W_MM, hMm = real != null ? real.h() : CAP_LOGO_H_MM;
+        if (real != null && "in".equalsIgnoreCase(real.unit())) { wMm *= 25.4; hMm *= 25.4; }
+        else if (real != null && "cm".equalsIgnoreCase(real.unit())) { wMm *= 10; hMm *= 10; }
+        double f = Math.max(0.3, Math.min(0.85, wMm / CAP_FRONT_MM));
+        // Height on the photo: the nearer half is the least foreshortened, so it sets the scale.
+        double pxPerMm = half / (CAP_FRONT_MM / 2);
+        double hs = Math.min(0.5, hMm * pxPerMm / crown);
+        double s0 = 0.14, s1 = Math.min(0.85, s0 + hs);
+        double[][] c = {edge(l, m, r, ux, uy, s1, -f), edge(l, m, r, ux, uy, s1, f),
+            edge(l, m, r, ux, uy, s0, f), edge(l, m, r, ux, uy, s0, -f)};
+        double sm = (s0 + s1) / 2;
+        double[][] bends = {edge(l, m, r, ux, uy, s1, 0), edge(l, m, r, ux, uy, sm, f),
+            edge(l, m, r, ux, uy, s0, 0), edge(l, m, r, ux, uy, sm, -f)};
+        List<List<Long>> corners = new ArrayList<>(), bendPts = new ArrayList<>();
+        for (double[] p : c) corners.add(List.of(clampL(p[0], width), clampL(p[1], height)));
+        for (double[] p : bends) bendPts.add(List.of(clampL(p[0], width), clampL(p[1], height)));
+        double[] bb = MockupCompositor.Area.bounds(flat(corners), flat(bendPts));
+        if (bb[2] < 16 || bb[3] < 16) throw new IllegalArgumentException("The print area the vision model found is too small.");
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("x", Math.round(Math.max(0, bb[0])));
+        out.put("y", Math.round(Math.max(0, bb[1])));
+        out.put("w", Math.round(Math.min(width - Math.max(0, bb[0]), bb[2])));
+        out.put("h", Math.round(Math.min(height - Math.max(0, bb[1]), bb[3])));
+        out.put("corners", corners);
+        out.put("bends", bendPts);
+        try {
+            MockupCompositor.Area.from(out);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("The cap points the vision model found do not form a surface.");
+        }
+        return out;
+    }
+
+    /**
+     * A point on the crown at height {@code s} (0 at the brim, 1 at the button) and {@code t} across
+     * (-1 at the left front seam, 0 the centre seam, 1 the right): the crown-brim curve moved up the
+     * seam and drawn in as the dome narrows.
+     */
+    static double[] edge(double[] l, double[] m, double[] r, double ux, double uy, double s, double t) {
+        double k = 1 - 0.45 * s * s;
+        double qx = t * (r[0] - l[0]) / 2 + t * t * ((l[0] + r[0]) / 2 - m[0]);
+        double qy = t * (r[1] - l[1]) / 2 + t * t * ((l[1] + r[1]) / 2 - m[1]);
+        return new double[]{m[0] + s * ux + k * qx, m[1] + s * uy + k * qy};
+    }
+
+    private static double[] pt(JsonNode p, double scale) {
+        if (!p.isArray() || p.size() != 2 || !p.get(0).isNumber() || !p.get(1).isNumber()) return null;
+        return new double[]{p.get(0).asDouble() * scale, p.get(1).asDouble() * scale};
+    }
+
+    private static long clampL(double v, int max) {
+        return Math.round(Math.max(0, Math.min(max, v)));
+    }
+
+    /**
      * The area the print partner really decorates on the photo's product, from its template's print
      * spec: width and height in the spec's unit, and whether it is embroidered.
      */
