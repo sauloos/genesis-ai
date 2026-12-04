@@ -49,4 +49,21 @@ class TemplateSpecValidatorTest {
         assertEquals(0, TemplateSpecValidator.validateCurrencyMap("{\"USD\":4.5,\"GBP\":3}", "baseCost").size());
         assertEquals(2, TemplateSpecValidator.validateCurrencyMap("{\"usd\":-1}", "baseCost").size());
     }
+
+    @Test
+    void aBookListsWhatItAcceptsAndSaneFigures() {
+        assertEquals(0, TemplateSpecValidator.validatePrintSpec("""
+            {"trim":{"w":210,"h":280,"unit":"mm"},"accepts":["brand-book"],
+             "book":{"minPages":24,"maxPages":200,"pageStep":2,"coverWrapMm":17}}""", true).size());
+        var errs = TemplateSpecValidator.validatePrintSpec("""
+            {"trim":{"w":210,"h":280,"unit":"mm"},"accepts":[""],
+             "book":{"minPages":50,"maxPages":20,"pageStep":0,"coverWrapMm":-1}}""", true);
+        assertTrue(errs.stream().anyMatch(e -> e.startsWith("printSpec.accepts[0]")));
+        assertTrue(errs.stream().anyMatch(e -> e.startsWith("printSpec.book.maxPages")));
+        assertTrue(errs.stream().anyMatch(e -> e.startsWith("printSpec.book.pageStep")));
+        assertTrue(errs.stream().anyMatch(e -> e.startsWith("printSpec.book.coverWrapMm")));
+        var noAccepts = TemplateSpecValidator.validatePrintSpec("""
+            {"trim":{"w":210,"h":280,"unit":"mm"},"book":{"minPages":24}}""", true);
+        assertTrue(noAccepts.stream().anyMatch(e -> e.contains("printSpec.accepts")));
+    }
 }

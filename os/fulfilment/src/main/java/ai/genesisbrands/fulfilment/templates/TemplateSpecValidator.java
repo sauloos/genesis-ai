@@ -20,7 +20,9 @@ import java.util.Set;
  *   "bleed":  3,                                       // optional, >= 0, in the trim's unit
  *   "dpi":    300,                                     // optional, 72..1200
  *   "colourMode": "CMYK",                              // optional, CMYK | RGB
- *   "printAreas": [ { "key": "front", "x": 0, "y": 0, "w": 85, "h": 55 } ]  // optional; unique keys
+ *   "printAreas": [ { "key": "front", "x": 0, "y": 0, "w": 85, "h": 55 } ], // optional; unique keys
+ *   "accepts": [ "brand-book" ],                       // optional; asset kinds printed from their own file
+ *   "book": { "minPages": 24, "maxPages": 200, "pageStep": 2 }  // optional; see BookSpec, needs accepts
  * }
  * }</pre>
  * Required for a template that is not digital-only; for a digital-only template it may be empty.
@@ -90,6 +92,41 @@ public final class TemplateSpecValidator {
         JsonNode threads = root.get("threads");
         if (threads != null && !(threads.isInt() && threads.asInt() >= 1 && threads.asInt() <= 12)) {
             errors.add("printSpec.threads: must be a whole number from 1 to 12");
+        }
+        JsonNode accepts = root.get("accepts");
+        if (accepts != null) {
+            if (!accepts.isArray()) {
+                errors.add("printSpec.accepts: must be a list of asset kinds");
+            } else {
+                for (int i = 0; i < accepts.size(); i++) {
+                    if (!accepts.get(i).isTextual() || accepts.get(i).asText().isBlank()) {
+                        errors.add("printSpec.accepts[" + i + "]: must be an asset kind such as brand-book");
+                    }
+                }
+            }
+        }
+        JsonNode book = root.get("book");
+        if (book != null) {
+            if (!book.isObject()) {
+                errors.add("printSpec.book: must be an object");
+            } else {
+                for (String n : List.of("minPages", "maxPages", "pageStep")) {
+                    if (book.has(n) && !(book.get(n).isInt() && book.get(n).asInt() >= 1)) {
+                        errors.add("printSpec.book." + n + ": must be a whole number >= 1");
+                    }
+                }
+                if (book.path("minPages").asInt(1) > book.path("maxPages").asInt(Integer.MAX_VALUE)) {
+                    errors.add("printSpec.book.maxPages: must be at least minPages");
+                }
+                for (String n : List.of("spineBaseMm", "spineMmPerPage", "coverWrapMm", "boardOverhangMm")) {
+                    if (book.has(n) && !(book.get(n).isNumber() && book.get(n).asDouble() >= 0)) {
+                        errors.add("printSpec.book." + n + ": must be a number >= 0");
+                    }
+                }
+                if (accepts == null || !accepts.isArray() || accepts.isEmpty()) {
+                    errors.add("printSpec.book: a book prints a finished file, so list the kinds it takes in printSpec.accepts");
+                }
+            }
         }
         JsonNode areas = root.get("printAreas");
         if (areas != null) {

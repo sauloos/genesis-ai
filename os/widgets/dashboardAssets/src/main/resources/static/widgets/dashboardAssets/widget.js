@@ -563,11 +563,14 @@ function versionsBlock(state, entry) {
 // "Make it mine" with this item as the starting instruction and the shelf makes the product; a
 // logo also lists the products already using it. Otherwise the gallery designs a template from
 // this asset in the studio, as before.
+// A deliverable with a print kind (the brand book) always uses the gallery, filtered to the
+// products that print it as it is; picking one copies its file into the kit, then opens the studio.
 function useItOn(state, entry) {
   const sec = el('section', 'dass-section');
   sec.appendChild(el('h3', 'dass-section-title', 'Use it on…'));
   const host = el('div', 'dass-use-host');
-  const shelf = productShelfOnPage(state);
+  const printable = entry.source === 'deliverable' && !!entry.printKind;
+  const shelf = !printable && productShelfOnPage(state);
   const open = button(shelf ? 'Choose a product' : 'Choose a template', 'dass-btn dass-btn-primary', async () => {
     open.hidden = true;
     host.innerHTML = '';
@@ -579,6 +582,7 @@ function useItOn(state, entry) {
       const off = state.ctx.bus.on('template.picked', p => {
         if (!p || p.assetId !== entry.id) return;
         if (entry.source === 'asset') launchStudio(state, studio, { assetId: entry.id, templateId: p.templateId });
+        else if (printable) printFromDeliverable(state, studio, entry, p.templateId);
         else designFromBrand(state, studio, p.templateId);
       });
       state.drawerCleanups.push(off);
@@ -586,7 +590,7 @@ function useItOn(state, entry) {
     try {
       await state.ctx.mountWidget('dashboardCatalog', gallery, shelf
         ? { title: '', instructions: `Use my ${String(entry.label || 'logo').toLowerCase()}.` }
-        : { assetId: entry.id, launch: 'event', title: '' });
+        : { assetId: entry.id, launch: 'event', title: '', assetKind: printable ? entry.printKind : (entry.kind || '') });
     } catch (err) {
       gallery.innerHTML = '';
       gallery.appendChild(el('p', 'dass-muted', 'The template gallery is not available right now.'));
@@ -601,11 +605,35 @@ function useItOn(state, entry) {
  * What can go on a product. A stored file (source 'asset') can. The logo from the brand
  * deliverables is not a stored file: its id is made up by the library, so it is never sent to
  * the server as a file id; the product is designed from the client's brand instead (the server
- * finds their logo itself). A document such as the brand book cannot be printed on a product.
+ * finds their logo itself). A deliverable the tenant marks with a print kind (the brand book)
+ * goes on the products that print that kind as it is; other documents cannot.
  */
 function canUseOnProducts(entry) {
   if (entry.source === 'asset') return true;
+  if (entry.source === 'deliverable' && entry.printKind) return true;
   return entry.source === 'deliverable' && entry.kind === 'image';
+}
+
+/** Copies a printable deliverable's file into the kit (POST .../print-file), then opens the studio on it. */
+async function printFromDeliverable(state, into, entry, templateId) {
+  into.innerHTML = '';
+  const note = el('p', 'dass-muted', 'Preparing your file…');
+  note.setAttribute('role', 'status');
+  into.appendChild(note);
+  if (state.simulate) { note.textContent = 'Preview: your file would open on that product.'; return; }
+  try {
+    const res = await fetch(`/api/client/library/deliverables/${encodeURIComponent(entry.id)}/print-file`,
+      { method: 'POST', headers: HEADERS });
+    let body = {};
+    try { body = await res.json(); } catch (_) { /* no body */ }
+    if (!res.ok || !body.assetId) throw new Error(body.message || '');
+    await launchStudio(state, into, { assetId: body.assetId, templateId });
+  } catch (err) {
+    into.innerHTML = '';
+    const p = el('p', 'dass-soon', (err && err.message) || 'We could not prepare that file right now. Try again in a moment.');
+    p.setAttribute('role', 'alert');
+    into.appendChild(p);
+  }
 }
 
 /** Designs the picked product in the client's brand, then opens it in the studio. Always says what happened. */

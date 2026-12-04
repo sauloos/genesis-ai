@@ -163,6 +163,7 @@ public class LibraryService {
         Map<String, ClientAsset> allAssets = new LinkedHashMap<>();
         for (ClientAsset a : assets.findByClientRefOrderByCreatedAtDesc(clientRef)) {
             allAssets.put(a.getId(), a);
+            if (PRINT_COPY.equals(a.getProducedBy())) continue;
             if (activeSpace != null && !activeSpace.equals(spaceOf(a.getWorkspaceId(), a.getCreatedAt(), spaces))) continue;
             if (ClientAsset.STAGE_ARCHIVED.equals(a.getStage()) && !showAll) { hidden++; continue; }
             PrintTemplate t = a.getTemplateId() == null ? null : tpl.get(a.getTemplateId());
@@ -343,7 +344,8 @@ public class LibraryService {
             out.add(new LibraryEntry(id, "deliverable", label, a.kind(), STAGE_DESIGN, GROUP_DESIGN, a.previewUrl(),
                 a.inlineSvg(), w.unlocked() ? formats : List.of(), a.derivedFrom(), List.of(), null, null, ready,
                 !w.unlocked(), w.id(), v.key(), versions, v.chosen(),
-                a.thumbnailUrl() != null ? a.thumbnailUrl() : a.previewUrl(), a.updatedAt(), a.meta(), null));
+                a.thumbnailUrl() != null ? a.thumbnailUrl() : a.previewUrl(), a.updatedAt(), a.meta(), null,
+                List.of(), List.of(), List.of(), blankToNull(a.printKind())));
             i++;
         }
         return out;
@@ -455,8 +457,118 @@ public class LibraryService {
 
     private record TimedPrice(Price price, long at) {}
 
+    /**
+     * Marks an asset that is only a print copy of a deliverable ({@link #printFileFor}). The brand
+     * kit never lists it, since the deliverable itself is already there; the product made from it
+     * shows instead.
+     */
+    public static final String PRINT_COPY = "print-copy";
+
+    private DeliverableFiles deliverableFiles;
+    private ClientAssetStore store;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDeliverableFiles(DeliverableFiles deliverableFiles) {
+        this.deliverableFiles = deliverableFiles;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setStore(ClientAssetStore store) {
+        this.store = store;
+    }
+
+    /** Why a deliverable could not be made into a print file, with the status to answer with. */
+    public static class PrintFileException extends RuntimeException {
+        private final int status;
+
+        public PrintFileException(int status, String message) {
+            super(message);
+            this.status = status;
+        }
+
+        public int status() {
+            return status;
+        }
+    }
+
+    /**
+     * The id of a {@link ClientAsset} holding the finished file of one of the client's own printable
+     * deliverables (an entry with a {@code printKind}), so it can go on a product that prints it as
+     * it is. The asset has that print kind and is made once per version of the deliverable: its id
+     * is derived from the entry and its {@code updatedAt}, so asking again reuses it and a newer
+     * version makes a new one. The entry is looked up in the caller's own library, and the bytes
+     * come from the tenant's {@link DeliverableFiles}, which checks ownership again.
+     *
+     * @throws PrintFileException 404 when the entry is not the client's printable deliverable,
+     *                            409 when it is not ready, 503 when the tenant gives no files
+     */
+    public String printFileFor(String clientRef, String entryId) {
+        LibraryEntry e = entryId == null ? null : library(clientRef, true).entries().stream()
+            .filter(x -> entryId.equals(x.id()) && "deliverable".equals(x.source()) && x.printKind() != null)
+            .findFirst().orElse(null);
+        if (e == null) throw new PrintFileException(404, "We could not find that file in your brand kit.");
+        if (!e.ready()) throw new PrintFileException(409, "That file is not ready to print yet.");
+        if (deliverableFiles == null || store == null) throw new PrintFileException(503, "Printing this file is not available.");
+
+        String id = java.util.UUID.nameUUIDFromBytes((clientRef + "|" + entryId + "|" + e.updatedAt())
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        if (assets.findByIdAndClientRef(id, clientRef).isPresent()) return id;
+
+        byte[] pdf = deliverableFiles.pdf(clientRef, e.workItemId(), e.direction(), e.printKind())
+            .filter(b -> b.length > 0)
+            .orElseThrow(() -> new PrintFileException(404, "We could not find the file for that item."));
+        List<ClientAssetStore.StoredFormat> formats = new ArrayList<>();
+        String previewKey = null;
+        try {
+            formats.add(new ClientAssetStore.StoredFormat("pdf", "application/pdf", store.put(clientRef, id, "pdf", pdf)));
+            byte[] png = firstPagePng(pdf);
+            if (png != null) {
+                previewKey = store.put(clientRef, id, "png", png);
+                formats.add(new ClientAssetStore.StoredFormat("png", "image/png", previewKey));
+            }
+        } catch (java.io.IOException ex) {
+            throw new PrintFileException(503, "We could not store the file. Please try again.");
+        }
+
+        ClientAsset a = new ClientAsset();
+        a.setId(id);
+        a.setClientRef(clientRef);
+        a.setKind(e.printKind());
+        a.setLabel(e.label());
+        try {
+            a.setFormatsJson(json.writeValueAsString(formats));
+        } catch (Exception ex) {
+            throw new PrintFileException(503, "We could not store the file. Please try again.");
+        }
+        a.setPreviewKey(previewKey);
+        a.setProducedBy(PRINT_COPY);
+        a.setStage(ClientAsset.STAGE_READY);
+        a.setWorkspaceId(new WorkspaceScope(workspace).activeId(clientRef));
+        assets.save(a);
+        return id;
+    }
+
+    /** Page 1 of a PDF as a PNG preview, or null when it cannot be drawn. */
+    static byte[] firstPagePng(byte[] pdf) {
+        try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.pdmodel.PDDocument.load(pdf)) {
+            if (doc.getNumberOfPages() == 0) return null;
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(doc)
+                .renderImageWithDPI(0, 72, org.apache.pdfbox.rendering.ImageType.RGB);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(img, "png", out);
+            return out.toByteArray();
+        } catch (Exception | LinkageError ex) {
+            log.warn("Could not draw a preview of a print file: {}", ex.getMessage());
+            return null;
+        }
+    }
+
     public Optional<ClientAsset> ownedAsset(String clientRef, String assetId) {
         return assets.findByIdAndClientRef(assetId, clientRef);
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
     }
 
     private static String orDefault(String v, String d) {

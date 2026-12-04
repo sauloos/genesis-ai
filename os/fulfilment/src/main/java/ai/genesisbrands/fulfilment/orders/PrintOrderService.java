@@ -98,6 +98,13 @@ public class PrintOrderService {
     }
 
     private PrintCreditService credit;
+    private PreparedPrintFiles prepared;
+
+    /** Optional: builds per-partner files (a book's cover and inside) from the asset's own file. */
+    @Autowired(required = false)
+    public void setPreparedPrintFiles(PreparedPrintFiles prepared) {
+        this.prepared = prepared;
+    }
 
     /** Optional: print credit pays for an order before the card does. */
     @Autowired(required = false)
@@ -397,8 +404,23 @@ public class PrintOrderService {
                 .orElse(null);
             if (variant == null) continue;
             String sku = variant.sku();
+            Map<String, String> lineFiles = files;
+            Integer pageCount = null;
+            if (prepared != null) {
+                // A book's cover is sized for its page count by this partner, so files are built per partner.
+                Optional<PreparedPrintFiles.Files> built;
+                try {
+                    built = prepared.prepare(resource, template, p, sku);
+                } catch (IllegalArgumentException e) {
+                    throw new OrderException(422, e.getMessage());
+                }
+                if (built.isPresent()) {
+                    lineFiles = built.get().links();
+                    pageCount = built.get().pageCount();
+                }
+            }
             PartnerOrder po = new PartnerOrder(o.getId(), o.getIdempotencyKey() + ":" + line.getId(),
-                List.of(new PartnerOrderLine(line.getId(), sku, line.getQuantity(), variant.options(), files)),
+                List.of(new PartnerOrderLine(line.getId(), sku, line.getQuantity(), variant.options(), lineFiles, pageCount)),
                 shipTo, o.getCurrency(), null);
             try {
                 PartnerStatus st = p.submit(po);

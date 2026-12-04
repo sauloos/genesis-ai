@@ -168,6 +168,9 @@ public class StarterKitServiceImpl implements StarterKitService {
      * designable or the design fails: a kit product is never lost to a failed design.
      */
     private String kitArtwork(String clientRef, PrintTemplate template) {
+        // A template that prints a client file as it is (a book) is never designed: the client
+        // attaches that file from the brand kit ("Use it on…").
+        if (ai.genesisbrands.fulfilment.templates.AcceptedKinds.printsAsIs(template)) return null;
         KitAssetGenerator g = generator.getIfAvailable();
         if (g == null) return null;
         try {

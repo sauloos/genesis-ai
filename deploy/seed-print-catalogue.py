@@ -173,7 +173,12 @@ TEMPLATES = [
     t('Mailer box', 'packaging', 'MAILER_BOX', 'packaging', spec(300, 220, bleed=3), 2.20,
       opts(['Small', 'Medium'], ['E-flute kraft'], tiers=[25, 50, 100]), tags=['retail']),
     # book
-    t('Hardcover brand book', 'book', 'BRAND_BOOK_PRINTED', 'packaging', spec(210, 297, bleed=3), 28.0,
+    # Prints the client's own brand book PDF (accepts), as a cover file + inside pages (book); the
+    # book figures are placeholders to VERIFY with the partner, see deploy/seed-hardcover-book-spec.py.
+    t('Hardcover brand book', 'book', 'BRAND_BOOK_PRINTED', 'packaging',
+      {**spec(210, 297, bleed=3), 'accepts': ['brand-book'],
+       'book': {'minPages': 24, 'maxPages': 200, 'pageStep': 2, 'coverArea': 'cover', 'insideArea': 'inside',
+                'spineBaseMm': 6, 'spineMmPerPage': 0.06, 'coverWrapMm': 17, 'boardOverhangMm': 3}}, 28.0,
       opts(['A4 portrait'], ['150gsm silk, cloth hardcover'], tiers=[1, 5, 10])),
     # brand art
     t('Framed brand print', 'brand-art', 'ART_PRINT', 'brand-pattern', spec(297, 420, bleed=3), 18.0,

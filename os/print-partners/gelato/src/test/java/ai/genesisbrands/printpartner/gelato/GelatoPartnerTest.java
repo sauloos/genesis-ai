@@ -241,4 +241,42 @@ class GelatoPartnerTest {
         assertEquals(List.of("cards", "hoodies", "tote-bags"),
             GelatoCatalogue.likelyFirst(all, "zzz").stream().map(c -> c.id()).toList());
     }
+
+    @Test
+    void aBookSendsItsCoverAndInsideFilesAndItsPageCount() throws Exception {
+        java.util.LinkedHashMap<String, String> files = new java.util.LinkedHashMap<>();
+        files.put("cover", "https://f/cover.pdf");
+        files.put("inside", "https://f/inside.pdf");
+        PartnerOrder book = new PartnerOrder("order-2", "idem-2",
+            List.of(new PartnerOrderLine("line-1", "photobooks-hardcover_pf_210x280-mm", 1, Map.of(), files, 28)),
+            ORDER.shipTo(), "GBP", null);
+        Script s = new Script().reply(200, "{\"orders\":[]}").reply(201, "{\"id\":\"g-3\",\"fulfillmentStatus\":\"created\"}");
+        new GelatoPartner(props(), s.http()).submit(book);
+        JsonNode item = new ObjectMapper().readTree(s.sent.get(1).body()).path("items").path(0);
+        assertEquals(28, item.path("pageCount").asInt());
+        assertEquals("cover", item.path("files").path(0).path("type").asText());
+        assertEquals("inside", item.path("files").path(1).path("type").asText());
+        // A single-page product sends no page count.
+        Script t = new Script().reply(200, "{\"orders\":[]}").reply(201, "{\"id\":\"g-4\",\"fulfillmentStatus\":\"created\"}");
+        new GelatoPartner(props(), t.http()).submit(ORDER);
+        assertTrue(new ObjectMapper().readTree(t.sent.get(1).body()).path("items").path(0).path("pageCount").isMissingNode());
+    }
+
+    @Test
+    void coverDimensionsAreReadFromTheProductApi() {
+        String reply = "{\"productUid\":\"photobooks-hardcover_x\",\"pagesCount\":28,\"measureUnit\":\"mm\","
+            + "\"wraparoundInsideSize\":{\"width\":468,\"height\":325,\"left\":0,\"top\":0,\"thickness\":17},"
+            + "\"wraparoundEdgeSize\":{\"width\":434,\"height\":291,\"left\":17,\"top\":17,\"thickness\":3},"
+            + "\"spineSize\":{\"width\":12,\"height\":291,\"left\":228,\"top\":17}}";
+        Script s = new Script().reply(200, reply);
+        var dims = new GelatoPartner(props(), s.http()).coverDimensions("photobooks-hardcover_x", 28).orElseThrow();
+        assertEquals("https://product.gelatoapis.com/v3/products/photobooks-hardcover_x/cover-dimensions?pageCount=28", s.sent.get(0).url());
+        assertEquals(468, dims.widthMm(), 0.001);
+        assertEquals(325, dims.heightMm(), 0.001);
+        assertEquals(12, dims.spineMm(), 0.001);
+        assertEquals(17, dims.wrapMm(), 0.001);
+        // No spine in the reply: the template's own figures are used instead.
+        Script t = new Script().reply(200, "{\"measureUnit\":\"mm\",\"wraparoundInsideSize\":{\"width\":468,\"height\":325}}");
+        assertTrue(new GelatoPartner(props(), t.http()).coverDimensions("x", 28).isEmpty());
+    }
 }

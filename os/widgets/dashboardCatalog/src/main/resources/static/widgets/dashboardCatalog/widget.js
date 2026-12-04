@@ -10,6 +10,8 @@
 // one, "Open yours". Both ask the page first over the bus ('product.create' {templateId, name},
 // 'product.open' {id}; the myProducts widget answers and sets handled), else go to
 // config.myProductsUrl with ?make=<templateId> or ?open=<productId>.
+// config.assetKind (the kind of the file being used) lists only the templates that kind may go on;
+// a template whose card lists `accepts` (a book printed from a finished file) shows only then.
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 
 const BOX_ICON = '<svg class="dcat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/></svg>';
@@ -59,7 +61,16 @@ function sampleTemplates() {
     t('mug', 'Mug wrap', 'merch', '220 × 90 mm', 12, []),
     t('rollup', 'Roll-up banner', 'signage', '850 × 2000 mm', 78, ['retail']),
     t('avatar', 'Social avatar', 'digital', '1080 × 1080 px', null, [], true),
+    { ...t('hardcover-book', 'Hardcover brand book', 'books', '210 × 280 mm', 64, []), accepts: ['brand-book'] },
   ];
+}
+
+/** The server's accepted-kinds rule, for the preview's sample list. */
+function forKind(templates, kind) {
+  const listed = t => Array.isArray(t.accepts) && t.accepts.length > 0;
+  if (!kind) return templates.filter(t => !listed(t));
+  if (templates.some(t => listed(t) && t.accepts.includes(kind))) return templates.filter(t => listed(t) && t.accepts.includes(kind));
+  return templates.filter(t => !listed(t));
 }
 
 async function launch(ctx, into, config) {
@@ -89,6 +100,7 @@ export async function mount(container, widget, ctx) {
   ctx = ctx || {};
   const cfg = (widget && widget.config) || {};
   const assetId = (typeof cfg.assetId === 'string' && cfg.assetId) || ctx.assetId || '';
+  const assetKind = typeof cfg.assetKind === 'string' ? cfg.assetKind.trim() : '';
   const simulate = !!ctx.simulate;
   const heading = typeof cfg.title === 'string' ? cfg.title : 'Print & merch';
   const state = { sector: typeof cfg.sector === 'string' ? cfg.sector : '', templates: [], owned: new Map(), shelf: false, category: '', suggestions: [] };
@@ -317,9 +329,10 @@ export async function mount(container, widget, ctx) {
 
   try {
     if (simulate) {
-      state.templates = sampleTemplates();
+      state.templates = forKind(sampleTemplates(), assetKind);
     } else {
-      const res = await fetch('/api/client/templates', { headers: HEADERS });
+      const url = '/api/client/templates' + (assetKind ? `?assetKind=${encodeURIComponent(assetKind)}` : '');
+      const res = await fetch(url, { headers: HEADERS });
       if (!res.ok) throw new Error(String(res.status));
       state.templates = (await res.json()).map(t => ({ ...t, sectorTags: t.sectorTags || [] }));
     }

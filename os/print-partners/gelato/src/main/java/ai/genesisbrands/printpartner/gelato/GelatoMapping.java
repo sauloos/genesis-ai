@@ -68,6 +68,9 @@ final class GelatoMapping {
             i.put("itemReferenceId", l.lineId());
             i.put("productUid", l.sku());
             i.put("quantity", l.quantity());
+            // Multi-page products (books) need their page count. Gelato's support pages say so;
+            // the public OpenAPI mirror lists no such item field. // VERIFY against API docs
+            if (l.pageCount() != null) i.put("pageCount", l.pageCount());
             ArrayNode files = i.putArray("files");
             l.printFiles().forEach((area, url) -> {
                 ObjectNode f = files.addObject();
@@ -78,7 +81,34 @@ final class GelatoMapping {
         return arr;
     }
 
-    /** Print area key to Gelato's file type: the main side is {@code default}. // VERIFY against API docs */
+    /**
+     * {@code GET /v3/products/{productUid}/cover-dimensions?pageCount=N}: the wraparound cover's
+     * whole size ({@code wraparoundInsideSize}), its wrap ({@code wraparoundEdgeSize.left}) and its
+     * spine ({@code spineSize.width}), in mm. Null when the reply lacks the size or the spine, so
+     * the template's own figures are used. Field meanings are read from Gelato's published example,
+     * not checked against a live reply. // VERIFY against API docs
+     */
+    static ai.genesisbrands.platform.print.CoverDimensions coverDimensions(JsonNode n) {
+        if (n == null) return null;
+        String unit = n.path("measureUnit").asText("mm");
+        if (!"mm".equalsIgnoreCase(unit)) return null;
+        JsonNode whole = n.path("wraparoundInsideSize");
+        JsonNode spine = n.path("spineSize");
+        if (!whole.path("width").isNumber() || !whole.path("height").isNumber() || !spine.path("width").isNumber()) return null;
+        double wrap = n.path("wraparoundEdgeSize").path("left").asDouble(0);
+        try {
+            return new ai.genesisbrands.platform.print.CoverDimensions(whole.path("width").asDouble(),
+                whole.path("height").asDouble(), spine.path("width").asDouble(), wrap);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Print area key to Gelato's file type: the main side is {@code default}; a book's
+     * {@code cover} and {@code inside} pass through (Gelato's documented book file types).
+     * // VERIFY against API docs
+     */
     static String fileType(String area) {
         return area == null || area.equals("front") || area.equals("default") ? "default" : area;
     }

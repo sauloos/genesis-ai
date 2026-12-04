@@ -337,8 +337,10 @@ public class EngagementWorkspaceProvider implements ClientWorkspaceProvider, Cli
         String downloadUrl = isCurrent ? "/api/engagements/" + engagementId + "/pdf/" + dir.direction() : null;
         String previewUrl = isCurrent ? "/api/engagements/" + engagementId + "/preview/" + dir.direction() : null;
         // The preview route serves the brand book's cover (its first page), so it is the thumbnail too.
+        // Its print kind lets the brand kit put it on a product that prints it as a book.
         return new ClientWorkItem.Asset("document", label, true, previewUrl, downloadUrl, null, null, List.of(), null,
-            previewUrl, updatedAt, Map.of("format", "PDF"));
+            previewUrl, updatedAt, Map.of("format", "PDF"),
+            isCurrent ? ai.genesisbrands.agent.brandbook.BrandBookPrintReadyPreparer.KIND : null);
     }
 
     private ClientWorkItem.Asset buildLogoAsset(String engagementId, DirectionOutput dir, boolean isCurrent,

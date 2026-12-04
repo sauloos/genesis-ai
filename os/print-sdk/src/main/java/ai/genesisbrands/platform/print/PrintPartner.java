@@ -105,6 +105,18 @@ public interface PrintPartner {
     }
 
     /**
+     * The wraparound cover size of a book product for an inside page count, read from the
+     * partner's catalogue, or empty when the partner does not publish it (the template's own book
+     * figures are used then). Read-only at the partner.
+     *
+     * @param sku       the book's SKU at this partner
+     * @param pageCount the inside page count
+     */
+    default Optional<CoverDimensions> coverDimensions(String sku, int pageCount) {
+        return Optional.empty();
+    }
+
+    /**
      * Parses (and verifies the signature of) a webhook the partner sent about one of its orders.
      * The runtime receives the HTTP call at its own endpoint and hands over headers and raw body.
      *
