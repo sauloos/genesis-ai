@@ -51,6 +51,14 @@ export async function mount(container, widget, ctx) {
   const listen = cfg.listenForPick === true || cfg.listenForPick === 'true';
   const orderOnly = cfg.orderOnly === true || cfg.orderOnly === 'true';
   const editDesign = orderOnly && (cfg.editDesign === true || cfg.editDesign === 'true');
+  // orderOnly: the product's photos, set by the host (a JSON list of URLs is accepted too).
+  const photoList = (() => {
+    let v = cfg.photos;
+    if (typeof v === 'string') { try { v = JSON.parse(v); } catch (_) { v = []; } }
+    return orderOnly && Array.isArray(v) ? v.filter(u => typeof u === 'string' && u.startsWith('/')) : [];
+  })();
+  const photoCache = new Map();
+  let photoPick = 0;
 
   container.classList.add('rs-panel');
   if (stepper && !orderOnly) container.classList.add('rs-stepper');
@@ -116,9 +124,10 @@ export async function mount(container, widget, ctx) {
   }
 
   // ── layout ─────────────────────────────────────────────────────────────────
-  let optsHost, proofHost, priceHost, approveHost, shipHost, orderHost;
+  let optsHost, proofHost, priceHost, approveHost, shipHost, orderHost, photoHost = null;
   function build() {
     body.innerHTML = '';
+    photoHost = null;
     foot = null; panes = []; stepBtns = [];
     const hosts = {
       opts: optsHost = el('div', 'rs-step'), proof: proofHost = el('div', 'rs-step'), price: priceHost = el('div', 'rs-step'),
@@ -139,7 +148,12 @@ export async function mount(container, widget, ctx) {
         edit.addEventListener('click', () => ctx.bus.emit('resource.editDesign', { resourceId: st.res.id }));
         head.appendChild(edit);
       }
-      body.append(head, section('', hosts.opts), section('Price', hosts.price));
+      body.appendChild(head);
+      if (photoList.length) {
+        photoHost = el('div', 'rs-gallery');
+        body.appendChild(photoHost);
+      }
+      body.append(section('', hosts.opts), section('Price', hosts.price));
       // An older product that was never approved shows its proof to approve here.
       if (!approvedNow()) body.appendChild(section('Check the proof', hosts.proof));
       body.append(section('', hosts.approve), section('Where should it go?', hosts.ship), section('', hosts.order));
@@ -188,6 +202,7 @@ export async function mount(container, widget, ctx) {
         .forEach(([h, host]) => body.appendChild(section(h, host)));
     }
     renderOptions();
+    renderPhotos();
     renderProof(null);
     renderPrice();
     renderApprove();
@@ -355,7 +370,7 @@ export async function mount(container, widget, ctx) {
       const items = (choices.colours || []).filter(c => offered.includes(c.key));
       if (items.length > 1) {
         form.appendChild(chipGroup('Colour', items, st.res.options.colour || items[0].key,
-          v => scheduleApply({ ...opts(), colour: v }, err)));
+          v => { scheduleApply({ ...opts(), colour: v }, err); renderPhotos(); }));
         form.appendChild(el('p', 'rs-note', 'The design is approved on every one of these colours.'));
       }
     }
@@ -370,6 +385,66 @@ export async function mount(container, widget, ctx) {
     }
   }
   const orderSize = choices => (choices.sizes || []).length > 1;
+
+  // ── product photos (orderOnly) ─────────────────────────────────────────────
+  // config.photos: the host's photo URLs. A photo URL that carries `colour=` is shown in the colour
+  // the buyer has picked; the others (the flat print design) stay as they are.
+  function photoUrl(u) {
+    const colour = st.res && st.res.options && st.res.options.colour;
+    if (!colour || !/[?&]colour=/.test(u)) return u;
+    return u.replace(/([?&])colour=[^&]*/, (m, a) => a + 'colour=' + encodeURIComponent(colour));
+  }
+  function loadPhoto(u) {
+    if (!photoCache.has(u)) {
+      const p = fetch(u, { headers: { 'X-Api-Key': HEADERS['X-Api-Key'] } })
+        .then(r => (r.ok ? r.blob() : null)).then(b => (b ? URL.createObjectURL(b) : null)).catch(() => null)
+        .then(x => { if (!x && photoCache.get(u) === p) photoCache.delete(u); return x; });
+      photoCache.set(u, p);
+    }
+    return photoCache.get(u);
+  }
+  function paintPhoto(box, u, alt) {
+    box.innerHTML = '';
+    if (simulate) { box.appendChild(el('div', 'rs-proof-sample', 'Sample photo')); return; }
+    loadPhoto(u).then(src => {
+      if (!src || !box.isConnected) return;
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = alt;
+      box.innerHTML = '';
+      box.appendChild(img);
+    });
+  }
+  function renderPhotos() {
+    if (!photoHost) return;
+    photoHost.innerHTML = '';
+    const urls = photoList.map(photoUrl);
+    if (photoPick >= urls.length) photoPick = 0;
+    const name = (st.res && st.res.templateName) || 'product';
+    const stage = el('div', 'rs-stage');
+    photoHost.appendChild(stage);
+    paintPhoto(stage, urls[photoPick], 'Your ' + name);
+    if (urls.length < 2) return;
+    const strip = el('div', 'rs-strip');
+    strip.setAttribute('role', 'group');
+    strip.setAttribute('aria-label', 'Photos');
+    urls.forEach((u, i) => {
+      const b = el('button', 'rs-strip-btn');
+      b.type = 'button';
+      b.setAttribute('aria-label', `Photo ${i + 1} of ${urls.length}`);
+      b.setAttribute('aria-pressed', String(i === photoPick));
+      const t = el('span', 'rs-thumb');
+      paintPhoto(t, u, '');
+      b.appendChild(t);
+      b.addEventListener('click', () => {
+        photoPick = i;
+        paintPhoto(stage, u, 'Your ' + name);
+        strip.querySelectorAll('.rs-strip-btn').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      });
+      strip.appendChild(b);
+    });
+    photoHost.appendChild(strip);
+  }
 
   // ── 2. proof ───────────────────────────────────────────────────────────────
   function renderProof(state, message) {

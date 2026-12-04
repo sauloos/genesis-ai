@@ -55,6 +55,9 @@ public class ResourceStudioWidget implements WidgetDescriptor {
                 OptionType.BOOLEAN, List.of(), "false"),
             new WidgetConfigOption("editDesign",
                 "With orderOnly: show an 'Edit design' link that emits bus resource.editDesign {resourceId}",
-                OptionType.BOOLEAN, List.of(), "false"));
+                OptionType.BOOLEAN, List.of(), "false"),
+            new WidgetConfigOption("photos",
+                "With orderOnly: the product's photo URLs (a list); a photo URL with colour= follows the colour the buyer picks",
+                OptionType.STRING, List.of(), ""));
     }
 }

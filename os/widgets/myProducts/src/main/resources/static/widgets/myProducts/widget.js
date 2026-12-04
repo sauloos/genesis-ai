@@ -516,7 +516,12 @@ export async function mount(container, widget, ctx) {
         flow.redraw();
       });
     }
-    ctx.mountWidget('resourceStudio', host, { resourceId: flow.product.id, title: '', ordersUrl, orderOnly: true, editDesign: true });
+    ctx.mountWidget('resourceStudio', host, { resourceId: flow.product.id, title: '', ordersUrl, orderOnly: true, editDesign: true,
+      photos: orderPhotos(flow.product) });
+  }
+  // The product's photos for the order step, the flat print design last (as on Review).
+  function orderPhotos(p) {
+    return [...(p.photos || []), p.previewUrl].filter(Boolean);
   }
   function dropEditListener(flow) {
     if (typeof flow.offEdit === 'function') flow.offEdit();
