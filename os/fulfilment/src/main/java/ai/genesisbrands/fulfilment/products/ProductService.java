@@ -335,7 +335,12 @@ public class ProductService {
         String templateName = t == null ? null : t.getName();
         String name = art != null && art.getLabel() != null && !art.getLabel().isBlank() ? art.getLabel()
             : templateName != null ? templateName : "Product";
-        String preview = art == null || art.getPreviewKey() == null ? null : LIBRARY + "/assets/" + art.getId() + "/preview";
+        String preview = art != null && art.getPreviewKey() != null ? LIBRARY + "/assets/" + art.getId() + "/preview"
+            // laid out from the Brand kit (no artwork of its own): its rendered layout
+            : art == null && t != null && !t.isDigitalOnly() && r.getId() != null
+                ? "/api/client/products/" + r.getId() + "/preview?v="
+                    + (r.getUpdatedAt() == null ? 0 : r.getUpdatedAt().toEpochMilli())
+                : null;
         String status = ProductStatus.of(r, options);
         return new Product(r.getId(), name, r.getTemplateId(), templateName, t == null ? null : t.getCategory(),
             status, r.getStatus(), r.getAssetId(), sides(art), files(art), preview, photoUrls, options, ProductStatus.freeQty(options),

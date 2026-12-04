@@ -405,6 +405,23 @@ public class ResourceService {
     public ProofFile proof(String clientRef, String id, Format format) {
         if (format != Format.PNG && format != Format.PDF) throw OrderException.invalid("Proof formats are PNG and PDF.");
         ClientResource r = get(clientRef, id);
+        ProofFile file = rendered(clientRef, r, format);
+        if (ClientResource.DRAFT.equals(r.getStatus())) {
+            r.setStatus(ClientResource.PROOF_READY);
+            resources.save(r);
+        }
+        return file;
+    }
+
+    /**
+     * The picture of a product with no artwork of its own (laid out from the Brand kit): the same
+     * stored proof image, but looking at it does not make the draft ready.
+     */
+    public ProofFile preview(String clientRef, String id) {
+        return rendered(clientRef, get(clientRef, id), Format.PNG);
+    }
+
+    private ProofFile rendered(String clientRef, ClientResource r, Format format) {
         String formatKey = format == Format.PNG ? PROOF_PNG : PROOF_PDF;
         String mime = format == Format.PNG ? "image/png" : "application/pdf";
         byte[] bytes = null;
@@ -428,10 +445,6 @@ public class ResourceService {
                 log.warn("Proof render failed for resource {}: {}", r.getId(), e.getMessage());
                 throw new OrderException(502, "The proof could not be made. Please try again.");
             }
-        }
-        if (ClientResource.DRAFT.equals(r.getStatus())) {
-            r.setStatus(ClientResource.PROOF_READY);
-            resources.save(r);
         }
         return new ProofFile(mime, bytes);
     }

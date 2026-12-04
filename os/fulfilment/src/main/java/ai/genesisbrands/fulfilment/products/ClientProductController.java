@@ -36,9 +36,11 @@ public class ClientProductController {
     private final ProductDrafts drafts;
     private final KitItemRemoval removal;
     private final ClientAuthHelper clientAuth;
+    private final ai.genesisbrands.fulfilment.resources.ResourceService resources;
 
     public ClientProductController(ProductService products, ProductIdeas ideas, ProductDrafts drafts, KitItemRemoval removal,
-                                   ClientAuthHelper clientAuth) {
+                                   ClientAuthHelper clientAuth, ai.genesisbrands.fulfilment.resources.ResourceService resources) {
+        this.resources = resources;
         this.products = products;
         this.ideas = ideas;
         this.drafts = drafts;
@@ -116,6 +118,17 @@ public class ClientProductController {
     public ResponseEntity<Void> discard(@PathVariable String id, HttpServletRequest req) {
         drafts.discard(clientId(req), id);
         return ResponseEntity.noContent().build();
+    }
+
+    /** The picture of a product laid out from the Brand kit (no artwork of its own); does not change its status. */
+    @GetMapping("/{id}/preview")
+    public ResponseEntity<byte[]> preview(@PathVariable String id, HttpServletRequest req) {
+        var file = resources.preview(clientId(req), id);
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(file.mime()))
+            .header(HttpHeaders.CACHE_CONTROL, "private, max-age=3600")
+            .header("X-Content-Type-Options", "nosniff")
+            .body(file.bytes());
     }
 
     @GetMapping("/{id}")

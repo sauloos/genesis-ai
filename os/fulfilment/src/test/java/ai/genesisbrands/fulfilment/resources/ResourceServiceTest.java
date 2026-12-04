@@ -156,6 +156,12 @@ class ResourceServiceTest {
     }
 
     @Test
+    void lookingAtThePreviewKeepsTheDraft() {
+        assertNotNull(service.preview(ME, "r1").bytes());
+        assertEquals(ClientResource.DRAFT, resource.getStatus());
+    }
+
+    @Test
     void changingTheMaterialWithdrawsTheApproval() {
         service.proof(ME, "r1", LayoutRenderer.Format.PNG);
         service.approveProof(ME, "r1");
