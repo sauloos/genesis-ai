@@ -509,6 +509,8 @@ export async function mount(container, widget, ctx) {
     err.status = res.status;
     throw err;
   }
+  // A long wait under the host's busy veil, named for what it makes (absent in a host without ctx.busy).
+  const waitFor = (label, work) => (ctx.busy ? ctx.busy(work, label) : work());
   const failText = (e, what) => (e && (e.status === 429 || e.status === 409 || e.status === 400) && e.message)
     ? e.message
     : e && e.status === 429 ? 'You have used this month\'s designs. More become available next month.'
@@ -982,11 +984,11 @@ export async function mount(container, widget, ctx) {
       make.disabled = true;
       msg.textContent = `Designing your ${s.name.toLowerCase()}. This can take a minute…`;
       try {
-        flow.product = await send('POST', '/api/client/products/drafts',
+        flow.product = await waitFor(`Making your ${s.name.toLowerCase()}`, () => send('POST', '/api/client/products/drafts',
           { templateId: s.templateId, colour: flow.colour, stock: flow.stock, decoration: flow.decoration,
             instructions: area ? area.value : null,
             colours: flow.colours && flow.colours.length > 1 ? flow.colours : null,
-            logoVersion: flow.logo ? flow.logo.version : null, colourway: flow.logo ? flow.logo.colourway : null });
+            logoVersion: flow.logo ? flow.logo.version : null, colourway: flow.logo ? flow.logo.colourway : null }));
         if (s.designsRemaining != null) s.designsRemaining = Math.max(0, s.designsRemaining - 1);
         flow.step = 3;
         changed(flow.product);
@@ -1084,8 +1086,10 @@ export async function mount(container, widget, ctx) {
       toneBox.querySelectorAll('button').forEach(b => { b.disabled = true; });
       msg.textContent = 'Updating the photos…';
       try {
-        await send('PATCH', `/api/client/resources/${encodeURIComponent(p.id)}`, { ...o, logoTone: next });
-        flow.product = await send('GET', `/api/client/products/${encodeURIComponent(p.id)}`);
+        flow.product = await waitFor('Changing the logo colour', async () => {
+          await send('PATCH', `/api/client/resources/${encodeURIComponent(p.id)}`, { ...o, logoTone: next });
+          return send('GET', `/api/client/products/${encodeURIComponent(p.id)}`);
+        });
         flow.tones = null;
         changed(flow.product);
         live.textContent = 'Logo colour changed.';
@@ -1206,7 +1210,7 @@ export async function mount(container, widget, ctx) {
         lock(true);
         msg.textContent = 'Making the change. This can take a minute…';
         try {
-          flow.product = await send('POST', `/api/client/products/${encodeURIComponent(p.id)}/changes`, { feedback: area.value });
+          flow.product = await waitFor('Making the change', () => send('POST', `/api/client/products/${encodeURIComponent(p.id)}/changes`, { feedback: area.value }));
           if (paidNext() && s.designsRemaining != null) s.designsRemaining = Math.max(0, s.designsRemaining - 1);
           changed(flow.product);
           flow.redraw();

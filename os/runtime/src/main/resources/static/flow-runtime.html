@@ -605,6 +605,7 @@ function renderWidget(w) {
       const services = pageServicesFor(loader);
       ctx.bus = services.bus;
       ctx.panel = services.panel;
+      ctx.busy = services.busy;
       return loader.mountWidget(w.widgetType, div, w, ctx);
     })
     .catch(e => console.warn(`Widget "${w.widgetType}" failed to load`, e))

@@ -96,6 +96,8 @@ function buildSteps(questions) {
 
 export async function mount(container, widget, ctx) {
   ctx.requireCompletion?.();
+  // Answers save in the background as people click; the host's busy veil must never block them.
+  container.dataset.busy = 'off';
 
   // Scopes element ids to this mount; never document-wide.
   const uid = 'q' + Math.random().toString(36).slice(2, 8);

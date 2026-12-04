@@ -82,7 +82,7 @@ export async function mountChatView(container, { agentId, basePath, emptyText, p
 
   container.innerHTML = `
     <div class="gha-messages"></div>
-    <form class="gha-composer">
+    <form class="gha-composer" data-busy="off">
       <input class="gha-input" type="text" placeholder="${esc(placeholder)}" autocomplete="off" />
       <button class="gha-send" type="submit">Send</button>
     </form>

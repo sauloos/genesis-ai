@@ -145,8 +145,9 @@ any subset:
 | `panel` | `{ open({title, mount(body) → cleanup?, onClose?}) → {close, body}, close(), isOpen() }`: the host drawer (side sheet, full screen under 640px; focus trap, Esc, back gesture) |
 | `mountWidget(type, container, config)` | mount another widget (e.g. into the panel) without importing it; the child's `onOutcome`/`advance` emit `widget.outcome` `{type, key}` on the bus |
 | `bus` | `{ emit(topic, payload), on(topic, fn) → unsubscribe }`, page-scoped events between widgets; topics are plain strings |
+| `busy(work, label, {done?, fail?})` | names a long wait ("Making your mug"): button spinner, then after 0.3 s a veil over the page (or the drawer) that blocks input, a toast when done. Writes a button click starts are tracked automatically; a click inside `[data-busy="off"]` (autosave, chat composers) never is |
 
-Every host supplies `panel` and `bus` from `loader.js`'s `createPageServices()` (one set per
+Every host supplies `panel`, `bus` and `busy` from `loader.js`'s `createPageServices()` (one set per
 page, disposed on page change), and `mountWidget` always adds `ctx.mountWidget`. Drawer styles
 live in `/widgets/host.css` (os/runtime, tokens only).
 

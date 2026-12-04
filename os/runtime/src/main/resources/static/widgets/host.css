@@ -104,3 +104,54 @@
 @media (prefers-reduced-motion: reduce) {
   .w-state-bar { animation: none; background: color-mix(in srgb, var(--theme-text-muted) 18%, transparent); }
 }
+
+/* ctx.busy (loader.js busyService): the clicked button's spinner, the veil over the page or the
+   drawer after 0.3 s, and the toast when the wait ends. Tokens only. */
+.gw-busy-btn { cursor: progress; }
+.gw-busy-spin {
+  display: inline-block; flex: none; vertical-align: -2px;
+  width: 1em; height: 1em; margin-right: 0.45em; box-sizing: border-box;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: gw-busy-turn 0.8s linear infinite;
+}
+.gw-busy-veil {
+  position: fixed; inset: 0; z-index: 9990;
+  display: grid; place-items: center; padding: 16px;
+  background: color-mix(in srgb, var(--theme-body-bg) 62%, transparent);
+  backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+  cursor: progress; opacity: 0; transition: opacity 0.18s ease-out;
+}
+.gw-busy-veil-inset { position: absolute; z-index: 5; }
+.gw-busy-on { opacity: 1; }
+.gw-busy-box {
+  display: grid; justify-items: center; gap: 10px;
+  max-width: 300px; padding: 18px 22px; text-align: center;
+  border: 1px solid var(--theme-card-border); border-radius: 12px;
+  background: linear-gradient(var(--theme-card-bg), var(--theme-card-bg)), var(--theme-body-bg);
+  color: var(--theme-text-primary);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--theme-text-primary) 12%, transparent);
+}
+.gw-busy-box b { font-size: 15px; font-weight: 600; }
+.gw-busy-box small { font-size: 13px; color: var(--theme-text-muted); }
+.gw-busy-spin-big { width: 34px; height: 34px; margin: 0; border-width: 3px; color: var(--theme-primary, var(--theme-text-primary)); }
+
+.gw-toasts {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 10010;
+  display: grid; gap: 8px; justify-items: center;
+  width: max-content; max-width: calc(100vw - 32px); pointer-events: none;
+}
+.gw-toast {
+  padding: 10px 16px; border-radius: 8px; font-size: 14px; line-height: 1.4;
+  background: var(--theme-text-primary); color: var(--theme-body-bg);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--theme-text-primary) 20%, transparent);
+  animation: gw-panel-rise 0.18s ease-out;
+}
+.gw-toast-bad { background: var(--theme-danger); color: var(--theme-body-bg); }
+
+@keyframes gw-busy-turn { to { transform: rotate(1turn); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .gw-busy-spin { animation-duration: 2.4s; }
+  .gw-busy-veil { transition: none; }
+  .gw-toast { animation: none; }
+}

@@ -266,7 +266,7 @@ export async function mountConsultantChat(container, options = {}, ctx = {}) {
     <div class="cc-panel cc-panel-conversation">
       <div class="cc-messages" role="log" aria-live="polite" aria-relevant="additions text" aria-label="${esc(text.logLabel)}"></div>
       <div class="cc-about" hidden></div>
-      <form class="cc-composer">
+      <form class="cc-composer" data-busy="off">
         <label class="cc-label" for="${inputId}">${esc(text.label)}</label>
         <textarea class="cc-input" id="${inputId}" rows="1" placeholder="${esc(text.placeholder)}" autocomplete="off"></textarea>
         <button class="cc-send" type="submit">Send</button>
