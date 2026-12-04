@@ -30,7 +30,7 @@ for base in ('os', 'brands'):
                     descriptors.append(text)
 
 plan = seed.build_plan()
-assert [p['slug'] for p in plan] == ['home', 'deliverables', 'shop', 'inbox', 'team', 'settings']
+assert [p['slug'] for p in plan] == ['home', 'deliverables', 'shop', 'orders', 'inbox', 'team', 'settings']
 for p in plan:
     assert not [w for w in p['widgets'] if w['slotKey'] in seed.SHELL_SLOTS], 'header/nav belong to the flow shell'
     for w in p['widgets'] + seed.shell_plan():

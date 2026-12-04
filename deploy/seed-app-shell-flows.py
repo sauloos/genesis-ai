@@ -1,6 +1,6 @@
-"""Seeds the six APP_SHELL client pages: /live/home (what needs me now, then your brand and your
+"""Seeds the seven APP_SHELL client pages: /live/home (what needs me now, then your brand and your
 products), /live/deliverables (the old Brand kit page, now a redirect to Home so old links work),
-/live/shop, /live/inbox, /live/team, /live/settings, and makes /live/dashboard forward to /live/home.
+/live/shop, /live/orders, /live/inbox, /live/team, /live/settings, and makes /live/dashboard forward to /live/home.
 
 Merged Home (2026-12-03): Home carries the brand kit (dashboardAssets on its designs filter) and the
 full product shelf (myProducts, no limit), brandSnapshot is retired from Home, the Brand kit page
@@ -107,6 +107,10 @@ def build_plan(dashboard_cfg=None, installed=None):
         ('shop', 'Shop', [
             ('main', 'myProducts', 'Product shelf', dict(SHOP_SHELF_CFG), dict(SHOP_SHELF_CFG)),
             ('main', 'dashboardCatalog', 'Shop', dict(SHOP_CATALOG_CFG), {'myProductsUrl': '/live/home'}),
+        ]),
+        # Seeded first by seed-print-flows.py without the shell; listed here so it gets it.
+        ('orders', 'Orders', [
+            ('main', 'orders', 'Orders', {}),
         ]),
         ('inbox', 'Inbox', [
             ('main', 'agentInbox', 'Inbox', {}),
