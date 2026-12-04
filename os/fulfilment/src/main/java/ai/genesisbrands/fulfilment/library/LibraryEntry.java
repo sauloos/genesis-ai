@@ -39,6 +39,8 @@ import java.util.Map;
  *                    empty when the product has no photos yet
  * @param mockupColours colours the mockups can be shown in ({@code ?colour=key})
  * @param mockupTurns  for a wrapped product (a mug), the angles it can be turned to ({@code ?turn=deg}); else empty
+ * @param printKind   for a deliverable printed as it is (a finished book), the asset kind print
+ *                    templates accept it under ({@code printSpec.accepts}); else null
  */
 public record LibraryEntry(
     String id,
@@ -66,13 +68,26 @@ public record LibraryEntry(
     ClientWorkItem.Offer offer,
     List<String> mockups,
     List<Colour> mockupColours,
-    List<Integer> mockupTurns
+    List<Integer> mockupTurns,
+    String printKind
 ) {
     public LibraryEntry {
         meta = meta == null ? Map.of() : Map.copyOf(meta);
         mockups = mockups == null ? List.of() : List.copyOf(mockups);
         mockupColours = mockupColours == null ? List.of() : List.copyOf(mockupColours);
         mockupTurns = mockupTurns == null ? List.of() : List.copyOf(mockupTurns);
+    }
+
+    /** The shape before print kinds; not printed as it is. */
+    public LibraryEntry(String id, String source, String label, String kind, String stage, String group,
+                        String previewUrl, String inlineSvg, List<Format> formats, String derivedFrom,
+                        List<String> children, Price fromPrice, String templateId, boolean ready, boolean locked,
+                        String workItemId, String direction, List<Integer> versions, boolean chosen,
+                        String thumbnailUrl, Instant updatedAt, Map<String, String> meta, ClientWorkItem.Offer offer,
+                        List<String> mockups, List<Colour> mockupColours, List<Integer> mockupTurns) {
+        this(id, source, label, kind, stage, group, previewUrl, inlineSvg, formats, derivedFrom, children,
+            fromPrice, templateId, ready, locked, workItemId, direction, versions, chosen, thumbnailUrl, updatedAt,
+            meta, offer, mockups, mockupColours, mockupTurns, null);
     }
 
     /** The shape before turns; a product that does not wrap has none. */
@@ -142,7 +157,7 @@ public record LibraryEntry(
     public LibraryEntry withChildren(List<String> kids) {
         return new LibraryEntry(id, source, label, kind, stage, group, previewUrl, inlineSvg, formats,
             derivedFrom, kids, fromPrice, templateId, ready, locked, workItemId, direction, versions, chosen,
-            thumbnailUrl, updatedAt, meta, offer, mockups, mockupColours, mockupTurns);
+            thumbnailUrl, updatedAt, meta, offer, mockups, mockupColours, mockupTurns, printKind);
     }
 
     /** The same entry with product mockups; the tile then shows the first one. */
@@ -163,6 +178,6 @@ public record LibraryEntry(
         if (urls == null || urls.isEmpty()) return this;
         return new LibraryEntry(id, source, label, kind, stage, group, previewUrl, inlineSvg, formats,
             derivedFrom, children, fromPrice, templateId, ready, locked, workItemId, direction, versions, chosen,
-            urls.get(0), updatedAt, meta, offer, urls, colours, turns);
+            urls.get(0), updatedAt, meta, offer, urls, colours, turns, printKind);
     }
 }

@@ -11,6 +11,7 @@ import ai.genesisbrands.fulfilment.resources.ResourceService;
 import ai.genesisbrands.fulfilment.render.Cylinder;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.fulfilment.render.ProductSketch;
+import ai.genesisbrands.fulfilment.templates.AcceptedKinds;
 import ai.genesisbrands.model.ClientUser;
 import ai.genesisbrands.security.ClientAuthHelper;
 import ai.genesisbrands.service.BlobStorageService;
@@ -26,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -48,10 +50,13 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class LibraryController {
 
-    /** A template as the gallery shows it. */
+    /**
+     * A template as the gallery shows it. {@code accepts} lists the asset kinds it prints from their
+     * own finished file ({@code printSpec.accepts}); empty for a template designed from the brand.
+     */
     public record TemplateCard(String id, String name, String category, String assetKind, List<String> sectorTags,
                                boolean digitalOnly, String size, String previewUrl, LibraryEntry.Price fromPrice,
-                               List<String> photos) {}
+                               List<String> photos, List<String> accepts) {}
 
     private static final java.util.regex.Pattern ASSET_PREVIEW =
         java.util.regex.Pattern.compile("^/api/client/library/assets/([^/?]+)/preview$");
@@ -185,12 +190,22 @@ public class LibraryController {
         return file(store.get(clientRef, f.storageKey()), f.mime(), download ? name : null);
     }
 
+    /**
+     * The template gallery. With {@code assetKind} (the kind of the file being used, or a
+     * deliverable's print kind), only the templates that file may go on ({@link AcceptedKinds}).
+     * Without it, the templates designed from the brand: one printed from a finished file (a book)
+     * is reached from that file, never designed from nothing.
+     */
     @GetMapping("/templates")
-    public List<TemplateCard> gallery(HttpServletRequest req) {
+    public List<TemplateCard> gallery(@RequestParam(required = false) String assetKind, HttpServletRequest req) {
         String clientRef = clientId(req);
         Map<String, LibraryEntry.Price> prices = new HashMap<>();
         List<TemplateCard> out = new ArrayList<>();
-        for (PrintTemplate t : templates.findByActiveTrueOrderByCategoryAscNameAsc()) {
+        List<PrintTemplate> active = templates.findByActiveTrueOrderByCategoryAscNameAsc();
+        List<PrintTemplate> shown = assetKind == null || assetKind.isBlank()
+            ? active.stream().filter(t -> !AcceptedKinds.printsAsIs(t)).toList()
+            : AcceptedKinds.filter(assetKind, active);
+        for (PrintTemplate t : shown) {
             out.add(card(t, t.isDigitalOnly() ? null : library.price(t.getId(), prices, clientRef)));
         }
         return out;
@@ -221,7 +236,8 @@ public class LibraryController {
             .map(p -> "/api/client/templates/" + t.getId() + "/photos/" + p.getId() + "?v=" + p.version()).toList();
         String fallback = mockupKey(t) == null && t.isDigitalOnly() ? null : "/api/client/templates/" + t.getId() + "/mockup";
         return new TemplateCard(t.getId(), t.getName(), t.getCategory(), t.getAssetKind(), strings(t.getSectorTagsJson()),
-            t.isDigitalOnly(), size(t.getPrintSpecJson()), shots.isEmpty() ? fallback : shots.get(0), price, shots);
+            t.isDigitalOnly(), size(t.getPrintSpecJson()), shots.isEmpty() ? fallback : shots.get(0), price, shots,
+            AcceptedKinds.of(t));
     }
 
     /** The brandless drawing of a printable product, for a template without an uploaded photo. */
@@ -299,6 +315,20 @@ public class LibraryController {
     private String clientId(HttpServletRequest req) {
         return clientAuth.resolve(req).map(ClientUser::getId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
+    }
+
+    /**
+     * Makes one of the client's printable deliverables (a brand book) usable on a product that
+     * prints it as it is: returns {@code {assetId}} for the brand kit's "Use it on" step.
+     */
+    @PostMapping("/library/deliverables/{entryId}/print-file")
+    public Map<String, String> printFile(@PathVariable String entryId, HttpServletRequest req) {
+        String clientRef = clientId(req);
+        try {
+            return Map.of("assetId", library.printFileFor(clientRef, entryId));
+        } catch (LibraryService.PrintFileException e) {
+            throw new ResponseStatusException(HttpStatus.valueOf(e.status()), e.getMessage());
+        }
     }
 
     @ExceptionHandler(ResponseStatusException.class)

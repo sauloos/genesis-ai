@@ -75,6 +75,8 @@ public class ProductIdeas {
         List<Idea> out = new ArrayList<>();
         for (PrintTemplate t : templates.findByActiveTrueOrderByCategoryAscNameAsc()) {
             if (t.isDigitalOnly() || have.contains(t.getId())) continue;
+            // A product printed from a finished file (a book) is not a logo on a photo.
+            if (ai.genesisbrands.fulfilment.templates.AcceptedKinds.printsAsIs(t)) continue;
             // One idea per kind of product, so the row is varied (not five business cards).
             if (t.getAssetKind() != null && !kinds.add(t.getAssetKind())) continue;
             List<ProductPhoto> shots = photos.forTemplate(t);

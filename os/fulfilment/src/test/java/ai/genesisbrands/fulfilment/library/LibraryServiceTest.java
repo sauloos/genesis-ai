@@ -183,4 +183,39 @@ class LibraryServiceTest {
         var entries = LibraryService.deliverableEntries(new LibraryService.VariantRef(w, locked, true));
         assertEquals("$49", entries.get(0).offer().priceLabel());
     }
+
+    @Test
+    void aPrintableDeliverableCarriesItsPrintKind() {
+        var book = new ClientWorkItem.Asset("document", "Brand book", true, "/p", "/d", null, null, List.of(), null,
+            "/p", null, java.util.Map.of(), "brand-book");
+        var plain = new ClientWorkItem.Asset("document", "Notes", true, "/p", "/d", null, null, List.of(), null,
+            "/p", null, java.util.Map.of(), " ");
+        var w = new ClientWorkItem("w", "Brand", true,
+            List.of(new ClientWorkItem.Variant("EVOLVED", true, List.of(book, plain), List.of())), false, null, false, null);
+        var entries = LibraryService.deliverableEntries(new LibraryService.VariantRef(w, w.variants().get(0), true));
+        assertEquals("brand-book", entries.get(0).printKind());
+        assertEquals(null, entries.get(1).printKind());
+    }
+
+    @Test
+    void aPrintKindNoProductTakesIsNotOffered() {
+        var book = new ClientWorkItem.Asset("document", "Brand book", true, "/p", "/d", null, null, List.of(), null,
+            "/p", null, java.util.Map.of(), "brand-book");
+        var w = new ClientWorkItem("w", "Brand", true,
+            List.of(new ClientWorkItem.Variant("EVOLVED", true, List.of(book), List.of())), false, null, false, null);
+        var entries = LibraryService.deliverableEntries(new LibraryService.VariantRef(w, w.variants().get(0), true), k -> false);
+        assertEquals(null, entries.get(0).printKind());
+    }
+
+    @Test
+    void aPrintCopyGetsAPreviewOfItsFirstPage() throws Exception {
+        try (var doc = new org.apache.pdfbox.pdmodel.PDDocument()) {
+            doc.addPage(new org.apache.pdfbox.pdmodel.PDPage(org.apache.pdfbox.pdmodel.common.PDRectangle.A6));
+            var out = new java.io.ByteArrayOutputStream();
+            doc.save(out);
+            byte[] png = LibraryService.firstPagePng(out.toByteArray());
+            assertTrue(png != null && png.length > 8 && png[1] == 'P' && png[2] == 'N' && png[3] == 'G');
+        }
+        assertEquals(null, LibraryService.firstPagePng(new byte[] {1, 2, 3}));
+    }
 }

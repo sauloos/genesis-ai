@@ -13,6 +13,10 @@ dependencies {
     implementation project(':brands:agents:playbook')
     // Renders the brand book HTML to PDF — the brand book's own runtime dependency.
     implementation 'com.microsoft.playwright:playwright:1.47.0'
+    // Makes the brand book PDF into hardcover print files (BrandBookPrintReadyPreparer); the app provides PDFBox.
+    implementation project(':os:print-sdk')
+    compileOnly 'org.apache.pdfbox:pdfbox:2.0.24'
+    testImplementation 'org.apache.pdfbox:pdfbox:2.0.24'
     compileOnly project(':os:runtime')
     compileOnly project(':shared-domain')
     compileOnly 'org.springframework.boot:spring-boot-starter-web'

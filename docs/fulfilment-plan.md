@@ -333,6 +333,46 @@ rules, values are starting data only.
   `/live/orders` and adds `shippingAddresses` to `/live/account`; tested against a fake server by
   `deploy/test_seed_print_flows.py`.
 
+### Printed books as built (2026-12-03): templates that print a client file as it is
+
+- **`printSpec.accepts`** (list of asset kinds, lower-cased, optional). `AcceptedKinds`
+  (`templates`) is the one rule: a template that lists kinds takes only those, and a template that
+  lists none takes any kind that no template lists (and assets with no kind). A template with
+  `accepts` "prints as is": the catalogue without an asset kind hides it, `ProductIdeas` and
+  starter kits never design it, and `createFromTemplate` refuses it. `create`/`replaceArtwork`
+  check the asset's kind, and the proof is the asset's own file.
+- **`printSpec.book`** (`render/BookSpec`): `minPages`, `maxPages`, `pageStep`, `coverArea`
+  (default `cover`), `insideArea` (default `inside`) and fallback cover figures (`spineBaseMm`,
+  `spineMmPerPage`, `coverWrapMm`, `boardOverhangMm`) used only when the partner gives no cover
+  dimensions. `TemplateSpecValidator` checks both keys.
+- **SPI `PrintReadyPreparer`** (os/print-sdk): turns a client file into a partner's print areas
+  for one asset kind. `PrintPartner.coverDimensions(sku, pageCount)` (default empty) supplies the
+  partner's own wraparound cover size; `PartnerOrderLine.pageCount` carries the inside page count.
+  `BookPrintFiles` (`render`, a `PreparedPrintFiles`) picks the preparer for the asset's kind at
+  order time, stores the prepared files and signs links for each print area.
+- **Brand book (tenant):** `BrandBookPrintReadyPreparer` lives in `brands/agents/brand-book`
+  (kind `brand-book`). Page 1 is the front cover, the last page the back cover, pages between are
+  the inside pages, fill-scaled to trim + bleed and padded with blank pages to the minimum and step.
+  The spine takes the front cover's edge colour. A landscape book on a portrait product is refused.
+- **Deliverables become printable assets:** `ClientWorkItem.Asset.printKind` (the current brand
+  book carries `brand-book`) shows on `LibraryEntry.printKind`. `POST
+  /api/client/library/deliverables/{entryId}/print-file` asks the tenant SPI `DeliverableFiles`
+  (`EngagementDeliverableFiles` in brands/app: the client's own paid engagement, an owned
+  direction) for the PDF and stores it once as a READY asset of that kind (deterministic id,
+  `producedBy=print-copy`, hidden from the library list). dashboardAssets' "Use it on…" opens the
+  catalogue with `assetKind` (new dashboardCatalog config key), so the brand book sees only the
+  hardcover book, and opens the studio with the print copy.
+- **Seed (NOT RUN):** `deploy/seed-hardcover-book-spec.py` adds `accepts` + `book` to the
+  "Hardcover brand book" template (dry run by default, `--live` writes). `seed-print-catalogue.py`
+  carries the same keys for new installs.
+- **To verify with Gelato before going live:** the order item's `pageCount` field (not in the public
+  orders OpenAPI) and whether it counts the covers; the hardcover SKU's page limits and step; the
+  meaning of the `cover-dimensions` fields (mapped: `wraparoundInsideSize` = whole cover,
+  `spineSize.width` = spine, `wraparoundEdgeSize.left` = wrap); whether quotes need the page count;
+  the trim (template says 210 × 297 mm). **Follow-up:** a starter kit's hardcover book
+  is created with no file (never designed); attaching the brand book to that kit resource, so its
+  free quantity applies, is not built. "Use it on…" makes a separate resource.
+
 ## Asset agents (CREATE, OS modules `os/agents/<id>`, adopted by both apps)
 
 All of them are thin modules over the shared layout engine. Each one has:

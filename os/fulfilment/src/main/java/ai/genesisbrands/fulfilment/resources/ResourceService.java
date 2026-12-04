@@ -7,6 +7,7 @@ import ai.genesisbrands.fulfilment.ClientResource;
 import ai.genesisbrands.fulfilment.ClientResourceRepository;
 import ai.genesisbrands.fulfilment.DesignAllowance;
 import ai.genesisbrands.fulfilment.LayoutRenderer;
+import ai.genesisbrands.fulfilment.templates.AcceptedKinds;
 import ai.genesisbrands.fulfilment.LayoutRenderer.Format;
 import ai.genesisbrands.fulfilment.PricingService;
 import ai.genesisbrands.fulfilment.PricingService.Quote;
@@ -135,6 +136,14 @@ public class ResourceService {
         return workspaceScope == null ? null : workspaceScope.activeId(clientRef);
     }
 
+    private ai.genesisbrands.fulfilment.orders.PreparedPrintFiles prepared;
+
+    /** Optional: refuses a file that cannot be made into the product (a book with too many pages). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPreparedPrintFiles(ai.genesisbrands.fulfilment.orders.PreparedPrintFiles prepared) {
+        this.prepared = prepared;
+    }
+
     public ResourceService(ClientResourceRepository resources, ClientAssetRepository assets,
                            PrintTemplateRepository templates, ShippingAddressRepository addresses,
                            ClientAssetStore store, PricingService pricing, PrintOrderService orders,
@@ -186,6 +195,16 @@ public class ResourceService {
         PrintTemplate t = templates.findById(templateId).filter(PrintTemplate::isActive)
             .orElseThrow(() -> OrderException.notFound("Template not found."));
         if (t.isDigitalOnly()) throw OrderException.invalid("That template is digital only and cannot be printed.");
+        if (!AcceptedKinds.allows(t, asset.getKind(), templates.findByActiveTrueOrderByCategoryAscNameAsc())) {
+            throw OrderException.invalid("That file cannot go on this product. Choose another product.");
+        }
+        if (prepared != null) {
+            try {
+                prepared.check(clientRef, asset.getId(), t);
+            } catch (IllegalArgumentException e) {
+                throw OrderException.invalid(e.getMessage());
+            }
+        }
         ClientResource r = new ClientResource();
         r.setClientRef(clientRef);
         r.setAssetId(asset.getId());
@@ -218,6 +237,9 @@ public class ResourceService {
         PrintTemplate t = templates.findById(templateId).filter(PrintTemplate::isActive)
             .orElseThrow(() -> OrderException.notFound("Template not found."));
         if (t.isDigitalOnly()) throw OrderException.invalid("That template is digital only and cannot be printed.");
+        if (AcceptedKinds.printsAsIs(t)) {
+            throw OrderException.invalid("This product is printed from a finished file. Open the file in your Brand kit and choose Use it on.");
+        }
         useDesignRound(clientRef);
         ClientResource r = new ClientResource();
         r.setClientRef(clientRef);
@@ -257,8 +279,12 @@ public class ResourceService {
         if (ClientResource.ORDERED.equals(r.getStatus())) {
             throw OrderException.conflict("This item has been ordered and can no longer be changed.");
         }
-        assets.findByIdAndClientRef(assetId == null ? "" : assetId, clientRef)
+        ClientAsset replacement = assets.findByIdAndClientRef(assetId == null ? "" : assetId, clientRef)
             .orElseThrow(() -> OrderException.notFound(ASSET_MISSING));
+        PrintTemplate t = r.getTemplateId() == null ? null : templates.findById(r.getTemplateId()).orElse(null);
+        if (t != null && !AcceptedKinds.allows(t, replacement.getKind(), templates.findByActiveTrueOrderByCategoryAscNameAsc())) {
+            throw OrderException.invalid("That file cannot go on this product. Choose another product.");
+        }
         r.setAssetId(assetId);
         r.setStatus(ClientResource.DRAFT);
         r.setProofApprovedAt(null);
@@ -476,6 +502,11 @@ public class ResourceService {
         try {
             bytes = store.get(clientRef, ClientAssetStore.keyFor(clientRef, r.getId(), formatKey));
         } catch (Exception ignored) { /* not rendered yet */ }
+        if ((bytes == null || bytes.length == 0) && r.getAssetId() != null && AcceptedKinds.printsAsIs(templateOf(r))) {
+            // Printed from the client's own finished file: the proof is that file, as it is.
+            ProofFile own = ownFile(clientRef, r, format);
+            if (own != null) return own;
+        }
         if (bytes == null || bytes.length == 0) {
             LayoutRenderer rr = renderer.getIfAvailable();
             if (rr == null) throw new OrderException(503, "Rendering is not available right now.");
@@ -495,6 +526,28 @@ public class ResourceService {
             }
         }
         return new ProofFile(mime, bytes);
+    }
+
+    /** The asset's preview image (PNG) or its own PDF, or null when it has none. */
+    private ProofFile ownFile(String clientRef, ClientResource r, Format format) {
+        ClientAsset a = assets.findByIdAndClientRef(r.getAssetId(), clientRef).orElse(null);
+        if (a == null) return null;
+        try {
+            if (format == Format.PNG) {
+                if (a.getPreviewKey() == null) return null;
+                byte[] png = store.get(clientRef, a.getPreviewKey());
+                return png == null || png.length == 0 ? null : new ProofFile("image/png", png);
+            }
+            if (a.getFormatsJson() == null) return null;
+            for (JsonNode f : JSON.readTree(a.getFormatsJson())) {
+                if (!"application/pdf".equals(f.path("mime").asText())) continue;
+                byte[] pdf = store.get(clientRef, f.path("storageKey").asText());
+                if (pdf != null && pdf.length > 0) return new ProofFile("application/pdf", pdf);
+            }
+        } catch (Exception e) {
+            log.warn("Could not read the own file of resource {}: {}", r.getId(), e.getMessage());
+        }
+        return null;
     }
 
     public ClientResource approveProof(String clientRef, String id) {

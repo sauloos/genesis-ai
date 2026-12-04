@@ -90,6 +90,16 @@ public class SignedPrintFileLinks implements PrintFileLinks {
         return out;
     }
 
+    /**
+     * A signed public link to one stored fulfilment file, or empty when links are off (no signing
+     * key or public base URL).
+     */
+    public Optional<String> link(String mime, String storageKey) {
+        if (!signer.ready() || baseUrl.isEmpty() || storageKey == null) return Optional.empty();
+        String token = signer.sign(mime + "\n" + storageKey, Instant.now().plus(ttl));
+        return Optional.of(baseUrl + ROUTE + token + ("image/png".equals(mime) ? ".png" : ".pdf"));
+    }
+
     /** The print file rendered when the proof of an asset-less resource was approved. */
     private Optional<ClientAssetStore.StoredFormat> renderedPrintFile(ClientResource resource, boolean raster) {
         if (store == null || resource.getClientRef() == null) return Optional.empty();

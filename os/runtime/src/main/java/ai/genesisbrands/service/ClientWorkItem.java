@@ -356,6 +356,10 @@ public record ClientWorkItem(
      * @param updatedAt   optional time the asset last changed
      * @param meta        optional small facts to show ({@code format}, {@code pages}, {@code size});
      *                    empty when none
+     * @param printKind   optional asset kind under which the file itself can be printed as a
+     *                    product (a print template lists it in its spec's {@code accepts}); null
+     *                    when the deliverable is not printed as it is. The tenant names the kind;
+     *                    the platform only matches it against templates.
      */
     public record Asset(
         String kind,
@@ -369,11 +373,20 @@ public record ClientWorkItem(
         String derivedFrom,
         String thumbnailUrl,
         Instant updatedAt,
-        Map<String, String> meta
+        Map<String, String> meta,
+        String printKind
     ) {
         public Asset {
             formats = formats == null ? List.of() : List.copyOf(formats);
             meta = meta == null ? Map.of() : Map.copyOf(meta);
+        }
+
+        /** The twelve-field shape; not printable as it is. */
+        public Asset(String kind, String label, boolean ready, String previewUrl, String downloadUrl,
+                     String inlineSvg, String id, List<AssetFormat> formats, String derivedFrom,
+                     String thumbnailUrl, Instant updatedAt, Map<String, String> meta) {
+            this(kind, label, ready, previewUrl, downloadUrl, inlineSvg, id, formats, derivedFrom, thumbnailUrl,
+                updatedAt, meta, null);
         }
 
         /** The nine-field shape; thumbnail, updatedAt and meta stay empty. */

@@ -1,5 +1,6 @@
 package ai.genesisbrands.printpartner.gelato;
 
+import ai.genesisbrands.platform.print.CoverDimensions;
 import ai.genesisbrands.platform.print.PartnerCatalogue;
 import ai.genesisbrands.platform.print.PartnerHttp;
 import ai.genesisbrands.platform.print.PartnerOrder;
@@ -171,6 +172,15 @@ public class GelatoPartner implements PrintPartner {
             if (found.size() < limit) break;
         }
         return new ArrayList<>(out.values());
+    }
+
+    /** Reads a book's cover size for a page count from the product API. // VERIFY against API docs */
+    @Override
+    public Optional<CoverDimensions> coverDimensions(String sku, int pageCount) {
+        if (sku == null || sku.isBlank() || pageCount < 1) return Optional.empty();
+        PartnerHttp.Response r = http.get(productUrl("/v3/products/" + enc(sku) + "/cover-dimensions?pageCount=" + pageCount), headers());
+        if (!r.ok()) throw PartnerHttp.failure("Gelato", r);
+        return Optional.ofNullable(GelatoMapping.coverDimensions(GelatoMapping.read(r.body())));
     }
 
     private GelatoCatalogue.Attributes catalog(String uid) {
