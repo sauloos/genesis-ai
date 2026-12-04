@@ -71,7 +71,8 @@ KIT_ASSETS_CFG = {'designStatusOnly': True, 'showPrintTab': False, 'showAllProdu
                   'defaultFilter': 'designs'}
 # Shop: suggestions on top, category chips; a hidden shelf answers "Make it mine" with the creation drawer.
 SHOP_SHELF_CFG = {'hostOnly': True, 'ordersUrl': '/live/orders'}
-SHOP_CATALOG_CFG = {'title': '', 'suggested': True, 'categoryFilter': True, 'myProductsUrl': '/live/home'}
+# The Shop is the shelf and the catalogue only: ideas live in Home's "What's next" (2026-12-04).
+SHOP_CATALOG_CFG = {'title': '', 'suggested': False, 'categoryFilter': True, 'myProductsUrl': '/live/home'}
 # Config keys forced onto a widget that already exists (merged over its current config), by widget type.
 # A plan row may carry its own `ensure` (fifth item) instead, when one type sits on several pages.
 ENSURE = {}
@@ -106,7 +107,7 @@ def build_plan(dashboard_cfg=None, installed=None):
         ('deliverables', 'Brand kit', [REDIRECT]),
         ('shop', 'Shop', [
             ('main', 'myProducts', 'Product shelf', dict(SHOP_SHELF_CFG), dict(SHOP_SHELF_CFG)),
-            ('main', 'dashboardCatalog', 'Shop', dict(SHOP_CATALOG_CFG), {'myProductsUrl': '/live/home'}),
+            ('main', 'dashboardCatalog', 'Shop', dict(SHOP_CATALOG_CFG), {'myProductsUrl': '/live/home', 'suggested': False}),
         ]),
         # Seeded first by seed-print-flows.py without the shell; listed here so it gets it.
         ('orders', 'Orders', [

@@ -91,7 +91,7 @@ assert any(w['widgetType'] == 'myProducts' and w['ensure']['catalogueUrl'] == '/
            and w['ensure']['seeAllUrl'] == '' for p in plan if p['slug'] == 'home' for w in p['widgets']), 'full shelf on home'
 assert any(w['widgetType'] == 'variantChooser' and w['ensure'] == {'afterChooseUrl': '/live/home'}
            for p in plan for w in p['widgets']), 'choosing lands on home'
-assert any(w['widgetType'] == 'dashboardCatalog' and w['ensure'] == {'myProductsUrl': '/live/home'}
+assert any(w['widgetType'] == 'dashboardCatalog' and w['ensure'].get('myProductsUrl') == '/live/home'
            for p in plan for w in p['widgets']), 'catalogue links to the shelf'
 assert any(w['widgetType'] == 'dashboardAssets' and w['ensure'].get('designStatusOnly') is True
            and w['ensure'].get('defaultFilter') == 'designs'
@@ -102,8 +102,9 @@ assert ('main', 'dashboardAssets') in seed.RETIRE['deliverables']
 nav = json.loads(next(w for w in seed.shell_plan() if w['widgetType'] == 'appNav')['config']['items'])
 assert [i['label'] for i in nav] == ['Home', 'Shop', 'Orders', 'Inbox', 'Your team', 'Settings'], nav
 assert '/live/deliverables' not in json.dumps(plan), 'nothing links to the old Brand kit page'
-assert any(w['widgetType'] == 'dashboardCatalog' and w['config']['suggested'] is True
-           for p in plan if p['slug'] == 'shop' for w in p['widgets']), 'Shop is the catalogue'
+assert any(w['widgetType'] == 'dashboardCatalog' and w['config']['suggested'] is False
+           and w['ensure'].get('suggested') is False
+           for p in plan if p['slug'] == 'shop' for w in p['widgets']), 'Shop is the catalogue, no suggestions row'
 assert 'POST /api/admin/page-flows ' in out or 'POST /api/admin/page-flows\n' in out, out  # /live/shop is created beside the rest
 assert 'would reorder the page widgets to the plan order' in out, out
 assert out.count('POST /api/admin/page-flows/f1/shell-widgets') == 4, out

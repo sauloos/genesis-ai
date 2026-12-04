@@ -7,6 +7,7 @@ import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ProductPhoto;
 import ai.genesisbrands.fulfilment.photos.MockupColours;
 import ai.genesisbrands.fulfilment.photos.ProductPhotoService;
+import ai.genesisbrands.fulfilment.render.BookSpread;
 import ai.genesisbrands.fulfilment.render.Cylinder;
 import ai.genesisbrands.fulfilment.render.Decoration;
 import ai.genesisbrands.fulfilment.render.Decorations;
@@ -87,17 +88,20 @@ public class DesignImages {
         Decoration decoration = Decoration.of(t.getPrintSpecJson());
         Cylinder cyl = t.getPrintSpecJson() == null ? null : Cylinder.of(PrintSpec.parse(t.getPrintSpecJson(), json));
         int view = cyl == null ? 0 : Cylinder.view(turn);
+        // An open-book photo shows two inside pages of a multi-page design instead of its cover.
+        String spread = photos.transform(p).spread() ? pdfKey(a) : null;
         String formatKey = "mockup-" + p.getId() + "-" + p.version() + "-" + designVersion
             + (hex == null ? "" : "-" + hex.substring(1)) + decoration.cacheTag()
             + (cyl == null ? "" : "-w" + view) + (photos.round(p) ? "-round" : "")
             + (photos.transform(p).wrap() ? "-aop" : "")
-            + (toned(clientRef, a, t, tone) ? "-t" + tone : "");
+            + (spread != null ? "-spread" : toned(clientRef, a, t, tone) ? "-t" + tone : "");
         String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
         byte[] jpg;
         try {
             jpg = store.get(clientRef, key);
         } catch (IOException | RuntimeException miss) {
-            byte[] art = toned(clientRef, a, t, tone) ? tones.getObject().preview(clientRef, a, t, tone)
+            byte[] art = spread != null ? spreadArt(clientRef, a, spread)
+                : toned(clientRef, a, t, tone) ? tones.getObject().preview(clientRef, a, t, tone)
                 : store.get(clientRef, a.getPreviewKey());
             jpg = photos.composite(p, art, hex, decoration, cyl, view);
             try {
@@ -137,6 +141,18 @@ public class DesignImages {
             }
         }
         return jpg;
+    }
+
+    /** The storage key of the design's PDF (a brand book), or null when it has none. */
+    private String pdfKey(ClientAsset a) {
+        return storedFormats(a).stream().filter(f -> "application/pdf".equals(f.mime()))
+            .map(ClientAssetStore.StoredFormat::storageKey).findFirst().orElse(null);
+    }
+
+    /** Two inside pages of the PDF side by side (PNG), or the flat preview when it has none. */
+    private byte[] spreadArt(String clientRef, ClientAsset a, String pdfKey) throws IOException {
+        java.util.Optional<java.awt.image.BufferedImage> s = BookSpread.of(store.get(clientRef, pdfKey));
+        return s.isPresent() ? MockupCompositor.encode(s.get(), "png") : store.get(clientRef, a.getPreviewKey());
     }
 
     /** True when the tone asks for a version other than the design as made. */

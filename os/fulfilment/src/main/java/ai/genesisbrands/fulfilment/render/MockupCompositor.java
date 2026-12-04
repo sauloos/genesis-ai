@@ -120,15 +120,23 @@ public final class MockupCompositor {
      * @param mode    {@code place} (the default: the design sits on the print area) or {@code wrap}
      *                (all-over print: the design covers the whole product, clipped to the photo's
      *                product mask, so a tablecloth's print runs over its drape; the print area
-     *                then marks the whole product's extent)
+     *                then marks the whole product's extent) or {@code spread} (an open book: the
+     *                area is the two facing pages, and a multi-page design shows two inside pages
+     *                side by side there instead of its cover; it composites like {@code place})
      */
     public record Transform(String fit, double rotate, double opacity, String blend, String mode) {
         public static final String PLACE = "place";
         public static final String WRAP = "wrap";
+        public static final String SPREAD = "spread";
         public static final Transform DEFAULT = new Transform("contain", 0, 1, "normal", PLACE);
 
         public Transform {
-            mode = WRAP.equalsIgnoreCase(mode) ? WRAP : PLACE;
+            mode = WRAP.equalsIgnoreCase(mode) ? WRAP : SPREAD.equalsIgnoreCase(mode) ? SPREAD : PLACE;
+        }
+
+        /** True for an open-book photo that shows two inside pages. */
+        public boolean spread() {
+            return SPREAD.equals(mode);
         }
 
         public Transform(String fit, double rotate, double opacity, String blend) {

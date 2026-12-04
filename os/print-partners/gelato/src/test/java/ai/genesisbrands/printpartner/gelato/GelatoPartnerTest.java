@@ -279,4 +279,11 @@ class GelatoPartnerTest {
         Script t = new Script().reply(200, "{\"measureUnit\":\"mm\",\"wraparoundInsideSize\":{\"width\":468,\"height\":325}}");
         assertTrue(new GelatoPartner(props(), t.http()).coverDimensions("x", 28).isEmpty());
     }
+
+    @Test
+    void booksAreSizedByTheirPaperFormat() {
+        assertEquals("PaperFormat", GelatoCatalogue.sizeAttribute(java.util.Set.of("PaperFormat", "PaperType", "CoverType")));
+        // A garment's own size still wins over a format.
+        assertEquals("GarmentSize", GelatoCatalogue.sizeAttribute(java.util.Set.of("GarmentSize", "PaperFormat")));
+    }
 }

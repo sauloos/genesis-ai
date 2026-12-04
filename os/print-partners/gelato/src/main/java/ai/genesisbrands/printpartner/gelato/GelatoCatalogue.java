@@ -74,7 +74,8 @@ final class GelatoCatalogue {
 
     /** The attribute that carries the size, e.g. GarmentSize. // VERIFY */
     static String sizeAttribute(Set<String> attrs) {
-        return pick(attrs, "garmentsize", "size");
+        // Paper products (books, cards) are sized by their format, so a portrait book lists its landscape twin.
+        return pick(attrs, "garmentsize", "size", "paperformat");
     }
 
     private static String pick(Set<String> attrs, String... wanted) {
