@@ -16,8 +16,12 @@ public interface BrandNameSource {
      * @param descriptor the descriptor in use (the client's choice, else the recommendation), or null
      * @param chosenBy   "client" once the client chose, "recommended" for the agent's pick, else null
      * @param legalName  the registered name from account settings, or null
+     * @param descriptorShown the descriptor as it sits under the name, without words the name already
+     *                   says ("Roasters" under "One Way Coffee"); null when nothing is left
+     * @param fullName   name and descriptor as one name without a repeated word ("One Way Coffee Roasters")
      */
-    record Names(String brandName, String descriptor, String chosenBy, List<Option> options, String legalName) {}
+    record Names(String brandName, String descriptor, String chosenBy, List<Option> options, String legalName,
+                 String descriptorShown, String fullName) {}
 
     /** The active brand's names, or empty when it has no finished, chosen direction yet. */
     Optional<Names> namesFor(String clientUserId);

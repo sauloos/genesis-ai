@@ -20,6 +20,25 @@ class BrandNamesTest {
     }
 
     @Test
+    void neverRepeatsAWordOfTheNameInTheDescriptor() {
+        assertThat(BrandNames.descriptorBeside("One Way Coffee", "Coffee Roasters")).isEqualTo("Roasters");
+        assertThat(BrandNames.fullName("One Way Coffee", "Coffee Roasters")).isEqualTo("One Way Coffee Roasters");
+        assertThat(BrandNames.descriptorBeside("Hearth Bakery", "Bakery & Coffee")).isEqualTo("Coffee");
+        assertThat(BrandNames.fullName("Hearth Bakery", "Bakery & Coffee")).isEqualTo("Hearth Bakery & Coffee");
+        assertThat(BrandNames.descriptorBeside("Hearth Bakeries", "Family bakery")).isEqualTo("Family");
+        assertThat(BrandNames.descriptorBeside("Red Coffee House", "Coffee House")).isNull();
+        assertThat(BrandNames.fullName("Red Coffee House", "Coffee House")).isEqualTo("Red Coffee House");
+    }
+
+    @Test
+    void keepsADescriptorThatAddsNewWords() {
+        assertThat(BrandNames.descriptorBeside("Hearth", "Family Bakery")).isEqualTo("Family Bakery");
+        assertThat(BrandNames.fullName("Hearth", "Bread & Pastry")).isEqualTo("Hearth Bread & Pastry");
+        assertThat(BrandNames.descriptorBeside("Hearth", null)).isNull();
+        assertThat(BrandNames.fullName("Hearth", " ")).isEqualTo("Hearth");
+    }
+
+    @Test
     void leavesOrdinaryNamesAlone() {
         assertThat(BrandNames.tradingName("Limited Edition Studio")).isEqualTo("Limited Edition Studio");
         assertThat(BrandNames.tradingName("Saga")).isEqualTo("Saga");

@@ -75,6 +75,6 @@ Produce exactly 5 values. Choose iconCategory from: ACHIEVEMENT, PERSON, SOCIAL,
 
 Produce 10 to 15 vocabulary entries — words and short phrases that this brand owns or has adopted. These are not defined elsewhere in the output; they are the language the brand uses that competitors don't.
 
-Produce exactly 3 descriptors. A descriptor says plainly what the business does, so a stranger reading the sign knows what is inside: it is not a tagline, a slogan or a value. Two or three words, no punctuation, no legal suffix, never repeating the brand name. When the brief gives the client's own words for what they do and they work, make them the first descriptor and say so in its reason; the others are your alternatives in this direction's voice. Recommend the one that is clearest for the primary audience. Never invent a legal name.
+Produce exactly 3 descriptors. A descriptor says plainly what the business does, so a stranger reading the sign knows what is inside: it is not a tagline, a slogan or a value. Two or three words, no punctuation, no legal suffix, never repeating the brand name or any word in it (for "One Way Coffee", say "Roasters" or "Roastery & Café", not "Coffee Roasters"). When the brief gives the client's own words for what they do and they work, make them the first descriptor and say so in its reason; the others are your alternatives in this direction's voice. Recommend the one that is clearest for the primary audience. Never invent a legal name.
 
 Do not wrap the JSON in markdown. Return raw JSON only.

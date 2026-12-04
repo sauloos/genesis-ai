@@ -14,7 +14,62 @@ public final class BrandNames {
         "(?i)[\\s,]+(ltd\\.?|limited|llc|l\\.l\\.c\\.|inc\\.?|incorporated|plc|gmbh|s\\.?a\\.?|"
             + "pty\\.? ltd\\.?|co\\.? ltd\\.?|corp\\.?|ltda\\.?|b\\.?v\\.?|ag)\\s*$");
 
+    /** Joining words that cannot start or end a descriptor once a repeated word is dropped. */
+    private static final java.util.Set<String> JOINERS = java.util.Set.of("&", "+", "and", "of", "the", "-", "/", "for");
+
     private BrandNames() {}
+
+    /**
+     * The descriptor as it sits beside the brand name: without the words the name already says,
+     * so "One Way Coffee" with "Coffee Roasters" reads "Roasters" under the name, never "Coffee"
+     * twice. Null when nothing is left, or when either is blank.
+     */
+    public static String descriptorBeside(String brandName, String descriptor) {
+        String rest = unrepeated(brandName, descriptor);
+        return rest == null ? null : trimJoiners(rest, true);
+    }
+
+    /**
+     * The brand name and descriptor written as one name, without repeating a word:
+     * "One Way Coffee Roasters", "Hearth Bakery & Coffee". The brand name alone when the
+     * descriptor adds nothing.
+     */
+    public static String fullName(String brandName, String descriptor) {
+        if (brandName == null || brandName.isBlank()) return brandName;
+        String rest = unrepeated(brandName, descriptor);
+        rest = rest == null ? null : trimJoiners(rest, false);
+        return rest == null ? brandName.strip() : brandName.strip() + " " + rest;
+    }
+
+    private static String unrepeated(String brandName, String descriptor) {
+        if (brandName == null || brandName.isBlank() || descriptor == null || descriptor.isBlank()) return null;
+        java.util.Set<String> said = new java.util.HashSet<>();
+        for (String w : brandName.strip().split("\\s+")) said.add(key(w));
+        StringBuilder sb = new StringBuilder();
+        for (String w : descriptor.strip().split("\\s+")) {
+            if (!JOINERS.contains(w.toLowerCase(java.util.Locale.ROOT)) && said.contains(key(w))) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(w);
+        }
+        return sb.length() == 0 ? null : sb.toString();
+    }
+
+    /** Drops joining words at the end, and at the start too when {@code start}; null when only joiners are left. */
+    private static String trimJoiners(String words, boolean start) {
+        java.util.List<String> ws = new java.util.ArrayList<>(java.util.List.of(words.split(" ")));
+        while (!ws.isEmpty() && JOINERS.contains(ws.get(ws.size() - 1).toLowerCase(java.util.Locale.ROOT))) ws.remove(ws.size() - 1);
+        while (start && !ws.isEmpty() && JOINERS.contains(ws.get(0).toLowerCase(java.util.Locale.ROOT))) ws.remove(0);
+        if (ws.stream().allMatch(w -> JOINERS.contains(w.toLowerCase(java.util.Locale.ROOT)))) return null;
+        return String.join(" ", ws);
+    }
+
+    /** A word compared without case, punctuation or a plural or possessive s: "Coffee's" = "coffees" = "coffee". */
+    private static String key(String word) {
+        String k = word.toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
+        if (k.endsWith("ies") && k.length() > 4) return k.substring(0, k.length() - 3) + "y";
+        if (k.endsWith("s") && k.length() > 3) k = k.substring(0, k.length() - 1);
+        return k;
+    }
 
     /** The name without a trailing legal suffix; null and blank pass through unchanged. */
     public static String tradingName(String name) {

@@ -75,13 +75,23 @@ export function mount(container, widget, ctx = {}) {
     const ladder = el('div', 'bname-ladder');
     ladderRow(ladder, 'Brand name', el('div', 'bname-form bname-form-brand', data.brandName),
       'Your logo, and the first choice everywhere: small items, social avatars, anywhere people already know you.');
-    if (data.descriptor) {
+    // The server drops words the name already says ("One Way Coffee" + "Coffee Roasters" → "Roasters").
+    const shown = 'descriptorShown' in data ? data.descriptorShown : data.descriptor;
+    const full = data.fullName || (data.descriptor ? `${data.brandName} ${data.descriptor}` : data.brandName);
+    if (shown) {
       const lockup = el('div', 'bname-form bname-form-lockup');
-      lockup.append(el('span', null, data.brandName), el('small', null, data.descriptor));
+      lockup.append(el('span', null, data.brandName), el('small', null, shown));
       ladderRow(ladder, 'With what you do', lockup,
         'Signs, labels, business cards and your website header: first meetings, where people need to know what you do.');
-      ladderRow(ladder, 'Full name', el('div', 'bname-form bname-form-full', `${data.brandName} ${data.descriptor}`),
+    }
+    if (data.descriptor && full !== data.brandName) {
+      ladderRow(ladder, 'Full name', el('div', 'bname-form bname-form-full', full),
         'Written in text, never drawn as a logo: email signatures, press, the first line of your About page.');
+    }
+    if (data.descriptor && shown !== data.descriptor) {
+      ladder.append(el('p', 'bname-note', shown
+        ? `Your name already says part of "${data.descriptor}", so we leave that word out next to it.`
+        : `Your name already says "${data.descriptor}", so nothing is added next to it.`));
     }
     const legalForm = el('div', 'bname-form bname-form-legal');
     if (data.legalName) legalForm.textContent = data.legalName;

@@ -143,9 +143,19 @@ public class BrandConsultantSubjectProvider implements ConsultantSubjectProvider
      */
     /** The name forms, so the Consultant can explain them and change the descriptor with set_descriptor. */
     static void appendNames(StringBuilder sb, ai.genesisbrands.agent.copy.CopyOutput.NameSystem names) {
+        appendNames(sb, names, null);
+    }
+
+    static void appendNames(StringBuilder sb, ai.genesisbrands.agent.copy.CopyOutput.NameSystem names, String brandName) {
         if (names == null || names.descriptor() == null) return;
         sb.append("Descriptor (what they do, shown under the name on signs and labels): ").append(names.descriptor())
           .append("client".equals(names.chosenBy()) ? " (chosen by the client)" : " (our recommendation, not yet confirmed)").append("\n");
+        if (brandName != null && !brandName.isBlank()) {
+            String shown = ai.genesisbrands.agent.core.BrandNames.descriptorBeside(brandName, names.descriptor());
+            sb.append("Under the name it reads: ").append(shown == null ? "(nothing; the name already says it)" : shown)
+              .append(". Full name in text: ").append(ai.genesisbrands.agent.core.BrandNames.fullName(brandName, names.descriptor()))
+              .append(". Words the name already says are never repeated.\n");
+        }
         if (names.descriptors() != null && !names.descriptors().isEmpty()) {
             sb.append("Descriptor options proposed: ").append(names.descriptors().stream()
                 .map(ai.genesisbrands.agent.copy.CopyOutput.Descriptor::text).collect(Collectors.joining(", "))).append("\n");
@@ -337,7 +347,7 @@ public class BrandConsultantSubjectProvider implements ConsultantSubjectProvider
             if (copy.toneGuide() != null && copy.toneGuide().principles() != null && !copy.toneGuide().principles().isEmpty()) {
                 sb.append("Tone principles: ").append(String.join(", ", copy.toneGuide().principles())).append("\n");
             }
-            appendNames(sb, copy.names());
+            appendNames(sb, copy.names(), ai.genesisbrands.agent.core.BrandNames.tradingName(brand.name()));
         }
         if (visual != null) {
             if (visual.colorPalette() != null && !visual.colorPalette().isEmpty()) {

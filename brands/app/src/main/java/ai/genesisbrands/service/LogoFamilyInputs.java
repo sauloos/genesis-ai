@@ -50,7 +50,9 @@ final class LogoFamilyInputs {
         String ink = ink(palette);
         String first = palette.isEmpty() ? null : palette.get(0);
         String icon = first != null && Colours.contrast(first, "#ffffff") >= INK_CONTRAST ? first : ink;
-        String descriptor = dir.copy() != null && dir.copy().names() != null ? dir.copy().names().descriptor() : null;
+        // Under the logo, without the words the name already says ("Roasters" under "One Way Coffee").
+        String descriptor = dir.copy() != null && dir.copy().names() != null
+            ? ai.genesisbrands.agent.core.BrandNames.descriptorBeside(name, dir.copy().names().descriptor()) : null;
         return new LogoFamilyRenderer.Input(name, font, ink, icon, wordmark ? LogoFamily.LOCKUP : primary, wordmark,
             descriptor);
     }

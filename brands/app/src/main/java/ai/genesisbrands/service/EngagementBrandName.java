@@ -94,6 +94,8 @@ public class EngagementBrandName implements BrandNameSource {
         }
         String legal = legalName != null && !legalName.isBlank() ? legalName.strip()
             : names != null ? names.legalName() : null;
-        return new Names(brandName, descriptor, chosenBy, List.copyOf(options), legal);
+        return new Names(brandName, descriptor, chosenBy, List.copyOf(options), legal,
+            BrandNames.descriptorBeside(brandName, descriptor),
+            descriptor == null ? null : BrandNames.fullName(brandName, descriptor));
     }
 }
