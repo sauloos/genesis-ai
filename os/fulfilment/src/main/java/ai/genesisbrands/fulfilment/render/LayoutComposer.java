@@ -86,11 +86,14 @@ public final class LayoutComposer {
             h.append(panels(k, family, variant));
         }
 
-        // A wide strip (a cap front, a pen barrel) sets a logo and a line side by side. The safe area
-        // is the container, so a container query cannot restyle it: the class says it instead.
-        double sw = g.trimW() - 2 * g.safe(), sh = g.trimH() - 2 * g.safe();
+        // The safe area is the size container, and a container query cannot restyle the container
+        // itself, so its shape is a class instead. "landscape" turns a split poster sideways (the
+        // panel behind it, from panels(), uses the same test); "wide" is a strip such as a cap front,
+        // where a logo and a line sit side by side.
+        double aspect = safeAspect(g);
         h.append("<div class=\"trim\"><div class=\"safe ").append(family.name().toLowerCase(Locale.ROOT))
-            .append(sh > 0 && sw / sh > 1.8 ? " wide" : "")
+            .append(aspect > LANDSCAPE ? " landscape" : "")
+            .append(aspect > WIDE ? " wide" : "")
             .append(" v-").append(variant).append("\">");
         switch (family) {
             case CARD -> card(h, k, variant);
@@ -189,7 +192,7 @@ public final class LayoutComposer {
         s.append(".poster.v-split{gap:0}.poster.v-split .a,.poster.v-split .b{display:flex;flex-direction:column;gap:3cqmin;padding:3cqmin}");
         s.append(".poster.v-split .a{flex:0 0 45%;justify-content:center;color:var(--panel-ink)}.poster.v-split .a .hl{color:var(--panel-ink)}");
         s.append(".poster.v-split .b{flex:1 1 auto;justify-content:center}");
-        s.append("@container (aspect-ratio > 1.15){.poster.v-split{flex-direction:row}.poster .hl{font-size:max(var(--min),11cqmin)}}");
+        s.append(".poster.landscape.v-split{flex-direction:row}.poster.landscape .hl{font-size:max(var(--min),11cqmin)}");
         // Mark
         s.append(".mark{align-items:center;justify-content:center;text-align:center;gap:4cqmin}");
         s.append(".mark.v-logo .logo{height:88cqmin;justify-content:center}.mark.v-logo-and-wordmark .logo{height:56cqmin;justify-content:center}");
@@ -230,6 +233,17 @@ public final class LayoutComposer {
 
     // ---- Bleed panels ------------------------------------------------------------------------
 
+    /** Safe-area width over height above which a layout is landscape (a split poster turns sideways). */
+    static final double LANDSCAPE = 1.15;
+    /** Safe-area width over height above which a layout is a wide strip (a cap front, a pen barrel). */
+    static final double WIDE = 1.8;
+
+    /** The safe area's width over its height; 0 when it has no height. */
+    static double safeAspect(PageGeometry g) {
+        double sw = g.trimW() - 2 * g.safe(), sh = g.trimH() - 2 * g.safe();
+        return sh > 0 ? sw / sh : 0;
+    }
+
     private static String panels(Composition k, LayoutFamily family, String variant) {
         PageGeometry g = k.geometry();
         double live = g.trimW() - 2 * g.safe();
@@ -248,7 +262,7 @@ public final class LayoutComposer {
             };
             case POSTER -> {
                 if (!"split".equals(variant)) yield "";
-                boolean landscape = live / liveH > 1.15;
+                boolean landscape = safeAspect(g) > LANDSCAPE;
                 yield landscape
                     ? panel(0, 0, g.bleed() + g.safe() + 0.45 * live, g.trimH() + 2 * g.bleed(), "var(--panel)")
                     : panel(0, 0, g.trimW() + 2 * g.bleed(), g.bleed() + g.safe() + 0.45 * liveH, "var(--panel)");
