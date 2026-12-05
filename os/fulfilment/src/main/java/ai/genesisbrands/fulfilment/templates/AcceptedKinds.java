@@ -53,6 +53,25 @@ public final class AcceptedKinds {
         return !of(t).isEmpty();
     }
 
+    /**
+     * What a product printed as it is from this template is called, from the spec's
+     * {@code productName} ({@code "Premium {made}"}): {@code {made}} becomes what it is made from
+     * ("Premium brand book" on a "Premium hardcover photo book"). Null when the spec names none.
+     */
+    public static String productName(PrintTemplate t) {
+        if (t == null || t.getPrintSpecJson() == null || t.getPrintSpecJson().isBlank()) return null;
+        try {
+            String n = JSON.readTree(t.getPrintSpecJson()).path("productName").asText("").trim();
+            if (n.isEmpty()) return null;
+            List<String> kinds = of(t);
+            String made = kinds.isEmpty() ? "" : kinds.get(0).replace('-', ' ');
+            n = n.replace("{made}", made).replaceAll("\\s+", " ").trim();
+            return n.isEmpty() ? null : Character.toUpperCase(n.charAt(0)) + n.substring(1);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     /** True when the template's trim is wider than tall, false when taller, null when it has no readable trim. */
     public static Boolean landscapeTrim(PrintTemplate t) {
         if (t == null || t.getPrintSpecJson() == null || t.getPrintSpecJson().isBlank()) return null;

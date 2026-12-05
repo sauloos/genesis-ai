@@ -135,7 +135,7 @@ public class KitCompareContributor implements ProductCompareContributor {
         // Lead with the biggest quantity (100 premium business cards before 50 stickers before 1 book).
         List<String> names = freebies.stream()
             .sorted(java.util.Comparator.comparingInt(StarterKitItem::getFreeQty).reversed())
-            .map(i -> quantity(i.getFreeQty(), shop.get(i.getTemplateId()).getName())).toList();
+            .map(i -> quantity(i.getFreeQty(), kitName(shop.get(i.getTemplateId())))).toList();
         String sub = names.size() > 1 ? String.join(", ", names.subList(1, names.size())) : null;
         return new Cell(names.get(0), sub, (double) freebies.size(), null);
     }
@@ -161,6 +161,12 @@ public class KitCompareContributor implements ProductCompareContributor {
             else n += "s";
         }
         return qty + " " + n;
+    }
+
+    /** A book that prints the client's own file is named for what it holds ("Premium brand book"). */
+    static String kitName(PrintTemplate t) {
+        String asIs = ai.genesisbrands.fulfilment.templates.AcceptedKinds.productName(t);
+        return asIs != null ? asIs : t.getName();
     }
 
     private static String lower(String name) {

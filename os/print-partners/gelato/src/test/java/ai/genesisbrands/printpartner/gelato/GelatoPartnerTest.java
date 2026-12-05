@@ -281,6 +281,22 @@ class GelatoPartnerTest {
     }
 
     @Test
+    void softcoverCoversAreReadFromTheirBleedSize() {
+        String reply = "{\"productUid\":\"photobooks-softcover_x\",\"pagesCount\":44,\"measureUnit\":\"mm\","
+            + "\"bleedSize\":{\"width\":429.65,\"height\":286.0,\"left\":0,\"top\":0,\"thickness\":3},"
+            + "\"contentBackSize\":{\"width\":210.0,\"height\":280.0,\"left\":3,\"top\":3},"
+            + "\"spineSize\":{\"width\":3.65,\"height\":280.0,\"left\":213.0,\"top\":3},"
+            + "\"contentFrontSize\":{\"width\":210.0,\"height\":280.0,\"left\":216.65,\"top\":3}}";
+        var dims = new GelatoPartner(props(), new Script().reply(200, reply).http())
+            .coverDimensions("photobooks-softcover_x", 40).orElseThrow();
+        assertEquals(429.65, dims.widthMm(), 0.001);
+        assertEquals(286, dims.heightMm(), 0.001);
+        assertEquals(3.65, dims.spineMm(), 0.001);
+        assertEquals(3, dims.wrapMm(), 0.001);
+        assertEquals(213, dims.panelWidthMm(), 0.001);
+    }
+
+    @Test
     void booksAreSizedByTheirPaperFormat() {
         assertEquals("PaperFormat", GelatoCatalogue.sizeAttribute(java.util.Set.of("PaperFormat", "PaperType", "CoverType")));
         // A garment's own size still wins over a format.

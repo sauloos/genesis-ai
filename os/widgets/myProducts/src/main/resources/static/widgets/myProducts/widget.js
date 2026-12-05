@@ -1467,6 +1467,7 @@ export async function mount(container, widget, ctx) {
     body.classList.add('mp-drawer');
     const top = el('div', 'mp-drawer-top');
     top.append(pill(p.status), el('span', 'mp-muted', p.templateName && p.templateName !== p.name ? p.templateName : sidesText(p.sides)));
+    top.appendChild(button('Rename', 'mp-btn mp-btn-quiet mp-rename-btn', () => renameForm(top, p)));
     body.appendChild(top);
 
     // Stage: product photos first, then each printed side flat.
@@ -1621,6 +1622,55 @@ export async function mount(container, widget, ctx) {
       if (typeof offEdit === 'function') offEdit();
       if (typeof offColour === 'function') offColour();
     };
+  }
+
+  // Renames a product in place of the drawer's top row; the drawer reopens under the new name.
+  function renameForm(top, p) {
+    const form = el('form', 'mp-rename');
+    form.setAttribute('data-busy', 'off');
+    const id = `mp-rename-${p.id}`;
+    const label = el('label', 'mp-rename-label', 'Name');
+    label.htmlFor = id;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.id = id;
+    input.className = 'mp-input';
+    input.maxLength = 80;
+    input.value = p.name || '';
+    input.setAttribute('autocomplete', 'off');
+    const hint = el('span', 'mp-muted', 'Leave it empty to go back to the default name.');
+    const note = el('span', 'mp-muted');
+    note.setAttribute('role', 'status');
+    const save = button('Save', 'mp-btn mp-btn-primary', null);
+    save.type = 'submit';
+    const cancel = button('Cancel', 'mp-btn mp-btn-quiet', () => { form.replaceWith(top); });
+    const row = el('div', 'mp-rename-row');
+    row.append(input, save, cancel);
+    form.append(label, row, hint, note);
+    form.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const name = input.value.trim();
+      if (simulate) { note.textContent = 'Preview: nothing changes.'; return; }
+      save.disabled = true;
+      try {
+        const r = await fetch(`/api/client/products/${encodeURIComponent(p.id)}/name`,
+          { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+        if (!r.ok) {
+          const e = await r.json().catch(() => ({}));
+          throw new Error(e.message || 'That did not work. Try again in a moment.');
+        }
+        const updated = await r.json();
+        live.textContent = `Renamed to ${updated.name}.`;
+        await load();
+        openProduct(updated);
+      } catch (e) {
+        note.textContent = e.message;
+        save.disabled = false;
+      }
+    });
+    top.replaceWith(form);
+    input.focus();
+    input.select();
   }
 
   function section(body, heading) {

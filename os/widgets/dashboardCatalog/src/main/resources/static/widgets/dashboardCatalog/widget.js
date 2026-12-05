@@ -61,7 +61,7 @@ function sampleTemplates() {
     t('mug', 'Mug wrap', 'merch', '220 × 90 mm', 12, []),
     t('rollup', 'Roll-up banner', 'signage', '850 × 2000 mm', 78, ['retail']),
     t('avatar', 'Social avatar', 'digital', '1080 × 1080 px', null, [], true),
-    { ...t('hardcover-book', 'Hardcover brand book', 'books', '210 × 280 mm', 64, []), accepts: ['brand-book'] },
+    { ...t('hardcover-book', 'Premium hardcover photo book', 'books', '210 × 280 mm', 64, []), accepts: ['brand-book'] },
   ];
 }
 

@@ -5,6 +5,7 @@ import ai.genesisbrands.fulfilment.ClientAssetRepository;
 import ai.genesisbrands.fulfilment.ClientResource;
 import ai.genesisbrands.fulfilment.ClientResourceRepository;
 import ai.genesisbrands.fulfilment.PrintTemplate;
+import ai.genesisbrands.fulfilment.orders.OrderException;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ProductUsage;
 import ai.genesisbrands.fulfilment.ProductUsageRepository;
@@ -25,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -152,6 +154,29 @@ class ProductServiceTest {
         assertEquals(List.of("r2"), service.usedIn("c1", "logo"));
         assertEquals("DRAFT", service.restore("c1", "r1").status());
         assertEquals(2, service.usedIn("c1", "logo").size());
+    }
+
+    @Test
+    void aClientNamesAProductAndCanGoBackToTheDefault() {
+        row("r1", ClientResource.APPROVED, "{}");
+        assertEquals("Business card", service.get("c1", "r1").name());
+        assertEquals("Cards for the shop", service.rename("c1", "r1", "  Cards   for the shop ").name());
+        assertEquals("Cards for the shop", service.list("c1", false).get(0).name());
+        assertEquals("Business card", service.rename("c1", "r1", " ").name(), "an empty name goes back to the default");
+        assertThrows(OrderException.class, () -> service.rename("c1", "r1", "x".repeat(81)));
+    }
+
+    @Test
+    void aBookIsNamedForWhatItHoldsNotWhatItIs() {
+        PrintTemplate book = new PrintTemplate();
+        book.setName("Premium hardcover photo book");
+        book.setPrintSpecJson("{\"accepts\":[\"brand-book\"],\"productName\":\"Premium {made}\"}");
+        ClientAsset file = new ClientAsset();
+        file.setLabel("Brand book - Evolved");
+        assertEquals("Premium brand book", ProductService.defaultName(book, file));
+        book.setPrintSpecJson("{\"accepts\":[\"brand-book\"]}");
+        assertEquals("Brand book - Evolved", ProductService.defaultName(book, file), "no product name: the file's own label");
+        assertEquals("Premium hardcover photo book", ProductService.defaultName(book, null));
     }
 
     @Test

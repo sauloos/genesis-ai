@@ -11,6 +11,7 @@ import ai.genesisbrands.fulfilment.ProductUsage;
 import ai.genesisbrands.fulfilment.ProductUsageRepository;
 import ai.genesisbrands.fulfilment.WorkspaceScope;
 import ai.genesisbrands.fulfilment.orders.OrderException;
+import ai.genesisbrands.fulfilment.templates.AcceptedKinds;
 import ai.genesisbrands.fulfilment.photos.ProductPhotoService;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.fulfilment.render.TwoUpScene;
@@ -226,6 +227,31 @@ public class ProductService {
         return get(clientRef, r.getId());
     }
 
+    /** Longest name a client may give a product. */
+    public static final int NAME_MAX = 80;
+
+    /** Renames the product; a blank name goes back to the default. */
+    public Product rename(String clientRef, String id, String name) {
+        ClientResource r = own(clientRef, id);
+        String n = name == null ? "" : name.strip().replaceAll("\\s+", " ");
+        if (n.length() > NAME_MAX) throw OrderException.invalid("A name can be up to " + NAME_MAX + " characters.");
+        r.setName(n.isEmpty() ? null : n);
+        r = resources.save(r);
+        return get(clientRef, r.getId());
+    }
+
+    /**
+     * What a product is called before the client names it: a book printed from a file takes its
+     * template's product name ("Premium brand book"), anything else its artwork's label, then the
+     * template's name.
+     */
+    static String defaultName(PrintTemplate t, ClientAsset art) {
+        String asIs = AcceptedKinds.productName(t);
+        if (asIs != null) return asIs;
+        if (art != null && art.getLabel() != null && !art.getLabel().isBlank()) return art.getLabel();
+        return t != null && t.getName() != null ? t.getName() : "Product";
+    }
+
     public Product restore(String clientRef, String id) {
         ClientResource r = own(clientRef, id);
         if (r.getRetiredAt() != null) {
@@ -367,8 +393,8 @@ public class ProductService {
             used.add(new Usage(u.getKitItem(), u.getItemVersion(), same));
         }
         String templateName = t == null ? null : t.getName();
-        String name = art != null && art.getLabel() != null && !art.getLabel().isBlank() ? art.getLabel()
-            : templateName != null ? templateName : "Product";
+        String name = defaultName(t, art);
+        if (r.getName() != null && !r.getName().isBlank()) name = r.getName();
         String preview = art != null && art.getPreviewKey() != null ? LIBRARY + "/assets/" + art.getId() + "/preview"
             // laid out from the Brand kit (no artwork of its own): its rendered layout
             : art == null && t != null && !t.isDigitalOnly() && r.getId() != null

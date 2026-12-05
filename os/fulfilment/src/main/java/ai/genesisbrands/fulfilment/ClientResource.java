@@ -51,6 +51,10 @@ public class ClientResource {
     @Column(nullable = false, length = 20)
     private String status = DRAFT;
 
+    /** The name the client gave the product; null keeps the default (the artwork's or template's). */
+    @Column(length = 120)
+    private String name;
+
     /**
      * The client's workspace (for Genesis Brands, the brand) this was made in, from
      * {@code ClientWorkspaceProvider.spaces}; null when the tenant has none or for rows made

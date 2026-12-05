@@ -91,6 +91,14 @@ class KitCompareContributorTest {
         assertEquals("6 social post templates (6)", KitCompareContributor.quantity(6, "Social post templates (6)"));
     }
 
+    @Test
+    void aFreeBookIsNamedForTheBrandBookItPrints() {
+        PrintTemplate book = template("Premium hardcover photo book");
+        book.setPrintSpecJson("{\"accepts\":[\"brand-book\"],\"productName\":\"Premium {made}\"}");
+        assertEquals("1 premium brand book", KitCompareContributor.quantity(1, KitCompareContributor.kitName(book)));
+        assertEquals("Business card", KitCompareContributor.kitName(template("Business card")));
+    }
+
     private static StarterKitItem item(String template, String kind, int free, String sectors) {
         StarterKitItem i = new StarterKitItem();
         i.setTemplateId("t-" + template);

@@ -213,3 +213,13 @@
   background: color-mix(in srgb, var(--theme-warning) 70%, var(--theme-card-bg)); }
 .mp-strip-dot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%;
   background: var(--theme-text-primary); box-shadow: 0 0 0 2px var(--theme-card-bg); }
+
+/* Rename (product drawer) */
+.mp-rename-btn { margin-left: auto; padding: 4px 8px; font-size: 13px; }
+.mp-rename { display: flex; flex-direction: column; gap: 6px; }
+.mp-rename-label { font-size: 13px; font-weight: 600; color: var(--theme-text-primary); }
+.mp-rename-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.mp-rename .mp-input { box-sizing: border-box; flex: 1 1 220px; min-width: 0; padding: 8px 12px; font: inherit; font-size: 16px;
+  color: var(--theme-text-primary); background: var(--theme-card-bg);
+  border: 1px solid color-mix(in srgb, var(--theme-text-primary) 22%, transparent); border-radius: 10px; }
+.mp-rename .mp-input:focus-visible { outline: 2px solid var(--theme-text-primary); outline-offset: 1px; }

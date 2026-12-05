@@ -366,6 +366,11 @@ public class ConnectorProductDesigns {
         return view(client, drafts.accept(client, id));
     }
 
+    /** Renames the product; a blank name goes back to the default one. */
+    public ProductView rename(String client, String id, String name) {
+        return view(client, products.rename(client, id, name));
+    }
+
     /** Throws away a draft that was never approved. Free. */
     public void discard(String client, String id) {
         requireIdle(client, id);

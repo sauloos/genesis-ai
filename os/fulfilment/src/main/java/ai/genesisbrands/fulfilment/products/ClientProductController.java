@@ -202,6 +202,14 @@ public class ClientProductController {
         return products.retire(clientId(req), id);
     }
 
+    public record NameBody(String name) {}
+
+    /** Renames the product; a blank name goes back to the default one. */
+    @PostMapping("/{id}/name")
+    public ProductService.Product rename(@PathVariable String id, @RequestBody NameBody body, HttpServletRequest req) {
+        return products.rename(clientId(req), id, body == null ? null : body.name());
+    }
+
     @PostMapping("/{id}/restore")
     public ProductService.Product restore(@PathVariable String id, HttpServletRequest req) {
         return products.restore(clientId(req), id);

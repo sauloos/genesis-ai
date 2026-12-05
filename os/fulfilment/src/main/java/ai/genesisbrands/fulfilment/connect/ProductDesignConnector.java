@@ -118,6 +118,15 @@ public final class ProductDesignConnector {
             return designs.approve(ConnectorPrincipal.from(req), id);
         }
 
+        public record NameBody(String name) {}
+
+        /** Renames the product; a blank name goes back to the default one. */
+        @PostMapping("/{id}/name")
+        public ConnectorProductDesigns.ProductView rename(@PathVariable String id, @RequestBody(required = false) NameBody body,
+                                                          HttpServletRequest req) {
+            return designs.rename(client(req), id, body == null ? null : body.name());
+        }
+
         /** Discards a draft that was never approved. Free. */
         @DeleteMapping("/{id}")
         public ResponseEntity<Void> discard(@PathVariable String id, HttpServletRequest req) {
@@ -201,7 +210,12 @@ public final class ProductDesignConnector {
                 tool("products_approve", "Approve and publish a draft after the client has seen it: it joins the Brand kit "
                         + "and its proof is approved, ready to order. Needs a key with the orders:write scope.",
                     productOnly, a -> designs.approve(principal(client), text(a, "productId"))),
-                tool("products_discard", "Throw away a draft the client does not want. Free; cannot be undone.",
+                tool("products_rename", "Give one of your products a name of your own (up to 80 characters). "
+                        + "An empty name goes back to the default one.",
+                    schema(Map.of("productId", string("The product's id"),
+                        "name", string("The new name, or empty for the default")), "productId", "name"),
+                    a -> designs.rename(client, text(a, "productId"), a.path("name").asText(""))),
+                tool("products_discard","Throw away a draft the client does not want. Free; cannot be undone.",
                     productOnly, a -> {
                         designs.discard(client, text(a, "productId"));
                         return Map.of("discarded", true);

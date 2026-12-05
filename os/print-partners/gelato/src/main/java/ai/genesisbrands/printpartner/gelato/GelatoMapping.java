@@ -92,10 +92,13 @@ final class GelatoMapping {
         if (n == null) return null;
         String unit = n.path("measureUnit").asText("mm");
         if (!"mm".equalsIgnoreCase(unit)) return null;
-        JsonNode whole = n.path("wraparoundInsideSize");
+        // Hardcover: wraparoundInsideSize + wraparoundEdgeSize. Softcover and glued brochures:
+        // bleedSize, whose thickness is the bleed on every outer edge.
+        boolean hard = n.path("wraparoundInsideSize").path("width").isNumber();
+        JsonNode whole = hard ? n.path("wraparoundInsideSize") : n.path("bleedSize");
         JsonNode spine = n.path("spineSize");
         if (!whole.path("width").isNumber() || !whole.path("height").isNumber() || !spine.path("width").isNumber()) return null;
-        double wrap = n.path("wraparoundEdgeSize").path("left").asDouble(0);
+        double wrap = hard ? n.path("wraparoundEdgeSize").path("left").asDouble(0) : whole.path("thickness").asDouble(0);
         try {
             return new ai.genesisbrands.platform.print.CoverDimensions(whole.path("width").asDouble(),
                 whole.path("height").asDouble(), spine.path("width").asDouble(), wrap);
