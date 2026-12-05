@@ -7,6 +7,7 @@ import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ProductPhoto;
 import ai.genesisbrands.fulfilment.photos.MockupColours;
 import ai.genesisbrands.fulfilment.photos.ProductPhotoService;
+import ai.genesisbrands.fulfilment.render.BookPages;
 import ai.genesisbrands.fulfilment.render.BookSpread;
 import ai.genesisbrands.fulfilment.render.Cylinder;
 import ai.genesisbrands.fulfilment.render.Decoration;
@@ -90,17 +91,20 @@ public class DesignImages {
         int view = cyl == null ? 0 : Cylinder.view(turn);
         // An open-book photo shows two inside pages of a multi-page design instead of its cover.
         String spread = photos.transform(p).spread() ? pdfKey(a) : null;
+        // A back-cover photo shows the book's last page.
+        String back = spread == null && photos.transform(p).back() ? pdfKey(a) : null;
         String formatKey = "mockup-" + p.getId() + "-" + p.version() + "-" + designVersion
             + (hex == null ? "" : "-" + hex.substring(1)) + decoration.cacheTag()
             + (cyl == null ? "" : "-w" + view) + (photos.round(p) ? "-round" : "")
             + (photos.transform(p).wrap() ? "-aop" : "")
-            + (spread != null ? "-spread" : toned(clientRef, a, t, tone) ? "-t" + tone : "");
+            + (spread != null ? "-spread" : back != null ? "-back" : toned(clientRef, a, t, tone) ? "-t" + tone : "");
         String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
         byte[] jpg;
         try {
             jpg = store.get(clientRef, key);
         } catch (IOException | RuntimeException miss) {
             byte[] art = spread != null ? spreadArt(clientRef, a, spread)
+                : back != null ? backArt(clientRef, a, back)
                 : toned(clientRef, a, t, tone) ? tones.getObject().preview(clientRef, a, t, tone)
                 : store.get(clientRef, a.getPreviewKey());
             jpg = photos.composite(p, art, hex, decoration, cyl, view);
@@ -154,6 +158,49 @@ public class DesignImages {
         java.util.Optional<java.awt.image.BufferedImage> s = BookSpread.of(store.get(clientRef, pdfKey));
         return s.isPresent() ? MockupCompositor.encode(s.get(), "png") : store.get(clientRef, a.getPreviewKey());
     }
+
+    /** The back cover (the PDF's last page, PNG), or the flat preview when it has a single page. */
+    private byte[] backArt(String clientRef, ClientAsset a, String pdfKey) throws IOException {
+        java.util.Optional<java.awt.image.BufferedImage> b = BookPages.back(store.get(clientRef, pdfKey));
+        return b.isPresent() ? MockupCompositor.encode(b.get(), "png") : store.get(clientRef, a.getPreviewKey());
+    }
+
+    /** How many pages the design's PDF has, for "Look inside"; 404 when it has no PDF. */
+    public int pageCount(String clientRef, String assetId) throws IOException {
+        ClientAsset a = owned(clientRef, assetId);
+        String pdf = pdfKey(a);
+        if (pdf == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No pages");
+        return BookPages.count(store.get(clientRef, pdf));
+    }
+
+    /**
+     * Page {@code number} (from 1) of the design's PDF as a PNG, for "Look inside"; cached per
+     * design version. 404 when it has no PDF or no such page.
+     */
+    public byte[] page(String clientRef, String assetId, int number) throws IOException {
+        ClientAsset a = owned(clientRef, assetId);
+        String pdf = pdfKey(a);
+        if (pdf == null || number < 1 || number > MAX_PAGES) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such page");
+        long designVersion = a.getUpdatedAt() == null ? 0 : a.getUpdatedAt().toEpochMilli();
+        String formatKey = "page-" + number + "-" + designVersion;
+        String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
+        try {
+            return store.get(clientRef, key);
+        } catch (IOException | RuntimeException miss) {
+            java.awt.image.BufferedImage img = BookPages.page(store.get(clientRef, pdf), number - 1, BookPages.SCREEN_DPI)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such page"));
+            byte[] png = MockupCompositor.encode(img, "png");
+            try {
+                store.put(clientRef, a.getId(), formatKey, png);
+            } catch (IOException ignored) {
+                // serve it anyway; the next view draws it again
+            }
+            return png;
+        }
+    }
+
+    /** No book we print has more pages than this; a higher number is not a page. */
+    static final int MAX_PAGES = 400;
 
     /** True when the tone asks for a version other than the design as made. */
     private boolean toned(String clientRef, ClientAsset a, PrintTemplate t, String tone) {

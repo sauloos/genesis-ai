@@ -144,11 +144,15 @@ public class ConnectorProductDesigns {
 
     public record ImageFile(String mime, byte[] bytes) {}
 
-    /** A product as the connector shows it: our names, its status, changes left and its pictures. */
+    /**
+     * A product as the connector shows it: our names, its status, changes left and its pictures.
+     * {@code pages} is how many pages a book printed from the client's own file has (each one at
+     * {@code /api/connect/products/{id}/pages/{n}}, from 1); null for any other product.
+     */
     public record ProductView(String id, String name, String product, String templateId, String status,
                               Map<String, Object> options, int changesUsed, int changesIncluded,
                               boolean nextChangeUsesDesign, boolean brandChangedSince, boolean designing,
-                              List<Image> images, Instant createdAt, Instant updatedAt) {}
+                              List<Image> images, Integer pages, Instant createdAt, Instant updatedAt) {}
 
     public record JobView(String jobId, String op, String status, String productId, String error, Integer errorStatus,
                           Instant createdAt, Instant finishedAt, ProductView product, String next) {}
@@ -394,7 +398,28 @@ public class ConnectorProductDesigns {
         boolean designing = jobs.existsByClientRefAndProductIdAndStatus(client, p.id(), ProductDesignJob.RUNNING);
         return new ProductView(p.id(), p.name(), p.templateName(), p.templateId(), p.status(), p.options(),
             p.changesUsed(), p.changesIncluded(), p.changesUsed() >= p.changesIncluded(), p.outdated(), designing,
-            list, p.createdAt(), p.updatedAt());
+            list, pages(client, p), p.createdAt(), p.updatedAt());
+    }
+
+    /** The page count of a book printed from the client's own file, or null. */
+    private Integer pages(String client, ProductService.Product p) {
+        if (p.madeFrom() == null || p.artworkAssetId() == null) return null;
+        try {
+            return images.pageCount(client, p.artworkAssetId());
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** One page (from 1) of a book printed from the client's own file, as a PNG. */
+    public ImageFile page(String client, String productId, int number) {
+        ProductService.Product p = products.get(client, productId);
+        if (p.madeFrom() == null || p.artworkAssetId() == null) throw OrderException.notFound("This product has no pages to show.");
+        try {
+            return new ImageFile("image/png", images.page(client, p.artworkAssetId(), number));
+        } catch (IOException | org.springframework.web.server.ResponseStatusException e) {
+            throw OrderException.notFound("No such page.");
+        }
     }
 
     // ------------------------------------------------------------ images

@@ -122,21 +122,30 @@ public final class MockupCompositor {
      *                product mask, so a tablecloth's print runs over its drape; the print area
      *                then marks the whole product's extent) or {@code spread} (an open book: the
      *                area is the two facing pages, and a multi-page design shows two inside pages
-     *                side by side there instead of its cover; it composites like {@code place})
+     *                side by side there instead of its cover; it composites like {@code place}) or
+     *                {@code back} (a book seen from behind: a multi-page design shows its last page,
+     *                the back cover, there; it composites like {@code place})
      */
     public record Transform(String fit, double rotate, double opacity, String blend, String mode) {
         public static final String PLACE = "place";
         public static final String WRAP = "wrap";
         public static final String SPREAD = "spread";
+        public static final String BACK = "back";
         public static final Transform DEFAULT = new Transform("contain", 0, 1, "normal", PLACE);
 
         public Transform {
-            mode = WRAP.equalsIgnoreCase(mode) ? WRAP : SPREAD.equalsIgnoreCase(mode) ? SPREAD : PLACE;
+            mode = WRAP.equalsIgnoreCase(mode) ? WRAP : SPREAD.equalsIgnoreCase(mode) ? SPREAD
+                : BACK.equalsIgnoreCase(mode) ? BACK : PLACE;
         }
 
         /** True for an open-book photo that shows two inside pages. */
         public boolean spread() {
             return SPREAD.equals(mode);
+        }
+
+        /** True for a back-cover photo that shows the design's last page. */
+        public boolean back() {
+            return BACK.equals(mode);
         }
 
         public Transform(String fit, double rotate, double opacity, String blend) {

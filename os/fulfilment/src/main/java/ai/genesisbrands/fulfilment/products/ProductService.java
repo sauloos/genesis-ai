@@ -95,10 +95,21 @@ public class ProductService {
                           String status, String workflowStatus, String artworkAssetId, List<String> sides, List<ArtworkFile> files,
                           String previewUrl, List<String> photos, Map<String, Object> options, int freeQty, List<Usage> usages,
                           boolean outdated, Instant retiredAt, Instant createdAt, Instant updatedAt, List<Round> rounds,
-                          int changesUsed, int changesIncluded, String reviewNote) {
+                          int changesUsed, int changesIncluded, String reviewNote, String madeFrom) {
 
         public Product {
             rounds = rounds == null ? List.of() : List.copyOf(rounds);
+        }
+
+        /** {@code madeFrom} names the client's file a book prints page for page ("brand book"); null otherwise. */
+        public Product(String id, String name, String templateId, String templateName, String category,
+                       String status, String workflowStatus, String artworkAssetId, List<String> sides, List<ArtworkFile> files,
+                       String previewUrl, List<String> photos, Map<String, Object> options, int freeQty, List<Usage> usages,
+                       boolean outdated, Instant retiredAt, Instant createdAt, Instant updatedAt, List<Round> rounds,
+                       int changesUsed, int changesIncluded, String reviewNote) {
+            this(id, name, templateId, templateName, category, status, workflowStatus, artworkAssetId, sides, files, previewUrl,
+                photos, options, freeQty, usages, outdated, retiredAt, createdAt, updatedAt, rounds, changesUsed, changesIncluded,
+                reviewNote, null);
         }
 
         public Product(String id, String name, String templateId, String templateName, String category,
@@ -407,7 +418,8 @@ public class ProductService {
             used, outdated && !ProductStatus.ORDERED.equals(status) && !ProductStatus.RETIRED.equals(status),
             r.getRetiredAt(), r.getCreatedAt(), r.getUpdatedAt(), rounds,
             r.getChangesUsed() == null ? 0 : r.getChangesUsed(), ProductDrafts.CHANGES_INCLUDED,
-            art == null ? null : art.getReviewNote());
+            art == null ? null : art.getReviewNote(),
+            t != null && ai.genesisbrands.fulfilment.templates.AcceptedKinds.printsAsIs(t) ? ProductDrafts.madeFrom(t) : null);
     }
 
     /** The draft's earlier rounds that still exist, oldest first. */

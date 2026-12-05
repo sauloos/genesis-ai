@@ -138,6 +138,20 @@ public class LibraryController {
         return file(images.twoUp(clientId(req), assetId), "image/jpeg", null);
     }
 
+    /** "Look inside": how many pages the design's PDF has and where each one is drawn. 404 without a PDF. */
+    @GetMapping("/library/assets/{assetId}/pages")
+    public Map<String, Object> pages(@PathVariable String assetId, HttpServletRequest req) throws IOException {
+        int n = images.pageCount(clientId(req), assetId);
+        return Map.of("count", n, "pageUrl", "/api/client/library/assets/" + assetId + "/pages/{n}");
+    }
+
+    /** One page (from 1) of the design's PDF as a picture, for "Look inside". */
+    @GetMapping("/library/assets/{assetId}/pages/{number}")
+    public ResponseEntity<byte[]> page(@PathVariable String assetId, @PathVariable int number,
+                                       HttpServletRequest req) throws IOException {
+        return file(images.page(clientId(req), assetId, number), "image/png", null);
+    }
+
     private List<ClientAssetStore.StoredFormat> storedFormats(ClientAsset a) {
         try {
             return a.getFormatsJson() == null ? List.of()

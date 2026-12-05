@@ -84,11 +84,22 @@ public class ProductDrafts {
      * each design includes. {@code photos} take {@code &colour=<key>} to show the product in a colour.
      * {@code decorations} lists {key, label, method} when the product is made more than one way
      * (embroidered or printed), default first; empty otherwise. {@code madeFrom} names the client's
-     * finished file a product prints as it is ("brand book"), null for a product that is designed.
+     * finished file a product prints as it is ("brand book"), null for a product that is designed;
+     * such a product's {@code photos} show the client's own file on it (front cover, back cover,
+     * open book) and {@code fileAssetId} is that file, whose pages "Look inside" shows
+     * ({@code /api/client/library/assets/{fileAssetId}/pages}). Null until the client has the file.
      */
     public record Setup(String templateId, String name, String category, String size, List<Side> sides,
                         Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth,
-                        List<String> photos, Object stocks, int changesIncluded, Object decorations, String madeFrom) {
+                        List<String> photos, Object stocks, int changesIncluded, Object decorations, String madeFrom,
+                        String fileAssetId) {
+
+        public Setup(String templateId, String name, String category, String size, List<Side> sides,
+                     Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth,
+                     List<String> photos, Object stocks, int changesIncluded, Object decorations, String madeFrom) {
+            this(templateId, name, category, size, sides, colours, designable, designsRemaining, designsPerMonth, photos,
+                stocks, changesIncluded, decorations, madeFrom, null);
+        }
 
         public Setup(String templateId, String name, String category, String size, List<Side> sides,
                      Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth,
@@ -118,10 +129,12 @@ public class ProductDrafts {
         Object stocks = choices.get("stocks");
         Object decorations = choices.get("decorations");
         if (AcceptedKinds.printsAsIs(t)) {
-            // Printed from the client's own file: nothing is designed, so no design is used.
+            // Printed from the client's own file: nothing is designed, so no design is used. The
+            // photos show their own file on the book before they make it.
+            String file = ownFile(clientRef, t);
             return new Setup(t.getId(), t.getName(), t.getCategory(), sides.isEmpty() ? null : sides.get(0).size(), sides,
-                colours(t, choices.get("colours")), false, null, null, photoUrls(t), stocks == null ? List.of() : stocks,
-                0, List.of(), madeFrom(t));
+                colours(t, choices.get("colours")), false, null, null, file == null ? photoUrls(t) : photoUrls(t, file),
+                stocks == null ? List.of() : stocks, 0, List.of(), madeFrom(t), file);
         }
         DesignAllowance.Allowance a = resources.allowance(clientRef).orElse(null);
         return new Setup(t.getId(), t.getName(), t.getCategory(), sides.isEmpty() ? null : sides.get(0).size(), sides,
@@ -152,6 +165,26 @@ public class ProductDrafts {
         if (ps == null) return List.of();
         return ps.forTemplate(t).stream()
             .map(p -> "/api/client/templates/" + t.getId() + "/photos/" + p.getId() + "?v=" + p.version()).toList();
+    }
+
+    /** The client's own file of a kind the template prints as it is (their brand book's print copy), or null. */
+    private String ownFile(String clientRef, PrintTemplate t) {
+        if (library == null) return null;
+        try {
+            return library.printFileOfKind(clientRef, AcceptedKinds.of(t)).orElse(null);
+        } catch (LibraryService.PrintFileException | OrderException e) {
+            log.info("No file of {} to show on {} yet: {}", AcceptedKinds.of(t), t.getId(), e.getMessage());
+            return null;
+        }
+    }
+
+    /** The template's photos with the client's file on them, first photo first. */
+    private List<String> photoUrls(PrintTemplate t, String assetId) {
+        ai.genesisbrands.fulfilment.photos.ProductPhotoService ps = photos == null ? null : photos.getIfAvailable();
+        if (ps == null) return List.of();
+        return ps.forTemplate(t).stream()
+            .map(p -> "/api/client/library/assets/" + assetId + "/mockups/" + t.getId() + "/" + p.getId() + "?v=" + p.version())
+            .toList();
     }
 
     /** Makes a draft: one design round, the agent's design when the template has one, the chosen colour. */

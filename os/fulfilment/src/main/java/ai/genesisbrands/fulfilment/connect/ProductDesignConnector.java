@@ -103,6 +103,14 @@ public final class ProductDesignConnector {
                 .cacheControl(CacheControl.noStore()).header("X-Content-Type-Options", "nosniff").body(f.bytes());
         }
 
+        /** One page (from 1) of a book printed from the client's own file ({@code pages} in the product). */
+        @GetMapping("/{id}/pages/{number}")
+        public ResponseEntity<byte[]> page(@PathVariable String id, @PathVariable int number, HttpServletRequest req) {
+            ConnectorProductDesigns.ImageFile f = designs.page(client(req), id, number);
+            return ResponseEntity.ok().contentType(MediaType.parseMediaType(f.mime()))
+                .cacheControl(CacheControl.noStore()).header("X-Content-Type-Options", "nosniff").body(f.bytes());
+        }
+
         /** A round of changes; included while the design has some left, then one design each. */
         @PostMapping("/{id}/changes")
         public ResponseEntity<ConnectorProductDesigns.JobView> change(@PathVariable String id,
@@ -196,6 +204,17 @@ public final class ProductDesignConnector {
                         "index", integer("The image's index (0 is the first photo)")), "productId", "index"),
                     a -> {
                         var f = designs.image(client, text(a, "productId"), a.path("index").asInt(-1));
+                        Map<String, Object> out = new LinkedHashMap<>();
+                        out.put("mime", f.mime());
+                        out.put("base64", Base64.getEncoder().encodeToString(f.bytes()));
+                        return out;
+                    }),
+                tool("products_get_page", "Look inside a book printed from your own file: one page as base64, "
+                        + "numbered from 1 (the front cover) to the product's pages (the back cover).",
+                    schema(Map.of("productId", string("The product's id"),
+                        "page", integer("The page number, from 1")), "productId", "page"),
+                    a -> {
+                        var f = designs.page(client, text(a, "productId"), a.path("page").asInt(-1));
                         Map<String, Object> out = new LinkedHashMap<>();
                         out.put("mime", f.mime());
                         out.put("base64", Base64.getEncoder().encodeToString(f.bytes()));

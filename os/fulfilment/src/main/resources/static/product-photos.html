@@ -451,9 +451,10 @@ function photoCard(p) {
         : 'Finds the printable surface and its shape (a fraction of a cent). Replaces the saved print area.'}</span></div>
     <div class="fa-fields">
       <div class="as-field"><label for="${tid}-mode">Placement</label><select id="${tid}-mode">
-        <option value="place" ${tr.mode !== 'wrap' && tr.mode !== 'spread' ? 'selected' : ''}>On the print area</option>
+        <option value="place" ${!['wrap', 'spread', 'back'].includes(tr.mode) ? 'selected' : ''}>On the print area</option>
         <option value="wrap" ${tr.mode === 'wrap' ? 'selected' : ''}>All over (covers the whole product, clipped to its mask)</option>
-        <option value="spread" ${tr.mode === 'spread' ? 'selected' : ''}>Open book (two inside pages across the area)</option></select></div>
+        <option value="spread" ${tr.mode === 'spread' ? 'selected' : ''}>Open book (two inside pages across the area)</option>
+        <option value="back" ${tr.mode === 'back' ? 'selected' : ''}>Back cover (the book's last page)</option></select></div>
       <div class="as-field"><label for="${tid}-fit">Fit</label><select id="${tid}-fit">
         <option value="contain" ${tr.fit !== 'cover' && tr.fit !== 'fill' ? 'selected' : ''}>Whole design shows</option>
         <option value="cover" ${tr.fit === 'cover' ? 'selected' : ''}>Fill the area</option>

@@ -526,6 +526,12 @@ export async function mount(container, widget, ctx) {
       : `${what} did not work. Try again in a moment.`;
 
   function sampleSetup(templateId, name) {
+    // A book printed from the brand book: nothing designed, and its pages to look inside.
+    if (/book/i.test(name || '')) {
+      return { templateId, name, category: 'books', size: '210 × 280 mm', sides: [{ key: 'front', label: 'Book', size: '210 × 280 mm' }],
+        colours: [], stocks: [], decorations: [], designable: false, designsRemaining: null, designsPerMonth: null,
+        photos: [], changesIncluded: 0, madeFrom: 'brand book', fileAssetId: 'sample', pageCount: 24 };
+    }
     return {
       templateId, name: name || 'Classic tee', category: 'merch', size: '300 × 400 mm',
       sides: [{ key: 'front', label: 'Front', size: '300 × 400 mm' }, { key: 'back', label: 'Back', size: '300 × 400 mm' }],
@@ -944,7 +950,9 @@ export async function mount(container, widget, ctx) {
     const book = !!s.madeFrom;
     body.appendChild(el('h3', 'mp-subtitle', book ? 'Your book' : 'Design'));
     const strip = (s.photos || []).length ? gallery(inColour(s.photos, flow.colour).slice(0, 4), s.name) : null;
-    if (strip) { strip.wrap.classList.add('mp-gallery-small'); body.appendChild(strip.wrap); }
+    // A book shows the client's own file on it (front, back, open) at full size, then its pages.
+    if (strip) { if (!book) strip.wrap.classList.add('mp-gallery-small'); body.appendChild(strip.wrap); }
+    if (book && s.fileAssetId) body.appendChild(lookInside(s.fileAssetId, s.name, s.pageCount));
     let area = null;
     if (s.designable) {
       const id = `mp-instr-${Math.random().toString(36).slice(2, 8)}`;
@@ -1463,6 +1471,84 @@ export async function mount(container, widget, ctx) {
     return off;
   }
 
+  // "Look inside": the book's own pages as it is bound. The front cover alone, then facing
+  // pages, then the back cover alone. Pages are drawn by the server from the client's PDF.
+  function lookInside(assetId, name, knownCount) {
+    const base = `/api/client/library/assets/${encodeURIComponent(assetId)}`;
+    const box = el('section', 'mp-look');
+    box.setAttribute('aria-label', 'Look inside');
+    const head = el('div', 'mp-look-head');
+    head.appendChild(el('h4', 'mp-heading', 'Look inside'));
+    const where = el('span', 'mp-muted');
+    where.setAttribute('aria-live', 'polite');
+    head.appendChild(where);
+    box.appendChild(head);
+    const pages = el('div', 'mp-look-pages');
+    box.appendChild(pages);
+    const bar = el('div', 'mp-look-bar');
+    const prev = button('Previous', 'mp-btn mp-btn-small', () => go(at - 1));
+    const next = button('Next', 'mp-btn mp-btn-small', () => go(at + 1));
+    const open = button('Open the PDF', 'mp-btn mp-btn-small mp-btn-quiet', () => {
+      if (simulate) { where.textContent = 'The PDF opens for your client, not in preview'; return; }
+      window.open(`${base}/files/pdf?download=false`, '_blank', 'noopener');
+    });
+    bar.append(prev, next, open);
+    box.appendChild(bar);
+    // Arrow keys turn the pages while the viewer has focus.
+    pages.tabIndex = 0;
+    pages.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); go(at - 1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); go(at + 1); }
+    });
+
+    let spreads = [];
+    let at = 0;
+    const url = n => `${base}/pages/${n}`;
+    const label = n => (n === 1 ? 'Front cover' : n === count ? 'Back cover' : `Page ${n}`);
+    let count = 0;
+    function build(n) {
+      count = n;
+      spreads = [[1]];
+      let i = 2;
+      for (; i + 1 < n; i += 2) spreads.push([i, i + 1]);
+      if (i < n) spreads.push([i]);
+      if (n > 1) spreads.push([n]);
+    }
+    function go(i) {
+      if (!spreads.length) return;
+      at = Math.max(0, Math.min(spreads.length - 1, i));
+      const sp = spreads[at];
+      pages.innerHTML = '';
+      pages.classList.toggle('mp-look-single', sp.length === 1);
+      sp.forEach(n => {
+        const pg = el('figure', 'mp-look-page');
+        const img = el('div', 'mp-look-img');
+        paint(img, url(n), images, simulate, `${name}, ${label(n)}`);
+        pg.append(img, el('figcaption', 'mp-muted', label(n)));
+        pages.appendChild(pg);
+      });
+      where.textContent = sp.length === 1 ? `${label(sp[0])} · ${count} pages` : `Pages ${sp[0]} and ${sp[1]} of ${count}`;
+      prev.disabled = at === 0;
+      next.disabled = at === spreads.length - 1;
+      // the next spread is ready before it is asked for
+      if (!simulate && spreads[at + 1]) spreads[at + 1].forEach(n => images.get(url(n)));
+    }
+    if (simulate || knownCount) {
+      build(knownCount || 24);
+      go(0);
+    } else {
+      where.textContent = 'Loading the pages…';
+      prev.disabled = true;
+      next.disabled = true;
+      send('GET', `${base}/pages`).then(r => {
+        if (!r || !r.count) throw new Error('no pages');
+        build(r.count);
+        go(0);
+      }).catch(() => { where.textContent = 'The pages could not be shown. Open the PDF to look inside.'; });
+    }
+    return box;
+  }
+
   function drawer(body, p) {
     body.classList.add('mp-drawer');
     const top = el('div', 'mp-drawer-top');
@@ -1508,6 +1594,7 @@ export async function mount(container, widget, ctx) {
       body.appendChild(vchips);
     }
     show(0);
+    if (p.madeFrom && p.artworkAssetId) body.appendChild(lookInside(p.artworkAssetId, p.name, p.pageCount));
     const offColour = ctx.bus ? ctx.bus.on('resource.colour', async e => {
       if (!e || e.resourceId !== p.id || !e.colour) return;
       colour = String(e.colour);
