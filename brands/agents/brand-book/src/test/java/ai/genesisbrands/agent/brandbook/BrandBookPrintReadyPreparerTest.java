@@ -18,7 +18,104 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class BrandBookPrintReadyPreparerTest {
 
     private static final float PT = 72f / 25.4f;
-    private final BrandBookPrintReadyPreparer preparer = new BrandBookPrintReadyPreparer();
+    private final BrandBookPrintReadyPreparer preparer = new BrandBookPrintReadyPreparer(f -> null);
+
+    /** Gelato's 210x280 hardcover at 30 pages: wrap 17, faces 208x286 inset 20, hinges 8, spine 6. */
+    private static final CoverDimensions HARDCOVER = new CoverDimensions(478, 326, 6, 17, 8, 20);
+
+    @Test
+    void eachCoverFillsItsFaceAndRunsOnOverTheWrapAndHinge() throws Exception {
+        byte[] pdf = twoCovers(new Color(200, 30, 30), new Color(20, 120, 40), null);
+        PrintReadyPreparer.Prepared out = preparer.prepare(new PrintReadyPreparer.Request("brand-book", pdf,
+            210, 280, 3, 24, 200, 2, pages -> HARDCOVER));
+        try (PDDocument cover = PDDocument.load(out.files().get(PrintReadyPreparer.COVER))) {
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(cover).renderImageWithDPI(0, 25.4f);
+            // 1 px per mm. Front face (x 250..458): its red edge band runs into the hinge and outer wrap.
+            assertRed(img.getRGB(300, 150));
+            assertRed(img.getRGB(245, 150)); // front hinge
+            assertRed(img.getRGB(470, 150)); // outer wrap
+            assertRed(img.getRGB(475, 3));   // top-right corner
+            // Back face (x 20..228) is green, wraps and hinge included.
+            assertGreen(img.getRGB(100, 150));
+            assertGreen(img.getRGB(5, 320));
+            assertGreen(img.getRGB(232, 150));
+            // The face's inner marker sits right at the face's top-left corner, not cut off by the wrap.
+            Color marker = new Color(img.getRGB(252, 22));
+            assertThat(marker.getBlue()).isGreaterThan(150);
+        }
+    }
+
+    @Test
+    void aWideSpineCarriesTheBrandName() throws Exception {
+        byte[] ttf;
+        try (java.io.InputStream in = PDDocument.class.getResourceAsStream("/org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf")) {
+            ttf = in.readAllBytes();
+        }
+        byte[] pdf = twoCovers(new Color(20, 20, 90), Color.WHITE, "Northwind Brand Identity Guidelines");
+        java.util.List<String> asked = new java.util.ArrayList<>();
+        BrandBookPrintReadyPreparer withFonts = new BrandBookPrintReadyPreparer(f -> {
+            asked.add(f);
+            return ttf;
+        });
+        PrintReadyPreparer.Prepared out = withFonts.prepare(new PrintReadyPreparer.Request("brand-book", pdf,
+            210, 280, 3, 24, 200, 2, pages -> HARDCOVER));
+        try (PDDocument cover = PDDocument.load(out.files().get(PrintReadyPreparer.COVER))) {
+            String text = new org.apache.pdfbox.text.PDFTextStripper().getText(cover);
+            assertThat(text.replaceAll("\\s", "")).contains("Northwind").doesNotContain("Guidelines");
+        }
+        assertThat(asked).isNotEmpty();
+        // A narrow spine gets colour only.
+        PrintReadyPreparer.Prepared thin = withFonts.prepare(new PrintReadyPreparer.Request("brand-book", pdf,
+            210, 280, 3, 24, 200, 2, pages -> new CoverDimensions(428.88, 286, 2.88, 3)));
+        try (PDDocument cover = PDDocument.load(thin.files().get(PrintReadyPreparer.COVER))) {
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(cover).trim()).isEmpty();
+        }
+    }
+
+    @Test
+    void fontFamiliesAreReadFromPdfFontNames() {
+        assertThat(SpineFonts.familyOf("ABCDEF+PlayfairDisplay-Bold")).isEqualTo("Playfair Display");
+        assertThat(SpineFonts.familyOf("Fraunces_144pt-SemiBold")).isEqualTo("Fraunces");
+        assertThat(SpineFonts.familyOf("XYZABC+DMSans-Regular")).isEqualTo("DM Sans");
+        assertThat(SpineFonts.familyOf(null)).isNull();
+    }
+
+    private static void assertRed(int rgb) {
+        Color c = new Color(rgb);
+        assertThat(c.getRed()).as("red at %s", c).isGreaterThan(150);
+        assertThat(c.getGreen()).as("red at %s", c).isLessThan(80);
+    }
+
+    private static void assertGreen(int rgb) {
+        Color c = new Color(rgb);
+        assertThat(c.getGreen()).as("green at %s", c).isGreaterThan(90);
+        assertThat(c.getRed()).as("green at %s", c).isLessThan(60);
+    }
+
+    /** A 210x280 mm book: the front cover in {@code front} with a blue square in its top-left corner, the back in {@code back}. */
+    private static byte[] twoCovers(Color front, Color back, String title) throws Exception {
+        PDRectangle size = new PDRectangle(210 * PT, 280 * PT);
+        try (PDDocument doc = new PDDocument()) {
+            for (int i = 0; i < 6; i++) {
+                PDPage p = new PDPage(size);
+                doc.addPage(p);
+                try (PDPageContentStream cs = new PDPageContentStream(doc, p)) {
+                    cs.setNonStrokingColor(i == 0 ? front : i == 5 ? back : Color.LIGHT_GRAY);
+                    cs.addRect(0, 0, size.getWidth(), size.getHeight());
+                    cs.fill();
+                    if (i == 0) {
+                        cs.setNonStrokingColor(new Color(20, 20, 230));
+                        cs.addRect(0, size.getHeight() - 6 * PT, 6 * PT, 6 * PT);
+                        cs.fill();
+                    }
+                }
+            }
+            if (title != null) doc.getDocumentInformation().setTitle(title);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            doc.save(out);
+            return out.toByteArray();
+        }
+    }
 
     @Test
     void handlesOnlyTheBrandBook() {

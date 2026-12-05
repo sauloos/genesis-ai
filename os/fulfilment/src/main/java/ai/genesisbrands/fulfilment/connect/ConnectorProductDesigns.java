@@ -416,7 +416,7 @@ public class ConnectorProductDesigns {
         ProductService.Product p = products.get(client, productId);
         if (p.madeFrom() == null || p.artworkAssetId() == null) throw OrderException.notFound("This product has no pages to show.");
         try {
-            return new ImageFile("image/png", images.page(client, p.artworkAssetId(), number));
+            return new ImageFile("image/png", images.page(client, p.artworkAssetId(), number, p.templateId()));
         } catch (IOException | org.springframework.web.server.ResponseStatusException e) {
             throw OrderException.notFound("No such page.");
         }

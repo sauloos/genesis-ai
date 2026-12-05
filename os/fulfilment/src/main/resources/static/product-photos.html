@@ -18,6 +18,7 @@
   .pp-stage img { display: block; width: 100%; height: auto; }
   .pp-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .pp-area { fill: color-mix(in srgb, var(--theme-accent) 22%, transparent); stroke: var(--theme-accent); cursor: move; }
+  .pp-spine { fill: color-mix(in srgb, var(--theme-warning, var(--theme-accent)) 30%, transparent); stroke-dasharray: 6 4; }
   .pp-handle { fill: var(--theme-card-bg, var(--theme-preview-bg)); stroke: var(--theme-accent); cursor: grab; }
   .pp-bend { fill: var(--theme-accent); }
   .pp-grid { fill: none; stroke: var(--theme-accent); stroke-opacity: 0.55; stroke-dasharray: 6 6; pointer-events: none; }
@@ -183,6 +184,9 @@ function photoCard(p) {
     offs = a0.bends.map((b, i) => [b[0] - s.mids[i][0], b[1] - s.mids[i][1]]);
   }
   const tr = p.transform || {};
+  // A book photo's spine strip (spine and hinge), four corners top-left first; null when it has none.
+  let spine = a0.spine && Array.isArray(a0.spine.corners) && a0.spine.corners.length === 4
+    ? a0.spine.corners.map(c => [c[0], c[1]]) : null;
 
   const tabs = document.createElement('div');
   tabs.className = 'pp-tabs';
@@ -368,6 +372,15 @@ function photoCard(p) {
       rectCorners(rect).forEach((c, i) => svg.appendChild(handle(c[0], c[1], 'r' + i)));
       help.textContent = 'Drag the box onto the printable surface, or drag on the photo to draw a new one. Use Perspective for a surface at an angle, or Curved for one that bends.';
     }
+    if (spine) {
+      const sp = document.createElementNS(SVGNS, 'path');
+      sp.setAttribute('d', 'M' + spine.map(c => c.join(',')).join('L') + 'Z');
+      sp.setAttribute('class', 'pp-area pp-spine');
+      sp.setAttribute('stroke-width', stroke);
+      sp.dataset.drag = 'smove';
+      svg.appendChild(sp);
+      spine.forEach((c, i) => svg.appendChild(handle(c[0], c[1], 's' + i)));
+    }
     areaOut.textContent = mode !== 'box'
       ? corners.map(c => `${Math.round(c[0])},${Math.round(c[1])}`).join('  ') + (mode === 'curve' ? ' · bent' : '')
       : `${Math.round(rect.x)}, ${Math.round(rect.y)} · ${Math.round(rect.w)} × ${Math.round(rect.h)} px`;
@@ -400,7 +413,7 @@ function photoCard(p) {
   svg.addEventListener('pointerdown', ev => {
     const kindOf = ev.target.dataset && ev.target.dataset.drag;
     const at = toPhoto(ev);
-    drag = { kind: kindOf || 'draw', start: at, rect: { ...rect }, corners: corners.map(c => [...c]) };
+    drag = { kind: kindOf || 'draw', start: at, rect: { ...rect }, corners: corners.map(c => [...c]), spine: spine && spine.map(c => [...c]) };
     if (!kindOf && mode !== 'box') { drag = null; return; }
     svg.setPointerCapture(ev.pointerId);
     ev.preventDefault();
@@ -409,7 +422,11 @@ function photoCard(p) {
     if (!drag) return;
     const [x, y] = toPhoto(ev);
     const dx = x - drag.start[0], dy = y - drag.start[1];
-    if (drag.kind === 'move') {
+    if (drag.kind === 'smove') {
+      spine = drag.spine.map(c => [c[0] + dx, c[1] + dy]);
+    } else if (drag.kind[0] === 's') {
+      spine[+drag.kind[1]] = [x, y];
+    } else if (drag.kind === 'move') {
       if (mode !== 'box') corners = drag.corners.map(c => [c[0] + dx, c[1] + dy]);
       else rect = { ...drag.rect, x: clamp(drag.rect.x + dx, 0, W - drag.rect.w), y: clamp(drag.rect.y + dy, 0, H - drag.rect.h) };
     } else if (drag.kind === 'draw') {
@@ -445,6 +462,7 @@ function photoCard(p) {
       <option value="quad" ${mode === 'quad' ? 'selected' : ''}>Perspective (flat surface at an angle)</option>
       <option value="curve" ${mode === 'curve' ? 'selected' : ''}>Curved (cap, mug, bottle, worn clothing)</option></select></div>
     <div class="fa-help" id="${tid}-area"></div>
+    <div class="fa-row"><label class="as-check"><input type="checkbox" id="${tid}-spine" ${spine ? 'checked' : ''}> Spine strip (a closed book: the spine and hinge beside the cover)</label></div>
     <div class="fa-row"><button class="as-btn as-btn-sm" data-act="place" ${meta.canGenerate && p.placeStatus !== 'GENERATING' ? '' : 'disabled'}>Place with AI</button>
       <span class="fa-help" role="status" data-out="place">${p.placeStatus === 'GENERATING' ? 'Finding where the design goes…'
         : p.placeStatus === 'FAILED' ? esc('Placing failed: ' + (p.error || 'unknown error') + '. Try again, or mark it by hand.')
@@ -487,6 +505,14 @@ function photoCard(p) {
     mode = next;
     draw();
   };
+  right.querySelector(`#${tid}-spine`).onchange = e => {
+    if (!e.target.checked) { spine = null; draw(); return; }
+    // Start as a narrow strip down the left edge of the cover; drag its corners onto the spine.
+    const c = mode === 'box' ? rectCorners(rect) : corners;
+    const wdt = Math.max(8, Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]) * 0.06);
+    spine = [[c[0][0] - wdt, c[0][1]], [c[0][0], c[0][1]], [c[3][0], c[3][1]], [c[3][0] - wdt, c[3][1]]];
+    draw();
+  };
   right.querySelector('[data-act=del]').onclick = () => remove(p);
   right.querySelector('[data-act=place]').onclick = async e => {
     const out = right.querySelector('[data-out=place]');
@@ -503,6 +529,7 @@ function photoCard(p) {
     const area = mode === 'box' ? roundRect(rect)
       : { ...roundRect(shapeBounds(corners, mode === 'curve' ? offs : null)), corners: corners.map(rc) };
     if (mode === 'curve') area.bends = surface(corners, offs).bends.map(rc);
+    if (spine) area.spine = { corners: spine.map(rc) };
     return area;
   }
   function currentTransform() {

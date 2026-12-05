@@ -40,14 +40,71 @@ public class BookPrintFiles implements PreparedPrintFiles {
     private final ObjectProvider<PrintReadyPreparer> preparers;
     private final SignedPrintFileLinks links;
     private final ObjectMapper mapper;
+    private final ObjectProvider<PrintPartner> partners;
+
+    /** Partner cover sizes by SKU and page count; they only change when the partner changes the product. */
+    private final Map<String, Optional<CoverDimensions>> coverSizes = new java.util.concurrent.ConcurrentHashMap<>();
+    /** The last few cover sheets drawn, by asset, version and template: one book's photos and pages share one. */
+    private final Map<String, CoverSheet> sheets = java.util.Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, CoverSheet> eldest) {
+            return size() > 6;
+        }
+    });
 
     public BookPrintFiles(ClientAssetRepository assets, ObjectProvider<ClientAssetStore> store,
-                          ObjectProvider<PrintReadyPreparer> preparers, SignedPrintFileLinks links, ObjectMapper mapper) {
+                          ObjectProvider<PrintReadyPreparer> preparers, SignedPrintFileLinks links, ObjectMapper mapper,
+                          ObjectProvider<PrintPartner> partners) {
         this.assets = assets;
         this.store = store;
         this.preparers = preparers;
         this.links = links;
         this.mapper = mapper;
+        this.partners = partners;
+    }
+
+    /**
+     * The cover file this asset would print with on this book template, drawn for the screen: the
+     * same file an order sends, at the size the template's partner gives (the template's own
+     * figures when no partner answers). Empty when the template is not a book or the asset cannot
+     * be made into one.
+     */
+    public Optional<CoverSheet> coverSheet(ClientAsset asset, PrintTemplate template) {
+        BookSpec book = template == null || asset == null ? null : BookSpec.of(template.getPrintSpecJson(), mapper);
+        if (book == null) return Optional.empty();
+        long version = asset.getUpdatedAt() == null ? 0 : asset.getUpdatedAt().toEpochMilli();
+        String key = asset.getId() + ":" + version + ":" + template.getId() + ":" + template.getPartnerVariantsJson();
+        CoverSheet cached = sheets.get(key);
+        if (cached != null) return Optional.of(cached);
+        try {
+            PrintSpec spec = PrintSpec.parse(template.getPrintSpecJson(), mapper);
+            Map.Entry<PrintPartner, String> partnerSku = previewPartner(template);
+            CoverDimensions[] used = new CoverDimensions[1];
+            IntFunction<CoverDimensions> cover = n -> used[0] = (partnerSku == null ? Optional.<CoverDimensions>empty()
+                : partnerCover(partnerSku.getKey(), partnerSku.getValue(), n))
+                .orElseGet(() -> book.fallbackCover(spec.trimWmm(), spec.trimHmm(), n));
+            PrintReadyPreparer.Prepared out = run(asset, spec, book, cover);
+            byte[] pdf = out.files().get(PrintReadyPreparer.COVER);
+            if (pdf == null || used[0] == null) return Optional.empty();
+            java.awt.image.BufferedImage img = BookPages.page(pdf, 0, BookPages.SCREEN_DPI).orElse(null);
+            if (img == null) return Optional.empty();
+            CoverSheet sheet = new CoverSheet(img, img.getWidth() / used[0].widthMm(), used[0]);
+            sheets.put(key, sheet);
+            return Optional.of(sheet);
+        } catch (Exception e) {
+            log.warn("Could not draw the cover of asset {} on template {}: {}", asset.getId(), template.getId(), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /** The first partner that makes this template, with its SKU for the default options. */
+    private Map.Entry<PrintPartner, String> previewPartner(PrintTemplate template) {
+        for (PrintPartner p : partners.orderedStream().toList()) {
+            Optional<ai.genesisbrands.fulfilment.routing.PartnerVariants.Resolved> r =
+                ai.genesisbrands.fulfilment.routing.PartnerVariants.resolve(template, p.partnerId(), Map.of(), null);
+            if (r.isPresent() && r.get().sku() != null && !r.get().sku().isBlank()) return Map.entry(p, r.get().sku());
+        }
+        return null;
     }
 
     @Override
@@ -101,8 +158,13 @@ public class BookPrintFiles implements PreparedPrintFiles {
 
     private Optional<CoverDimensions> partnerCover(PrintPartner partner, String sku, int pages) {
         if (partner == null || sku == null) return Optional.empty();
+        String key = partner.partnerId() + ":" + sku + ":" + pages;
+        Optional<CoverDimensions> known = coverSizes.get(key);
+        if (known != null) return known;
         try {
-            return partner.coverDimensions(sku, pages);
+            Optional<CoverDimensions> d = partner.coverDimensions(sku, pages);
+            coverSizes.put(key, d);
+            return d;
         } catch (RuntimeException e) {
             log.warn("{} gave no cover size for {} ({} pages), using the template's: {}",
                 partner.partnerId(), sku, pages, e.getMessage());

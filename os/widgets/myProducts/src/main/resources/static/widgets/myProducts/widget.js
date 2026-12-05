@@ -952,7 +952,7 @@ export async function mount(container, widget, ctx) {
     const strip = (s.photos || []).length ? gallery(inColour(s.photos, flow.colour).slice(0, 4), s.name) : null;
     // A book shows the client's own file on it (front, back, open) at full size, then its pages.
     if (strip) { if (!book) strip.wrap.classList.add('mp-gallery-small'); body.appendChild(strip.wrap); }
-    if (book && s.fileAssetId) body.appendChild(lookInside(s.fileAssetId, s.name, s.pageCount));
+    if (book && s.fileAssetId) body.appendChild(lookInside(s.fileAssetId, s.name, s.pageCount, s.templateId));
     let area = null;
     if (s.designable) {
       const id = `mp-instr-${Math.random().toString(36).slice(2, 8)}`;
@@ -1473,7 +1473,7 @@ export async function mount(container, widget, ctx) {
 
   // "Look inside": the book's own pages as it is bound. The front cover alone, then facing
   // pages, then the back cover alone. Pages are drawn by the server from the client's PDF.
-  function lookInside(assetId, name, knownCount) {
+  function lookInside(assetId, name, knownCount, templateId) {
     const base = `/api/client/library/assets/${encodeURIComponent(assetId)}`;
     const box = el('section', 'mp-look');
     box.setAttribute('aria-label', 'Look inside');
@@ -1503,7 +1503,8 @@ export async function mount(container, widget, ctx) {
 
     let spreads = [];
     let at = 0;
-    const url = n => `${base}/pages/${n}`;
+    // On a book the covers show as that book prints them (cut to its cover faces).
+    const url = n => `${base}/pages/${n}` + (templateId ? `?templateId=${encodeURIComponent(templateId)}` : '');
     const label = n => (n === 1 ? 'Front cover' : n === count ? 'Back cover' : `Page ${n}`);
     let count = 0;
     function build(n) {
@@ -1594,7 +1595,7 @@ export async function mount(container, widget, ctx) {
       body.appendChild(vchips);
     }
     show(0);
-    if (p.madeFrom && p.artworkAssetId) body.appendChild(lookInside(p.artworkAssetId, p.name, p.pageCount));
+    if (p.madeFrom && p.artworkAssetId) body.appendChild(lookInside(p.artworkAssetId, p.name, p.pageCount, p.templateId));
     const offColour = ctx.bus ? ctx.bus.on('resource.colour', async e => {
       if (!e || e.resourceId !== p.id || !e.colour) return;
       colour = String(e.colour);

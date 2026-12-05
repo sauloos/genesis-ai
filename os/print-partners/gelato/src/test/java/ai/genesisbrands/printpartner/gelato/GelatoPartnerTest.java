@@ -294,6 +294,31 @@ class GelatoPartnerTest {
         assertEquals(3.65, dims.spineMm(), 0.001);
         assertEquals(3, dims.wrapMm(), 0.001);
         assertEquals(213, dims.panelWidthMm(), 0.001);
+        assertEquals(210, dims.faceWidthMm(), 0.001);
+        assertEquals(280, dims.faceHeightMm(), 0.001);
+        assertEquals(216.65, dims.frontFaceXMm(), 0.001);
+    }
+
+    @Test
+    void hardcoverFacesSitInsideTheWrapBoardEdgeAndHinge() {
+        // A live reply for the 210x280 hardcover at 30 pages.
+        String reply = "{\"measureUnit\":\"mm\",\"wraparoundInsideSize\":{\"width\":478.0,\"height\":326.0,\"left\":0,\"top\":0,\"thickness\":17},"
+            + "\"wraparoundEdgeSize\":{\"width\":444.0,\"height\":292.0,\"left\":17,\"top\":17,\"thickness\":3},"
+            + "\"contentBackSize\":{\"width\":208.0,\"height\":286.0,\"left\":20,\"top\":20},"
+            + "\"jointBackSize\":{\"width\":8,\"height\":286.0,\"left\":228.0,\"top\":20},"
+            + "\"spineSize\":{\"width\":6,\"height\":286.0,\"left\":236.0,\"top\":20},"
+            + "\"jointFrontSize\":{\"width\":8,\"height\":286.0,\"left\":242.0,\"top\":20},"
+            + "\"contentFrontSize\":{\"width\":208.0,\"height\":286.0,\"left\":250,\"top\":20}}";
+        var dims = new GelatoPartner(props(), new Script().reply(200, reply).http())
+            .coverDimensions("photobooks-hardcover_x", 30).orElseThrow();
+        assertEquals(17, dims.wrapMm(), 0.001);
+        assertEquals(20, dims.faceInsetMm(), 0.001);
+        assertEquals(8, dims.hingeMm(), 0.001);
+        assertEquals(208, dims.faceWidthMm(), 0.001);
+        assertEquals(286, dims.faceHeightMm(), 0.001);
+        assertEquals(20, dims.backFaceXMm(), 0.001);
+        assertEquals(236, dims.spineXMm(), 0.001);
+        assertEquals(250, dims.frontFaceXMm(), 0.001);
     }
 
     @Test

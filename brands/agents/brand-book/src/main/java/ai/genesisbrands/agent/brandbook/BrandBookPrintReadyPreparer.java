@@ -7,7 +7,10 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.font.PDType0Font;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
+import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.util.Matrix;
@@ -27,8 +30,9 @@ import java.util.Map;
  *   <li><b>inside</b>: pages 2 to n-1, each scaled to fill the trim plus bleed (centred, the overflow
  *       cropped), then blank pages to reach the product's minimum and page step;</li>
  *   <li><b>cover</b>: one wraparound sheet at the size the partner gives for that page count: the
- *       back cover on the left panel, the front cover on the right, and the spine filled with the
- *       colour at the front cover's spine edge.</li>
+ *       back cover filling the back face exactly, the front cover the front face, each cover's
+ *       edges running on over the wrap and the hinge, and the spine in the colour at the front
+ *       cover's spine edge with the brand's name down it when it is wide enough.</li>
  * </ul>
  * Refuses a book whose pages run the other way to the product (a landscape template on a portrait
  * book), whose shape is too far from the product's, that has fewer than three pages, or more
@@ -43,6 +47,17 @@ public class BrandBookPrintReadyPreparer implements PrintReadyPreparer {
     /** How far the page shape may differ from the product's before cropping would lose content. */
     static final double MAX_SHAPE_DIFFERENCE = 0.15;
     private static final float PT_PER_MM = 72f / 25.4f;
+
+    /** A Google Fonts family name to its TrueType bytes, or null. */
+    private final java.util.function.Function<String, byte[]> fonts;
+
+    public BrandBookPrintReadyPreparer() {
+        this(SpineFonts.GOOGLE);
+    }
+
+    BrandBookPrintReadyPreparer(java.util.function.Function<String, byte[]> fonts) {
+        this.fonts = fonts;
+    }
 
     @Override
     public boolean handles(String assetKind) {
@@ -110,11 +125,16 @@ public class BrandBookPrintReadyPreparer implements PrintReadyPreparer {
         }
     }
 
-    private static byte[] cover(PDDocument src, CoverDimensions c) throws IOException {
+    private byte[] cover(PDDocument src, CoverDimensions c) throws IOException {
         float w = mm(c.widthMm());
         float h = mm(c.heightMm());
-        float panel = mm(c.panelWidthMm());
+        float inset = mm(c.faceInsetMm());
+        float faceW = mm(c.faceWidthMm());
+        float faceH = mm(c.faceHeightMm());
+        float backX = mm(c.backFaceXMm());
+        float spineX = mm(c.spineXMm());
         float spine = mm(c.spineMm());
+        float frontX = mm(c.frontFaceXMm());
         Color spineColour = spineColour(src);
         try (PDDocument out = new PDDocument()) {
             PDPage page = new PDPage(new PDRectangle(w, h));
@@ -123,11 +143,17 @@ public class BrandBookPrintReadyPreparer implements PrintReadyPreparer {
             PDFormXObject front = layers.importPageAsForm(src, 0);
             PDFormXObject back = layers.importPageAsForm(src, src.getNumberOfPages() - 1);
             try (PDPageContentStream cs = new PDPageContentStream(out, page)) {
-                fill(cs, back, 0, 0, panel, h);
+                // Each cover page fills its visible face exactly; its edges run on into the wrap
+                // round the board and into the hinge, so nothing printed there is blank.
+                face(out, cs, src, src.getNumberOfPages() - 1, back,
+                    new float[]{0, backX, backX + faceW, spineX}, new float[]{0, inset, inset + faceH, h}, 2);
+                Color frontEdge = face(out, cs, src, 0, front,
+                    new float[]{spineX + spine, frontX, frontX + faceW, w}, new float[]{0, inset, inset + faceH, h}, 0);
+                if (frontEdge != null) spineColour = frontEdge; // the spine runs on from the front hinge
                 cs.setNonStrokingColor(spineColour);
-                cs.addRect(panel, 0, spine, h);
+                cs.addRect(spineX, 0, spine, h);
                 cs.fill();
-                fill(cs, front, panel + spine, 0, w - panel - spine, h);
+                spineText(out, cs, src, spineColour, c);
             }
             return bytes(out);
         }
@@ -145,6 +171,180 @@ public class BrandBookPrintReadyPreparer implements PrintReadyPreparer {
         cs.transform(new Matrix(scale, 0, 0, scale, dx, dy));
         cs.drawForm(form);
         cs.restoreGraphicsState();
+    }
+
+    /** How finely a cover's edges are sampled for the wrap and the hinge (they fold round the board, so plenty). */
+    static final float EDGE_DPI = 100;
+
+    /**
+     * Draws a page onto its face (the middle cell of {@code xs} x {@code ys}) and runs the page's
+     * edge on over the wrap round it, corners included: the face's outer few millimetres, mirrored
+     * across its edge (the usual way to make bleed from a finished page). The hinge beside the
+     * spine ({@code hingeCol}) takes the colour of the face's edge instead, as it shows; that colour
+     * is returned (null when the page cannot be drawn).
+     * {@code xs} and {@code ys} are the four edges of three columns and
+     * three rows.
+     */
+    private static Color face(PDDocument out, PDPageContentStream cs, PDDocument src, int pageIndex, PDFormXObject form,
+                              float[] xs, float[] ys, int hingeCol) throws IOException {
+        float fw = xs[2] - xs[1], fh = ys[2] - ys[1];
+        fill(cs, form, xs[1], ys[1], fw, fh);
+        BufferedImage edges = visible(src, pageIndex, form.getBBox(), fw, fh);
+        if (edges == null) return null;
+        int iw = edges.getWidth(), ih = edges.getHeight();
+        Color hinge = average(edges, hingeCol == 0 ? 0 : iw - 2, 2);
+        double kx = iw / (double) fw, ky = ih / (double) fh; // image pixels per point on the face
+        for (int col = 0; col < 3; col++) {
+            for (int row = 0; row < 3; row++) {
+                if (col == 1 && row == 1) continue;
+                float cw = xs[col + 1] - xs[col], ch = ys[row + 1] - ys[row];
+                if (cw <= 0.01f || ch <= 0.01f) continue;
+                if (col == hingeCol) {
+                    // The hinge shows on the closed book: a calm band in the colour of the face's edge.
+                    cs.setNonStrokingColor(hinge);
+                    cs.addRect(xs[col], ys[row], cw, ch);
+                    cs.fill();
+                    continue;
+                }
+                // The wrap: the face's outermost few millimetres, mirrored out across its edge.
+                int bw = col == 1 ? iw : (int) Math.min(iw, Math.max(1, Math.round(Math.min(cw, MIRROR_PT) * kx)));
+                int bh = row == 1 ? ih : (int) Math.min(ih, Math.max(1, Math.round(Math.min(ch, MIRROR_PT) * ky)));
+                int sx = col == 2 ? iw - bw : 0;
+                int sy = row == 2 ? 0 : row == 0 ? ih - bh : 0; // PDF rows run bottom up, image rows top down
+                BufferedImage band = mirror(edges.getSubimage(sx, sy, bw, bh), col != 1, row != 1);
+                cs.drawImage(LosslessFactory.createFromImage(out, band), xs[col], ys[row], cw, ch);
+            }
+        }
+        return hinge;
+    }
+
+    /** How much of a face's edge is mirrored into the wrap; less than the wrap, so text inside the page's margin stays out. */
+    private static final float MIRROR_PT = mm(4);
+
+    /** The average colour of {@code cols} columns of {@code img} from {@code x}. */
+    private static Color average(BufferedImage img, int x, int cols) {
+        long r = 0, g = 0, b = 0;
+        int n = 0;
+        for (int i = Math.max(0, x); i < Math.min(img.getWidth(), x + cols); i++) {
+            for (int y = 0; y < img.getHeight(); y++) {
+                int rgb = img.getRGB(i, y);
+                r += (rgb >> 16) & 0xff;
+                g += (rgb >> 8) & 0xff;
+                b += rgb & 0xff;
+                n++;
+            }
+        }
+        return n == 0 ? Color.WHITE : new Color((int) (r / n), (int) (g / n), (int) (b / n));
+    }
+
+    /** A copy of {@code img} flipped left to right and/or top to bottom. */
+    private static BufferedImage mirror(BufferedImage img, boolean across, boolean down) {
+        int w = img.getWidth(), h = img.getHeight();
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                out.setRGB(x, y, img.getRGB(across ? w - 1 - x : x, down ? h - 1 - y : y));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The part of the page that shows on a face of {@code fw} x {@code fh} points once it is
+     * scaled to cover it and centred, rendered at {@link #EDGE_DPI}; null if it cannot be drawn.
+     */
+    private static BufferedImage visible(PDDocument src, int pageIndex, PDRectangle box, float fw, float fh) {
+        try {
+            float s = Math.max(fw / box.getWidth(), fh / box.getHeight());
+            BufferedImage img = new PDFRenderer(src).renderImageWithDPI(pageIndex, EDGE_DPI, ImageType.RGB);
+            double px = img.getWidth() / (double) box.getWidth();
+            int w = (int) Math.max(1, Math.round(fw / s * px));
+            int h = (int) Math.max(1, Math.round(fh / s * img.getHeight() / (double) box.getHeight()));
+            w = Math.min(w, img.getWidth());
+            h = Math.min(h, img.getHeight());
+            return img.getSubimage((img.getWidth() - w) / 2, (img.getHeight() - h) / 2, w, h);
+        } catch (Exception | LinkageError e) {
+            return null;
+        }
+    }
+
+    /** Spines narrower than this get colour only: a name would be too small to read or might wrap onto the faces. */
+    static final double MIN_TEXT_SPINE_MM = 6;
+    private static final String TITLE_SUFFIX = "brand identity guidelines";
+
+    /**
+     * Sets the brand name down the spine, reading top to bottom, in the cover's heading face
+     * (fetched from Google Fonts) when the spine is wide enough; colour only otherwise, or when
+     * the name or the face cannot be found.
+     */
+    private void spineText(PDDocument out, PDPageContentStream cs, PDDocument src, Color bg, CoverDimensions c) {
+        if (c.spineMm() < MIN_TEXT_SPINE_MM) return;
+        String name = brandName(src);
+        if (name == null) return;
+        try {
+            byte[] ttf = null;
+            String family = SpineFonts.familyOf(headingFont(src));
+            if (family != null) ttf = fonts.apply(family);
+            if (ttf == null) ttf = fonts.apply(SpineFonts.FALLBACK_FAMILY);
+            if (ttf == null) return;
+            PDType0Font font = PDType0Font.load(out, new java.io.ByteArrayInputStream(ttf), true);
+            float em = mm(Math.min(c.spineMm() * 0.5, 7));
+            float room = mm(c.faceHeightMm()) * 0.8f;
+            float len = font.getStringWidth(name) / 1000 * em;
+            if (len > room) {
+                em *= room / len;
+                len = room;
+            }
+            if (em < mm(2)) return;
+            float cap = font.getFontDescriptor() != null && font.getFontDescriptor().getCapHeight() > 0
+                ? font.getFontDescriptor().getCapHeight() / 1000 * em : 0.7f * em;
+            float cx = mm(c.spineXMm() + c.spineMm() / 2);
+            float cy = mm(c.heightMm()) / 2;
+            double lum = (0.2126 * bg.getRed() + 0.7152 * bg.getGreen() + 0.0722 * bg.getBlue()) / 255;
+            cs.setNonStrokingColor(lum > 0.55 ? new Color(26, 26, 26) : Color.WHITE);
+            cs.beginText();
+            cs.setFont(font, em);
+            // Rotated a quarter turn clockwise: the line runs down the spine, the letters' tops face the front cover.
+            cs.setTextMatrix(new Matrix(0, -1, 1, 0, cx - cap / 2, cy + len / 2));
+            cs.showText(name);
+            cs.endText();
+        } catch (Exception e) {
+            // a name that cannot be set leaves the spine its colour
+        }
+    }
+
+    /** The brand's name from the PDF's title ("{Brand} Brand Identity Guidelines"), or null. */
+    static String brandName(PDDocument src) {
+        String t = src.getDocumentInformation() == null ? null : src.getDocumentInformation().getTitle();
+        if (t == null) return null;
+        t = t.trim();
+        if (t.toLowerCase(java.util.Locale.ROOT).endsWith(TITLE_SUFFIX)) t = t.substring(0, t.length() - TITLE_SUFFIX.length()).trim();
+        return t.isEmpty() || t.length() > 60 ? null : t;
+    }
+
+    /** The PDF name of the font of the largest text on the front cover, or null. */
+    static String headingFont(PDDocument src) {
+        try {
+            String[] best = {null};
+            float[] size = {0};
+            org.apache.pdfbox.text.PDFTextStripper strip = new org.apache.pdfbox.text.PDFTextStripper() {
+                @Override
+                protected void writeString(String text, java.util.List<org.apache.pdfbox.text.TextPosition> positions) {
+                    for (org.apache.pdfbox.text.TextPosition p : positions) {
+                        if (p.getFont() != null && p.getFontSizeInPt() > size[0] && !p.getUnicode().isBlank()) {
+                            size[0] = p.getFontSizeInPt();
+                            best[0] = p.getFont().getName();
+                        }
+                    }
+                }
+            };
+            strip.setStartPage(1);
+            strip.setEndPage(1);
+            strip.getText(src);
+            return best[0];
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** The average colour down the front cover's left edge (where it meets the spine); white if it cannot be drawn. */

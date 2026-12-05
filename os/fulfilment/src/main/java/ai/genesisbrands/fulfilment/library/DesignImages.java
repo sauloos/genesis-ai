@@ -8,6 +8,9 @@ import ai.genesisbrands.fulfilment.ProductPhoto;
 import ai.genesisbrands.fulfilment.photos.MockupColours;
 import ai.genesisbrands.fulfilment.photos.ProductPhotoService;
 import ai.genesisbrands.fulfilment.render.BookPages;
+import ai.genesisbrands.fulfilment.render.BookPrintFiles;
+import ai.genesisbrands.fulfilment.render.BookSpec;
+import ai.genesisbrands.fulfilment.render.CoverSheet;
 import ai.genesisbrands.fulfilment.render.BookSpread;
 import ai.genesisbrands.fulfilment.render.Cylinder;
 import ai.genesisbrands.fulfilment.render.Decoration;
@@ -45,6 +48,7 @@ public class DesignImages {
     private final ProductPhotoService photos;
     private final ResourceService resources;
     private final ObjectProvider<DesignTones> tones;
+    private final ObjectProvider<BookPrintFiles> books;
 
     /** The flat preview PNG of the design. */
     public byte[] preview(String clientRef, String assetId) throws IOException {
@@ -93,21 +97,39 @@ public class DesignImages {
         String spread = photos.transform(p).spread() ? pdfKey(a) : null;
         // A back-cover photo shows the book's last page.
         String back = spread == null && photos.transform(p).back() ? pdfKey(a) : null;
+        // A closed book printed from the client's PDF shows its real cover file: the face and the spine.
+        boolean cover = spread == null && cyl == null && !photos.transform(p).wrap() && pdfKey(a) != null
+            && BookSpec.of(t.getPrintSpecJson(), json) != null;
         String formatKey = "mockup-" + p.getId() + "-" + p.version() + "-" + designVersion
             + (hex == null ? "" : "-" + hex.substring(1)) + decoration.cacheTag()
             + (cyl == null ? "" : "-w" + view) + (photos.round(p) ? "-round" : "")
             + (photos.transform(p).wrap() ? "-aop" : "")
-            + (spread != null ? "-spread" : back != null ? "-back" : toned(clientRef, a, t, tone) ? "-t" + tone : "");
+            + (cover ? "-cover2" + (back != null ? "-back" : "") + "-" + Integer.toHexString(String.valueOf(t.getPartnerVariantsJson()).hashCode())
+               : spread != null ? "-spread" : back != null ? "-back" : toned(clientRef, a, t, tone) ? "-t" + tone : "");
         String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
         byte[] jpg;
         try {
             jpg = store.get(clientRef, key);
         } catch (IOException | RuntimeException miss) {
+            java.util.Optional<CoverSheet> sheet = cover && books.getIfAvailable() != null
+                ? books.getObject().coverSheet(a, t) : java.util.Optional.empty();
+            if (sheet.isPresent()) {
+                CoverSheet c = sheet.get();
+                jpg = photos.compositeBook(p, MockupCompositor.encode(back != null ? c.backFace() : c.frontFace(), "png"),
+                    back != null ? c.backSpine() : c.frontSpine());
+                try {
+                    store.put(clientRef, a.getId(), formatKey, jpg);
+                } catch (IOException ignored) {
+                    // serve it anyway; the next view composites again
+                }
+                return jpg;
+            }
             byte[] art = spread != null ? spreadArt(clientRef, a, spread)
                 : back != null ? backArt(clientRef, a, back)
                 : toned(clientRef, a, t, tone) ? tones.getObject().preview(clientRef, a, t, tone)
                 : store.get(clientRef, a.getPreviewKey());
             jpg = photos.composite(p, art, hex, decoration, cyl, view);
+            if (cover) return jpg; // no cover file this time: show the plain page, and try the cover again next view
             try {
                 store.put(clientRef, a.getId(), formatKey, jpg);
             } catch (IOException ignored) {
@@ -178,16 +200,38 @@ public class DesignImages {
      * design version. 404 when it has no PDF or no such page.
      */
     public byte[] page(String clientRef, String assetId, int number) throws IOException {
+        return page(clientRef, assetId, number, null);
+    }
+
+    /**
+     * As above, as the pages print in the book {@code templateId} (may be null): the first and last
+     * pages are the covers as they show on that book, cut to its cover faces, and the rest are the
+     * PDF's pages. A template that is not a book shows the PDF as it is.
+     */
+    public byte[] page(String clientRef, String assetId, int number, String templateId) throws IOException {
         ClientAsset a = owned(clientRef, assetId);
         String pdf = pdfKey(a);
         if (pdf == null || number < 1 || number > MAX_PAGES) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such page");
         long designVersion = a.getUpdatedAt() == null ? 0 : a.getUpdatedAt().toEpochMilli();
+        byte[] source = null;
+        if (templateId != null && !templateId.isBlank()) {
+            PrintTemplate t = templates.findById(templateId).filter(x -> BookSpec.of(x.getPrintSpecJson(), json) != null).orElse(null);
+            if (t != null) {
+                source = store.get(clientRef, pdf);
+                int count = BookPages.count(source);
+                if (number == 1 || number == count) {
+                    java.util.Optional<CoverSheet> sheet = books.getIfAvailable() == null ? java.util.Optional.empty()
+                        : books.getObject().coverSheet(a, t);
+                    if (sheet.isPresent()) return MockupCompositor.encode(number == 1 ? sheet.get().frontFace() : sheet.get().backFace(), "png");
+                }
+            }
+        }
         String formatKey = "page-" + number + "-" + designVersion;
         String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
         try {
             return store.get(clientRef, key);
         } catch (IOException | RuntimeException miss) {
-            java.awt.image.BufferedImage img = BookPages.page(store.get(clientRef, pdf), number - 1, BookPages.SCREEN_DPI)
+            java.awt.image.BufferedImage img = BookPages.page(source != null ? source : store.get(clientRef, pdf), number - 1, BookPages.SCREEN_DPI)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such page"));
             byte[] png = MockupCompositor.encode(img, "png");
             try {

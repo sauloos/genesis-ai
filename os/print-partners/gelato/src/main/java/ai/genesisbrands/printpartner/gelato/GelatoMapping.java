@@ -99,9 +99,14 @@ final class GelatoMapping {
         JsonNode spine = n.path("spineSize");
         if (!whole.path("width").isNumber() || !whole.path("height").isNumber() || !spine.path("width").isNumber()) return null;
         double wrap = hard ? n.path("wraparoundEdgeSize").path("left").asDouble(0) : whole.path("thickness").asDouble(0);
+        // The visible faces: contentFrontSize/contentBackSize sit inside the wrap and the board's
+        // edge, and a hardcover has a joint (hinge) between each face and the spine.
+        double inset = n.path("contentBackSize").path("left").isNumber()
+            ? n.path("contentBackSize").path("left").asDouble() : wrap;
+        double hinge = n.path("jointBackSize").path("width").asDouble(0);
         try {
             return new ai.genesisbrands.platform.print.CoverDimensions(whole.path("width").asDouble(),
-                whole.path("height").asDouble(), spine.path("width").asDouble(), wrap);
+                whole.path("height").asDouble(), spine.path("width").asDouble(), wrap, hinge, inset);
         } catch (IllegalArgumentException e) {
             return null;
         }

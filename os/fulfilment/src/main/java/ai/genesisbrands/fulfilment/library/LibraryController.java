@@ -145,11 +145,15 @@ public class LibraryController {
         return Map.of("count", n, "pageUrl", "/api/client/library/assets/" + assetId + "/pages/{n}");
     }
 
-    /** One page (from 1) of the design's PDF as a picture, for "Look inside". */
+    /**
+     * One page (from 1) of the design's PDF as a picture, for "Look inside"; with {@code templateId}
+     * (a book) the first and last pages are the covers as that book prints them.
+     */
     @GetMapping("/library/assets/{assetId}/pages/{number}")
     public ResponseEntity<byte[]> page(@PathVariable String assetId, @PathVariable int number,
+                                       @RequestParam(required = false) String templateId,
                                        HttpServletRequest req) throws IOException {
-        return file(images.page(clientId(req), assetId, number), "image/png", null);
+        return file(images.page(clientId(req), assetId, number, templateId), "image/png", null);
     }
 
     private List<ClientAssetStore.StoredFormat> storedFormats(ClientAsset a) {

@@ -293,8 +293,8 @@ public class ProductPhotoAdminController {
         MockupCompositor.Area a = service.area(p);
         Cylinder cyl = cylinder(p);
         return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).cacheControl(CacheControl.noCache())
-            .body(service.composite(p, sampleDesign(sampleRatio(a, cyl, p)), colour, a, service.transform(p),
-                decoration(p, finish), cyl, Cylinder.view(turn)));
+            .body(withSampleSpine(service.composite(p, sampleDesign(sampleRatio(a, cyl, p)), colour, a, service.transform(p),
+                decoration(p, finish), cyl, Cylinder.view(turn)), service.spineArea(p), service.transform(p)));
     }
 
     public record PreviewBody(JsonNode printArea, JsonNode transform) {}
@@ -309,12 +309,16 @@ public class ProductPhotoAdminController {
         ProductPhoto p = photos.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (p.getImageKey() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         MockupCompositor.Area a;
+        MockupCompositor.Area spine;
         if (body.printArea() != null && !body.printArea().isNull()) {
             List<String> errors = validateArea(body.printArea(), p);
             if (!errors.isEmpty()) throw bad(String.join(" ", errors));
-            a = MockupCompositor.Area.from(json.convertValue(body.printArea(), new TypeReference<Map<String, Object>>() {}));
+            Map<String, Object> m = json.convertValue(body.printArea(), new TypeReference<Map<String, Object>>() {});
+            a = MockupCompositor.Area.from(m);
+            spine = ProductPhotoService.spineArea(m);
         } else if (p.getPrintAreaJson() != null) {
             a = service.area(p);
+            spine = service.spineArea(p);
         } else {
             throw bad("Mark where the design goes first.");
         }
@@ -323,8 +327,8 @@ public class ProductPhotoAdminController {
             : service.transform(p);
         Cylinder cyl = cylinder(p);
         return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).cacheControl(CacheControl.noStore())
-            .body(service.composite(p, sampleDesign(sampleRatio(a, cyl, p)), colour, a, tr, decoration(p, finish),
-                cyl, Cylinder.view(turn)));
+            .body(withSampleSpine(service.composite(p, sampleDesign(sampleRatio(a, cyl, p)), colour, a, tr, decoration(p, finish),
+                cyl, Cylinder.view(turn)), spine, tr));
     }
 
     /** The wrap the photo's own template prints round its product, or null. */
@@ -495,7 +499,37 @@ public class ProductPhotoAdminController {
         if (a.x() < -slack || a.y() < -slack || a.x() + a.w() > pw + slack || a.y() + a.h() > ph + slack) {
             errors.add("The print area must stay inside the photo.");
         }
+        // A book photo may mark its spine strip too: four corners, top-left first, inside the photo.
+        if (n.has("spine") && !n.get("spine").isNull()) {
+            JsonNode sp = n.get("spine");
+            MockupCompositor.Area s = sp.isObject() && sp.has("corners") ? ProductPhotoService.spineArea(m) : null;
+            if (s == null) {
+                errors.add("The spine strip needs exactly four corners, each a pair of numbers.");
+            } else if (s.x() < -slack || s.y() < -slack || s.x() + s.w() > pw + slack || s.y() + s.h() > ph + slack) {
+                errors.add("The spine strip must stay inside the photo.");
+            }
+        }
         return errors;
+    }
+
+    /** A sample spine for the admin preview: a dark spine with a light hinge on its right, as on a front photo. */
+    private static java.awt.image.BufferedImage sampleSpine() {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(56, 400, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = img.createGraphics();
+        g.setColor(new java.awt.Color(0x2b3a55));
+        g.fillRect(0, 0, 24, 400);
+        g.setColor(new java.awt.Color(0xe07a3f));
+        g.fillRect(24, 0, 32, 400);
+        g.setColor(new java.awt.Color(0xf4f1ea));
+        g.fillRect(8, 40, 8, 120);
+        g.dispose();
+        return img;
+    }
+
+    /** The preview with the sample spine on the spine strip, when the print area marks one. */
+    private byte[] withSampleSpine(byte[] jpg, MockupCompositor.Area spine, MockupCompositor.Transform tr) throws IOException {
+        if (spine == null) return jpg;
+        return MockupCompositor.encode(ProductPhotoService.withSpine(MockupCompositor.read(jpg), spine, sampleSpine(), tr), "jpg");
     }
 
     private void requireKind(String kind, String templateId) {

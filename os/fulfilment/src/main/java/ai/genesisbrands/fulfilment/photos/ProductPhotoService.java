@@ -169,6 +169,50 @@ public class ProductPhotoService {
     public byte[] composite(ProductPhoto p, byte[] designPng, String colour,
                             MockupCompositor.Area area, MockupCompositor.Transform transform,
                             Decoration decoration, Cylinder cylinder, int turn) throws IOException {
+        return MockupCompositor.encode(compositeImage(p, designPng, colour, area, transform, decoration, cylinder, turn), "jpg");
+    }
+
+    /**
+     * A closed book from its printed cover: {@code face} (the cover as it shows on the book) on the
+     * print area, and {@code spine} (the spine with its hinge) stretched over the photo's spine
+     * strip when the photo has one ({@code printArea.spine}). Both come from the cover file that
+     * prints, so the picture shows the board edge and spine as they will be made.
+     */
+    public byte[] compositeBook(ProductPhoto p, byte[] facePng, BufferedImage spine) throws IOException {
+        MockupCompositor.Transform tr = transform(p);
+        BufferedImage out = compositeImage(p, facePng, null, area(p), tr, Decoration.PRINT, null, 0);
+        return MockupCompositor.encode(withSpine(out, spineArea(p), spine, tr), "jpg");
+    }
+
+    /** The spine art stretched over the spine strip, corner to corner; the image as it was without either. */
+    public static BufferedImage withSpine(BufferedImage photo, MockupCompositor.Area spineArea, BufferedImage spine,
+                                          MockupCompositor.Transform tr) {
+        if (spineArea == null || spine == null) return photo;
+        MockupCompositor.Transform t = tr == null ? MockupCompositor.Transform.DEFAULT : tr;
+        return MockupCompositor.composite(photo, spine, spineArea,
+            new MockupCompositor.Transform(MockupCompositor.FILL, 0, t.opacity(), t.blend()), null, false);
+    }
+
+    /** The photo's spine strip, the four corners under {@code spine} in its print area; null when it has none. */
+    public MockupCompositor.Area spineArea(ProductPhoto p) {
+        if (p.getPrintAreaJson() == null) return null;
+        try {
+            return spineArea(json.readValue(p.getPrintAreaJson(), new TypeReference<Map<String, Object>>() {}));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** As above from a print area map. */
+    public static MockupCompositor.Area spineArea(Map<?, ?> printArea) {
+        if (printArea == null || !(printArea.get("spine") instanceof Map<?, ?> m)) return null;
+        MockupCompositor.Area a = MockupCompositor.Area.from(m);
+        return a.quad() ? a : null;
+    }
+
+    private BufferedImage compositeImage(ProductPhoto p, byte[] designPng, String colour,
+                                         MockupCompositor.Area area, MockupCompositor.Transform transform,
+                                         Decoration decoration, Cylinder cylinder, int turn) throws IOException {
         Color c = recolourable(p) ? parseHex(colour) : null;
         BufferedImage base = c == null ? base(p) : recoloured(p, c);
         BufferedImage design = MockupCompositor.read(designPng);
@@ -185,8 +229,7 @@ public class ProductPhotoService {
         }
         // An all-over print is clipped to the product's mask; a round product clips the design round.
         BufferedImage mask = tr.wrap() && recolourable(p) ? mask(p) : null;
-        BufferedImage out = MockupCompositor.composite(base, design, area, tr, mask, round(p));
-        return MockupCompositor.encode(out, "jpg");
+        return MockupCompositor.composite(base, design, area, tr, mask, round(p));
     }
 
     /** True when the photo's own template is cut round ({@code printSpec.shape: circle}). */
