@@ -11,11 +11,13 @@ import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ProductUsageRepository;
 import ai.genesisbrands.fulfilment.generation.ArtDirection;
 import ai.genesisbrands.fulfilment.generation.AssetGenerationService;
+import ai.genesisbrands.fulfilment.library.LibraryService;
 import ai.genesisbrands.fulfilment.orders.OrderException;
 import ai.genesisbrands.fulfilment.photos.MockupColours;
 import ai.genesisbrands.fulfilment.render.Decorations;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.fulfilment.resources.ResourceService;
+import ai.genesisbrands.fulfilment.templates.AcceptedKinds;
 import ai.genesisbrands.service.AgentCatalogService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -81,11 +83,19 @@ public class ProductDrafts {
      * ({@code designable}), the designs left (null when unlimited) and how many rounds of changes
      * each design includes. {@code photos} take {@code &colour=<key>} to show the product in a colour.
      * {@code decorations} lists {key, label, method} when the product is made more than one way
-     * (embroidered or printed), default first; empty otherwise.
+     * (embroidered or printed), default first; empty otherwise. {@code madeFrom} names the client's
+     * finished file a product prints as it is ("brand book"), null for a product that is designed.
      */
     public record Setup(String templateId, String name, String category, String size, List<Side> sides,
                         Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth,
-                        List<String> photos, Object stocks, int changesIncluded, Object decorations) {
+                        List<String> photos, Object stocks, int changesIncluded, Object decorations, String madeFrom) {
+
+        public Setup(String templateId, String name, String category, String size, List<Side> sides,
+                     Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth,
+                     List<String> photos, Object stocks, int changesIncluded, Object decorations) {
+            this(templateId, name, category, size, sides, colours, designable, designsRemaining, designsPerMonth, photos,
+                stocks, changesIncluded, decorations, null);
+        }
 
         public Setup(String templateId, String name, String category, String size, List<Side> sides,
                      Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth,
@@ -104,10 +114,16 @@ public class ProductDrafts {
     public Setup setup(String clientRef, String templateId) {
         PrintTemplate t = printable(templateId);
         Map<String, Object> choices = resources.choicesFor(t);
-        DesignAllowance.Allowance a = resources.allowance(clientRef).orElse(null);
         List<Side> sides = sides(t);
         Object stocks = choices.get("stocks");
         Object decorations = choices.get("decorations");
+        if (AcceptedKinds.printsAsIs(t)) {
+            // Printed from the client's own file: nothing is designed, so no design is used.
+            return new Setup(t.getId(), t.getName(), t.getCategory(), sides.isEmpty() ? null : sides.get(0).size(), sides,
+                colours(t, choices.get("colours")), false, null, null, photoUrls(t), stocks == null ? List.of() : stocks,
+                0, List.of(), madeFrom(t));
+        }
+        DesignAllowance.Allowance a = resources.allowance(clientRef).orElse(null);
         return new Setup(t.getId(), t.getName(), t.getCategory(), sides.isEmpty() ? null : sides.get(0).size(), sides,
             colours(t, choices.get("colours")), designable(t), a == null ? null : a.remaining(), a == null ? null : a.perMonth(),
             photoUrls(t), stocks == null ? List.of() : stocks, CHANGES_INCLUDED, decorations == null ? List.of() : decorations);
@@ -175,6 +191,7 @@ public class ProductDrafts {
     public ProductService.Product create(String clientRef, String templateId, String colour, List<String> colours,
                                          String stock, String decoration, String instructions, ArtDirection direction) {
         PrintTemplate raw = printable(templateId);
+        if (AcceptedKinds.printsAsIs(raw)) return fromOwnFile(clientRef, raw, stock);
         String deco = decoration == null || decoration.isBlank() ? null : decoration.trim();
         if (deco != null && Decorations.find(raw.getPrintSpecJson(), deco).isEmpty()) {
             throw OrderException.invalid("'" + deco + "' is not an available decoration.");
@@ -480,6 +497,44 @@ public class ProductDrafts {
         if (s == null || s.isBlank()) return null;
         String t = s.trim();
         return t.length() > MAX_TEXT ? t.substring(0, MAX_TEXT) : t;
+    }
+
+    /**
+     * A product that prints the client's own finished file as it is (the brand book as a book): a
+     * print copy of their file goes on it. No design is made and none is used.
+     */
+    ProductService.Product fromOwnFile(String clientRef, PrintTemplate t, String stock) {
+        LibraryService lib = library;
+        if (lib == null) throw OrderException.invalid("This product cannot be made right now.");
+        String assetId;
+        try {
+            assetId = lib.printFileOfKind(clientRef, AcceptedKinds.of(t)).orElseThrow(() ->
+                OrderException.invalid("Your " + madeFrom(t) + " is not ready yet. It appears in your Brand kit when it is."));
+        } catch (LibraryService.PrintFileException e) {
+            throw e.status() == 404 ? OrderException.notFound(e.getMessage()) : OrderException.invalid(e.getMessage());
+        }
+        ClientResource r = resources.create(clientRef, assetId, t.getId());
+        if (stock != null && !stock.isBlank()) {
+            try {
+                resources.setOptions(clientRef, r.getId(), Map.of("stock", stock));
+            } catch (OrderException e) {
+                log.info("Book {} kept the default paper: {}", r.getId(), e.getMessage());
+            }
+        }
+        return products.get(clientRef, r.getId());
+    }
+
+    /** "brand book" for a template that prints brand-book files; the kind's words otherwise. */
+    static String madeFrom(PrintTemplate t) {
+        List<String> kinds = AcceptedKinds.of(t);
+        return kinds.isEmpty() ? null : kinds.get(0).replace('-', ' ');
+    }
+
+    private LibraryService library;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLibrary(@org.springframework.context.annotation.Lazy LibraryService library) {
+        this.library = library;
     }
 
     private PrintTemplate printable(String templateId) {

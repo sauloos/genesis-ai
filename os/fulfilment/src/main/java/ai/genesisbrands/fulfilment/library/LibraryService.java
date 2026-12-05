@@ -519,6 +519,22 @@ public class LibraryService {
         return k -> k != null && !k.isBlank() && listed.contains(k.trim().toLowerCase(java.util.Locale.ROOT));
     }
 
+    /**
+     * The print copy of the client's own finished file of one of {@code kinds} (their brand book),
+     * for a product that prints it as it is: the chosen direction's file first. Empty when the
+     * client has no such file in their kit yet.
+     */
+    public Optional<String> printFileOfKind(String clientRef, java.util.Collection<String> kinds) {
+        java.util.Set<String> wanted = new java.util.HashSet<>();
+        kinds.forEach(k -> { if (k != null) wanted.add(k.trim().toLowerCase(java.util.Locale.ROOT)); });
+        return library(clientRef, true).entries().stream()
+            .filter(x -> "deliverable".equals(x.source()) && x.printKind() != null && x.ready()
+                && wanted.contains(x.printKind().toLowerCase(java.util.Locale.ROOT)))
+            .sorted(java.util.Comparator.comparing((LibraryEntry x) -> !x.chosen()))
+            .findFirst()
+            .map(x -> printFileFor(clientRef, x.id()));
+    }
+
     public String printFileFor(String clientRef, String entryId) {
         LibraryEntry e = entryId == null ? null : library(clientRef, true).entries().stream()
             .filter(x -> entryId.equals(x.id()) && "deliverable".equals(x.source()) && x.printKind() != null)

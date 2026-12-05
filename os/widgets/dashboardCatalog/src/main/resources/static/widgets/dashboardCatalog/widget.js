@@ -112,9 +112,8 @@ export async function mount(container, widget, ctx) {
   container.classList.add('dcat-panel');
   container.innerHTML = '';
   if (heading) container.appendChild(el('div', 'dcat-label', heading));
-  if (assetId) {
-    container.appendChild(el('p', 'dcat-hint', 'Pick what to put this design on.'));
-  }
+  const hint = assetId ? el('p', 'dcat-hint', 'Pick what to put this design on.') : null;
+  if (hint) container.appendChild(hint);
   const bar = el('div', 'dcat-bar');
   const sectorLabel = el('label', 'dcat-sector-label', 'Sector');
   const select = el('select', 'dcat-select');
@@ -344,6 +343,10 @@ export async function mount(container, widget, ctx) {
     status.textContent = 'Could not load the templates right now.';
     bar.hidden = true;
     return;
+  }
+  // Every product offered prints the file as it is (a book from the brand book): say so.
+  if (hint && state.templates.length && state.templates.every(t => Array.isArray(t.accepts) && t.accepts.length)) {
+    hint.textContent = 'Pick a book. Your file is printed page for page, nothing is redesigned.';
   }
   if (!assetId) {
     probeShelf();

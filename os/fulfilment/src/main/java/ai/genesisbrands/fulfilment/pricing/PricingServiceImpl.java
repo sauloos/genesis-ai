@@ -152,7 +152,9 @@ public class PricingServiceImpl implements PricingService {
         row.setUnitCost(cost.unitCost);
         row.setCostSource(cost.partnerId == null ? "ESTIMATE" : "PARTNER");
         row.setCreatedAt(now);
-        quotes.save(row);
+        // A price probe for a product not made yet (the gallery's "from" prices) is never kept:
+        // there is nothing to order it against, and a quote row needs its product.
+        if (resource.getId() != null) quotes.save(row);
 
         return new Quote(row.getId(), row.getExpiresAt(),
             List.of(new QuoteLine(resource.getId(), quantity, r.unitPrice(), lineTotal, free)),

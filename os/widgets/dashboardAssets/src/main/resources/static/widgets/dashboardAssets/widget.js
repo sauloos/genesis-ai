@@ -175,7 +175,7 @@ function sampleLibrary() {
   const usd = amount => ({ amount, currency: 'USD' });
   const e = (o) => Object.assign({}, base, o);
   const entries = [
-    e({ id: 's-book', source: 'deliverable', label: 'Brand book', kind: 'pdf', stage: 'Design', group: 'design', inlineSvg: sampleSvg('book'), formats: [f('pdf', 'application/pdf')], chosen: true, versions: [2, 1], workItemId: 'w', direction: 'EVOLVED' }),
+    e({ id: 's-book', source: 'deliverable', label: 'Brand book', kind: 'pdf', stage: 'Design', group: 'design', inlineSvg: sampleSvg('book'), formats: [f('pdf', 'application/pdf')], printKind: 'brand-book', chosen: true, versions: [2, 1], workItemId: 'w', direction: 'EVOLVED' }),
     e({ id: 's-logo', source: 'deliverable', label: 'Logo package', kind: 'image', stage: 'Design', group: 'design', inlineSvg: sampleSvg('logo'), formats: [f('zip', 'application/zip')], children: ['s-card', 's-tee', 's-mug'], chosen: true, workItemId: 'w', direction: 'EVOLVED' }),
     e({ id: 's-card', label: 'Business card', kind: 'business-card', stage: 'Design', group: 'print', inlineSvg: sampleSvg('card'), derivedFrom: 's-logo', formats: [f('pdf', 'application/pdf'), f('png', 'image/png'), f('face-front', 'image/png'), f('face-back', 'image/png')], fromPrice: usd(14), templateId: 't-card' }),
     e({ id: 's-letter', label: 'Letterhead', kind: 'letterhead', stage: 'Draft', group: 'print', inlineSvg: sampleSvg('sheet'), derivedFrom: 's-logo', ready: false, templateId: 't-letter' }),
@@ -252,9 +252,11 @@ function refineButton(state, entryFn, beforeOpen) {
   return b;
 }
 
-function openDrawer(state, entry) {
+function openDrawer(state, entry, opts = {}) {
   const { ctx, simulate } = state;
   const trail = [];
+  // Opened from "Print it as a book": the book gallery opens straight away, once.
+  let printNow = !!opts.printIt;
 
   const byId = id => state.data.entries.find(x => x.id === id);
 
@@ -323,7 +325,15 @@ function openDrawer(state, entry) {
 
     // Use it on…
     const canUse = !current.locked && current.ready && canUseOnProducts(current);
-    if (canUse) root.appendChild(useItOn(state, current, body));
+    if (canUse) {
+      const use = useItOn(state, current, body);
+      root.appendChild(use);
+      if (printNow && printsAsBook(current)) {
+        printNow = false;
+        use.openGallery();
+        requestAnimationFrame(() => use.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+      }
+    }
 
     // Resource: open in studio
     if (current.source === 'resource' && (current.stage === 'Draft' || current.stage === 'Ready to order')) {
@@ -567,11 +577,11 @@ function versionsBlock(state, entry) {
 // products that print it as it is; picking one copies its file into the kit, then opens the studio.
 function useItOn(state, entry) {
   const sec = el('section', 'dass-section');
-  sec.appendChild(el('h3', 'dass-section-title', 'Use it on…'));
-  const host = el('div', 'dass-use-host');
   const printable = entry.source === 'deliverable' && !!entry.printKind;
+  sec.appendChild(el('h3', 'dass-section-title', printable ? 'Print it as a book' : 'Use it on…'));
+  const host = el('div', 'dass-use-host');
   const shelf = !printable && productShelfOnPage(state);
-  const open = button(shelf ? 'Choose a product' : 'Choose a template', 'dass-btn dass-btn-primary', async () => {
+  const open = button(shelf ? 'Choose a product' : printable ? 'Choose a book' : 'Choose a template', 'dass-btn dass-btn-primary', async () => {
     open.hidden = true;
     host.innerHTML = '';
     const gallery = el('div', 'dass-gallery');
@@ -598,7 +608,13 @@ function useItOn(state, entry) {
   });
   sec.append(open, host);
   if (shelf && isLogoPackage(state, entry)) usedOnProducts(state, sec, 'logo');
+  sec.openGallery = () => { if (!open.hidden) open.click(); };
   return sec;
+}
+
+/** A finished file the client can have printed as it is (their brand book as a book). */
+function printsAsBook(entry) {
+  return !!entry && entry.source === 'deliverable' && !!entry.printKind && !entry.locked && !!entry.ready;
 }
 
 /**
@@ -842,6 +858,7 @@ function openLightbox(state, entry, opener, list) {
   const download = button('Download', 'dass-btn dass-btn-primary');
   const details = button('Details', 'dass-btn', () => { const e = items[index]; close(); openDrawer(state, e); });
   const look = button('Look inside', 'dass-btn', () => { const e = items[index]; close(); openBook(state, e); });
+  const print = button('Print it as a book', 'dass-btn', () => { const e = items[index]; close(); openDrawer(state, e, { printIt: true }); });
   const refine = refineButton(state, () => items[index], () => close());
   if (list) refine.hidden = true;
   const closeBtn = button('×', 'dass-btn dass-lb-close', () => close());
@@ -851,7 +868,7 @@ function openLightbox(state, entry, opener, list) {
   const navGroup = el('div', 'dass-lb-group');
   navGroup.append(prev, next);
   const mainGroup = el('div', 'dass-lb-group');
-  mainGroup.append(refine, details, look, download);
+  mainGroup.append(refine, details, look, print, download);
   actions.append(navGroup, mainGroup);
   dialog.append(head, stageBox, meta, actions, live);
   overlay.appendChild(dialog);
@@ -965,6 +982,7 @@ function openLightbox(state, entry, opener, list) {
     download.hidden = !fmt;
     download.textContent = fmt && isBook(e) ? 'Download PDF' : 'Download';
     look.hidden = state.simulate || !isBook(e);
+    print.hidden = !printsAsBook(e);
     download.onclick = () => {
       if (!fmt) return;
       if (state.simulate) { live.textContent = 'Downloads are off in preview'; return; }

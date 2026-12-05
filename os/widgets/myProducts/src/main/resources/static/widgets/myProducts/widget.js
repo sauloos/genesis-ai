@@ -941,7 +941,8 @@ export async function mount(container, widget, ctx) {
   function stepDesign(body, flow, msg) {
     const s = flow.setup;
     const inc = included(s);
-    body.appendChild(el('h3', 'mp-subtitle', 'Design'));
+    const book = !!s.madeFrom;
+    body.appendChild(el('h3', 'mp-subtitle', book ? 'Your book' : 'Design'));
     const strip = (s.photos || []).length ? gallery(inColour(s.photos, flow.colour).slice(0, 4), s.name) : null;
     if (strip) { strip.wrap.classList.add('mp-gallery-small'); body.appendChild(strip.wrap); }
     let area = null;
@@ -969,6 +970,8 @@ export async function mount(container, widget, ctx) {
       card.append(label, area, starters,
         el('p', 'mp-muted mp-change-note', 'Leave it blank and the designer follows your brand book.'));
       body.appendChild(card);
+    } else if (book) {
+      body.appendChild(el('p', 'mp-muted', `Printed from your ${s.madeFrom}, page for page. Nothing is designed, so it uses no design.`));
     } else {
       body.appendChild(el('p', 'mp-muted', 'This product is laid out from your brand automatically.'));
     }
@@ -978,7 +981,7 @@ export async function mount(container, widget, ctx) {
       s.sides.forEach(x => row.appendChild(el('span', 'mp-kit-chip', `${x.label || cap(x.key)}${x.size ? ` · ${x.size}` : ''}`)));
       body.appendChild(row);
     }
-    body.appendChild(creditMeter(s, inc));
+    if (!book) body.appendChild(creditMeter(s, inc));
     const actions = el('div', 'mp-actions');
     actions.appendChild(button('Back', 'mp-btn', () => { flow.step = 1; flow.redraw(); }));
     const make = button('', 'mp-btn mp-btn-primary mp-btn-stack', async () => {
@@ -991,9 +994,10 @@ export async function mount(container, widget, ctx) {
         return;
       }
       make.disabled = true;
-      msg.textContent = `Designing your ${s.name.toLowerCase()}. This can take a minute…`;
+      msg.textContent = book ? 'Preparing your book from your brand book…'
+        : `Designing your ${s.name.toLowerCase()}. This can take a minute…`;
       try {
-        flow.product = await waitFor(`Making your ${s.name.toLowerCase()}`, () => send('POST', '/api/client/products/drafts',
+        flow.product = await waitFor(book ? 'Preparing your book' : `Making your ${s.name.toLowerCase()}`, () => send('POST', '/api/client/products/drafts',
           { templateId: s.templateId, colour: flow.colour, stock: flow.stock, decoration: flow.decoration,
             instructions: area ? area.value : null,
             colours: flow.colours && flow.colours.length > 1 ? flow.colours : null,
@@ -1008,10 +1012,10 @@ export async function mount(container, widget, ctx) {
       }
     });
     make.appendChild(document.createTextNode('Make it'));
-    if (s.designsRemaining != null) {
+    if (!book && s.designsRemaining != null) {
       make.appendChild(el('small', null, `Uses 1 design · ${Math.max(0, s.designsRemaining - 1)} left after`));
     }
-    make.disabled = spent(s);
+    make.disabled = !book && spent(s);
     actions.appendChild(make);
     body.appendChild(actions);
   }

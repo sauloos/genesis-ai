@@ -91,6 +91,14 @@ class PricingServiceImplTest {
     }
 
     @Test
+    void aProbeForAProductNotMadeYetIsPricedButNotKept() {
+        resource.setId(null);
+        Quote q = service.quote(resource, 1, "US");
+        assertEquals(new BigDecimal("25.00"), q.total());
+        verify(quotes, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
     void ukShipsInPounds() {
         assertEquals("GBP", service.quote(resource, 1, "GB").currency());
     }

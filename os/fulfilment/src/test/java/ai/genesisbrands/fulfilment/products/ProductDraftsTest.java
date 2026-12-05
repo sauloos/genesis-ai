@@ -390,4 +390,60 @@ class ProductDraftsTest {
         assertEquals(ProductDrafts.MAX_TEXT, ProductDrafts.text("x".repeat(5000)).length());
         verify(resources, never()).setOptions(any(), any(), isNull());
     }
+
+    private PrintTemplate book() {
+        PrintTemplate b = new PrintTemplate();
+        b.setId("t-book");
+        b.setName("Hardcover brand book");
+        b.setActive(true);
+        b.setPrintSpecJson("{\"trim\":{\"w\":210,\"h\":280,\"unit\":\"mm\"},\"accepts\":[\"brand-book\"]}");
+        when(templates.findById("t-book")).thenReturn(Optional.of(b));
+        return b;
+    }
+
+    private ai.genesisbrands.fulfilment.library.LibraryService library() {
+        ai.genesisbrands.fulfilment.library.LibraryService lib = mock(ai.genesisbrands.fulfilment.library.LibraryService.class);
+        drafts.setLibrary(lib);
+        return lib;
+    }
+
+    @Test
+    void aBookIsMadeFromTheBrandBookFileWithNoDesign() {
+        book();
+        var lib = library();
+        when(lib.printFileOfKind(eq("c1"), eq(List.of("brand-book")))).thenReturn(Optional.of("pf1"));
+        ClientResource r = new ClientResource();
+        r.setId("r9");
+        when(resources.create("c1", "pf1", "t-book")).thenReturn(r);
+
+        drafts.create("c1", "t-book", null, null, "premium", null, null, null);
+
+        verify(resources).create("c1", "pf1", "t-book");
+        verify(resources).setOptions("c1", "r9", Map.of("stock", "premium"));
+        verify(resources, never()).requireDesignRound(any());
+        verify(resources, never()).createFromTemplate(any(), any());
+        verify(products).get("c1", "r9");
+    }
+
+    @Test
+    void aBookWaitsForTheBrandBook() {
+        book();
+        var lib = library();
+        when(lib.printFileOfKind(eq("c1"), any())).thenReturn(Optional.empty());
+        OrderException e = assertThrows(OrderException.class,
+            () -> drafts.create("c1", "t-book", null, null, null, null, null, null));
+        assertTrue(e.getMessage().contains("brand book is not ready"));
+        verify(resources, never()).create(any(), any(), any());
+    }
+
+    @Test
+    void aBookSetupSaysWhatItIsMadeFromAndUsesNoDesign() {
+        book();
+        when(resources.choicesFor(any())).thenReturn(Map.of());
+        ProductDrafts.Setup s = drafts.setup("c1", "t-book");
+        assertEquals("brand book", s.madeFrom());
+        assertTrue(!s.designable());
+        assertNull(s.designsRemaining());
+        verify(resources, never()).allowance(any());
+    }
 }
