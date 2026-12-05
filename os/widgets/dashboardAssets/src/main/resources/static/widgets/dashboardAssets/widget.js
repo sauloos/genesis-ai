@@ -592,6 +592,11 @@ function useItOn(state, entry) {
       const off = state.ctx.bus.on('template.picked', p => {
         if (!p || p.assetId !== entry.id) return;
         if (entry.source === 'asset') launchStudio(state, studio, { assetId: entry.id, templateId: p.templateId });
+        else if (printable && productShelfOnPage(state)) {
+          // My products makes the book from this file: its photos show the file on the book
+          // (front, open, back) and its pages can be looked through before it is made.
+          state.ctx.bus.emit('product.create', { templateId: p.templateId, name: p.name || '', handled: false });
+        }
         else if (printable) printFromDeliverable(state, studio, entry, p.templateId);
         else designFromBrand(state, studio, p.templateId);
       });

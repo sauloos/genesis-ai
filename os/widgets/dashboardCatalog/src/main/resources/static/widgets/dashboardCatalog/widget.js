@@ -267,7 +267,7 @@ export async function mount(container, widget, ctx) {
     c.setAttribute('aria-label', `Use it on ${t.name}`);
     body.forEach(b => c.appendChild(b));
     c.addEventListener('click', () => {
-      if (ctx.bus) ctx.bus.emit('template.picked', { templateId: t.id, assetId });
+      if (ctx.bus) ctx.bus.emit('template.picked', { templateId: t.id, assetId, name: t.name });
       if (cfg.launch !== 'event') launch(ctx, studio, { assetId, templateId: t.id });
     });
     return c;
