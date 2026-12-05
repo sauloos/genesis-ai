@@ -37,7 +37,7 @@ NAME = 'Hardcover brand book'
 
 ACCEPTS = ['brand-book']
 BOOK = {
-    'minPages': 24,          # VERIFY: Gelato hardcover minimum inside pages
+    'minPages': 28,          # Gelato hardcover minimum inside pages (checked 2026-12-05)
     'maxPages': 200,         # VERIFY: Gelato hardcover maximum inside pages
     'pageStep': 2,           # VERIFY: Gelato page count step
     'coverArea': 'cover',    # Gelato file type for the wraparound cover
