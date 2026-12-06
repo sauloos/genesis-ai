@@ -27,17 +27,32 @@ public final class LayoutComposer {
 
     private LayoutComposer() {}
 
-    /** Everything one composition needs. */
+    /**
+     * Everything one composition needs. {@code panel} is one panel of a folded side (a notebook's
+     * back, spine or front): a panel left without a headline shows none, instead of the brand
+     * name, so the name is not repeated on every panel or squeezed onto a spine.
+     */
     public record Composition(PrintSpec spec, PageGeometry geometry, LayoutFamily family, BrandTokens brand,
                               LayoutContent content, boolean proof, boolean webFonts, String label,
-                              Decoration decoration) {
+                              Decoration decoration, boolean panel) {
         public Composition {
             if (decoration == null) decoration = Decoration.PRINT;
         }
 
         public Composition(PrintSpec spec, PageGeometry geometry, LayoutFamily family, BrandTokens brand,
+                           LayoutContent content, boolean proof, boolean webFonts, String label, Decoration decoration) {
+            this(spec, geometry, family, brand, content, proof, webFonts, label, decoration, false);
+        }
+
+        public Composition(PrintSpec spec, PageGeometry geometry, LayoutFamily family, BrandTokens brand,
                            LayoutContent content, boolean proof, boolean webFonts, String label) {
             this(spec, geometry, family, brand, content, proof, webFonts, label, Decoration.PRINT);
+        }
+
+        /** The headline to show: the content's, else the brand name, except on a panel. */
+        String headlineOrName() {
+            if (content.headline() != null) return content.headline();
+            return panel ? null : brand.name();
         }
     }
 
@@ -322,7 +337,7 @@ public final class LayoutComposer {
     private static void card(StringBuilder h, Composition k, String variant) {
         LayoutContent c = k.content();
         BrandTokens t = k.brand();
-        String name = c.headline() != null ? c.headline() : t.name();
+        String name = k.headlineOrName();
         switch (variant) {
             case "split" -> {
                 h.append("<div class=\"side\">").append(logoOrWordmark(k, "7cqmin")).append("</div>");
@@ -379,12 +394,13 @@ public final class LayoutComposer {
     private static void poster(StringBuilder h, Composition k, String variant) {
         LayoutContent c = k.content();
         BrandTokens t = k.brand();
-        String headline = c.headline() != null ? c.headline() : t.name();
+        String headline = k.headlineOrName();
+        String hl = headline == null ? "" : "<div class=\"hl\">" + esc(headline) + "</div>";
         switch (variant) {
             case "split" -> {
                 h.append("<div class=\"a\">");
                 if (c.showLogo()) h.append(logoOrWordmark(k, "9cqmin"));
-                h.append("<div class=\"hl\">").append(esc(headline)).append("</div></div><div class=\"b\">");
+                h.append(hl).append("</div><div class=\"b\">");
                 if (c.subhead() != null) h.append("<div class=\"sh\">").append(esc(c.subhead())).append("</div>");
                 if (c.body() != null) h.append("<div class=\"tx\">").append(paragraphs(c.body())).append("</div>");
                 items(h, c.items());
@@ -396,7 +412,7 @@ public final class LayoutComposer {
                 if (c.showLogo()) h.append(logoOrWordmark(k, "9cqmin"));
                 h.append("<div class=\"grow\"></div>");
                 items(h, c.items());
-                h.append("<div class=\"rule\"></div><div class=\"hl\">").append(esc(headline)).append("</div>");
+                if (headline != null) h.append("<div class=\"rule\"></div>").append(hl);
                 if (c.subhead() != null) h.append("<div class=\"sh\">").append(esc(c.subhead())).append("</div>");
                 if (c.body() != null) h.append("<div class=\"tx\">").append(paragraphs(c.body())).append("</div>");
                 if (c.cta() != null) h.append("<div class=\"cta\">").append(esc(c.cta())).append("</div>");
@@ -404,7 +420,7 @@ public final class LayoutComposer {
             }
             default -> {
                 if (c.showLogo()) h.append(logoOrWordmark(k, "9cqmin"));
-                h.append("<div class=\"hl\">").append(esc(headline)).append("</div>");
+                h.append(hl);
                 if (c.subhead() != null) h.append("<div class=\"sh\">").append(esc(c.subhead())).append("</div>");
                 if (c.body() != null) h.append("<div class=\"tx\">").append(paragraphs(c.body())).append("</div>");
                 items(h, c.items());

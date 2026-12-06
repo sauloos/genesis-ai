@@ -42,6 +42,28 @@ function button(text, cls, onclick) {
   if (onclick) b.addEventListener('click', onclick);
   return b;
 }
+// Notes closed by the client, by key, for as long as the page is open.
+const closedNotes = new Set();
+// A note the client can close; a closed one leaves a small chip that brings it back.
+function closable(flag, key, reopenLabel) {
+  const wrap = el('div', 'mp-note');
+  const close = button('×', 'mp-flag-close');
+  close.setAttribute('aria-label', 'Close this note');
+  const chip = button(reopenLabel, 'mp-note-chip');
+  chip.setAttribute('aria-label', 'Show the note: ' + reopenLabel);
+  const show = open => {
+    flag.hidden = !open;
+    chip.hidden = open;
+    if (open) closedNotes.delete(key); else closedNotes.add(key);
+  };
+  close.addEventListener('click', () => { show(false); chip.focus(); });
+  chip.addEventListener('click', () => { show(true); close.focus(); });
+  flag.classList.add('mp-flag-closable');
+  flag.appendChild(close);
+  wrap.append(flag, chip);
+  show(!closedNotes.has(key));
+  return wrap;
+}
 const money = m => {
   try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: m.currency || 'USD' }).format(Number(m.amount)); }
   catch (_) { return `${m.amount} ${m.currency || ''}`.trim(); }
@@ -1060,7 +1082,7 @@ export async function mount(container, widget, ctx) {
       more.append(el('summary', '', 'What it noticed'), el('p', 'mp-muted', p.reviewNote));
       flag.append(el('strong', '', 'Worth a close look'),
         el('p', '', 'Our design check had one doubt it could not settle. Look at the photos before you order.'), more);
-      body.appendChild(flag);
+      body.appendChild(closable(flag, 'review:' + p.id + ':' + p.reviewNote, 'Design check note'));
     }
     const o = p.options || {};
     const offered = buyerColours(o, flow.setup.colours);
@@ -1175,7 +1197,7 @@ export async function mount(container, widget, ctx) {
         flag.setAttribute('role', 'note');
         flag.append(el('strong', '', `The logo is hard to see on ${hard.map(x => x.label || x.key).join(', ')}`),
           el('p', 'mp-muted', 'Pick another logo colour for ' + (hard.length === 1 ? 'it' : 'them') + ', or order it as it is.'));
-        toneBox.appendChild(flag);
+        toneBox.appendChild(closable(flag, 'hard:' + p.id + ':' + hard.map(x => x.key).join(','), 'Logo visibility note'));
       }
     };
     if (!simulate) {

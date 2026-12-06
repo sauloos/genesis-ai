@@ -101,7 +101,7 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
                 List<Double> offsets = new ArrayList<>();
                 for (PrintSpec.Panel panel : face.panels()) {
                     Map<String, Object> pc = FaceContent.panel(fc, panel.key());
-                    parts.add(prepare(panelSpec(base.spec, panel), base, pc, proof));
+                    parts.add(prepare(panelSpec(base.spec, panel), base, pc, proof, true));
                     offsets.add(base.spec.unit().toMm(panel.x()));
                 }
                 if (firstHtml == null) firstHtml = parts.get(0).html;
@@ -131,7 +131,7 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
                 }
                 out.add(new FaceRender(face.key(), face.label(), ImageStrip.join(previews), printPng));
             } else {
-                Prepared p = prepare(base.spec, base, fc, proof);
+                Prepared p = prepare(base.spec, base, fc, proof, false);
                 if (firstHtml == null) firstHtml = p.html;
                 pages.add(pdf(p));
                 out.add(new FaceRender(face.key(), face.label(), preview(p), raster ? printPng(p) : null));
@@ -168,11 +168,11 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
     }
 
     /** Another side or panel of the same template: its own spec and content, the base's family, label and brand. */
-    private Prepared prepare(PrintSpec spec, Prepared base, Map<String, Object> content, boolean proof) {
+    private Prepared prepare(PrintSpec spec, Prepared base, Map<String, Object> content, boolean proof, boolean panel) {
         PageGeometry g = base.decoration.embroidery() && base.geometry.safe() < base.spec.safeMm()
             ? PageGeometry.of(spec, proof).stitched() : PageGeometry.of(spec, proof);
         String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, base.family, base.brand,
-            LayoutContent.from(content), proof, webFonts, base.label, base.decoration));
+            LayoutContent.from(content), proof, webFonts, base.label, base.decoration, panel));
         return new Prepared(html, spec, g, base.family, base.label, base.brand, base.decoration);
     }
 

@@ -93,6 +93,9 @@ public class DesignImages {
         Decoration decoration = Decoration.of(t.getPrintSpecJson());
         Cylinder cyl = t.getPrintSpecJson() == null ? null : Cylinder.of(PrintSpec.parse(t.getPrintSpecJson(), json));
         int view = cyl == null ? 0 : Cylinder.view(turn);
+        // A wrap-round cover (a notebook: back, spine, front) shows only its front on a closed-product photo.
+        double[] face = photos.transform(p).wrap() || cyl != null || t.getPrintSpecJson() == null ? null
+            : facePanel(PrintSpec.parse(t.getPrintSpecJson(), json), photos.transform(p).back());
         // An open-book photo shows two inside pages of a multi-page design instead of its cover.
         String spread = photos.transform(p).spread() ? pdfKey(a) : null;
         // A back-cover photo shows the book's last page.
@@ -106,7 +109,8 @@ public class DesignImages {
             + (photos.transform(p).wrap() ? "-aop" : "")
             + (cover ? "-cover4" + (ProductPhotoService.isScene(p) ? "-scene" : back != null ? "-back" : "")
                 + "-" + Integer.toHexString(String.valueOf(t.getPartnerVariantsJson()).hashCode())
-               : spread != null ? "-spread" : back != null ? "-back" : toned(clientRef, a, t, tone) ? "-t" + tone : "");
+               : spread != null ? "-spread" : back != null ? "-back" : toned(clientRef, a, t, tone) ? "-t" + tone : "")
+            + (face == null ? "" : "-face");
         String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
         byte[] jpg;
         try {
@@ -133,6 +137,7 @@ public class DesignImages {
                 : back != null ? backArt(clientRef, a, back)
                 : toned(clientRef, a, t, tone) ? tones.getObject().preview(clientRef, a, t, tone)
                 : store.get(clientRef, a.getPreviewKey());
+            if (face != null && spread == null && back == null) art = cropPanel(art, face);
             jpg = photos.composite(p, art, hex, decoration, cyl, view);
             if (cover) return jpg; // no cover file this time: show the plain page, and try the cover again next view
             try {
@@ -181,6 +186,32 @@ public class DesignImages {
     }
 
     /** Two inside pages of the PDF side by side (PNG), or the flat preview when it has none. */
+    /**
+     * Where the panel a closed-product photo shows sits on a wrap-round cover, as {x, w} fractions
+     * of the trim: the front, or the back on a back photo; null when the first side is not folded
+     * into panels.
+     */
+    static double[] facePanel(PrintSpec spec, boolean backPhoto) {
+        List<PrintSpec.Face> faces = spec.faces();
+        if (faces.isEmpty() || !faces.get(0).folded() || !(spec.trimW() > 0)) return null;
+        String want = backPhoto ? "back" : "front";
+        for (PrintSpec.Panel panel : faces.get(0).panels()) {
+            if (want.equals(panel.key()) && panel.w() > 0) {
+                return new double[]{Math.max(0, panel.x() / spec.trimW()), Math.min(1, panel.w() / spec.trimW())};
+            }
+        }
+        return null;
+    }
+
+    /** The part of a trim preview that one panel covers. */
+    static byte[] cropPanel(byte[] art, double[] face) {
+        java.awt.image.BufferedImage img = MockupCompositor.read(art);
+        int x = (int) Math.round(face[0] * img.getWidth());
+        int w = Math.min(img.getWidth() - x, (int) Math.round(face[1] * img.getWidth()));
+        if (w <= 0) return art;
+        return MockupCompositor.encode(img.getSubimage(x, 0, w, img.getHeight()), "png");
+    }
+
     private byte[] spreadArt(String clientRef, ClientAsset a, String pdfKey) throws IOException {
         java.util.Optional<java.awt.image.BufferedImage> s = BookSpread.of(store.get(clientRef, pdfKey));
         return s.isPresent() ? MockupCompositor.encode(s.get(), "png") : store.get(clientRef, a.getPreviewKey());

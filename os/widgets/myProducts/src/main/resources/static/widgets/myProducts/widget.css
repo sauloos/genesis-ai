@@ -135,6 +135,19 @@
   background: color-mix(in srgb, var(--theme-warning) 10%, var(--theme-card-bg)); color: var(--theme-text-primary); }
 .mp-flag p { margin: 0; font-size: 0.9rem; }
 .mp-flag[hidden] { display: none; }
+/* A note the client can close, and a chip that reopens it. */
+.mp-flag.mp-flag-closable { position: relative; padding-right: 40px; }
+.mp-flag-close { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; display: grid; place-items: center;
+  padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--theme-text-muted);
+  font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.mp-flag-close:hover { background: color-mix(in srgb, var(--theme-text-primary) 8%, transparent); color: var(--theme-text-primary); }
+.mp-note-chip { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+  border-radius: 999px; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; color: var(--theme-text-primary);
+  border: 1px solid color-mix(in srgb, var(--theme-warning) 45%, var(--theme-card-border));
+  background: color-mix(in srgb, var(--theme-warning) 10%, var(--theme-card-bg)); }
+.mp-note-chip::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--theme-warning); }
+.mp-note-chip[hidden] { display: none; }
+.mp-note { display: flex; flex-direction: column; }
 .mp-flag-more summary { cursor: pointer; font-size: 0.85rem; color: var(--theme-text-muted); }
 .mp-flag-more p { margin-top: 6px; font-size: 0.85rem; overflow-wrap: anywhere; }
 /* A picture still being made: a soft pulse, so a slow one does not read as broken. */
