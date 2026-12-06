@@ -974,7 +974,7 @@ export async function mount(container, widget, ctx) {
     const inc = included(s);
     const book = !!s.madeFrom;
     body.appendChild(el('h3', 'mp-subtitle', book ? 'Your book' : 'Design'));
-    const strip = (s.photos || []).length ? gallery(inColour(s.photos, flow.colour).slice(0, 4), s.name) : null;
+    const strip = (s.photos || []).length ? gallery(inColour(s.photos, flow.colour).slice(0, book ? undefined : 4), s.name) : null;
     // A book shows the client's own file on it (front, back, open) at full size, then its pages.
     if (strip) { if (!book) strip.wrap.classList.add('mp-gallery-small'); body.appendChild(strip.wrap); }
     if (book && s.fileAssetId) body.appendChild(lookInside(s.fileAssetId, s.name, s.pageCount, s.templateId));
