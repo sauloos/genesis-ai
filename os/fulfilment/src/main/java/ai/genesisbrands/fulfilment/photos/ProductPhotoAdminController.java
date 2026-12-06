@@ -517,9 +517,14 @@ public class ProductPhotoAdminController {
         g.fillRect(sx, 0, sw, h);
         g.setColor(new Color(0xf4f1ea));
         g.fillRect(sx + sw / 3, h / 6, Math.max(1, sw / 3), h / 3);
-        int fx = (int) Math.round((d.spineXMm() + d.spineMm()) * k);
-        BufferedImage front = MockupCompositor.read(sampleDesign((d.widthMm() - d.spineXMm() - d.spineMm()) / d.heightMm()));
-        g.drawImage(front, fx, 0, w - fx, h, null);
+        // the sample sits on the front face only, so its frame never lands on the hinge or the wrap
+        int fx = (int) Math.round((d.spineXMm() + d.spineMm() + d.hingeMm()) * k);
+        int fy = (int) Math.round(d.wrapMm() * k);
+        int fw = (int) Math.round((d.widthMm() - d.wrapMm()) * k) - fx, fh = h - 2 * fy;
+        if (fw > 0 && fh > 0) {
+            BufferedImage front = MockupCompositor.read(sampleDesign((double) fw / fh));
+            g.drawImage(front, fx, fy, fw, fh, null);
+        }
         g.dispose();
         return new CoverSheet(img, k, d, true);
     }
