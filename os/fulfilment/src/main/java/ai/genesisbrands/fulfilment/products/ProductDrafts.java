@@ -88,11 +88,25 @@ public class ProductDrafts {
      * such a product's {@code photos} show the client's own file on it (front cover, back cover,
      * open book) and {@code fileAssetId} is that file, whose pages "Look inside" shows
      * ({@code /api/client/library/assets/{fileAssetId}/pages}). Null until the client has the file.
+     * {@code catalogPhotos} are the product's own catalogue photos, which the Options step shows
+     * before anything is made; for a designed product they are the same as {@code photos}.
      */
     public record Setup(String templateId, String name, String category, String size, List<Side> sides,
                         Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth,
                         List<String> photos, Object stocks, int changesIncluded, Object decorations, String madeFrom,
-                        String fileAssetId) {
+                        String fileAssetId, List<String> catalogPhotos) {
+
+        public Setup {
+            if (catalogPhotos == null) catalogPhotos = photos;
+        }
+
+        public Setup(String templateId, String name, String category, String size, List<Side> sides,
+                     Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth,
+                     List<String> photos, Object stocks, int changesIncluded, Object decorations, String madeFrom,
+                     String fileAssetId) {
+            this(templateId, name, category, size, sides, colours, designable, designsRemaining, designsPerMonth, photos,
+                stocks, changesIncluded, decorations, madeFrom, fileAssetId, null);
+        }
 
         public Setup(String templateId, String name, String category, String size, List<Side> sides,
                      Object colours, boolean designable, Long designsRemaining, Integer designsPerMonth,
@@ -130,11 +144,13 @@ public class ProductDrafts {
         Object decorations = choices.get("decorations");
         if (AcceptedKinds.printsAsIs(t)) {
             // Printed from the client's own file: nothing is designed, so no design is used. The
-            // photos show their own file on the book before they make it.
+            // photos show their own file on the book from the Design step on;
+            // Options shows the catalogue photos, as for any product.
             String file = ownFile(clientRef, t);
+            List<String> catalogue = photoUrls(t);
             return new Setup(t.getId(), t.getName(), t.getCategory(), sides.isEmpty() ? null : sides.get(0).size(), sides,
-                colours(t, choices.get("colours")), false, null, null, file == null ? photoUrls(t) : photoUrls(t, file),
-                stocks == null ? List.of() : stocks, 0, List.of(), madeFrom(t), file);
+                colours(t, choices.get("colours")), false, null, null, file == null ? catalogue : photoUrls(t, file),
+                stocks == null ? List.of() : stocks, 0, List.of(), madeFrom(t), file, catalogue);
         }
         DesignAllowance.Allowance a = resources.allowance(clientRef).orElse(null);
         return new Setup(t.getId(), t.getName(), t.getCategory(), sides.isEmpty() ? null : sides.get(0).size(), sides,

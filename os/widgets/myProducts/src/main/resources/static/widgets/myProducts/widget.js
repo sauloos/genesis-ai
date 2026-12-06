@@ -799,8 +799,11 @@ export async function mount(container, widget, ctx) {
     const colours = Array.isArray(s.colours) ? s.colours : [];
     const stocks = Array.isArray(s.stocks) ? s.stocks : [];
     body.appendChild(el('h3', 'mp-subtitle', s.name));
-    let shots = gallery(inColour(s.photos, flow.colour), s.name);
-    if ((s.photos || []).length) body.appendChild(shots.wrap);
+    // The product as the catalogue shows it; a book printed from the client's own file shows that
+    // file on it from Design on.
+    const catalogue = s.catalogPhotos || s.photos || [];
+    let shots = gallery(inColour(catalogue, flow.colour), s.name);
+    if (catalogue.length) body.appendChild(shots.wrap);
     const pick = el('div', 'mp-picked');
     pick.append(el('span', 'mp-card-sub', [cap(s.category), s.size].filter(Boolean).join(' · ')));
     // openCatalogue's panel.open() takes the drawer over; an explicit close first would let its late
@@ -814,7 +817,7 @@ export async function mount(container, widget, ctx) {
       const head = sec.querySelector('.mp-heading');
       const name = c => (colours.find(x => x.key === c) || {}).label || c;
       head.textContent = `Colour · ${name(flow.colour)}`;
-      if (colours.some(c => c.hex) && (s.photos || []).length) head.appendChild(el('span', 'mp-note-tag', 'photos follow it'));
+      if (colours.some(c => c.hex) && catalogue.length) head.appendChild(el('span', 'mp-note-tag', 'photos follow it'));
       let redrawMode = null;
       sec.appendChild(choiceRow('Colour', colours, flow.colour, c => {
         flow.colour = c.key;
@@ -822,8 +825,8 @@ export async function mount(container, widget, ctx) {
         if (flow.colours && !flow.colours.includes(c.key)) flow.colours = [c.key, ...flow.colours];
         head.firstChild.textContent = `Colour · ${name(c.key)}`;
         if (redrawMode) redrawMode();
-        if ((s.photos || []).length) {
-          const next = gallery(inColour(s.photos, flow.colour), s.name);
+        if (catalogue.length) {
+          const next = gallery(inColour(catalogue, flow.colour), s.name);
           shots.wrap.replaceWith(next.wrap);
           shots = next;
         }
