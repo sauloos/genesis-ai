@@ -183,6 +183,7 @@ public class LibraryController {
             byte[] jpg = hex == null ? null : photos.recolouredPhoto(p, hex);
             if (jpg != null) return file(jpg, "image/jpeg", null);
         }
+        if (ProductPhotoService.isScene(p)) return file(photos.blankScene(p), "image/jpeg", null);
         return file(photos.image(p), ProductPhotoService.mime(p.getImageKey()), null);
     }
 

@@ -445,6 +445,33 @@ public class ProductPhotoService {
         return MockupCompositor.encode(s.composite(sheet), "jpg");
     }
 
+    private final Map<String, byte[]> blankScenes = new LinkedHashMap<>(8, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, byte[]> e) {
+            return size() > 16;
+        }
+    };
+
+    /**
+     * The scene as a catalogue photo: the book with a plain white cover, in the scene's own light
+     * and at its gain (the white plate alone is rendered dim). JPEG.
+     */
+    public byte[] blankScene(ProductPhoto p) throws IOException {
+        String key = p.getId() + ":" + p.version();
+        synchronized (blankScenes) {
+            byte[] hit = blankScenes.get(key);
+            if (hit != null) return hit;
+        }
+        BookScene s = scene(p).orElseThrow(() -> new IllegalStateException("Photo " + p.getId() + " is not a book scene"));
+        BufferedImage white = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+        white.setRGB(0, 0, 0xffffff);
+        byte[] jpg = MockupCompositor.encode(s.composite(new CoverSheet(white, 1 / s.dims().widthMm(), s.dims(), true)), "jpg");
+        synchronized (blankScenes) {
+            blankScenes.put(key, jpg);
+        }
+        return jpg;
+    }
+
     /**
      * Saves a 3D book scene as a new photo of {@code kind} (inactive until an admin turns it on):
      * its white plate is the photo, its print area the box the cover covers.
