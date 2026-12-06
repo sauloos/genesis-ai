@@ -104,7 +104,7 @@ public class DesignImages {
             + (hex == null ? "" : "-" + hex.substring(1)) + decoration.cacheTag()
             + (cyl == null ? "" : "-w" + view) + (photos.round(p) ? "-round" : "")
             + (photos.transform(p).wrap() ? "-aop" : "")
-            + (cover ? "-cover2" + (back != null ? "-back" : "") + "-" + Integer.toHexString(String.valueOf(t.getPartnerVariantsJson()).hashCode())
+            + (cover ? "-cover3" + (back != null ? "-back" : "") + "-" + Integer.toHexString(String.valueOf(t.getPartnerVariantsJson()).hashCode())
                : spread != null ? "-spread" : back != null ? "-back" : toned(clientRef, a, t, tone) ? "-t" + tone : "");
         String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
         byte[] jpg;
@@ -116,7 +116,7 @@ public class DesignImages {
             if (sheet.isPresent()) {
                 CoverSheet c = sheet.get();
                 jpg = photos.compositeBook(p, MockupCompositor.encode(back != null ? c.backFace() : c.frontFace(), "png"),
-                    back != null ? c.backSpine() : c.frontSpine());
+                    back != null ? c.backEdge() : c.frontEdge());
                 try {
                     store.put(clientRef, a.getId(), formatKey, jpg);
                 } catch (IOException ignored) {

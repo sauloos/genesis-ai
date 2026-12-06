@@ -34,6 +34,19 @@ public record CoverSheet(BufferedImage image, double pxPerMm, CoverDimensions di
         return crop(dims.spineXMm() - dims.hingeMm(), dims.spineMm() + dims.hingeMm());
     }
 
+    /**
+     * The strip beside the front face as a front view of the closed book shows it: the hinge on a
+     * hardcover (its spine faces away from the camera), the spine on a cover without one.
+     */
+    public BufferedImage frontEdge() {
+        return dims.hingeMm() > 0 ? crop(dims.spineXMm() + dims.spineMm(), dims.hingeMm()) : frontSpine();
+    }
+
+    /** As above beside the back face: the back hinge on a hardcover, the spine otherwise. */
+    public BufferedImage backEdge() {
+        return dims.hingeMm() > 0 ? crop(dims.spineXMm() - dims.hingeMm(), dims.hingeMm()) : backSpine();
+    }
+
     private BufferedImage crop(double xMm, double wMm) {
         int x = clamp((int) Math.round(xMm * pxPerMm), image.getWidth() - 1);
         int y = clamp((int) Math.round(dims.faceInsetMm() * pxPerMm), image.getHeight() - 1);

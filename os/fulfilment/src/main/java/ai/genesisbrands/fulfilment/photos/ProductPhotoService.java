@@ -179,9 +179,34 @@ public class ProductPhotoService {
      * prints, so the picture shows the board edge and spine as they will be made.
      */
     public byte[] compositeBook(ProductPhoto p, byte[] facePng, BufferedImage spine) throws IOException {
-        MockupCompositor.Transform tr = transform(p);
-        BufferedImage out = compositeImage(p, facePng, null, area(p), tr, Decoration.PRINT, null, 0);
-        return MockupCompositor.encode(withSpine(out, spineArea(p), spine, tr), "jpg");
+        return MockupCompositor.encode(book(base(p), MockupCompositor.read(facePng), spine, area(p), spineArea(p)), "jpg");
+    }
+
+    /**
+     * The closed book itself: the cover file is true to size, so the face always fills its area
+     * corner to corner (never fitted inside it, which leaves bare board showing), and face and
+     * strip take the photo's own light so the cover sits in the picture instead of on it.
+     */
+    public static BufferedImage book(BufferedImage photo, BufferedImage face, BufferedImage spine,
+                                     MockupCompositor.Area area, MockupCompositor.Area spineArea) {
+        MockupCompositor.Transform lit = new MockupCompositor.Transform(MockupCompositor.FILL, 0, 1, MockupCompositor.LIGHT);
+        MockupCompositor.Light light = new MockupCompositor.Light(photo, MockupCompositor.lightLevel(photo, area));
+        BufferedImage out = photo;
+        // The strip goes first and runs a little under the face, so their soft edges leave no seam.
+        if (spineArea != null && spine != null) {
+            out = MockupCompositor.composite(out, spine, underFace(spineArea, area), lit, null, false, light);
+        }
+        return MockupCompositor.composite(out, face, area, lit, null, false, light);
+    }
+
+    /** The strip with its edge on the face's side moved 2 px under the face. */
+    static MockupCompositor.Area underFace(MockupCompositor.Area strip, MockupCompositor.Area face) {
+        double[] c = strip.corners().clone();
+        double d = strip.x() + strip.w() / 2 < face.x() + face.w() / 2 ? 2 : -2;
+        int[] side = d > 0 ? new int[]{2, 4} : new int[]{0, 6}; // TR, BR or TL, BL x
+        for (int i : side) c[i] += d;
+        double[] b = MockupCompositor.Area.bounds(c, null);
+        return new MockupCompositor.Area(b[0], b[1], b[2], b[3], c);
     }
 
     /** The spine art stretched over the spine strip, corner to corner; the image as it was without either. */

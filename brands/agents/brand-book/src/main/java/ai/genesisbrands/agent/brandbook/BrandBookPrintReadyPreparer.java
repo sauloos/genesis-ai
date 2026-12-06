@@ -188,9 +188,11 @@ public class BrandBookPrintReadyPreparer implements PrintReadyPreparer {
     private static Color face(PDDocument out, PDPageContentStream cs, PDDocument src, int pageIndex, PDFormXObject form,
                               float[] xs, float[] ys, int hingeCol) throws IOException {
         float fw = xs[2] - xs[1], fh = ys[2] - ys[1];
-        fill(cs, form, xs[1], ys[1], fw, fh);
         BufferedImage edges = visible(src, pageIndex, form.getBBox(), fw, fh);
-        if (edges == null) return null;
+        if (edges == null) {
+            fill(cs, form, xs[1], ys[1], fw, fh);
+            return null;
+        }
         int iw = edges.getWidth(), ih = edges.getHeight();
         Color hinge = average(edges, hingeCol == 0 ? 0 : iw - 2, 2);
         double kx = iw / (double) fw, ky = ih / (double) fh; // image pixels per point on the face
@@ -199,10 +201,13 @@ public class BrandBookPrintReadyPreparer implements PrintReadyPreparer {
                 if (col == 1 && row == 1) continue;
                 float cw = xs[col + 1] - xs[col], ch = ys[row + 1] - ys[row];
                 if (cw <= 0.01f || ch <= 0.01f) continue;
+                // Each band runs a little under its neighbours (the face is drawn over it last), so
+                // no hairline shows where two fills only touch.
+                float x0 = xs[col] - SEAM_PT, y0 = ys[row] - SEAM_PT, bwPt = cw + 2 * SEAM_PT, bhPt = ch + 2 * SEAM_PT;
                 if (col == hingeCol) {
                     // The hinge shows on the closed book: a calm band in the colour of the face's edge.
                     cs.setNonStrokingColor(hinge);
-                    cs.addRect(xs[col], ys[row], cw, ch);
+                    cs.addRect(x0, y0, bwPt, bhPt);
                     cs.fill();
                     continue;
                 }
@@ -212,11 +217,15 @@ public class BrandBookPrintReadyPreparer implements PrintReadyPreparer {
                 int sx = col == 2 ? iw - bw : 0;
                 int sy = row == 2 ? 0 : row == 0 ? ih - bh : 0; // PDF rows run bottom up, image rows top down
                 BufferedImage band = mirror(edges.getSubimage(sx, sy, bw, bh), col != 1, row != 1);
-                cs.drawImage(LosslessFactory.createFromImage(out, band), xs[col], ys[row], cw, ch);
+                cs.drawImage(LosslessFactory.createFromImage(out, band), x0, y0, bwPt, bhPt);
             }
         }
+        fill(cs, form, xs[1], ys[1], fw, fh);
         return hinge;
     }
+
+    /** How far each wrap or hinge band runs under its neighbours (0.2 mm), so adjacent fills never leave a seam. */
+    static final float SEAM_PT = mm(0.2f);
 
     /** How much of a face's edge is mirrored into the wrap; less than the wrap, so text inside the page's margin stays out. */
     private static final float MIRROR_PT = mm(4);

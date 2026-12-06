@@ -116,7 +116,9 @@ public final class MockupCompositor {
      *                corners on the area's corners)
      * @param rotate  degrees clockwise
      * @param opacity 0 to 1
-     * @param blend   {@code normal} or {@code multiply}
+     * @param blend   {@code normal}, {@code multiply} or {@code light} (the print keeps its own
+     *                colours where the photo's surface is lit evenly and darkens where the photo's
+     *                surface is in shadow: a book's groove, a fold, a rounded edge)
      * @param mode    {@code place} (the default: the design sits on the print area) or {@code wrap}
      *                (all-over print: the design covers the whole product, clipped to the photo's
      *                product mask, so a tablecloth's print runs over its drape; the print area
@@ -210,6 +212,20 @@ public final class MockupCompositor {
      */
     public static BufferedImage composite(BufferedImage base, BufferedImage design, Area area, Transform t,
                                           BufferedImage mask, boolean circle) {
+        return composite(base, design, area, t, mask, circle, null);
+    }
+
+    /**
+     * The light a {@link #LIGHT} blend takes: the bare {@code photo} whose shade it reads (so pieces
+     * laid one after another are each lit by the photo, not by the piece under them) and the evenly
+     * lit brightness {@code level} (1..255) that shade is measured against, shared by every piece on
+     * one surface.
+     */
+    public record Light(BufferedImage photo, int level) {}
+
+    /** As above, lit by {@code light} (null: by the base, measured under this layer). */
+    public static BufferedImage composite(BufferedImage base, BufferedImage design, Area area, Transform t,
+                                          BufferedImage mask, boolean circle, Light light) {
         Transform tr = t == null ? Transform.DEFAULT : t;
         BufferedImage out = new BufferedImage(base.getWidth(), base.getHeight(), BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = out.createGraphics();
@@ -223,6 +239,8 @@ public final class MockupCompositor {
         float alpha = (float) Math.max(0, Math.min(1, tr.opacity()));
         if ("multiply".equalsIgnoreCase(tr.blend())) {
             multiply(out, layer, alpha);
+        } else if (LIGHT.equalsIgnoreCase(tr.blend())) {
+            light(out, layer, alpha, light);
         } else {
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
             g.drawImage(layer, 0, 0, null);
@@ -512,6 +530,86 @@ public final class MockupCompositor {
                 base.setRGB(x, y, (b & 0xff000000) | (rr << 16) | (gg << 8) | bb);
             }
         }
+    }
+
+    /** The blend that lights a print with the photo's own light; see {@link Transform}. */
+    public static final String LIGHT = "light";
+
+    /**
+     * Lights the layer with the base photo's shading: each pixel of the print is darkened by how much
+     * darker the photo is there than its evenly lit surface (the bright level under the print, its
+     * 90th percentile of brightness). Unlike multiply, a white-ish blank does not dull the print.
+     */
+    static void light(BufferedImage base, BufferedImage layer, float alpha, Light light) {
+        int w = base.getWidth(), h = base.getHeight();
+        BufferedImage shade = light != null && light.photo() != null
+            && light.photo().getWidth() == w && light.photo().getHeight() == h ? light.photo() : base;
+        int ref = light != null && light.level() > 0 ? Math.min(light.level(), 255) : brightLevel(shade, layer);
+        if (ref <= 0) return;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int l = layer.getRGB(x, y);
+                double a = ((l >>> 24) / 255.0) * alpha;
+                if (a <= 0) continue;
+                int b = base.getRGB(x, y);
+                double s = Math.min(1.0, luma(shade.getRGB(x, y)) / (double) ref);
+                int rr = lerp((b >> 16) & 0xff, ((l >> 16) & 0xff) * s, a);
+                int gg = lerp((b >> 8) & 0xff, ((l >> 8) & 0xff) * s, a);
+                int bb = lerp(b & 0xff, (l & 0xff) * s, a);
+                base.setRGB(x, y, (b & 0xff000000) | (rr << 16) | (gg << 8) | bb);
+            }
+        }
+    }
+
+    /**
+     * The evenly lit brightness of a photo's surface inside an area: the 90th percentile of the
+     * brightness of its pixels, so highlights and shadows do not move it. 0 for an empty area.
+     */
+    public static int lightLevel(BufferedImage photo, Area area) {
+        BufferedImage layer = new BufferedImage(photo.getWidth(), photo.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = layer.createGraphics();
+        g.setColor(java.awt.Color.WHITE);
+        if (area.quad()) {
+            double[] c = area.corners();
+            java.awt.geom.Path2D.Double p = new java.awt.geom.Path2D.Double();
+            p.moveTo(c[0], c[1]);
+            p.lineTo(c[2], c[3]);
+            p.lineTo(c[4], c[5]);
+            p.lineTo(c[6], c[7]);
+            p.closePath();
+            g.fill(p);
+        } else {
+            g.fill(new java.awt.geom.Rectangle2D.Double(area.x(), area.y(), area.w(), area.h()));
+        }
+        g.dispose();
+        return brightLevel(photo, layer);
+    }
+
+    private static int brightLevel(BufferedImage base, BufferedImage layer) {
+        int[] hist = new int[256];
+        int covered = 0;
+        for (int y = 0; y < base.getHeight(); y++) {
+            for (int x = 0; x < base.getWidth(); x++) {
+                if ((layer.getRGB(x, y) >>> 24) < 128) continue;
+                hist[luma(base.getRGB(x, y))]++;
+                covered++;
+            }
+        }
+        if (covered == 0) return 0;
+        int seen = 0;
+        for (int v = 0; v < 256; v++) {
+            seen += hist[v];
+            if (seen >= covered * 0.9) return Math.max(v, 1);
+        }
+        return 255;
+    }
+
+    private static int luma(int rgb) {
+        return (int) Math.round(0.299 * ((rgb >> 16) & 0xff) + 0.587 * ((rgb >> 8) & 0xff) + 0.114 * (rgb & 0xff));
+    }
+
+    private static int lerp(int base, double top, double a) {
+        return (int) Math.max(0, Math.min(255, Math.round(base + (top - base) * a)));
     }
 
     private static int mix(int base, int top, double a) {

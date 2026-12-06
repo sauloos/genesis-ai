@@ -49,6 +49,32 @@ class BookSpineCompositeTest {
         assertThat(ProductPhotoService.withSpine(photo, null, spine, null)).isSameAs(photo);
     }
 
+    @Test
+    void aClosedBookFillsItsWholeAreaAndTakesThePhotosShade() {
+        // A grey blank board with a darker groove at x 20..29; the face area is 30..89 x 10..89.
+        BufferedImage photo = solid(100, 100, new Color(220, 220, 220));
+        Graphics2D g = photo.createGraphics();
+        g.setColor(new Color(165, 165, 165));
+        g.fillRect(20, 10, 10, 80);
+        g.dispose();
+        // A tall red face on a wide area: fitted inside it would leave board showing at the sides.
+        BufferedImage face = solid(20, 80, new Color(200, 40, 30));
+        MockupCompositor.Area area = new MockupCompositor.Area(30, 10, 60, 80);
+        MockupCompositor.Area groove = new MockupCompositor.Area(20, 10, 10, 80,
+            new double[]{20, 10, 30, 10, 30, 90, 20, 90});
+
+        BufferedImage out = ProductPhotoService.book(photo, face, solid(4, 80, new Color(200, 40, 30)), area, groove);
+
+        Color edge = new Color(out.getRGB(31, 50)), far = new Color(out.getRGB(88, 50)), mid = new Color(out.getRGB(60, 50));
+        assertThat(edge.getRed()).isGreaterThan(180);
+        assertThat(far.getRed()).isGreaterThan(180);
+        assertThat(far.getGreen()).isLessThan(60);
+        // Evenly lit board keeps the print's own colour; the groove darkens it by the photo's shade.
+        assertThat(mid.getRed()).isBetween(195, 205);
+        assertThat(new Color(out.getRGB(25, 50)).getRed()).isBetween(140, 160);
+        assertThat(out.getRGB(10, 50)).isEqualTo(new Color(220, 220, 220).getRGB());
+    }
+
     private static BufferedImage solid(int w, int h, Color c) {
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = img.createGraphics();
