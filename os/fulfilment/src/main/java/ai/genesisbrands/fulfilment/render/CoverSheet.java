@@ -11,8 +11,14 @@ import java.awt.image.BufferedImage;
  * @param image    the whole cover file, left to right back, spine, front
  * @param pxPerMm  how many image pixels make a millimetre
  * @param dims     the cover's sizes
+ * @param designed true when the spine is the one designed for the brand, false when it was derived
+ *                 from the file while the design is still being made (a picture of it is not kept)
  */
-public record CoverSheet(BufferedImage image, double pxPerMm, CoverDimensions dims) {
+public record CoverSheet(BufferedImage image, double pxPerMm, CoverDimensions dims, boolean designed) {
+
+    public CoverSheet(BufferedImage image, double pxPerMm, CoverDimensions dims) {
+        this(image, pxPerMm, dims, false);
+    }
 
     /** The front cover as it shows on the closed book. */
     public BufferedImage frontFace() {

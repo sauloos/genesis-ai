@@ -83,13 +83,22 @@ public class ProductPhoto {
     @Column(name = "transform_json", columnDefinition = "TEXT")
     private String transformJson;
 
+    /**
+     * A book scene rendered in 3D ({@code source = SCENE}): the photo itself ({@link #imageKey}) is
+     * the scene with a white cover, and this holds the rest, {@code {darkKey, uvKey, gain,
+     * cover: {widthMm, heightMm, spineMm, wrapMm, hingeMm, faceInsetMm}}}. A book's cover file is
+     * laid on it with the scene's own light ({@code BookScene}); its print area is not used.
+     */
+    @Column(name = "scene_json", columnDefinition = "TEXT")
+    private String sceneJson;
+
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
     @Column(nullable = false)
     private boolean active;
 
-    /** UPLOAD or GENERATED. */
+    /** UPLOAD, GENERATED or SCENE. */
     @Column(length = 20)
     private String source;
 

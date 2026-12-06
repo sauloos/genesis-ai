@@ -4,6 +4,8 @@ import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ProductPhoto;
 import ai.genesisbrands.fulfilment.ProductPhotoRepository;
+import ai.genesisbrands.fulfilment.render.BookScene;
+import ai.genesisbrands.fulfilment.render.CoverSheet;
 import ai.genesisbrands.fulfilment.render.Cylinder;
 import ai.genesisbrands.fulfilment.render.Decoration;
 import ai.genesisbrands.fulfilment.render.EmbroideryLook;
@@ -12,6 +14,7 @@ import ai.genesisbrands.fulfilment.render.MockupCompositor;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.fulfilment.render.ProductMask;
 import ai.genesisbrands.platform.OpenAiImageClient;
+import ai.genesisbrands.platform.print.CoverDimensions;
 import ai.genesisbrands.service.BlobStorageService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -386,6 +389,101 @@ public class ProductPhotoService {
             decoded.put(key, m);
         }
         return m;
+    }
+
+    // ── Book scenes ──
+
+    /** What a scene photo keeps besides its white plate ({@link ProductPhoto#getSceneJson()}). */
+    public record SceneMeta(String darkKey, String uvKey, double gain, CoverDimensions cover) {}
+
+    /**
+     * Decoded scene plates, by photo and version. Plates are 16-bit, so a scene is tens of MB
+     * decoded: only the last few are kept.
+     */
+    private final Map<String, BookScene> scenes = new LinkedHashMap<>(4, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, BookScene> e) {
+            return size() > 3;
+        }
+    };
+
+    /** True when the photo is a 3D book scene a cover file is laid on. */
+    public static boolean isScene(ProductPhoto p) {
+        return p != null && p.getSceneJson() != null && !p.getSceneJson().isBlank();
+    }
+
+    public Optional<SceneMeta> sceneMeta(ProductPhoto p) {
+        if (!isScene(p)) return Optional.empty();
+        try {
+            return Optional.of(json.readValue(p.getSceneJson(), SceneMeta.class));
+        } catch (Exception e) {
+            log.warn("Photo {} has an unreadable scene: {}", p.getId(), e.toString());
+            return Optional.empty();
+        }
+    }
+
+    /** The scene's plates, decoded; empty when the photo is not a scene. */
+    public Optional<BookScene> scene(ProductPhoto p) throws IOException {
+        SceneMeta m = sceneMeta(p).orElse(null);
+        if (m == null) return Optional.empty();
+        String key = p.getId() + ":" + p.version();
+        synchronized (scenes) {
+            BookScene hit = scenes.get(key);
+            if (hit != null) return Optional.of(hit);
+        }
+        BookScene s = new BookScene(MockupCompositor.read(image(p)), MockupCompositor.read(blobs.download(m.darkKey())),
+            MockupCompositor.read(blobs.download(m.uvKey())), m.cover(), m.gain());
+        synchronized (scenes) {
+            scenes.put(key, s);
+        }
+        return Optional.of(s);
+    }
+
+    /** The scene with {@code sheet} as the book's cover (JPEG). */
+    public byte[] compositeScene(ProductPhoto p, CoverSheet sheet) throws IOException {
+        BookScene s = scene(p).orElseThrow(() -> new IllegalStateException("Photo " + p.getId() + " is not a book scene"));
+        return MockupCompositor.encode(s.composite(sheet), "jpg");
+    }
+
+    /**
+     * Saves a 3D book scene as a new photo of {@code kind} (inactive until an admin turns it on):
+     * its white plate is the photo, its print area the box the cover covers.
+     */
+    public ProductPhoto saveScene(String kind, String templateId, String label, byte[] white, byte[] dark, byte[] uv,
+                                  CoverDimensions cover, double gain, int sortOrder) throws IOException {
+        BookScene s = new BookScene(MockupCompositor.read(white), MockupCompositor.read(dark), MockupCompositor.read(uv),
+            cover, gain);
+        int[] box = BookScene.coverBounds(s.uv());
+        if (box == null) throw new IllegalArgumentException("The uv plate shows no cover. Render it with the cover's uv emission.");
+        ProductPhoto p = new ProductPhoto();
+        p.setAssetKind(kind);
+        p.setTemplateId(templateId);
+        p.setLabel(label);
+        p.setSource("SCENE");
+        p.setStatus(ProductPhoto.READY);
+        p.setWidth(s.white().getWidth());
+        p.setHeight(s.white().getHeight());
+        p.setSortOrder(sortOrder);
+        p.setActive(false);
+        p.setPrintAreaJson(json.writeValueAsString(Map.of("x", box[0], "y", box[1], "w", box[2], "h", box[3])));
+        p = photos.save(p);
+        String whiteKey = storageKey(kind, p.getId(), "png");
+        String darkKey = storageKey(kind, p.getId() + "-dark", "png");
+        String uvKey = storageKey(kind, p.getId() + "-uv", "png");
+        blobs.upload(whiteKey, white);
+        blobs.upload(darkKey, dark);
+        blobs.upload(uvKey, uv);
+        p.setImageKey(whiteKey);
+        p.setSceneJson(json.writeValueAsString(new SceneMeta(darkKey, uvKey, s.gain(), cover)));
+        return photos.save(p);
+    }
+
+    /** Removes a scene photo's dark and uv plates from storage (the photo's own image is the caller's). */
+    public void deleteScenePlates(ProductPhoto p) {
+        sceneMeta(p).ifPresent(m -> {
+            deleteQuietly(m.darkKey());
+            deleteQuietly(m.uvKey());
+        });
     }
 
     // ── Masks ──

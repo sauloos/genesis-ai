@@ -5,10 +5,12 @@ import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ProductPhoto;
 import ai.genesisbrands.fulfilment.ProductPhotoRepository;
 import ai.genesisbrands.fulfilment.admin.CommerceAdminGuard;
+import ai.genesisbrands.fulfilment.render.CoverSheet;
 import ai.genesisbrands.fulfilment.render.Cylinder;
 import ai.genesisbrands.fulfilment.render.Decoration;
 import ai.genesisbrands.fulfilment.render.PrintSpec;
 import ai.genesisbrands.fulfilment.render.MockupCompositor;
+import ai.genesisbrands.platform.print.CoverDimensions;
 import ai.genesisbrands.service.BlobStorageService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -57,6 +59,9 @@ import java.util.TreeMap;
  *   <li>{@code POST /generate} {@code {kind, scene?, prompt?, label?, templateId?}}: 202; the photo
  *       is drawn in the background and starts inactive.</li>
  *   <li>{@code PUT /{id}}: label, templateId, printArea, transform, sortOrder, active.</li>
+ *   <li>{@code POST /scene} multipart ({@code kind}, {@code white}, {@code dark}, {@code uv} PNG plates,
+ *       the cover sizes {@code widthMm, heightMm, spineMm, wrapMm, hingeMm, faceInsetMm}, optional
+ *       {@code gain}, {@code label}, {@code templateId}): a book scene rendered in 3D.</li>
  *   <li>{@code DELETE /{id}}, {@code GET /{id}/image}, {@code GET /{id}/preview?colour=} (a sample
  *       design composited onto the photo, the product recoloured when it has a mask).</li>
  *   <li>Product mask: {@code GET /{id}/mask}, {@code POST /{id}/mask/find} (image model, 202),
@@ -224,6 +229,48 @@ public class ProductPhotoAdminController {
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(toBody(p));
     }
 
+    /**
+     * A book scene rendered in 3D: three plates of the same size (the scene with a white cover, with
+     * a black cover, and the cover's uv) and the cover file sizes it was modelled with. Saved as an
+     * inactive photo of {@code kind}; a book's cover file is laid on it with the scene's own light.
+     */
+    @PostMapping("/scene")
+    public PhotoBody scene(@RequestParam String kind, @RequestParam MultipartFile white,
+                           @RequestParam MultipartFile dark, @RequestParam MultipartFile uv,
+                           @RequestParam double widthMm, @RequestParam double heightMm, @RequestParam double spineMm,
+                           @RequestParam double wrapMm, @RequestParam double hingeMm, @RequestParam double faceInsetMm,
+                           @RequestParam(defaultValue = "1") double gain,
+                           @RequestParam(required = false) String label,
+                           @RequestParam(required = false) String templateId,
+                           HttpServletRequest req) throws IOException {
+        admin.require(req);
+        requireKind(kind, templateId);
+        for (MultipartFile f : List.of(white, dark, uv)) {
+            if (f.isEmpty()) throw bad("Upload all three plates: white, dark and uv.");
+            if (f.getSize() > 3 * MAX_BYTES) throw bad("A plate is over 45 MB. Render it smaller and try again.");
+            if (!"image/png".equals(f.getContentType())) throw bad("Plates must be PNG files.");
+        }
+        if (!(widthMm > 0 && heightMm > 0 && spineMm >= 0 && wrapMm >= 0 && hingeMm >= 0 && faceInsetMm >= 0)
+            || spineMm >= widthMm || gain <= 0 || gain > 8) {
+            throw bad("Give the cover sizes the scene was modelled with, in millimetres, and a gain between 0 and 8.");
+        }
+        CoverDimensions dims = new CoverDimensions(widthMm, heightMm, spineMm, wrapMm, hingeMm, faceInsetMm);
+        try {
+            ProductPhoto p = service.saveScene(kind, blankToNull(templateId),
+                blankToNull(label) == null ? "3D scene" : label.trim(), white.getBytes(), dark.getBytes(), uv.getBytes(),
+                dims, gain, nextOrder(kind));
+            if (Math.max(p.getWidth(), p.getHeight()) < MIN_LONG_SIDE) {
+                service.deleteScenePlates(p);
+                blobs.delete(p.getImageKey());
+                photos.delete(p);
+                throw bad("Render the plates at least " + MIN_LONG_SIDE + "px on the long side so photos stay sharp.");
+            }
+            return toBody(p);
+        } catch (IllegalArgumentException e) {
+            throw bad(e.getMessage());
+        }
+    }
+
     @PutMapping("/{id}")
     public PhotoBody update(@PathVariable String id, @RequestBody UpdateBody body, HttpServletRequest req) throws IOException {
         admin.require(req);
@@ -266,6 +313,7 @@ public class ProductPhotoAdminController {
     public ResponseEntity<Void> delete(@PathVariable String id, HttpServletRequest req) {
         admin.require(req);
         photos.findById(id).ifPresent(p -> {
+            service.deleteScenePlates(p);
             if (p.getImageKey() != null) blobs.delete(p.getImageKey());
             if (p.getMaskKey() != null) blobs.delete(p.getMaskKey());
             photos.delete(p);
@@ -290,6 +338,12 @@ public class ProductPhotoAdminController {
         admin.require(req);
         ProductPhoto p = photos.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (p.getImageKey() == null || p.getPrintAreaJson() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (ProductPhotoService.isScene(p)) {
+            CoverDimensions dims = service.sceneMeta(p).map(ProductPhotoService.SceneMeta::cover)
+                .orElseThrow(() -> bad("This scene's settings cannot be read. Upload it again."));
+            return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).cacheControl(CacheControl.noCache())
+                .body(service.compositeScene(p, sampleSheet(dims)));
+        }
         MockupCompositor.Area a = service.area(p);
         Cylinder cyl = cylinder(p);
         return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).cacheControl(CacheControl.noCache())
@@ -445,6 +499,29 @@ public class ProductPhotoAdminController {
         ProductPhoto p = photos.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (!ProductPhoto.READY.equals(p.getStatus()) || p.getImageKey() == null) throw bad("This photo is not ready yet.");
         return p;
+    }
+
+    /**
+     * A sample cover file for a scene preview at 3 px per mm: the sample design on the front, a
+     * plain back, and a dark spine with a light title block, so each part shows where it lands.
+     */
+    static CoverSheet sampleSheet(CoverDimensions d) {
+        double k = 3;
+        int w = (int) Math.round(d.widthMm() * k), h = (int) Math.round(d.heightMm() * k);
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        g.setColor(new Color(0x1f4e79));
+        g.fillRect(0, 0, w, h);
+        int sx = (int) Math.round(d.spineXMm() * k), sw = (int) Math.round(d.spineMm() * k);
+        g.setColor(new Color(0x2b3a55));
+        g.fillRect(sx, 0, sw, h);
+        g.setColor(new Color(0xf4f1ea));
+        g.fillRect(sx + sw / 3, h / 6, Math.max(1, sw / 3), h / 3);
+        int fx = (int) Math.round((d.spineXMm() + d.spineMm()) * k);
+        BufferedImage front = MockupCompositor.read(sampleDesign((d.widthMm() - d.spineXMm() - d.spineMm()) / d.heightMm()));
+        g.drawImage(front, fx, 0, w - fx, h, null);
+        g.dispose();
+        return new CoverSheet(img, k, d, true);
     }
 
     /** A recognisable sample design at the area's aspect ratio: a coloured panel, a mark and a word. */

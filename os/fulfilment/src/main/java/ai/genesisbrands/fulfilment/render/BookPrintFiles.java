@@ -102,7 +102,7 @@ public class BookPrintFiles implements PreparedPrintFiles {
             if (pdf == null || used[0] == null) return Optional.empty();
             java.awt.image.BufferedImage img = BookPages.page(pdf, 0, BookPages.SCREEN_DPI).orElse(null);
             if (img == null) return Optional.empty();
-            CoverSheet sheet = new CoverSheet(img, img.getWidth() / used[0].widthMm(), used[0]);
+            CoverSheet sheet = new CoverSheet(img, img.getWidth() / used[0].widthMm(), used[0], spine != null);
             sheets.put(key, sheet);
             return Optional.of(sheet);
         } catch (Exception e) {

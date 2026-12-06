@@ -104,7 +104,8 @@ public class DesignImages {
             + (hex == null ? "" : "-" + hex.substring(1)) + decoration.cacheTag()
             + (cyl == null ? "" : "-w" + view) + (photos.round(p) ? "-round" : "")
             + (photos.transform(p).wrap() ? "-aop" : "")
-            + (cover ? "-cover3" + (back != null ? "-back" : "") + "-" + Integer.toHexString(String.valueOf(t.getPartnerVariantsJson()).hashCode())
+            + (cover ? "-cover4" + (ProductPhotoService.isScene(p) ? "-scene" : back != null ? "-back" : "")
+                + "-" + Integer.toHexString(String.valueOf(t.getPartnerVariantsJson()).hashCode())
                : spread != null ? "-spread" : back != null ? "-back" : toned(clientRef, a, t, tone) ? "-t" + tone : "");
         String key = ClientAssetStore.keyFor(clientRef, a.getId(), formatKey);
         byte[] jpg;
@@ -115,8 +116,12 @@ public class DesignImages {
                 ? books.getObject().coverSheet(a, t) : java.util.Optional.empty();
             if (sheet.isPresent()) {
                 CoverSheet c = sheet.get();
-                jpg = photos.compositeBook(p, MockupCompositor.encode(back != null ? c.backFace() : c.frontFace(), "png"),
-                    back != null ? c.backEdge() : c.frontEdge());
+                // A 3D scene takes the whole cover file and shows whichever sides it was rendered from.
+                jpg = ProductPhotoService.isScene(p) ? photos.compositeScene(p, c)
+                    : photos.compositeBook(p, MockupCompositor.encode(back != null ? c.backFace() : c.frontFace(), "png"),
+                        back != null ? c.backEdge() : c.frontEdge());
+                // The derived spine only stands in while the brand's spine is designed: not kept.
+                if (!c.designed()) return jpg;
                 try {
                     store.put(clientRef, a.getId(), formatKey, jpg);
                 } catch (IOException ignored) {
