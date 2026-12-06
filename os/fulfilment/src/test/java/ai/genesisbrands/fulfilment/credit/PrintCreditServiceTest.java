@@ -18,7 +18,9 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -80,6 +82,21 @@ class PrintCreditServiceTest {
         assertEquals(new BigDecimal("20.00"), service.balance("c1", "USD").amount()); // no second grant this month
         assertEquals(1, rows.size());
         assertEquals("pro:" + YearMonth.now(ZoneOffset.UTC), rows.get(0).getSourceKey());
+    }
+
+    @Test
+    void anAdminGrantAddsToTheBalanceAndIsSpentLikeAnyOther() {
+        when(kits.findByActiveTrue()).thenReturn(List.of());
+        service.grantByAdmin("c1", new BigDecimal("150"), "usd", "Test order", 3);
+        service.grantByAdmin("c1", new BigDecimal("10"), "USD", null, null);
+
+        assertEquals(new BigDecimal("160.00"), service.balance("c1", "USD").amount());
+        assertNotNull(service.balance("c1", "USD").nextExpiry());
+        assertEquals(new BigDecimal("100.00"), service.spend("c1", "USD", new BigDecimal("100"), "o1"));
+        assertEquals(new BigDecimal("60.00"), service.balance("c1", "USD").amount());
+
+        assertThrows(IllegalArgumentException.class, () -> service.grantByAdmin("c1", BigDecimal.ZERO, "USD", null, null));
+        assertThrows(IllegalArgumentException.class, () -> service.grantByAdmin(" ", BigDecimal.TEN, "USD", null, null));
     }
 
     @Test

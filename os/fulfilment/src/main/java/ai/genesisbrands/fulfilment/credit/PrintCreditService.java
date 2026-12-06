@@ -94,6 +94,27 @@ public class PrintCreditService {
         }
     }
 
+    /**
+     * An admin's one-off grant (comp, test order, goodwill). Spent like any kit grant, soonest
+     * expiry first; {@code expiresInMonths} of 0 or null never expires.
+     */
+    public PrintCreditEntry grantByAdmin(String clientRef, BigDecimal amount, String currency, String note,
+                                         Integer expiresInMonths) {
+        if (clientRef == null || clientRef.isBlank()) throw new IllegalArgumentException("Name the client.");
+        if (amount == null || amount.signum() <= 0) throw new IllegalArgumentException("The amount must be above zero.");
+        if (amount.compareTo(new BigDecimal("5000")) > 0) throw new IllegalArgumentException("At most 5000 in one grant.");
+        PrintCreditEntry g = new PrintCreditEntry();
+        g.setClientRef(clientRef.trim());
+        g.setKind(PrintCreditEntry.GRANT);
+        g.setAmount(amount.setScale(2, RoundingMode.HALF_UP));
+        g.setCurrency(norm(currency));
+        g.setSourceKey("admin:" + java.util.UUID.randomUUID());
+        g.setNote(trim(note == null || note.isBlank() ? "Print credit from Genesis" : note.trim(), 200));
+        int months = expiresInMonths == null ? 0 : expiresInMonths;
+        g.setExpiresAt(months <= 0 ? null : ZonedDateTime.now(ZoneOffset.UTC).plusMonths(months).toInstant());
+        return entries.saveAndFlush(g);
+    }
+
     /** When a grant made now stops counting, or null when it never expires. */
     static Instant expiry(StarterKit kit, boolean monthly, YearMonth month, Instant now) {
         int months = kit.getPrintCreditExpiresMonths() == null ? 0 : kit.getPrintCreditExpiresMonths();
