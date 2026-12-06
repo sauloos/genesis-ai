@@ -1,0 +1,17 @@
+module: asset-books
+version: 1.0
+context: on_demand
+kinds: [BOOK-SPINE, BRAND-BOOK, BOOK]
+description: Best practice for printed books and their spines (brand books, hardcover and softcover).
+
+principles:
+  - The spine is what a book shows on a shelf most of its life; treat it as a third cover, designed with the front and back, never a leftover strip.
+  - The spine continues the covers it joins. Take its colour from the cover it meets at the front hinge, or from the brand's darkest or strongest colour when the covers differ; a spine that matches neither cover looks like a printing fault.
+  - One reading line. The title runs top to bottom (letters' tops towards the front cover), the convention in English-language publishing, so the spine reads when the book lies face up.
+  - Hierarchy from top to bottom - mark at the head, title in the middle, a short foot line (publisher, "Brand book", year) at the bottom. Leave about 10 mm clear at head and foot for the board edge and the turn-in.
+  - Set the title in the brand's heading face. Capitals with light tracking (0.05 to 0.15 em) read best on a narrow strip; mixed case works for long names or script faces.
+  - The mark at the head is the symbol or icon when the brand has one, in the colour way that reads on the spine's colour (reversed or white on dark, full or one colour on light). A wide wordmark does not fit across a spine; use it only when the name is not also the title.
+  - Spine width decides how much it can carry - under 6 mm colour only; 6 to 8 mm the title alone or with a small mark; 8 mm and over mark, title and foot. Keep text at least 1 mm from each fold.
+  - Contrast - text must read at arm's length on a shelf (WCAG 4.5:1 between ink and spine colour as a floor).
+  - Restraint - hairline rules can separate the mark, the title and the foot on a wide spine; no taglines, no contact details, no patterns behind text.
+avoid: [taglines on the spine, text reading bottom to top, a spine colour unrelated to the covers, more than three elements, text closer than 1 mm to a fold]

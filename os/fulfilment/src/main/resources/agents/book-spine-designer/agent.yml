@@ -1,0 +1,10 @@
+# book-spine-designer: designs the spine of a printed book (BookSpineDesigner).
+# Config only (no CoreAgent): it looks at the book's front and back covers, reads the brand kit
+# (logo versions, palette, fonts), the brand foundation, Layer 1 best practice for books
+# (knowledge/layer1/modules/assets/books.yaml) and the Brain, then returns the spine as structured
+# content. The cover file draws it at each book's spine width. Remove the key to derive the spine
+# from the covers instead.
+model: claude-opus-5-5
+max-tokens: 1200
+rag:
+  enabled: false

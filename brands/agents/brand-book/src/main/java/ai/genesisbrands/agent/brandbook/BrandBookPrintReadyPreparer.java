@@ -2,6 +2,7 @@ package ai.genesisbrands.agent.brandbook;
 
 import ai.genesisbrands.platform.print.CoverDimensions;
 import ai.genesisbrands.platform.print.PrintReadyPreparer;
+import ai.genesisbrands.platform.print.SpineDesign;
 import org.apache.pdfbox.multipdf.LayerUtility;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -31,8 +32,10 @@ import java.util.Map;
  *       cropped), then blank pages to reach the product's minimum and page step;</li>
  *   <li><b>cover</b>: one wraparound sheet at the size the partner gives for that page count: the
  *       back cover filling the back face exactly, the front cover the front face, each cover's
- *       edges running on over the wrap and the hinge, and the spine in the colour at the front
- *       cover's spine edge with the brand's name down it when it is wide enough.</li>
+ *       edges running on over the wrap and the hinge, and the spine as its designer specified it
+ *       ({@link SpineDesign}: colour, mark at the head, title, foot, rules), set at this book's
+ *       spine width; without a design, the colour at the front cover's spine edge with the brand's
+ *       name down it when it is wide enough.</li>
  * </ul>
  * Refuses a book whose pages run the other way to the product (a landscape template on a portrait
  * book), whose shape is too far from the product's, that has fewer than three pages, or more
@@ -83,7 +86,7 @@ public class BrandBookPrintReadyPreparer implements PrintReadyPreparer {
             }
 
             Map<String, byte[]> files = new LinkedHashMap<>();
-            files.put(COVER, cover(src, r.cover().apply(printed)));
+            files.put(COVER, cover(src, r.cover().apply(printed), r.spine()));
             files.put(INSIDE, inside(src, r.trimWmm(), r.trimHmm(), r.bleedMm(), printed));
             return new Prepared(files, printed);
         } catch (IOException e) {
@@ -125,7 +128,7 @@ public class BrandBookPrintReadyPreparer implements PrintReadyPreparer {
         }
     }
 
-    private byte[] cover(PDDocument src, CoverDimensions c) throws IOException {
+    private byte[] cover(PDDocument src, CoverDimensions c, SpineDesign design) throws IOException {
         float w = mm(c.widthMm());
         float h = mm(c.heightMm());
         float inset = mm(c.faceInsetMm());
@@ -150,10 +153,14 @@ public class BrandBookPrintReadyPreparer implements PrintReadyPreparer {
                 Color frontEdge = face(out, cs, src, 0, front,
                     new float[]{spineX + spine, frontX, frontX + faceW, w}, new float[]{0, inset, inset + faceH, h}, 0);
                 if (frontEdge != null) spineColour = frontEdge; // the spine runs on from the front hinge
-                cs.setNonStrokingColor(spineColour);
-                cs.addRect(spineX, 0, spine, h);
-                cs.fill();
-                spineText(out, cs, src, spineColour, c);
+                if (design != null) {
+                    designedSpine(out, cs, src, design, c);
+                } else {
+                    cs.setNonStrokingColor(spineColour);
+                    cs.addRect(spineX, 0, spine, h);
+                    cs.fill();
+                    spineText(out, cs, src, spineColour, c);
+                }
             }
             return bytes(out);
         }
@@ -320,6 +327,185 @@ public class BrandBookPrintReadyPreparer implements PrintReadyPreparer {
         } catch (Exception e) {
             // a name that cannot be set leaves the spine its colour
         }
+    }
+
+    /** Room kept clear at the head and the foot of the spine, inside the visible face height. */
+    static final double SPINE_MARGIN_MM = 10;
+    /** Space between the spine's elements. */
+    static final double SPINE_GAP_MM = 6;
+    /** Spines narrower than this show the design's colour only. */
+    static final double MIN_MARK_SPINE_MM = 6;
+    /** Spines narrower than this leave the foot line out. */
+    static final double MIN_FOOT_SPINE_MM = 8;
+
+    /**
+     * Draws a designed spine at this book's width: the colour over the whole strip, then (when it
+     * is wide enough) the mark at the head, the foot line, the title centred between them and the
+     * rules. Text reads top to bottom; the ink is swapped for black or white when it would not read.
+     */
+    void designedSpine(PDDocument out, PDPageContentStream cs, PDDocument src, SpineDesign d, CoverDimensions c) throws IOException {
+        float x = mm(c.spineXMm()), sw = mm(c.spineMm()), h = mm(c.heightMm());
+        Color bg = hex(d.background(), spineColour(src));
+        cs.setNonStrokingColor(bg);
+        cs.addRect(x, 0, sw, h);
+        cs.fill();
+        if (c.spineMm() < MIN_MARK_SPINE_MM) return;
+        Color ink = readable(hex(d.ink(), Color.WHITE), bg);
+        Color accent = hex(d.accent(), ink);
+        float cx = x + sw / 2;
+        float top = h - mm(c.faceInsetMm()), bottom = mm(c.faceInsetMm());
+        float margin = mm(SPINE_MARGIN_MM), gap = mm(SPINE_GAP_MM);
+
+        float headEnd = top - margin;
+        boolean hasMark = false;
+        BufferedImage mark = image(d.mark());
+        if (mark != null) {
+            double a = mark.getWidth() / (double) mark.getHeight();
+            PDImageXObject img = LosslessFactory.createFromImage(out, mark);
+            cs.saveGraphicsState();
+            if (a <= 1.6) {
+                // Upright: a symbol or stacked mark, as wide as the spine allows.
+                float w = sw * 0.62f, mh = (float) (w / a);
+                if (mh > mm(16)) { mh = mm(16); w = (float) (mh * a); }
+                cs.drawImage(img, cx - w / 2, top - margin - mh, w, mh);
+                headEnd = top - margin - mh;
+            } else {
+                // A wide logo runs down the spine like the title, its top towards the front cover.
+                float t = sw * 0.5f, len = (float) (t * a);
+                if (len > mm(42)) { len = mm(42); t = (float) (len / a); }
+                cs.transform(new Matrix(0, -1, 1, 0, cx - t / 2, top - margin));
+                cs.drawImage(img, 0, 0, len, t);
+                headEnd = top - margin - len;
+            }
+            cs.restoreGraphicsState();
+            hasMark = true;
+        }
+
+        float footStart = bottom + margin;
+        boolean hasFoot = false;
+        if (d.foot() != null && c.spineMm() >= MIN_FOOT_SPINE_MM) {
+            PDType0Font f = font(out, d.footFamily() != null ? d.footFamily() : d.titleFamily(), src);
+            if (f != null) {
+                float em = Math.min(sw * 0.26f, mm(2.8));
+                String foot = d.foot().length() > 40 ? d.foot().substring(0, 40) : d.foot();
+                float track = 0.12f * em;
+                float len = runLength(f, foot, em, track);
+                if (len < mm(60)) {
+                    float start = bottom + margin + len;
+                    runDown(cs, f, foot, em, track, ink, cx, start);
+                    footStart = start;
+                    hasFoot = true;
+                }
+            }
+        }
+
+        if (d.title() != null) {
+            PDType0Font f = font(out, d.titleFamily(), src);
+            if (f != null) {
+                String title = d.upper() ? d.title().toUpperCase(java.util.Locale.ROOT) : d.title();
+                float from = hasMark ? headEnd - gap : top - margin;
+                float to = hasFoot ? footStart + gap : bottom + margin;
+                float room = (from - to) * 0.92f;
+                float em = Math.min(sw * 0.5f, mm(7));
+                float track = (float) d.tracking() * em;
+                float len = runLength(f, title, em, track);
+                if (len > room && len > 0) {
+                    float k = room / len;
+                    em *= k;
+                    track *= k;
+                    len = room;
+                }
+                if (em >= mm(2)) {
+                    float mid = (from + to) / 2;
+                    runDown(cs, f, title, em, track, ink, cx, mid + len / 2);
+                    if (d.rules()) {
+                        cs.setStrokingColor(accent);
+                        cs.setLineWidth(0.4f);
+                        float inset = Math.min(mm(1.2), sw * 0.2f);
+                        if (hasMark) rule(cs, x + inset, x + sw - inset, headEnd - gap / 2);
+                        if (hasFoot) rule(cs, x + inset, x + sw - inset, footStart + gap / 2);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void rule(PDPageContentStream cs, float x0, float x1, float y) throws IOException {
+        cs.moveTo(x0, y);
+        cs.lineTo(x1, y);
+        cs.stroke();
+    }
+
+    /** The length of a line set at {@code em} with {@code track} extra between letters. */
+    private static float runLength(PDType0Font f, String s, float em, float track) throws IOException {
+        return f.getStringWidth(s) / 1000 * em + track * Math.max(0, s.codePointCount(0, s.length()) - 1);
+    }
+
+    /** Sets a line down the spine from {@code yTop}, centred on {@code cx}, the letters' tops towards the front cover. */
+    private static void runDown(PDPageContentStream cs, PDType0Font f, String s, float em, float track, Color ink,
+                                float cx, float yTop) throws IOException {
+        float cap = f.getFontDescriptor() != null && f.getFontDescriptor().getCapHeight() > 0
+            ? f.getFontDescriptor().getCapHeight() / 1000 * em : 0.7f * em;
+        cs.setNonStrokingColor(ink);
+        cs.beginText();
+        cs.setFont(f, em);
+        cs.setCharacterSpacing(track);
+        cs.setTextMatrix(new Matrix(0, -1, 1, 0, cx - cap / 2, yTop));
+        cs.showText(s);
+        cs.endText();
+        cs.setCharacterSpacing(0);
+    }
+
+    /** The family's TrueType font, else the cover's heading face, else the fallback; null when none loads. */
+    private PDType0Font font(PDDocument out, String family, PDDocument src) {
+        try {
+            byte[] ttf = family == null || family.isBlank() ? null : fonts.apply(family.trim());
+            if (ttf == null) {
+                String heading = SpineFonts.familyOf(headingFont(src));
+                if (heading != null) ttf = fonts.apply(heading);
+            }
+            if (ttf == null) ttf = fonts.apply(SpineFonts.FALLBACK_FAMILY);
+            return ttf == null ? null : PDType0Font.load(out, new java.io.ByteArrayInputStream(ttf), true);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static BufferedImage image(byte[] png) {
+        if (png == null || png.length == 0) return null;
+        try {
+            BufferedImage img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(png));
+            return img == null || img.getWidth() < 2 || img.getHeight() < 2 ? null : img;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** {@code #rrggbb} as a colour, else the fallback. */
+    static Color hex(String v, Color fallback) {
+        if (v == null || !v.trim().matches("#[0-9a-fA-F]{6}")) return fallback;
+        return new Color(Integer.parseInt(v.trim().substring(1), 16));
+    }
+
+    /** The ink when it reads on the background (contrast 4.5:1 or more), else black or white, whichever reads better. */
+    static Color readable(Color ink, Color bg) {
+        if (contrast(ink, bg) >= 4.5) return ink;
+        Color dark = new Color(26, 26, 26);
+        return contrast(Color.WHITE, bg) >= contrast(dark, bg) ? Color.WHITE : dark;
+    }
+
+    static double contrast(Color a, Color b) {
+        double la = luminance(a), lb = luminance(b);
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    }
+
+    private static double luminance(Color c) {
+        return 0.2126 * lin(c.getRed()) + 0.7152 * lin(c.getGreen()) + 0.0722 * lin(c.getBlue());
+    }
+
+    private static double lin(int v) {
+        double s = v / 255.0;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
     }
 
     /** The brand's name from the PDF's title ("{Brand} Brand Identity Guidelines"), or null. */

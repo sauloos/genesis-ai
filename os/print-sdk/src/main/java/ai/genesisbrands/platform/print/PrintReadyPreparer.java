@@ -42,9 +42,15 @@ public interface PrintReadyPreparer {
      * @param pageStep  inside pages come in multiples of this (2, 4, ...)
      * @param cover     the cover file's size for a given inside page count (the partner's own
      *                  figures where it publishes them, else the template's)
+     * @param spine     how the spine is designed, or null to derive it from the file
      */
     record Request(String assetKind, byte[] source, double trimWmm, double trimHmm, double bleedMm,
-                   int minPages, int maxPages, int pageStep, IntFunction<CoverDimensions> cover) {}
+                   int minPages, int maxPages, int pageStep, IntFunction<CoverDimensions> cover, SpineDesign spine) {
+        public Request(String assetKind, byte[] source, double trimWmm, double trimHmm, double bleedMm,
+                       int minPages, int maxPages, int pageStep, IntFunction<CoverDimensions> cover) {
+            this(assetKind, source, trimWmm, trimHmm, bleedMm, minPages, maxPages, pageStep, cover, null);
+        }
+    }
 
     /**
      * The files by role ({@link #COVER}, {@link #INSIDE}), each a PDF, and the inside page count

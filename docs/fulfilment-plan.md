@@ -628,3 +628,11 @@ A client's own app or model designs products through the one product pipeline (`
   - Approving publishes the draft and approves its proof, so it needs `orders:write`, like `resources_approve_proof`.
 - **Images:** the session-only `/api/client/library/...` pictures (two-up, mockups, flat design) are served to the key by index through `DesignImages`, which `LibraryController` also uses.
 - **Not exposed yet:** going back to an earlier round, refresh from the current brand, logo-version or colourway choice.
+
+## Parked (low priority)
+
+- **Blender render worker in prod** (founder, 2026-12-05: "may not need it, but not sure"). Today,
+  book scenes are rendered once offline in Blender into UV and shading passes, and the app
+  composites each client's cover into them in Java, so prod needs no Blender. Revisit if we want
+  scenes made on demand: a CPU-only Container Apps job or worker with a ~1 GB Blender image,
+  about 1–3 minutes a render, its output cached per cover.

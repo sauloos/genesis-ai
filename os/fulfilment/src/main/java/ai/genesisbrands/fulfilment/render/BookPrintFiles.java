@@ -41,6 +41,15 @@ public class BookPrintFiles implements PreparedPrintFiles {
     private final SignedPrintFileLinks links;
     private final ObjectMapper mapper;
     private final ObjectProvider<PrintPartner> partners;
+    private final ObjectProvider<ai.genesisbrands.fulfilment.generation.BookSpineDesigner> spines;
+
+    /** How a draw gets the book's spine design. */
+    enum Spine {
+        /** Ask the designer and wait (an order prints the designed spine). */
+        WAIT,
+        /** Use a design already made, else start one and draw the derived spine meanwhile. */
+        IF_READY
+    }
 
     /** Partner cover sizes by SKU and page count; they only change when the partner changes the product. */
     private final Map<String, Optional<CoverDimensions>> coverSizes = new java.util.concurrent.ConcurrentHashMap<>();
@@ -54,13 +63,15 @@ public class BookPrintFiles implements PreparedPrintFiles {
 
     public BookPrintFiles(ClientAssetRepository assets, ObjectProvider<ClientAssetStore> store,
                           ObjectProvider<PrintReadyPreparer> preparers, SignedPrintFileLinks links, ObjectMapper mapper,
-                          ObjectProvider<PrintPartner> partners) {
+                          ObjectProvider<PrintPartner> partners,
+                          ObjectProvider<ai.genesisbrands.fulfilment.generation.BookSpineDesigner> spines) {
         this.assets = assets;
         this.store = store;
         this.preparers = preparers;
         this.links = links;
         this.mapper = mapper;
         this.partners = partners;
+        this.spines = spines;
     }
 
     /**
@@ -73,17 +84,20 @@ public class BookPrintFiles implements PreparedPrintFiles {
         BookSpec book = template == null || asset == null ? null : BookSpec.of(template.getPrintSpecJson(), mapper);
         if (book == null) return Optional.empty();
         long version = asset.getUpdatedAt() == null ? 0 : asset.getUpdatedAt().toEpochMilli();
-        String key = asset.getId() + ":" + version + ":" + template.getId() + ":" + template.getPartnerVariantsJson();
-        CoverSheet cached = sheets.get(key);
-        if (cached != null) return Optional.of(cached);
         try {
+            byte[] source = source(asset);
+            ai.genesisbrands.platform.print.SpineDesign spine = spine(asset, source, Spine.IF_READY);
+            String key = asset.getId() + ":" + version + ":" + template.getId() + ":" + template.getPartnerVariantsJson()
+                + (spine == null ? ":derived" : ":designed");
+            CoverSheet cached = sheets.get(key);
+            if (cached != null) return Optional.of(cached);
             PrintSpec spec = PrintSpec.parse(template.getPrintSpecJson(), mapper);
             Map.Entry<PrintPartner, String> partnerSku = previewPartner(template);
             CoverDimensions[] used = new CoverDimensions[1];
             IntFunction<CoverDimensions> cover = n -> used[0] = (partnerSku == null ? Optional.<CoverDimensions>empty()
                 : partnerCover(partnerSku.getKey(), partnerSku.getValue(), n))
                 .orElseGet(() -> book.fallbackCover(spec.trimWmm(), spec.trimHmm(), n));
-            PrintReadyPreparer.Prepared out = run(asset, spec, book, cover);
+            PrintReadyPreparer.Prepared out = run(asset, source, spec, book, cover, spine);
             byte[] pdf = out.files().get(PrintReadyPreparer.COVER);
             if (pdf == null || used[0] == null) return Optional.empty();
             java.awt.image.BufferedImage img = BookPages.page(pdf, 0, BookPages.SCREEN_DPI).orElse(null);
@@ -117,7 +131,8 @@ public class BookPrintFiles implements PreparedPrintFiles {
         PrintSpec spec = PrintSpec.parse(template.getPrintSpecJson(), mapper);
         IntFunction<CoverDimensions> cover = n -> partnerCover(partner, sku, n)
             .orElseGet(() -> book.fallbackCover(spec.trimWmm(), spec.trimHmm(), n));
-        PrintReadyPreparer.Prepared out = run(asset, spec, book, cover);
+        byte[] source = source(asset);
+        PrintReadyPreparer.Prepared out = run(asset, source, spec, book, cover, spine(asset, source, Spine.WAIT));
 
         ClientAssetStore s = store.getIfAvailable();
         if (s == null) throw new IllegalStateException("No file store for print files");
@@ -145,15 +160,33 @@ public class BookPrintFiles implements PreparedPrintFiles {
         ClientAsset asset = assets.findByIdAndClientRef(assetId, clientRef)
             .orElseThrow(() -> new IllegalArgumentException("We could not find that file in your brand kit."));
         PrintSpec spec = PrintSpec.parse(template.getPrintSpecJson(), mapper);
-        run(asset, spec, book, n -> book.fallbackCover(spec.trimWmm(), spec.trimHmm(), n));
+        byte[] source = source(asset);
+        run(asset, source, spec, book, n -> book.fallbackCover(spec.trimWmm(), spec.trimHmm(), n), null);
+        // The book will be shown and may be ordered: have its spine designed meanwhile.
+        spine(asset, source, Spine.IF_READY);
     }
 
-    private PrintReadyPreparer.Prepared run(ClientAsset asset, PrintSpec spec, BookSpec book, IntFunction<CoverDimensions> cover) {
+    private PrintReadyPreparer.Prepared run(ClientAsset asset, byte[] source, PrintSpec spec, BookSpec book,
+                                            IntFunction<CoverDimensions> cover, ai.genesisbrands.platform.print.SpineDesign spine) {
         PrintReadyPreparer p = preparers.orderedStream().filter(x -> x.handles(asset.getKind())).findFirst()
             .orElseThrow(() -> new IllegalArgumentException("This file cannot be printed as a book."));
-        byte[] source = source(asset);
         return p.prepare(new PrintReadyPreparer.Request(asset.getKind(), source, spec.trimWmm(), spec.trimHmm(),
-            spec.bleedMm(), book.minPages(), book.maxPages(), book.pageStep(), cover));
+            spec.bleedMm(), book.minPages(), book.maxPages(), book.pageStep(), cover, spine));
+    }
+
+    /** The book's designed spine, or null for the spine derived from its covers. Never fails the draw. */
+    private ai.genesisbrands.platform.print.SpineDesign spine(ClientAsset asset, byte[] source, Spine how) {
+        ai.genesisbrands.fulfilment.generation.BookSpineDesigner d = spines.getIfAvailable();
+        if (d == null) return null;
+        try {
+            if (how == Spine.WAIT) return d.design(asset, source).orElse(null);
+            Optional<ai.genesisbrands.platform.print.SpineDesign> ready = d.stored(asset, source);
+            if (ready.isEmpty()) d.warm(asset, source);
+            return ready.orElse(null);
+        } catch (RuntimeException e) {
+            log.warn("No spine design for asset {}: {}", asset.getId(), e.getMessage());
+            return null;
+        }
     }
 
     private Optional<CoverDimensions> partnerCover(PrintPartner partner, String sku, int pages) {

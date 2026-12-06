@@ -73,6 +73,63 @@ class BrandBookPrintReadyPreparerTest {
     }
 
     @Test
+    void aDesignedSpineIsDrawnAtTheBooksSpineWidth() throws Exception {
+        byte[] ttf;
+        try (java.io.InputStream in = PDDocument.class.getResourceAsStream("/org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf")) {
+            ttf = in.readAllBytes();
+        }
+        java.awt.image.BufferedImage mark = new java.awt.image.BufferedImage(40, 40, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = mark.createGraphics();
+        g.setColor(new Color(240, 0, 240));
+        g.fillRect(0, 0, 40, 40);
+        g.dispose();
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(mark, "png", png);
+        // Ink too close to the background: the cover file swaps it for one that reads.
+        ai.genesisbrands.platform.print.SpineDesign design = new ai.genesisbrands.platform.print.SpineDesign(
+            "#14325a", "#1a3a66", "#c8a040", "Northwind", "Liberation Sans", true, 0.1, png.toByteArray(),
+            "Brand book 2026", null, true);
+        byte[] pdf = twoCovers(new Color(200, 30, 30), new Color(20, 120, 40), "Northwind Brand Identity Guidelines");
+        BrandBookPrintReadyPreparer withFonts = new BrandBookPrintReadyPreparer(f -> ttf);
+        // A 12 mm spine: back face 20..228, hinge 228..236, spine 236..248, hinge 248..256, front 256..464.
+        CoverDimensions thick = new CoverDimensions(484, 326, 12, 17, 8, 20);
+        PrintReadyPreparer.Prepared out = withFonts.prepare(new PrintReadyPreparer.Request("brand-book", pdf,
+            210, 280, 3, 24, 200, 2, pages -> thick, design));
+        try (PDDocument cover = PDDocument.load(out.files().get(PrintReadyPreparer.COVER))) {
+            String text = new org.apache.pdfbox.text.PDFTextStripper().getText(cover).replaceAll("\\s", "");
+            assertThat(text).contains("NORTHWIND").contains("Brandbook2026");
+            java.awt.image.BufferedImage img = new org.apache.pdfbox.rendering.PDFRenderer(cover).renderImageWithDPI(0, 25.4f * 4);
+            // 4 px per mm. The spine's own colour near its fold, away from the text.
+            Color bg = new Color(img.getRGB(237 * 4, 160 * 4));
+            assertThat(bg.getBlue()).as("spine at %s", bg).isBetween(70, 110);
+            assertThat(bg.getRed()).as("spine at %s", bg).isLessThan(40);
+            // The mark sits at the head, below the 10 mm margin inside the face.
+            Color head = new Color(img.getRGB(242 * 4, 34 * 4));
+            assertThat(head.getRed()).as("mark at %s", head).isGreaterThan(200);
+            assertThat(head.getGreen()).as("mark at %s", head).isLessThan(60);
+            // The covers keep their own colours either side.
+            assertRed(img.getRGB(300 * 4, 150 * 4));
+            assertGreen(img.getRGB(100 * 4, 150 * 4));
+        }
+        // A thin softcover spine carries the colour only.
+        PrintReadyPreparer.Prepared thin = withFonts.prepare(new PrintReadyPreparer.Request("brand-book", pdf,
+            210, 280, 3, 24, 200, 2, pages -> new CoverDimensions(428.88, 286, 2.88, 3), design));
+        try (PDDocument cover = PDDocument.load(thin.files().get(PrintReadyPreparer.COVER))) {
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(cover).trim()).isEmpty();
+        }
+    }
+
+    @Test
+    void spineInkIsSwappedWhenItWouldNotRead() {
+        Color navy = new Color(20, 50, 90);
+        assertThat(BrandBookPrintReadyPreparer.readable(new Color(30, 60, 100), navy)).isEqualTo(Color.WHITE);
+        assertThat(BrandBookPrintReadyPreparer.readable(new Color(250, 240, 200), navy)).isEqualTo(new Color(250, 240, 200));
+        assertThat(BrandBookPrintReadyPreparer.readable(Color.WHITE, new Color(250, 250, 245)).getRed()).isLessThan(40);
+        assertThat(BrandBookPrintReadyPreparer.hex("#C8A040", Color.BLACK)).isEqualTo(new Color(200, 160, 64));
+        assertThat(BrandBookPrintReadyPreparer.hex("teal", Color.BLACK)).isEqualTo(Color.BLACK);
+    }
+
+    @Test
     void fontFamiliesAreReadFromPdfFontNames() {
         assertThat(SpineFonts.familyOf("ABCDEF+PlayfairDisplay-Bold")).isEqualTo("Playfair Display");
         assertThat(SpineFonts.familyOf("Fraunces_144pt-SemiBold")).isEqualTo("Fraunces");
