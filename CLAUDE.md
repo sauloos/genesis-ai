@@ -162,8 +162,17 @@ owns `FlowShellWidget` rows (same shape as a page widget; admin API
 `/api/admin/page-flows/{id}/shell-widgets`, "Shell" button in the flow editor). The flow-session API
 merges them into every page's widget list, `FlowShell.merge`: shell widgets first, then the page's own
 widgets in the same slot, and a page can opt out with `hideShell`. The merge is server-side, so shell
-widgets remount on each page change and share that page's `bus`/`panel` services (there is no flow-scoped
-service set).
+widgets remount on each page change within a flow and share that page's `bus`/`panel` services.
+
+**Moving between flows in place.** A plain click on a `/live/` link opens that flow inside the same
+document (`navigateInPlace` in `flow-runtime.html`): the host fetches the address once to learn its slug,
+opens the session, pushes a history entry and renders, under a view transition. On an APP_SHELL page the
+leading header/nav/aside widgets with the same type and config stay mounted, keep the page `bus` and get
+`host.page` `{path}` on it (appNav marks the current item, appHeader renames the tab). A redirect, an error,
+sign-in, an ended flow or a different theme stylesheet falls back to a full load, and so do modifier
+clicks, `target`, `download` and `data-reload` links. A widget leaving the page is only detached, never
+reloaded away: it must stop its timers and save pending work when `!container.isConnected` (no `pagehide`),
+and its `ctx.bus.on` listeners are dropped by the host.
 
 **The host is pure chrome.** `flow-runtime.html` mounts every type through `loader.js`; it has no
 per-type code. Adding a widget, including a tenant's own, means one descriptor bean plus one

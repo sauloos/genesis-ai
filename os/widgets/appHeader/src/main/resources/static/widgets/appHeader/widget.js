@@ -462,6 +462,8 @@ export async function mount(container, widget, ctx = {}) {
   const shown = (brand && brand.name) || (active && spaces.length > 1 ? active.name : '') || fallbackName;
   name.textContent = shown;
   setTitle(ctx, shown);
+  // The host can change pages without reloading (this header stays mounted): name the new page.
+  if (ctx.bus) ctx.bus.on('host.page', () => setTitle(ctx, shown));
   if (showSwitcher && spaces.length && container.isConnected) mountSwitcher(home, name, spaces, cfg, ctx);
   const src = await logoSrc(brand && brand.logoUrl, ctx);
   if (src && container.isConnected) {

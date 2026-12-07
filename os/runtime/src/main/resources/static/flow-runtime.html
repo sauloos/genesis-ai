@@ -131,6 +131,18 @@
     body.simulating #card.app-shell .slot-nav { top: auto; height: auto; }
   }
 
+  /* Page transitions. A full page load between flows cross-fades (cross-document view
+     transitions), and an in-place move (see navigateInPlace) uses the same names, so the app
+     header and nav hold still while the page under them changes. */
+  @view-transition { navigation: auto; }
+  #card.app-shell .slot-header { view-transition-name: app-header; }
+  #card.app-shell .slot-nav { view-transition-name: app-nav; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
+  #card.app-shell .slot-main:focus { outline: none; }
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  }
+
   /* Host-provided outcome button class (mount contract): navigation widgets use it, and
      the host disables every .outcome-btn while a widget blocks or the flow advances. */
   .outcome-btn {
@@ -258,6 +270,14 @@ let currentPageEnded = false;
 let pageServices = null;
 let pageServicesGeneration = -1;
 
+// The widgets on screen, one record each: { w, sig, div, ctx, life: {gen}, offs, mounted }.
+// renderPage keeps the app shell's records (header, nav, aside) when the next page shows the
+// same shell widgets, so moving between flows does not remount the header and nav.
+let widgetRecs = [];
+let renderedLayoutId = null;
+const KEEP_SLOTS = ['header', 'nav', 'aside'];
+function widgetSig(w) { return w.slotKey + '|' + w.widgetType + '|' + JSON.stringify(w.config ?? null); }
+
 function pageServicesFor(loader) {
   if (pageServicesGeneration !== renderGeneration) {
     if (pageServices) pageServices.dispose();
@@ -339,46 +359,164 @@ async function boot() {
   try {
     layouts = await fetch(`${API}/api/public/page-layouts`, { headers: HEADERS }).then(r => r.json());
 
-    let view = null;
-    const savedToken = localStorage.getItem(storageKey(slug));
-    if (savedToken) {
-      const res = await fetch(`${API}/api/public/flow-sessions/${savedToken}`, { headers: HEADERS });
-      if (res.ok) {
-        view = await res.json();
-      } else {
-        localStorage.removeItem(storageKey(slug));
-      }
-    }
-
+    const view = await openFlowView(slug, rootPrefix);
+    // The flow's current page requires a signed-in client (PublicFlowRuntimeService
+    // throws AuthRequiredException) — send them to sign in rather than showing a
+    // generic "no live page" error, then bring them straight back here.
     if (!view) {
-      const res = await fetch(`${API}/api/public/flow-sessions`, {
-        method: 'POST', headers: HEADERS, body: JSON.stringify({ slug, rootPrefix })
-      });
-      // The flow's current page requires a signed-in client (PublicFlowRuntimeService
-      // throws AuthRequiredException) — send them to sign in rather than showing a
-      // generic "no live page" error, then bring them straight back here.
-      if (res.status === 403) {
-        // Already signed in? Then /login would send them straight back here — stop
-        // rather than bounce between the two pages for ever.
-        const me = await fetch(`${API}/api/auth/me`, { headers: HEADERS }).catch(() => null);
-        if (me && me.ok && (await me.json().catch(() => ({}))).authenticated !== false) {
-          showState('Can\'t open this page', 'You are signed in, but this page could not be opened for your account. Please try again in a moment.');
-          return;
-        }
-        window.location.href = '/login?next=' + encodeURIComponent(window.location.pathname + window.location.search);
+      // Already signed in? Then /login would send them straight back here — stop
+      // rather than bounce between the two pages for ever.
+      const me = await fetch(`${API}/api/auth/me`, { headers: HEADERS }).catch(() => null);
+      if (me && me.ok && (await me.json().catch(() => ({}))).authenticated !== false) {
+        showState('Can\'t open this page', 'You are signed in, but this page could not be opened for your account. Please try again in a moment.');
         return;
       }
-      if (!res.ok) throw new Error('no live flow');
-      view = await res.json();
-      localStorage.setItem(storageKey(slug), view.token);
+      window.location.href = '/login?next=' + encodeURIComponent(window.location.pathname + window.location.search);
+      return;
     }
 
     token = view.token;
+    recordInPlaceRoute();
     render(view);
   } catch (e) {
     showState('Nothing here', 'There is no live page available at this address.');
   }
 }
+
+// Opens (or resumes, through the token saved for this slug) the visitor's session on a live
+// flow. Returns its view, or null when the flow's current page needs a signed-in client (403).
+async function openFlowView(s, prefix) {
+  const savedToken = localStorage.getItem(storageKey(s));
+  if (savedToken) {
+    const res = await fetch(`${API}/api/public/flow-sessions/${savedToken}`, { headers: HEADERS });
+    if (res.ok) return res.json();
+    localStorage.removeItem(storageKey(s));
+  }
+  const res = await fetch(`${API}/api/public/flow-sessions`, {
+    method: 'POST', headers: HEADERS, body: JSON.stringify({ slug: s, rootPrefix: prefix })
+  });
+  if (res.status === 403) return null;
+  if (!res.ok) throw new Error('no live flow');
+  const view = await res.json();
+  localStorage.setItem(storageKey(s), view.token);
+  return view;
+}
+
+// ── In-place navigation between live flows ─────────────────────────────────────────────────
+// A link to another /live/ page opens that flow in this document instead of loading a new one:
+// the host asks the server which flow the address is (the same page a full load would get),
+// opens its session and renders it, keeping the app shell's widgets mounted. Anything unusual
+// (a redirect, sign-in, another theme, an error) falls back to a normal page load.
+const routeCache = new Map();   // path -> { slug, rootPrefix }
+let bootStyles = '';            // the theme stylesheets this document loaded
+let renderedPath = location.pathname + location.search;
+let navSeq = 0;
+const bootTitle = document.title;   // the server's title, before any widget adds to it
+
+function themeStyles(doc) {
+  return [...doc.querySelectorAll('head link[rel="stylesheet"]')]
+    .map(l => l.getAttribute('href') || '').filter(h => h.startsWith('/api/')).join(' ');
+}
+
+function recordInPlaceRoute() {
+  bootStyles = themeStyles(document);
+  renderedPath = location.pathname + location.search;
+  routeCache.set(renderedPath, { slug, rootPrefix, title: bootTitle });
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+}
+
+async function routeFor(url) {
+  const key = url.pathname + url.search;
+  if (routeCache.has(key)) return routeCache.get(key);
+  const res = await fetch(key, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
+  if (!res.ok || res.redirected) return null;
+  const html = await res.text();
+  const m = html.match(/window\.__PF_SLUG__ = (.*?); window\.__PF_ROOT_PREFIX__ = (.*?); window\.__PF_GOOGLE_CLIENT_ID__/);
+  if (!m) return null;
+  const route = { slug: JSON.parse(m[1]), rootPrefix: JSON.parse(m[2]) };
+  if (route.slug === null) return null;
+  if (themeStyles(new DOMParser().parseFromString(html, 'text/html')) !== bootStyles) return null;
+  route.title = (html.match(/<title>([^<]*)<\/title>/) || [])[1];
+  routeCache.set(key, route);
+  return route;
+}
+
+function closePanelFirst() {
+  // An open drawer owns a history entry and leaves it with history.back(); wait for that to land
+  // before adding the new page's entry.
+  if (!pageServices || !pageServices.panel.isOpen()) return Promise.resolve();
+  return new Promise(resolve => {
+    const done = () => { window.removeEventListener('popstate', done); resolve(); };
+    window.addEventListener('popstate', done);
+    setTimeout(done, 400);
+    pageServices.panel.close();
+  });
+}
+
+async function navigateInPlace(url, push) {
+  const seq = ++navSeq;
+  const hard = () => { if (seq === navSeq) location.assign(url.href); };
+  try {
+    const route = await routeFor(url);
+    if (seq !== navSeq) return;
+    if (!route) return hard();
+    const view = await openFlowView(route.slug, route.rootPrefix);
+    if (seq !== navSeq) return;
+    if (!view || view.ended) return hard();
+    await closePanelFirst();
+    if (seq !== navSeq) return;
+    const target = url.pathname + url.search;
+    if (push) history.pushState({ pfNav: true }, '', target);
+    else if (location.pathname + location.search !== target) history.replaceState({ pfNav: true }, '', target);
+    if (route.title) document.title = new DOMParser().parseFromString(route.title, 'text/html').documentElement.textContent;
+    slug = route.slug;
+    rootPrefix = route.rootPrefix;
+    const swap = () => {
+      render(view, { keepShell: true });
+      window.scrollTo(0, 0);
+      return Promise.race([
+        Promise.allSettled(widgetRecs.map(r => r.mounted)),
+        new Promise(r => setTimeout(r, 250)),
+      ]);
+    };
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (document.startViewTransition && !calm) await document.startViewTransition(swap).updateCallbackDone;
+    else await swap();
+    if (pageServices) pageServices.bus.emit('host.page', { path: location.pathname });
+    const main = document.querySelector('#page-grid > .slot-main');
+    if (main) { main.setAttribute('tabindex', '-1'); main.focus({ preventScroll: true }); }
+  } catch (e) {
+    hard();
+  }
+}
+
+function inPlaceTarget(e) {
+  if (simulate || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return null;
+  const a = e.target.closest && e.target.closest('a[href]');
+  if (!a || a.hasAttribute('download') || a.hasAttribute('data-reload')) return null;
+  if (a.target && a.target !== '_self') return null;
+  const url = new URL(a.href, location.href);
+  if (url.origin !== location.origin || !url.pathname.startsWith('/live/')) return null;
+  if (!location.pathname.startsWith('/live/') || !document.getElementById('card').classList.contains('app-shell')) return null;
+  // Same page with only a #fragment: the browser scrolls, nothing to load.
+  if (url.hash && url.pathname + url.search === location.pathname + location.search) return null;
+  return url;
+}
+
+document.addEventListener('click', e => {
+  const url = inPlaceTarget(e);
+  if (!url) return;
+  e.preventDefault();
+  const same = url.pathname + url.search === renderedPath;
+  navigateInPlace(url, !same);
+});
+
+window.addEventListener('popstate', e => {
+  if (simulate || (e.state && e.state.gwPanel)) return;
+  const here = location.pathname + location.search;
+  if (here === renderedPath) return;
+  navigateInPlace(new URL(location.href), false);
+});
 
 // Loads all pages in the flow from the admin API so the toolbar dropdown can list them.
 // Fires-and-forgets — the toolbar just won't be populated if this fails.
@@ -499,7 +637,7 @@ async function simBack() {
   }
 }
 
-function render(view) {
+function render(view, opts = {}) {
   token = view.token;
 
   if (view.ended) {
@@ -530,7 +668,11 @@ function render(view) {
   if (!simulate && view.slug !== slug) {
     slug = view.slug;
     localStorage.setItem(storageKey(slug), token);
-    history.replaceState(null, '', view.livePath || ('/live/' + slug));
+    history.replaceState(history.state, '', view.livePath || ('/live/' + slug));
+  }
+  if (!simulate) {
+    renderedPath = location.pathname + location.search;
+    routeCache.set(renderedPath, { slug, rootPrefix, title: routeCache.get(renderedPath)?.title });
   }
 
   if (simulate && view.page && view.page.pageId) {
@@ -541,10 +683,10 @@ function render(view) {
     updateSimToolbar();
   }
 
-  renderPage(view.page, false);
+  renderPage(view.page, false, !!opts.keepShell);
 }
 
-function renderPage(page, isEnded) {
+function renderPage(page, isEnded, keepShell = false) {
   const layout = layouts.find(l => l.id === page.layoutKey) || layouts[0];
   const isFullBleed = !!layout && layout.id === 'FULL_BLEED';
 
@@ -558,15 +700,50 @@ function renderPage(page, isEnded) {
   const ownsHeader = !!layout && layout.slots.some(s => s.key === 'header');
   document.getElementById('card').classList.toggle('app-shell', ownsHeader);
 
+  const widgets = page.widgets || [];
+  const layoutId = layout ? layout.id : null;
+
+  // An in-place move between flows keeps the app shell: in the header, nav and aside slots, the
+  // leading widgets that are the same (type and config, in order) as on the page before stay
+  // mounted. Everything else mounts afresh, as on any page change.
+  const prevRecs = widgetRecs;
+  const kept = new Map();   // new widget -> kept record
+  if (keepShell && ownsHeader && renderedLayoutId === layoutId) {
+    KEEP_SLOTS.forEach(key => {
+      const olds = prevRecs.filter(r => r.w.slotKey === key);
+      const news = widgets.filter(w => w.slotKey === key);
+      for (let i = 0; i < Math.min(olds.length, news.length) && olds[i].sig === widgetSig(news[i]); i++) {
+        kept.set(news[i], olds[i]);
+      }
+    });
+  }
+  const keptRecs = new Set(kept.values());
+  prevRecs.forEach(r => { if (!keptRecs.has(r)) r.offs.splice(0).forEach(off => { try { off(); } catch (_) {} }); });
+
   renderGeneration++;
-  if (pageServices) { pageServices.dispose(); pageServices = null; pageServicesGeneration = -1; }
+  if (pageServices && keptRecs.size) {
+    // The kept widgets keep their page services (their bus listeners); a drawer never outlives its page.
+    pageServices.panel.close();
+    pageServicesGeneration = renderGeneration;
+  } else if (pageServices) {
+    pageServices.dispose(); pageServices = null; pageServicesGeneration = -1;
+  }
   requiredPending = new Set();
   currentPageOutcomes = page.outcomes || [];
-  currentPageWidgets = page.widgets || [];
+  currentPageWidgets = widgets;
   // A flow's designated end page is terminal — the session has already ended server-side;
   // widgets see that as ctx.page.ended (pageNav renders nothing there).
   currentPageEnded = isEnded;
-  const widgets = currentPageWidgets;
+  widgetRecs = [];
+  renderedLayoutId = layoutId;
+
+  keptRecs.forEach(r => {
+    r.life.gen = renderGeneration;
+    r.ctx.outcomes = currentPageOutcomes.map(o => ({ key: o.key, label: o.label }));
+    r.ctx.page = { ended: currentPageEnded, widgetCount: currentPageWidgets.length };
+    if (r.ctx._blocking) requiredPending.add(r.w.id);
+  });
+  const place = w => kept.get(w) ? (widgetRecs.push(kept.get(w)), kept.get(w).div) : renderWidget(w);
 
   // 'header' is a reserved slotKey, not a layout-declared one: any widget assigned to it
   // renders full-width above the grid (spanning every column/slot below), regardless of
@@ -577,13 +754,25 @@ function renderPage(page, isEnded) {
 
   const grid = document.getElementById('page-grid');
   grid.style.setProperty('--cols', layout ? layout.gridTemplateColumns : '1fr');
-  grid.innerHTML = '';
-  (layout ? layout.slots : [{ key: 'main', label: 'Main' }]).forEach(slot => {
-    const slotEl = document.createElement('div');
-    slotEl.className = 'slot slot-' + slot.key;
-    widgets.filter(w => w.slotKey === slot.key).forEach(w => slotEl.appendChild(renderWidget(w)));
-    grid.appendChild(slotEl);
-  });
+  const slots = layout ? layout.slots : [{ key: 'main', label: 'Main' }];
+  if (keptRecs.size) {
+    // Same layout: reuse each slot element, drop what is not wanted and put the rest in order.
+    slots.forEach(slot => {
+      let slotEl = grid.querySelector(':scope > .slot-' + slot.key);
+      if (!slotEl) { slotEl = document.createElement('div'); slotEl.className = 'slot slot-' + slot.key; grid.appendChild(slotEl); }
+      const wanted = widgets.filter(w => w.slotKey === slot.key).map(place);
+      [...slotEl.children].forEach(c => { if (!wanted.includes(c)) c.remove(); });
+      wanted.forEach((el, i) => { if (slotEl.children[i] !== el) slotEl.insertBefore(el, slotEl.children[i] || null); });
+    });
+  } else {
+    grid.innerHTML = '';
+    slots.forEach(slot => {
+      const slotEl = document.createElement('div');
+      slotEl.className = 'slot slot-' + slot.key;
+      widgets.filter(w => w.slotKey === slot.key).forEach(w => slotEl.appendChild(place(w)));
+      grid.appendChild(slotEl);
+    });
+  }
 
   updateOutcomeButtons();
 }
@@ -594,23 +783,30 @@ function renderPage(page, isEnded) {
 function renderWidget(w) {
   const div = document.createElement('div');
   div.className = 'widget-container widget-' + w.widgetType.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
-  const generation = renderGeneration;
-  const ctx = widgetCtx(w, div);
+  const rec = { w, sig: widgetSig(w), div, life: { gen: renderGeneration }, offs: [], ctx: null, mounted: null };
+  const live = () => rec.life.gen === renderGeneration;
+  const ctx = rec.ctx = widgetCtx(w, div, rec.life);
+  widgetRecs.push(rec);
   // Blocks the outcome buttons while the module loads; released once mount resolves
   // unless the widget asked to keep blocking via ctx.requireCompletion().
   requiredPending.add(w.id);
-  import('/widgets/loader.js')
+  rec.mounted = import('/widgets/loader.js')
     .then(loader => {
-      if (generation !== renderGeneration) return;
+      if (!live()) return;
       const services = pageServicesFor(loader);
-      ctx.bus = services.bus;
+      // The widget's own view of the page bus: its listeners are dropped when it leaves the
+      // page, even when the bus itself lives on with the kept app shell.
+      ctx.bus = {
+        emit: (topic, payload) => services.bus.emit(topic, payload),
+        on(topic, fn) { const off = services.bus.on(topic, fn); rec.offs.push(off); return off; },
+      };
       ctx.panel = services.panel;
       ctx.busy = services.busy;
       return loader.mountWidget(w.widgetType, div, w, ctx);
     })
     .catch(e => console.warn(`Widget "${w.widgetType}" failed to load`, e))
     .finally(() => {
-      if (generation !== renderGeneration || ctx._blocking) return;
+      if (!live() || ctx._blocking) return;
       requiredPending.delete(w.id);
       updateOutcomeButtons();
     });
@@ -621,9 +817,10 @@ function renderWidget(w) {
 // ignored, so a slow widget can never block or advance a page it no longer belongs to.
 // container is the div renderWidget created for this widget — used in simulate mode
 // to mark it with the sim-blocks class when the widget calls requireCompletion().
-function widgetCtx(w, container) {
-  const generation = renderGeneration;
-  const live = () => generation === renderGeneration;
+// life.gen is the page the widget belongs to; the host moves it on when the widget is kept
+// across an in-place page change.
+function widgetCtx(w, container, life = { gen: renderGeneration }) {
+  const live = () => life.gen === renderGeneration;
   const credentials = simulate ? 'include' : 'same-origin';
   const ctx = {
     simulate,

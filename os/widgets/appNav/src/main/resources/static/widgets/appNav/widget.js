@@ -132,6 +132,22 @@ export function mount(container, widget, ctx = {}) {
     container.appendChild(sheet);
   }
 
+  // The host can change pages without reloading (the nav stays mounted): mark the new current item.
+  function markCurrent() {
+    container.querySelectorAll('a.an-item, a.an-sheet-item').forEach(a => {
+      if (isCurrent(a.getAttribute('href'))) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+    const more = container.querySelector('.an-more');
+    if (more) {
+      if (overflow.some(i => isCurrent(i.href))) more.setAttribute('aria-current', 'page');
+      else more.removeAttribute('aria-current');
+      more.setAttribute('aria-expanded', 'false');
+      const sheet = container.querySelector('.an-sheet');
+      if (sheet) sheet.hidden = true;
+    }
+  }
+
   async function refresh() {
     if (!badges.length) return;
     let n = 0;
@@ -147,6 +163,7 @@ export function mount(container, widget, ctx = {}) {
   refresh();
   bindBus(ctx.bus);
   if (ctx.bus) ctx.bus.on('decisions.changed', refresh);
+  if (ctx.bus) ctx.bus.on('host.page', () => { markCurrent(); refresh(); });
   if (!ctx.simulate && badges.length) {
     const timer = setInterval(() => {
       if (!container.isConnected) { clearInterval(timer); return; }
