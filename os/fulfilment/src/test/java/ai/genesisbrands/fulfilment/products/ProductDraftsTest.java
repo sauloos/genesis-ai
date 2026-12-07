@@ -339,6 +339,85 @@ class ProductDraftsTest {
         assertEquals(0, after.getChangesUsed());
     }
 
+    private void designsWithout(String assetId, String changeMade, List<String> leftOut) {
+        when(generation.designForTemplate(eq(tee), eq("c1"), any(), any(), any(), any())).thenAnswer(inv -> {
+            asset(assetId, ClientAsset.STAGE_READY);
+            return new AssetGenerationService.AssetResult(assetId, "packaging", "product-label", "Label", Map.of(), "",
+                null, null, null, List.of(), List.of(), leftOut, changeMade);
+        });
+    }
+
+    private ClientResource changedTo(String assetId, int used) {
+        ClientResource after = new ClientResource();
+        after.setId("r1");
+        after.setStatus(ClientResource.DRAFT);
+        after.setAssetId(assetId);
+        after.setChangesUsed(used);
+        when(resources.replaceArtwork("c1", "r1", assetId)).thenReturn(after);
+        return after;
+    }
+
+    @Test
+    void aChangeThatCouldMakeNoneOfWhatWasAskedIsNotCountedAndSaysWhatItNeeds() {
+        asset("a1", ClientAsset.STAGE_DRAFT);
+        designsWithout("a2", "none", List.of("flavour notes"));
+        ClientResource r = resource("r1", ClientResource.DRAFT, "a1");
+        r.setChangesUsed(1);
+        when(resources.contentOf("c1", r)).thenReturn(Map.of());
+        when(resources.list("c1")).thenReturn(List.of());
+        ClientResource after = changedTo("a2", 1);
+
+        drafts.change("c1", "r1", "add the coffee's flavour notes");
+
+        assertEquals(1, after.getChangesUsed());
+        assertEquals("[\"flavour notes\"]", stored.get("a2").getLeftOutJson());
+        assertEquals("none", stored.get("a2").getChangeMade());
+    }
+
+    @Test
+    void aPaidRoundThatCouldMakeNoneOfTheChangeUsesNoDesign() {
+        asset("a1", ClientAsset.STAGE_DRAFT);
+        designsWithout("a2", "none", List.of("the price"));
+        ClientResource r = resource("r1", ClientResource.DRAFT, "a1");
+        r.setChangesUsed(ProductDrafts.CHANGES_INCLUDED);
+        when(resources.contentOf("c1", r)).thenReturn(Map.of());
+        when(resources.list("c1")).thenReturn(List.of());
+        ClientResource after = changedTo("a2", ProductDrafts.CHANGES_INCLUDED);
+
+        drafts.change("c1", "r1", "add the price");
+
+        verify(resources).requireDesignRound("c1");
+        verify(resources, never()).useDesignRound(any());
+        assertEquals(ProductDrafts.CHANGES_INCLUDED, after.getChangesUsed());
+    }
+
+    @Test
+    void aPartlyMadeChangeIsCountedAndStillNamesWhatWasLeftOut() {
+        asset("a1", ClientAsset.STAGE_DRAFT);
+        designsWithout("a2", "some", List.of("flavour notes"));
+        ClientResource r = resource("r1", ClientResource.DRAFT, "a1");
+        when(resources.contentOf("c1", r)).thenReturn(Map.of());
+        when(resources.list("c1")).thenReturn(List.of());
+        ClientResource after = changedTo("a2", 0);
+
+        drafts.change("c1", "r1", "bigger name and add flavour notes");
+
+        assertEquals(1, after.getChangesUsed());
+        assertEquals("some", stored.get("a2").getChangeMade());
+        assertEquals("[\"flavour notes\"]", stored.get("a2").getLeftOutJson());
+    }
+
+    @Test
+    void anAdminGivesBackOneChangeButNeverMoreThanWereUsed() {
+        ClientResource r = resource("r1", ClientResource.DRAFT, "a1");
+        r.setChangesUsed(2);
+        drafts.giveBackChange("c1", "r1");
+        assertEquals(1, r.getChangesUsed());
+        verify(rows).save(r);
+        r.setChangesUsed(0);
+        assertEquals(409, assertThrows(OrderException.class, () -> drafts.giveBackChange("c1", "r1")).status());
+    }
+
     @Test
     void aPaidRoundIsRefusedBeforeDesigningWhenTheAllowanceIsSpent() {
         ClientResource r = resource("r1", ClientResource.DRAFT, "a1");

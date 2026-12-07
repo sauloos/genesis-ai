@@ -85,6 +85,17 @@ public class ClientAsset {
     @Column(name = "review_note", length = 500)
     private String reviewNote;
 
+    /**
+     * The details a requested change asked for that the designer left out because the client has
+     * not given them (JSON array of short plain names, e.g. ["flavour notes"]); null when none.
+     */
+    @Column(name = "left_out_json", length = 1000)
+    private String leftOutJson;
+
+    /** How much of the requested change this round made: "all", "some" or "none"; null when unknown or no change. */
+    @Column(name = "change_made", length = 10)
+    private String changeMade;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

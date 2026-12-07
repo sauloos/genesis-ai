@@ -1291,6 +1291,8 @@ export async function mount(container, widget, ctx) {
         : `The ${inc} included changes are used. Another change uses 1 design${s.designsRemaining != null ? ` (${s.designsRemaining} left this month)` : ''} and gives this design ${inc} more.`);
       changeCard.append(label, area, note);
       if (!draft) changeCard.appendChild(el('p', 'mp-muted mp-change-note', 'A change makes a new version for you to approve again.'));
+      const note2 = leftOutNotice(p, area);
+      if (note2) body.appendChild(note2);
       body.appendChild(changeCard);
     }
 
@@ -1308,7 +1310,8 @@ export async function mount(container, widget, ctx) {
         msg.textContent = 'Making the change. This can take a minute…';
         try {
           flow.product = await waitFor('Making the change', () => send('POST', `/api/client/products/${encodeURIComponent(p.id)}/changes`, { feedback: area.value }));
-          if (paidNext() && s.designsRemaining != null) s.designsRemaining = Math.max(0, s.designsRemaining - 1);
+          // a change the designer could make none of is not counted, so it used no design either
+          if (paidNext() && !flow.product.changeNotCounted && s.designsRemaining != null) s.designsRemaining = Math.max(0, s.designsRemaining - 1);
           changed(flow.product);
           flow.redraw();
         } catch (e) {
@@ -1959,6 +1962,32 @@ function fileLabel(f) {
     : f.mime === 'image/svg+xml' ? 'SVG' : f.mime === 'image/jpeg' ? 'JPG' : (f.key || 'File').toUpperCase();
   return f.key && f.key.startsWith('print-') ? `Print ${kind}` : kind;
 }
+// The last change asked for details we were not given (we never make them up), or could make none
+// of it: say so above the change box, and start the change box with what to add.
+function leftOutNotice(p, area) {
+  const missing = (p.leftOut || []).filter(Boolean);
+  if (!missing.length && !p.changeNotCounted) return null;
+  const box = el('div', 'mp-flag mp-leftout');
+  box.setAttribute('role', 'status');
+  const what = listText(missing);
+  box.appendChild(el('strong', '', missing.length ? 'We left out ' + what : "We couldn't make that change"));
+  box.appendChild(el('p', '', missing.length
+    ? `We weren't given ${what}, and we never make up details for you. Tell us and we'll add ${missing.length === 1 && !/s$/.test(missing[0]) ? 'it' : 'them'}.`
+    : 'Try saying it another way, or add the details it needs.'));
+  if (p.changeNotCounted) box.appendChild(el('p', 'mp-muted', "This change didn't use one of your included changes."));
+  if (missing.length && area) {
+    const start = 'Add ' + what + ': ';
+    const row = el('div', 'mp-leftout-row');
+    row.appendChild(button(missing.length === 1 ? 'Add ' + missing[0] : 'Add these details', 'mp-btn', () => {
+      area.value = start;
+      area.focus();
+      area.setSelectionRange(start.length, start.length);
+    }));
+    box.appendChild(row);
+  }
+  return closable(box, 'leftout:' + p.id + ':' + (p.artworkAssetId || ''), 'Left-out details note');
+}
+
 function listText(items) {
   if (items.length < 2) return items.join('');
   return items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];

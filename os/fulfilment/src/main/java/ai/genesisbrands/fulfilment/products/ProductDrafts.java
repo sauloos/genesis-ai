@@ -340,11 +340,16 @@ public class ProductDrafts {
         boolean included = used < CHANGES_INCLUDED;
         if (!included) resources.requireDesignRound(clientRef);
         String previousAsset = r.getAssetId();
-        String artwork = design(clientRef, t, r.getInstructions(), fb, resources.contentOf(clientRef, r), direction);
-        if (!included) resources.useDesignRound(clientRef);
+        AssetGenerationService.AssetResult made = designResult(clientRef, t, r.getInstructions(), fb,
+            resources.contentOf(clientRef, r), direction);
+        String artwork = made.assetId();
+        noteChange(clientRef, artwork, made);
+        // a change the designer could make none of (it needs details the client has not given) is not counted
+        boolean counted = !"none".equals(made.changeMade());
+        if (!included && counted) resources.useDesignRound(clientRef);
         ClientResource now = resources.replaceArtwork(clientRef, id, artwork);
         // a paid round starts a fresh set of included changes
-        now.setChangesUsed(included ? used + 1 : 0);
+        if (counted) now.setChangesUsed(included ? used + 1 : 0);
         resourceRows.save(now);
         keepRound(clientRef, now, previousAsset);
         return products.get(clientRef, id);
@@ -501,6 +506,17 @@ public class ProductDrafts {
         }
     }
 
+    /** One included change back on a draft, for a change that did not do what the client asked (admin). */
+    public ProductService.Product giveBackChange(String clientRef, String id) {
+        ClientResource r = resources.get(clientRef, id);
+        int used = r.getChangesUsed() == null ? 0 : r.getChangesUsed();
+        if (used <= 0) throw OrderException.conflict("This product has all its included changes left.");
+        r.setChangesUsed(used - 1);
+        resourceRows.save(r);
+        log.info("Gave back one change on product {} ({} -> {} used)", id, used, used - 1);
+        return products.get(clientRef, id);
+    }
+
     /**
      * Approves and publishes the draft: its proof is approved (made first if it is not yet), so it
      * is ready to order, and its artwork joins the Brand kit. Free.
@@ -546,6 +562,27 @@ public class ProductDrafts {
 
     private String design(String clientRef, PrintTemplate t, String hints, String feedback, Map<String, Object> previous,
                           ArtDirection direction) {
+        return designResult(clientRef, t, hints, feedback, previous, direction).assetId();
+    }
+
+    /** Keeps on the new round's artwork what the designer left out of the client's change, and how much it made. */
+    private void noteChange(String clientRef, String assetId, AssetGenerationService.AssetResult made) {
+        if (made.leftOut().isEmpty() && made.changeMade() == null) return;
+        assets.findByIdAndClientRef(assetId, clientRef).ifPresent(a -> {
+            if (!made.leftOut().isEmpty()) {
+                try {
+                    a.setLeftOutJson(json.writeValueAsString(made.leftOut()));
+                } catch (Exception e) {
+                    log.warn("Could not keep the left-out details of {}: {}", assetId, e.getMessage());
+                }
+            }
+            a.setChangeMade(made.changeMade());
+            assets.save(a);
+        });
+    }
+
+    private AssetGenerationService.AssetResult designResult(String clientRef, PrintTemplate t, String hints, String feedback,
+                                                            Map<String, Object> previous, ArtDirection direction) {
         AssetGenerationService g = generation.getIfAvailable();
         if (g == null) throw new OrderException(503, "Designing is not available right now.");
         AssetGenerationService.AssetResult result;
@@ -560,7 +597,7 @@ public class ProductDrafts {
             a.setStage(ClientAsset.STAGE_DRAFT);
             assets.save(a);
         });
-        return result.assetId();
+        return result;
     }
 
     /**

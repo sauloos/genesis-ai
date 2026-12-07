@@ -181,7 +181,23 @@ public class AssetGenerationService {
     /** The result; {@code pdf}, {@code previewPng} and {@code printPng} are null when the app cannot rasterize. */
     public record AssetResult(String assetId, String agentId, String kind, String label, Map<String, Object> content,
                               String html, byte[] pdf, byte[] previewPng, byte[] printPng, List<Review> reviews,
-                              List<String> warnings) {}
+                              List<String> warnings, List<String> leftOut, String changeMade) {
+
+        /**
+         * {@code leftOut}: details a requested change asked for that were left out because the
+         * client has not given them; {@code changeMade}: "all", "some" or "none" of the change was
+         * made, null when no change was asked or the designer did not say.
+         */
+        public AssetResult {
+            leftOut = leftOut == null ? List.of() : List.copyOf(leftOut);
+        }
+
+        public AssetResult(String assetId, String agentId, String kind, String label, Map<String, Object> content,
+                           String html, byte[] pdf, byte[] previewPng, byte[] printPng, List<Review> reviews,
+                           List<String> warnings) {
+            this(assetId, agentId, kind, label, content, html, pdf, previewPng, printPng, reviews, warnings, List.of(), null);
+        }
+    }
 
     public AssetResult generate(AssetRequest req) {
         CoreAgent agent = assetAgent(req.agentId());
@@ -313,6 +329,8 @@ public class AssetGenerationService {
             decoration) + art.text();
         String liveSubject = req.clientRef();
         Map<String, Object> content = ask(agent.agentId(), revisionPrompt(brief, req.previousContent(), req.feedback()), liveSubject);
+        ChangeReport report = new ChangeReport();
+        report.add(content);
 
         // Judge the rendered proof, not just the plan: render, look, revise (at most twice).
         List<Review> reviews = new ArrayList<>();
@@ -362,6 +380,7 @@ public class AssetGenerationService {
                 // the client's own change stays asked in every review round, not only the first
                 content = ask(agent.agentId(), revisionPrompt(brief, content,
                     joinFeedback(req.feedback(), "The reviewer of the proof said: " + fb)), liveSubject);
+                report.add(content);
                 clean = FaceContent.clean(content);
                 grounded = groundedLogo(art, clientBrand, brand, spec, family, clean, req.kind());
                 if (grounded != art) {
@@ -396,8 +415,44 @@ public class AssetGenerationService {
                 assetId = save(req, agent.agentId(), template, label, laid, clean, out, direction(art, reviews, req, flag), extras);
             }
         }
+        boolean asked = req.feedback() != null && !req.feedback().isBlank();
         return new AssetResult(assetId, agent.agentId(), req.kind(), label, clean, out.html(), out.pdf(), out.previewPng(),
-            out.printPng(), reviews, warnings);
+            out.printPng(), reviews, warnings, asked ? report.leftOut() : List.of(), asked ? report.changeMade() : null);
+    }
+
+    /**
+     * What the designer said about a requested change across its answers: every detail it left
+     * out for want of the client's information (in order, once each), and the last answer's word
+     * on how much of the change it made. The fields never reach the layout ({@link FaceContent#clean}).
+     */
+    static final class ChangeReport {
+        private static final int MAX_ITEMS = 5;
+        private final java.util.LinkedHashMap<String, String> leftOut = new java.util.LinkedHashMap<>();
+        private String changeMade;
+
+        void add(Map<String, Object> answer) {
+            if (answer == null) return;
+            if (answer.get("needsFromClient") instanceof List<?> needs) {
+                for (Object n : needs) {
+                    if (!(n instanceof String s)) continue;
+                    String t = s.replaceAll("\\s+", " ").trim();
+                    if (t.isEmpty() || t.length() > 80 || leftOut.size() >= MAX_ITEMS) continue;
+                    leftOut.putIfAbsent(t.toLowerCase(Locale.ROOT), t);
+                }
+            }
+            if (answer.get("changeMade") instanceof String m) {
+                String v = m.trim().toLowerCase(Locale.ROOT);
+                if (v.equals("all") || v.equals("some") || v.equals("none")) changeMade = v;
+            }
+        }
+
+        List<String> leftOut() {
+            return List.copyOf(leftOut.values());
+        }
+
+        String changeMade() {
+            return changeMade;
+        }
     }
 
     /** The agent bean, which must be a CREATE agent with asset kinds. */
@@ -535,9 +590,21 @@ public class AssetGenerationService {
         }
         if (feedback != null && !feedback.isBlank()) {
             s.append("# Change requested\n").append(feedback.trim()).append("\nKeep what works; change what the feedback asks.\n\n");
+            return s.append(CONTRACT).append(CHANGE_REPORT).toString();
         }
         return s.append(CONTRACT).toString();
     }
+
+    /** Asked only with a change: lets the client see what was left out, and not pay for a change that could not be made. */
+    static final String CHANGE_REPORT = """
+        Because a change was requested, add two more fields to the same JSON object:
+          "changeMade": "all", "some" or "none": how much of the client's own change (not the
+                        reviewer's notes) this version makes,
+          "needsFromClient": the details the client's change asks for that you left out because neither
+                        the brief nor the brand gives them, each in a few plain words the client would
+                        use (for example "flavour notes", "the price", "your phone number"); [] when
+                        nothing was left out. Never invent these details to avoid listing them.
+        """;
 
     private Map<String, Object> ask(String agentId, String prompt, String liveSubject) {
         String reply = model.generate(agentId, prompt, liveSubject);

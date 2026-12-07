@@ -124,10 +124,27 @@ public class ProductService {
                           String status, String workflowStatus, String artworkAssetId, List<String> sides, List<ArtworkFile> files,
                           String previewUrl, List<String> photos, Map<String, Object> options, int freeQty, List<Usage> usages,
                           boolean outdated, Instant retiredAt, Instant createdAt, Instant updatedAt, List<Round> rounds,
-                          int changesUsed, int changesIncluded, String reviewNote, String madeFrom) {
+                          int changesUsed, int changesIncluded, String reviewNote, String madeFrom,
+                          List<String> leftOut, boolean changeNotCounted) {
 
         public Product {
             rounds = rounds == null ? List.of() : List.copyOf(rounds);
+            leftOut = leftOut == null ? List.of() : List.copyOf(leftOut);
+        }
+
+        /**
+         * {@code leftOut}: what the last change asked for that was left out because the client has
+         * not given it; {@code changeNotCounted}: the designer could make none of that change, so
+         * it did not use an included change or a design.
+         */
+        public Product(String id, String name, String templateId, String templateName, String category,
+                       String status, String workflowStatus, String artworkAssetId, List<String> sides, List<ArtworkFile> files,
+                       String previewUrl, List<String> photos, Map<String, Object> options, int freeQty, List<Usage> usages,
+                       boolean outdated, Instant retiredAt, Instant createdAt, Instant updatedAt, List<Round> rounds,
+                       int changesUsed, int changesIncluded, String reviewNote, String madeFrom) {
+            this(id, name, templateId, templateName, category, status, workflowStatus, artworkAssetId, sides, files, previewUrl,
+                photos, options, freeQty, usages, outdated, retiredAt, createdAt, updatedAt, rounds, changesUsed, changesIncluded,
+                reviewNote, madeFrom, List.of(), false);
         }
 
         /** {@code madeFrom} names the client's file a book prints page for page ("brand book"); null otherwise. */
@@ -491,7 +508,18 @@ public class ProductService {
             r.getRetiredAt(), r.getCreatedAt(), r.getUpdatedAt(), rounds,
             r.getChangesUsed() == null ? 0 : r.getChangesUsed(), ProductDrafts.CHANGES_INCLUDED,
             art == null ? null : art.getReviewNote(),
-            t != null && ai.genesisbrands.fulfilment.templates.AcceptedKinds.printsAsIs(t) ? ProductDrafts.madeFrom(t) : null);
+            t != null && ai.genesisbrands.fulfilment.templates.AcceptedKinds.printsAsIs(t) ? ProductDrafts.madeFrom(t) : null,
+            leftOut(art), art != null && "none".equals(art.getChangeMade()));
+    }
+
+    /** The details the artwork's change left out for want of the client's information. */
+    static List<String> leftOut(ClientAsset art) {
+        if (art == null || art.getLeftOutJson() == null || art.getLeftOutJson().isBlank()) return List.of();
+        try {
+            return JSON.readValue(art.getLeftOutJson(), new TypeReference<List<String>>() {});
+        } catch (Exception e) {
+            return List.of();
+        }
     }
 
     /** The draft's earlier rounds that still exist, oldest first. */

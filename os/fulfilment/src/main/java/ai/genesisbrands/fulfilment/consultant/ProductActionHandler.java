@@ -83,7 +83,7 @@ public class ProductActionHandler implements ConsultantActionHandler {
                 case CHANGE -> {
                     ProductService.Product p = drafts.change(clientUserId, params.get("productId"), params.get("feedback"),
                         ArtDirection.of(ArtDirection.CONSULTANT));
-                    yield review(p, "Here is the new draft of your " + nameOf(p.name()) + ". Accept it or ask for more changes.");
+                    yield review(p, changeMessage(p));
                 }
                 case REFRESH -> {
                     ProductService.Product p = drafts.refresh(clientUserId, params.get("productId"));
@@ -134,5 +134,18 @@ public class ProductActionHandler implements ConsultantActionHandler {
     /** The Consultant's origin, with the logo version the client asked for when they named one. */
     static ArtDirection consultantDirection(Map<String, String> params) {
         return new ArtDirection(ArtDirection.CONSULTANT, params.get("logoVersion"), params.get("colourway"));
+    }
+
+    /** The Consultant's reply after a change, naming any details left out because the client has not given them. */
+    static String changeMessage(ProductService.Product p) {
+        if (p.leftOut().isEmpty()) {
+            return "Here is the new draft of your " + nameOf(p.name()) + ". Accept it or ask for more changes.";
+        }
+        String missing = String.join(", ", p.leftOut());
+        return (p.changeNotCounted() ? "I couldn't make that change to your " : "Here is the new draft of your ")
+            + nameOf(p.name()) + (p.changeNotCounted() ? "" : ", but I left out " + missing)
+            + (p.changeNotCounted() ? " because I don't know " + missing : " because I don't know them")
+            + ", and I never make up details for you. Tell me and I'll add them."
+            + (p.changeNotCounted() ? " This didn't use one of your included changes." : "");
     }
 }

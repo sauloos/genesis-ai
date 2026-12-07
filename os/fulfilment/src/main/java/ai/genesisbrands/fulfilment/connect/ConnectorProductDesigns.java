@@ -152,7 +152,8 @@ public class ConnectorProductDesigns {
     public record ProductView(String id, String name, String product, String templateId, String status,
                               Map<String, Object> options, int changesUsed, int changesIncluded,
                               boolean nextChangeUsesDesign, boolean brandChangedSince, boolean designing,
-                              List<Image> images, Integer pages, Instant createdAt, Instant updatedAt) {}
+                              List<Image> images, Integer pages, Instant createdAt, Instant updatedAt,
+                              List<String> leftOut, boolean changeNotCounted) {}
 
     public record JobView(String jobId, String op, String status, String productId, String error, Integer errorStatus,
                           Instant createdAt, Instant finishedAt, ProductView product, String next) {}
@@ -408,7 +409,7 @@ public class ConnectorProductDesigns {
         boolean designing = jobs.existsByClientRefAndProductIdAndStatus(client, p.id(), ProductDesignJob.RUNNING);
         return new ProductView(p.id(), p.name(), p.templateName(), p.templateId(), p.status(), p.options(),
             p.changesUsed(), p.changesIncluded(), p.changesUsed() >= p.changesIncluded(), p.outdated(), designing,
-            list, pages(client, p), p.createdAt(), p.updatedAt());
+            list, pages(client, p), p.createdAt(), p.updatedAt(), p.leftOut(), p.changeNotCounted());
     }
 
     /** The page count of a book printed from the client's own file, or null. */

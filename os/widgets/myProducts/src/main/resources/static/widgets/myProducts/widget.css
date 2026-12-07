@@ -133,6 +133,8 @@
 .mp-flag { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--theme-warning) 45%, var(--theme-card-border));
   background: color-mix(in srgb, var(--theme-warning) 10%, var(--theme-card-bg)); color: var(--theme-text-primary); }
+div.mp-flag { top: auto; left: auto; font-size: 1rem; font-weight: 400; }
+div.mp-flag strong { font-size: 1rem; font-weight: 600; }
 .mp-flag p { margin: 0; font-size: 0.9rem; }
 .mp-flag[hidden] { display: none; }
 /* A note the client can close, and a chip that reopens it. */
@@ -257,3 +259,7 @@
 .mp-showon { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .mp-showon[hidden] { display: none; }
 .mp-showon > legend { padding: 0; margin-bottom: 8px; }
+
+/* What a change left out because the client has not given it */
+.mp-leftout { gap: 8px; }
+.mp-leftout-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }

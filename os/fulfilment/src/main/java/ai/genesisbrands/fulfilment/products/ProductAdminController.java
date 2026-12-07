@@ -109,6 +109,20 @@ public class ProductAdminController {
         }
     }
 
+    /**
+     * Gives a client back one included change on a draft (a change that did not do what they asked).
+     * Free; it never adds a change beyond the included ones.
+     */
+    @PostMapping("/{id}/give-back-change")
+    public ResponseEntity<?> giveBackChange(@PathVariable String id, @RequestParam String clientRef, HttpServletRequest req) {
+        admin.require(req);
+        try {
+            return ResponseEntity.ok(drafts.giveBackChange(clientRef, id));
+        } catch (OrderException e) {
+            return ResponseEntity.status(e.status()).body(Map.of("error", e.getMessage()));
+        }
+    }
+
     /** Turns template-made library assets into products. */
     @PostMapping("/migrate-template-assets")
     public ProductService.Migration migrate(@RequestParam(defaultValue = "true") boolean dryRun, HttpServletRequest req) {
