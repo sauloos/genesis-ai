@@ -24,8 +24,10 @@ spring:
   web:
     resources:
       cache:
+        # Revalidate instead of re-downloading: unchanged files come back as a 304 and a
+        # deploy is seen at once (no-store re-sent every widget module on every page).
         cachecontrol:
-          no-store: true
+          no-cache: true
   ai:
     # A rate limit (429) is worth waiting out: Spring AI otherwise treats every 4xx as final,
     # so one throttled image call failed a whole engagement. The Azure image deployment allows
@@ -67,6 +69,11 @@ azure:
 
 server:
   port: 8080
+  # Text responses travel gzipped; event streams are left out so chat still streams.
+  compression:
+    enabled: true
+    mime-types: text/html,text/css,text/javascript,application/javascript,application/json,image/svg+xml,text/plain
+    min-response-size: 1024
 
 springdoc:
   api-docs:
