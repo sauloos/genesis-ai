@@ -5,6 +5,7 @@ import ai.genesisbrands.fulfilment.ChatProofApprovalRepository;
 import ai.genesisbrands.fulfilment.ClientResource;
 import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
+import ai.genesisbrands.fulfilment.basket.BasketService;
 import ai.genesisbrands.fulfilment.connect.FulfilmentClientApi;
 import ai.genesisbrands.fulfilment.orders.OrderException;
 import ai.genesisbrands.fulfilment.orders.PrintOrderService;
@@ -57,7 +58,20 @@ public class FulfilmentConsultantTools implements ConsultantToolProvider {
         this.templates = templates;
     }
 
+    private BasketService basket;
+
+    /** Optional: lets the Consultant put a product in the client's basket. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setBasket(BasketService basket) {
+        this.basket = basket;
+    }
+
     public record NoInput() {}
+
+    public record BasketInput(@JsonPropertyDescription("Resource id of one of the client's products") String resourceId,
+                              @JsonPropertyDescription("How many; leave out for the product's smallest quantity") Integer quantity,
+                              @JsonPropertyDescription("Optional picks for this line only: size, colour (one the product was approved on), rush")
+                              Map<String, Object> options) {}
 
     public record MakeInput(@JsonPropertyDescription("Asset id from list_assets") String assetId,
                             @JsonPropertyDescription("Template id from list_templates") String templateId) {}
@@ -87,7 +101,7 @@ public class FulfilmentConsultantTools implements ConsultantToolProvider {
     public List<ToolCallback> toolsFor(String subjectId, String clientUserId) {
         if (clientUserId == null || clientUserId.isBlank()) return List.of();
         String c = clientUserId;
-        return List.of(
+        List<ToolCallback> tools = new java.util.ArrayList<>(List.of(
             tool("list_templates", "List the print products the client can make, with a from price.", NoInput.class,
                 (NoInput in) -> api.templates(c, this::reachable)),
             tool("list_assets", "List the client's brand-kit assets a print resource can be made from.", NoInput.class,
@@ -120,7 +134,31 @@ public class FulfilmentConsultantTools implements ConsultantToolProvider {
             tool("place_order", "Place the print order. Refused unless the client approved this resource's proof in this chat, "
                     + "and a quote id, shipping address id and idempotency key are given. The order is held for an hour "
                     + "and the client is emailed.", PlaceInput.class,
-                (PlaceInput in) -> place(c, in)));
+                (PlaceInput in) -> place(c, in))));
+        if (basket != null) {
+            tools.add(tool("add_to_basket", "Put one of the client's products in their basket for the brand they have open, so they can "
+                    + "check several products out together. The same product with the same picks adds to that line. Nothing is "
+                    + "ordered or charged; the client checks out themselves.", BasketInput.class,
+                (BasketInput in) -> addToBasket(c, in)));
+        }
+        return tools;
+    }
+
+    Object addToBasket(String client, BasketInput in) {
+        if (blank(in.resourceId())) throw OrderException.invalid("A resource id is required.");
+        ClientResource r = resources.get(client, in.resourceId());
+        templates.findById(r.getTemplateId()).ifPresent(this::requireReachable);
+        BasketService.BasketView v = basket.add(client, in.resourceId(), in.quantity(), in.options());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("added", true);
+        out.put("activeLines", v.counts().active());
+        out.put("savedLines", v.counts().saved());
+        out.put("subtotal", v.subtotal());
+        out.put("currency", v.currency());
+        out.put("canCheckout", v.canCheckout());
+        out.put("needsApproval", v.blockers());
+        out.put("note", "Tell the client it is in their basket; they check out from the basket themselves.");
+        return out;
     }
 
     Object approve(String client, ApproveInput in) {

@@ -135,6 +135,31 @@ class ConnectorOrderingTest {
         assertEquals(402, assertThrows(OrderException.class, () -> ordering.place(principal, "q2", "a1", "idem-4")).status());
     }
 
+    @Test
+    void basketCheckoutWithoutOrdersScopeIs403() {
+        key.setOrdersWrite(null);
+        ai.genesisbrands.fulfilment.basket.BasketService basket = mock(ai.genesisbrands.fulfilment.basket.BasketService.class);
+        OrderException e = assertThrows(OrderException.class,
+            () -> ordering.checkoutBasket(principal, basket, "bq1", "a1", "idem-5"));
+        assertEquals(403, e.status());
+        verify(basket, never()).checkout(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void basketCheckoutPastTheCapIs402() {
+        ai.genesisbrands.fulfilment.basket.BasketService basket = mock(ai.genesisbrands.fulfilment.basket.BasketService.class);
+        when(basket.checkout(eq("client-1"), eq("bq1"), eq("idem-6"), eq("a1"), eq("key-1"), eq("my agent"), any()))
+            .thenAnswer(i -> {
+                java.util.function.Consumer<Quote> before = i.getArgument(6);
+                before.accept(quote("bq1", "150.00", "USD"));
+                return null;
+            });
+        assertEquals(402, assertThrows(OrderException.class,
+            () -> ordering.checkoutBasket(principal, basket, "bq1", "a1", "idem-6")).status());
+        assertEquals(400, assertThrows(OrderException.class,
+            () -> ordering.checkoutBasket(principal, basket, "bq1", "a1", " ")).status());
+    }
+
     private static boolean anyBoolean() {
         return org.mockito.ArgumentMatchers.anyBoolean();
     }

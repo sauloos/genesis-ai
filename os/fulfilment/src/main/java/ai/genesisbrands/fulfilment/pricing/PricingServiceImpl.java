@@ -87,6 +87,12 @@ public class PricingServiceImpl implements PricingService {
     @Override
     @Transactional
     public Quote quote(ClientResource resource, int quantity, String country) {
+        return estimate(resource, quantity, country, true, true).quote();
+    }
+
+    @Override
+    @Transactional
+    public Estimate estimate(ClientResource resource, int quantity, String country, boolean keep, boolean kitPerk) {
         if (quantity < 1) throw new IllegalArgumentException("Quantity must be at least 1");
         PrintTemplate template = templates.findById(resource.getTemplateId())
             .orElseThrow(() -> new IllegalArgumentException("Unknown template"));
@@ -120,7 +126,7 @@ public class PricingServiceImpl implements PricingService {
             rule == null ? null : rule.getMinGrossMarginPercent()));
 
         // A kit perk: the first order of a kit item gets freeQty units free (shipping is still charged).
-        int free = Math.min(quantity, freeUnitsFor(resource, options));
+        int free = kitPerk ? Math.min(quantity, freeUnitsFor(resource, options)) : 0;
         BigDecimal lineTotal = r.lineTotal();
         if (free > 0) {
             lineTotal = lineTotal.subtract(r.unitPrice().multiply(BigDecimal.valueOf(free)))
@@ -135,7 +141,7 @@ public class PricingServiceImpl implements PricingService {
         int ttl = number(settings.get("quoteTtlMinutes"), 30).intValue();
         Instant now = Instant.now();
         PrintQuote row = new PrintQuote();
-        row.setId(UUID.randomUUID().toString());
+        row.setId(keep ? UUID.randomUUID().toString() : null);
         row.setClientRef(resource.getClientRef());
         row.setResourceId(resource.getId());
         row.setQuantity(quantity);
@@ -154,11 +160,12 @@ public class PricingServiceImpl implements PricingService {
         row.setCreatedAt(now);
         // A price probe for a product not made yet (the gallery's "from" prices) is never kept:
         // there is nothing to order it against, and a quote row needs its product.
-        if (resource.getId() != null) quotes.save(row);
+        if (keep && resource.getId() != null) quotes.save(row);
 
-        return new Quote(row.getId(), row.getExpiresAt(),
+        Quote q = new Quote(row.getId(), row.getExpiresAt(),
             List.of(new QuoteLine(resource.getId(), quantity, r.unitPrice(), lineTotal, free)),
             r.shippingAndHandling(), taxAmount, total, currency);
+        return new Estimate(q, cost.partnerId, cost.minDays, cost.maxDays);
     }
 
     /** Past order lines, to give a kit perk on the first order only; absent in plain unit tests. */
@@ -273,7 +280,7 @@ public class PricingServiceImpl implements PricingService {
                     if (pq == null || !currency.equalsIgnoreCase(pq.currency()) || pq.lines().isEmpty()) continue;
                     BigDecimal lineCost = pq.lines().get(0).lineCost();
                     BigDecimal unit = lineCost.divide(BigDecimal.valueOf(quantity), 4, RoundingMode.HALF_UP);
-                    Cost c = new Cost(unit, pq.shippingCost(), partner.partnerId());
+                    Cost c = new Cost(unit, pq.shippingCost(), partner.partnerId(), pq.minDays(), pq.maxDays());
                     if (partnerCosts.size() > 5000) partnerCosts.clear();
                     partnerCosts.put(key, new TimedCost(c, Instant.now()));
                     return c;
@@ -290,7 +297,7 @@ public class PricingServiceImpl implements PricingService {
         if (estimate == null) throw new IllegalArgumentException("No print partner can make this item for that country");
         Object ship = settings.get("estimatedShipping");
         BigDecimal shipping = ship instanceof Map<?, ?> m ? number(m.get(currency), 0) : BigDecimal.ZERO;
-        return new Cost(estimate, shipping, null);
+        return new Cost(estimate, shipping, null, null, null);
     }
 
     private PartnerOrder partnerOrder(ClientResource resource, String sku, int quantity, String country,
@@ -357,5 +364,5 @@ public class PricingServiceImpl implements PricingService {
         }
     }
 
-    private record Cost(BigDecimal unitCost, BigDecimal shipping, String partnerId) {}
+    private record Cost(BigDecimal unitCost, BigDecimal shipping, String partnerId, Integer minDays, Integer maxDays) {}
 }

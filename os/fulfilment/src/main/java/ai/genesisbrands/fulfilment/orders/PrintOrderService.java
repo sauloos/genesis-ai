@@ -148,6 +148,31 @@ public class PrintOrderService {
         if (quoteId == null || quoteId.isBlank()) throw OrderException.invalid("A quote is required.");
 
         Quote quote = pricing.findQuote(quoteId).orElseThrow(() -> OrderException.notFound("That quote is no longer available."));
+        return placeFor(clientRef, quote, null, idempotencyKey, shippingAddressId, connectorKeyId, connectorKeyLabel);
+    }
+
+    /**
+     * Places one order for a quote the caller already holds (a basket's checkout quote, which spans
+     * several products): the same hold, credit, payment and email as {@link #place}. The caller has
+     * checked every proof; this still refuses an item without an approved proof.
+     *
+     * @param lineOptions the options JSON of each quote line (a basket line's own size or colour),
+     *                    in quote line order; null keeps each product's own options
+     */
+    public PrintOrder placeQuoted(String clientRef, Quote quote, List<String> lineOptions, String idempotencyKey,
+                                  String shippingAddressId, String connectorKeyId, String connectorKeyLabel) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) throw OrderException.invalid("An idempotency key is required.");
+        Optional<PrintOrder> existing = orders.findByIdempotencyKey(idempotencyKey);
+        if (existing.isPresent()) return sameClient(existing.get(), clientRef);
+        if (quote == null) throw OrderException.invalid("A quote is required.");
+        if (lineOptions != null && (quote.lines() == null || lineOptions.size() != quote.lines().size())) {
+            throw new OrderException(500, "The options do not match the quote.");
+        }
+        return placeFor(clientRef, quote, lineOptions, idempotencyKey, shippingAddressId, connectorKeyId, connectorKeyLabel);
+    }
+
+    private PrintOrder placeFor(String clientRef, Quote quote, List<String> lineOptions, String idempotencyKey,
+                                String shippingAddressId, String connectorKeyId, String connectorKeyLabel) {
         if (quote.expiresAt() == null || !quote.expiresAt().isAfter(Instant.now())) {
             throw OrderException.conflict("That quote has expired. Please get a new price.");
         }
@@ -193,7 +218,7 @@ public class PrintOrderService {
             line.setResourceId(r.getId());
             line.setTemplateId(r.getTemplateId());
             line.setQuantity(ql.quantity());
-            line.setOptionsJson(r.getOptionsJson());
+            line.setOptionsJson(lineOptions == null ? r.getOptionsJson() : lineOptions.get(i));
             line.setUnitPrice(ql.unitPrice());
             line.setLineTotal(ql.lineTotal());
             saved.add(lines.save(line));
@@ -232,11 +257,19 @@ public class PrintOrderService {
         if (r.getRetiredAt() != null) {
             throw OrderException.conflict("A product in this order is retired. Restore it to order it.");
         }
-        // An ordered resource keeps its approved proof (options are locked once ordered), so Reorder works.
-        boolean approved = ClientResource.APPROVED.equals(r.getStatus()) || ClientResource.ORDERED.equals(r.getStatus());
-        if (!approved || r.getProofApprovedAt() == null) {
+        if (!proofApproved(r)) {
             throw OrderException.conflict("Every item needs an approved proof before it can be ordered.");
         }
+    }
+
+    /**
+     * Whether the client approved the proof of the product's current design: the check every order
+     * makes. An ordered resource keeps its approved proof (options are locked once ordered), so
+     * Reorder works. A design change sets the product back to DRAFT and clears the approval.
+     */
+    public static boolean proofApproved(ClientResource r) {
+        boolean approved = ClientResource.APPROVED.equals(r.getStatus()) || ClientResource.ORDERED.equals(r.getStatus());
+        return approved && r.getProofApprovedAt() != null;
     }
 
     private static PrintOrder sameClient(PrintOrder o, String clientRef) {

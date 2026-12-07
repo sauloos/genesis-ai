@@ -629,6 +629,32 @@ A client's own app or model designs products through the one product pipeline (`
 - **Images:** the session-only `/api/client/library/...` pictures (two-up, mockups, flat design) are served to the key by index through `DesignImages`, which `LibraryController` also uses.
 - **Not exposed yet:** going back to an earlier round, refresh from the current brand, logo-version or colourway choice.
 
+## Basket as built
+
+Founder decisions (2026-12-07): plans and packages keep their own checkout (`CartService` is untouched); one basket per brand; a line whose design changed after it was added stays and needs a fresh proof approval; saved for later is in v1.
+
+- **Storage** (`os/fulfilment`, Hibernate-managed): `baskets` (one per `client_ref` + `brand_ref`, unique; `""` when the client has no brands), `basket_lines` (resource, quantity, line options JSON, `savedForLater`, the proof approval time when added), `basket_quotes` (a checkout quote's snapshot of lines, totals, address, expiry and, once used, its order id). No price is stored on a line.
+- **Identity:** the client is the session's (`/api/client/basket`) or the connector key's (`/api/connect/basket`). The brand is the client's active space from `WorkspaceScope`, resolved server-side. A line, quote or product of another client or another brand is 404.
+- **Lines** (`BasketService`):
+  - Add needs an owned product in the open brand (404 otherwise). Digital-only is 400, retired 409. The same product with the same options adds to the existing active line.
+  - Options per line are only `size`, `colour` (one the product was approved on) and `rush`, through `ResourceService.lineOptions`; anything that changes the design is 400.
+  - Quantity defaults to the template's smallest quantity tier (`minQuantity`), else 1.
+  - Saved for later lines leave the subtotal, parcels and checkout. Moving a line between the two states merges it into a matching line.
+- **Proof state:** `APPROVED`, or `NEEDS_APPROVAL` with a reason: "Approve the proof before checkout", "Design changed since you added it" (approved when added, not now), retired or unavailable. Every such line is a `blocker` and makes `canCheckout` false.
+- **Live pricing:** every view prices each active line through `PricingService.estimate(..., keep=false, kitPerk)` for the default address's country (US without one). The kit's free units go only to the first active line of each product, as on the single-order path. Print credit is previewed as `min(balance, order total)`, spread across lines in order (`creditCovered`).
+- **Parcels:** active lines are grouped by print partner into an opaque `parcelKey` (a hash, never the partner name), labelled "One parcel" or "Parcel i of n", with "Arrives in X–Y days".
+- **Checkout quote** (`POST /checkout/quote {shippingAddressId}`): prices every active line for that address, shipping per parcel, tax, kit free units and credit (`discounts`). `total` is what the card pays; `orderTotal` is before credit. It expires after the pricing setting `quoteTtlMinutes` (30 by default), like other quotes.
+- **Checkout** (`POST /checkout {quoteId, idempotencyKey, shippingAddressId}`; the key may also come as an `Idempotency-Key` header):
+  - The same idempotency key returns the same order. A used, expired or other-address quote is 409; any line needing approval is 409 with `blockers`; a basket or price that changed since the quote is 409.
+  - It places one `PrintOrder` with one line per basket line (line options travel to the partner) through `PrintOrderService.placeQuoted`, so payment, credit spend, `holdUntil` and emails are exactly the single-order path's.
+  - Payment modes: `PAID_BY_CREDIT` (credit covered it all) or `SAVED_CARD` (the rest charged to the saved card off-session). `clientSecret` is always null today.
+  - Checked-out lines leave the basket; saved for later lines stay.
+  - Concurrency: one lock per basket in this process plus the quote's order id. Two replicas checking out the same quote with different idempotency keys at the same instant are not guarded; the hold covers it.
+- **Money:** decimal major units (e.g. `12.50`) in the quote's currency.
+- **Errors:** `{message}`, plus `blockers: [{lineId, message}]` when lines are in the way.
+- **Connectors:** REST `/api/connect/basket` (same routes) and MCP `basket_get`, `basket_add`, `basket_update`, `basket_remove`, `basket_quote`, `basket_checkout`. Checkout needs `orders:write` (403), an idempotency key and stays inside the key's monthly cap (402, counted on the order total before credit), through `ConnectorOrdering.checkoutBasket`.
+- **Consultant:** `add_to_basket` (`FulfilmentConsultantTools`) adds one of the client's products, gated like the other fulfilment tools.
+
 ## Parked (low priority)
 
 - **Blender render worker in prod** (founder, 2026-12-05: "may not need it, but not sure"). Today,

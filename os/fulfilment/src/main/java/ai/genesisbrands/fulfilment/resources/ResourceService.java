@@ -351,6 +351,38 @@ public class ResourceService {
         return r;
     }
 
+    /** The options a basket line may choose for itself: they are picked at order and keep the approved design. */
+    public static final List<String> LINE_OPTION_KEYS = List.of("size", "colour", "rush");
+
+    /**
+     * Checks a basket line's own options against the product: only {@link #LINE_OPTION_KEYS}, each
+     * one the template offers, and none that would change the approved design (a colour must be one
+     * of the colours the product was approved on). Returns the cleaned options, sorted by key.
+     */
+    public Map<String, Object> lineOptions(ClientResource r, Map<String, Object> requested) {
+        java.util.TreeMap<String, Object> out = new java.util.TreeMap<>();
+        if (requested == null || requested.isEmpty()) return out;
+        for (String k : requested.keySet()) {
+            if (!LINE_OPTION_KEYS.contains(k)) {
+                throw OrderException.invalid("Only the size, colour and rush delivery can be chosen in the basket.");
+            }
+        }
+        PrintTemplate template = templateOf(r);
+        Map<String, Object> clean = validateOptions(template, requested);
+        Object colour = clean.get("colour");
+        if (colour != null && offeredColours(template).map(c -> !c.contains(colour)).orElse(false)) {
+            throw OrderException.invalid("'" + colour + "' is not an available colour.");
+        }
+        Map<String, Object> before = optionsOf(r);
+        Map<String, Object> merged = new LinkedHashMap<>(before);
+        merged.putAll(clean);
+        if (!sameProduct(withDefaultDecoration(template, before), withDefaultDecoration(template, merged))) {
+            throw OrderException.invalid("That choice changes the design. Change it on the product, then approve its proof again.");
+        }
+        out.putAll(clean);
+        return out;
+    }
+
     /** The options that make a different product (Options step); the rest are picked at order. */
     static final List<String> DEFINING = List.of("colour", "stock", Decorations.OPTION);
 
