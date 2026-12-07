@@ -34,7 +34,8 @@ public class PublicFlowController {
     @PostMapping("/flow-sessions")
     public ResponseEntity<?> start(@RequestBody StartRequest body, HttpServletRequest req) {
         try {
-            return ResponseEntity.ok(publicFlowRuntimeService.start(body.slug(), body.rootPrefix(), clientUserId(req)));
+            return ResponseEntity.ok(publicFlowRuntimeService.start(body.slug(), body.rootPrefix(), clientUserId(req),
+                body.resume(), Boolean.TRUE.equals(body.fresh())));
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
         } catch (AuthRequiredException e) {
@@ -92,7 +93,8 @@ public class PublicFlowController {
         return PageLayout.ALL;
     }
 
-    public record StartRequest(String slug, String rootPrefix) {}
+    /** {@code resume}: a resume key from the account menu; {@code fresh}: start a new session. */
+    public record StartRequest(String slug, String rootPrefix, String resume, Boolean fresh) {}
     public record AdvanceRequest(String outcomeKey) {}
     public record ContextPatchRequest(String contextPatchJson) {}
     public record ErrorResponse(String message) {}

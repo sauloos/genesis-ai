@@ -80,6 +80,10 @@ springdoc:
 
 genesis:
   environment: ${APP_ENV:dev}
+  flows:
+    unfinished:
+      # A part-answered questionnaire is named in the account menu by the business name.
+      name-signal-keys: setup.businessName
   product:
     name: Genesis Brands
   fulfilment:

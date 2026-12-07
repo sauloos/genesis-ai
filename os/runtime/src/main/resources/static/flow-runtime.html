@@ -359,7 +359,7 @@ async function boot() {
   try {
     layouts = await fetch(`${API}/api/public/page-layouts`, { headers: HEADERS }).then(r => r.json());
 
-    const view = await openFlowView(slug, rootPrefix);
+    const view = await openFlowView(slug, rootPrefix, startParams(location.search));
     // The flow's current page requires a signed-in client (PublicFlowRuntimeService
     // throws AuthRequiredException) — send them to sign in rather than showing a
     // generic "no live page" error, then bring them straight back here.
@@ -376,6 +376,8 @@ async function boot() {
     }
 
     token = view.token;
+    const clean = withoutStartParams(location.pathname + location.search + location.hash);
+    if (clean !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', clean);
     recordInPlaceRoute();
     render(view);
   } catch (e) {
@@ -385,15 +387,31 @@ async function boot() {
 
 // Opens (or resumes, through the token saved for this slug) the visitor's session on a live
 // flow. Returns its view, or null when the flow's current page needs a signed-in client (403).
-async function openFlowView(s, prefix) {
-  const savedToken = localStorage.getItem(storageKey(s));
+// ?resume=<key> (a "Continue" row) opens that session of the signed-in client's; ?fresh=1
+// ("Start a new brand") always starts a new one. Both are read once, then dropped from the address.
+function startParams(search) {
+  const q = new URLSearchParams(search);
+  const resume = (q.get('resume') || '').trim();
+  return { resume: /^[0-9a-f]{8,64}$/.test(resume) ? resume : null, fresh: q.get('fresh') === '1' };
+}
+
+function withoutStartParams(pathAndSearch) {
+  const u = new URL(pathAndSearch, location.origin);
+  u.searchParams.delete('resume');
+  u.searchParams.delete('fresh');
+  return u.pathname + u.search + u.hash;
+}
+
+async function openFlowView(s, prefix, start = {}) {
+  const savedToken = (start.resume || start.fresh) ? null : localStorage.getItem(storageKey(s));
   if (savedToken) {
     const res = await fetch(`${API}/api/public/flow-sessions/${savedToken}`, { headers: HEADERS });
     if (res.ok) return res.json();
     localStorage.removeItem(storageKey(s));
   }
   const res = await fetch(`${API}/api/public/flow-sessions`, {
-    method: 'POST', headers: HEADERS, body: JSON.stringify({ slug: s, rootPrefix: prefix })
+    method: 'POST', headers: HEADERS,
+    body: JSON.stringify({ slug: s, rootPrefix: prefix, resume: start.resume || null, fresh: !!start.fresh })
   });
   if (res.status === 403) return null;
   if (!res.ok) throw new Error('no live flow');
@@ -460,12 +478,12 @@ async function navigateInPlace(url, push) {
     const route = await routeFor(url);
     if (seq !== navSeq) return;
     if (!route) return hard();
-    const view = await openFlowView(route.slug, route.rootPrefix);
+    const view = await openFlowView(route.slug, route.rootPrefix, startParams(url.search));
     if (seq !== navSeq) return;
     if (!view || view.ended) return hard();
     await closePanelFirst();
     if (seq !== navSeq) return;
-    const target = url.pathname + url.search;
+    const target = withoutStartParams(url.pathname + url.search);
     if (push) history.pushState({ pfNav: true }, '', target);
     else if (location.pathname + location.search !== target) history.replaceState({ pfNav: true }, '', target);
     if (route.title) document.title = new DOMParser().parseFromString(route.title, 'text/html').documentElement.textContent;

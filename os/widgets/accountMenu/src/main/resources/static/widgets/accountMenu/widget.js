@@ -58,7 +58,7 @@ function brandInitials(name) {
 
 async function loadUnfinished(ctx) {
   if (ctx.simulate) {
-    return [{ flowName: 'Get started', pageName: 'Your audience', url: '/live/get-started', answered: 23 }];
+    return [{ name: 'Flower Shop ABC', flowName: 'Get started', pageName: 'Questionnaire', url: '/live/get-started?resume=0a1b2c3d4e5f', answered: 23 }];
   }
   try {
     const res = await fetch('/api/client/flows/unfinished', { credentials: 'same-origin', headers: HEADERS });
@@ -66,6 +66,13 @@ async function loadUnfinished(ctx) {
     const body = await res.json();
     return Array.isArray(body) ? body.filter(u => u && safePath(u.url)) : [];
   } catch (_) { return []; }
+}
+
+/** The address with ?fresh=1, which tells the flow page to start a new session. */
+function freshUrl(url) {
+  const u = new URL(url, window.location.origin);
+  u.searchParams.set('fresh', '1');
+  return u.pathname + u.search;
 }
 
 function samePath(url) {
@@ -100,7 +107,7 @@ function brandRow(tag, markText, nameText, detailText, tailText, tailClass) {
 
 /** "Your brands": every brand opens its home (the current one without switching), and a flow the
  *  client left part-answered gets its own "Continue" row. */
-function renderBrands(section, spaces, unfinished, homeUrl, ctx, close) {
+function renderBrands(section, spaces, unfinished, homeUrl, newUrl, ctx, close) {
   if (!section.isConnected || (!spaces.length && !unfinished.length)) return;
   const heading = document.createElement('h2');
   heading.className = 'am-brands-heading';
@@ -157,21 +164,29 @@ function renderBrands(section, spaces, unfinished, homeUrl, ctx, close) {
 
   for (const u of unfinished) {
     const url = safePath(u.url);
-    const label = u.pageName || u.flowName || 'Where you left off';
+    // Named by what the client already told us (the business name); until then, where they are.
+    const label = u.name || u.pageName || u.flowName || 'Where you left off';
     const answered = Number(u.answered) || 0;
-    const detail = `${u.flowName && u.pageName ? u.flowName + ' · ' : ''}${answered} answer${answered === 1 ? '' : 's'} so far`;
-    if (samePath(url)) {
-      const row = brandRow('div', '…', label, detail, "You're here", 'am-brand-here');
-      row.classList.add('am-brand-unfinished');
-      section.appendChild(row);
-      continue;
-    }
-    const row = brandRow('a', '…', label, detail, 'Continue →', 'am-brand-go');
+    const so = `${answered} answer${answered === 1 ? '' : 's'} so far`;
+    const detail = u.name ? `Not finished · ${so}` : `${u.flowName && u.pageName ? u.flowName + ' · ' : ''}${so}`;
+    const mark = u.name ? brandInitials(u.name) : '…';
+    const row = brandRow('a', mark, label, detail, 'Continue →', 'am-brand-go');
     row.classList.add('am-brand-unfinished');
     row.href = url;
     row.setAttribute('aria-label', `Continue ${label}`);
     row.addEventListener('click', e => {
       if (ctx.simulate) { e.preventDefault(); status.textContent = `Would continue ${label} (preview).`; return; }
+      close();
+    });
+    section.appendChild(row);
+  }
+
+  if (newUrl) {
+    const row = brandRow('a', '+', 'New brand', 'Start another questionnaire', '', 'am-brand-go');
+    row.classList.add('am-brand-new');
+    row.href = freshUrl(newUrl);
+    row.addEventListener('click', e => {
+      if (ctx.simulate) { e.preventDefault(); status.textContent = 'Would start a new brand (preview).'; return; }
       close();
     });
     section.appendChild(row);
@@ -354,9 +369,10 @@ export async function mount(container, widget, ctx = {}) {
 
   const showBrands = cfg.showBrands !== false && cfg.showBrands !== 'false';
   const homeUrl = safePath(cfg.brandHomeUrl) || '/live/home';
+  const newUrl = typeof cfg.newBrandUrl === 'string' ? safePath(cfg.newBrandUrl) : '/live/get-started';
   if (showBrands) {
     Promise.all([loadSpaces(ctx), loadUnfinished(ctx)])
-      .then(([spaces, unfinished]) => renderBrands(brands, spaces, unfinished, homeUrl, ctx, closeDrawer))
+      .then(([spaces, unfinished]) => renderBrands(brands, spaces, unfinished, homeUrl, newUrl, ctx, closeDrawer))
       .catch(() => {});
   }
 

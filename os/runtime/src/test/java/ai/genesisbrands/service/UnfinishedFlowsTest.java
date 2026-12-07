@@ -38,15 +38,22 @@ class UnfinishedFlowsTest {
         @Override public String widgetType() { return "questionnaire"; }
         @Override public FlowAnswers collect(PageWidget w, Map<String, Object> config, Map<String, Object> context) {
             List<ai.genesisbrands.model.QuestionnaireAnswer> answers = new ArrayList<>();
-            context.keySet().stream().filter(k -> k.startsWith("a"))
-                .forEach(k -> answers.add(new ai.genesisbrands.model.QuestionnaireAnswer()));
-            return new FlowAnswers(List.of(), answers);
+            context.keySet().stream().filter(k -> k.startsWith("a")).sorted().forEach(k -> {
+                var a = new ai.genesisbrands.model.QuestionnaireAnswer();
+                a.setQuestionId(k.equals("a1") ? "q-name" : "q-" + k);
+                a.setValueJson(k.equals("a1") ? "\"  Flower Shop ABC \"" : "\"x\"");
+                answers.add(a);
+            });
+            var name = new ai.genesisbrands.model.QuestionnaireQuestion();
+            name.setId("q-name");
+            name.setSignalKey("setup.businessName");
+            return new FlowAnswers(List.of(name), answers);
         }
     };
 
     @BeforeEach
     void setUp() {
-        unfinished = new UnfinishedFlows(sessions, flows, pages, widgets, List.of(source), new ObjectMapper());
+        unfinished = new UnfinishedFlows(sessions, flows, pages, widgets, List.of(source), new ObjectMapper(), "setup.businessName, other.name");
         PageFlow f = new PageFlow();
         f.setId("f1");
         f.setName("Get started");
@@ -80,26 +87,33 @@ class UnfinishedFlowsTest {
     }
 
     @Test
-    void aPartAnsweredSessionIsListed_withWhereToGoAndHowFar_andNoToken() {
+    void eachPartAnsweredSessionIsListed_namedByItsAnswer_withAResumeKeyAndNoToken() {
         when(sessions.findTop20ByClientUserIdAndEndedFalseAndSimulatedFalseAndExpiresAtAfterOrderByUpdatedAtDesc(eq("u1"), any()))
-            .thenReturn(List.of(session("t2", "{\"a1\":1,\"a2\":2}"), session("t1", "{\"a1\":1}")));
+            .thenReturn(List.of(session("t2", "{\"a1\":1,\"a2\":2}"), session("t1", "{\"a2\":1}")));
 
         var list = unfinished.forClient("u1");
 
-        assertThat(list).hasSize(1);
-        assertThat(list.get(0).flowName()).isEqualTo("Get started");
-        assertThat(list.get(0).pageName()).isEqualTo("Your audience");
-        assertThat(list.get(0).url()).isEqualTo("/live/get-started");
-        assertThat(list.get(0).answered()).isEqualTo(2);
+        assertThat(list).hasSize(2);
+        var first = list.get(0);
+        assertThat(first.name()).isEqualTo("Flower Shop ABC");
+        assertThat(first.pageName()).isEqualTo("Your audience");
+        assertThat(first.answered()).isEqualTo(2);
+        assertThat(first.key()).isEqualTo(UnfinishedFlows.keyOf("t2")).doesNotContain("t2");
+        assertThat(first.url()).isEqualTo("/live/get-started?resume=" + first.key());
+        assertThat(list.get(1).name()).isNull();
         assertThat(unfinished.latestFor("u1", "f1")).map(FlowSession::getToken).contains("t2");
+        assertThat(unfinished.byKey("u1", "f1", list.get(1).key())).map(FlowSession::getToken).contains("t1");
+        assertThat(unfinished.byKey("u1", "f1", "nope")).isEmpty();
+        assertThat(unfinished.byKey("u1", "other-flow", first.key())).isEmpty();
     }
 
     @Test
-    void aSessionWithNoAnswersYet_isNotUnfinished_andAnOlderOneIsNotBroughtBack() {
+    void aSessionWithNoAnswersYet_isNotListed_andAnOlderOneIsListedButNotBroughtBackUnasked() {
         when(sessions.findTop20ByClientUserIdAndEndedFalseAndSimulatedFalseAndExpiresAtAfterOrderByUpdatedAtDesc(eq("u1"), any()))
             .thenReturn(List.of(session("fresh", "{}"), session("old", "{\"a1\":1}")));
 
-        assertThat(unfinished.forClient("u1")).isEmpty();
+        assertThat(unfinished.forClient("u1")).extracting(UnfinishedFlows.Unfinished::key)
+            .containsExactly(UnfinishedFlows.keyOf("old"));
         assertThat(unfinished.latestFor("u1", "f1")).isEmpty();
     }
 

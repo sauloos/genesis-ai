@@ -37,7 +37,9 @@ public class AccountMenuWidget implements WidgetDescriptor {
                 OptionType.STRING, List.of(), ""),
             new WidgetConfigOption("showBrands", "Show \"Your brands\": each brand opens its home, and a part-answered flow gets a Continue row",
                 OptionType.BOOLEAN, null, "true"),
-            new WidgetConfigOption("brandHomeUrl", "Where opening a brand goes", OptionType.STRING, List.of(), "/live/home")
+            new WidgetConfigOption("brandHomeUrl", "Where opening a brand goes", OptionType.STRING, List.of(), "/live/home"),
+            new WidgetConfigOption("newBrandUrl", "Where \"New brand\" goes, always starting afresh (a path; empty hides it)",
+                OptionType.STRING, List.of(), "/live/get-started")
         );
     }
 

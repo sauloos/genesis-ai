@@ -361,7 +361,10 @@ function mountSwitcher(home, name, spaces, cfg, ctx) {
   }
   if (safeNew) {
     const add = el('a', 'ah-menu-item ah-menu-new', newLabel);
-    add.href = safeNew;
+    // ?fresh=1: a new brand always starts a new questionnaire, never the one left part-answered.
+    const fresh = new URL(safeNew, window.location.origin);
+    fresh.searchParams.set('fresh', '1');
+    add.href = fresh.pathname + fresh.search;
     add.setAttribute('role', 'menuitem');
     add.tabIndex = -1;
     if (ctx.simulate) add.addEventListener('click', (e) => { e.preventDefault(); status.textContent = `Would open ${safeNew} (preview).`; });

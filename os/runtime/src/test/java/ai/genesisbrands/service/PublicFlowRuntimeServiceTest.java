@@ -132,6 +132,25 @@ class PublicFlowRuntimeServiceTest {
     }
 
     @Test
+    void start_withAResumeKey_opensThatSession_andFresh_alwaysStartsANewOne() {
+        PageFlow f = flow("f1", "get-started");
+        when(pageFlowRepo.findLiveByRoute(null, "get-started")).thenReturn(Optional.of(f));
+        FlowSession picked = session("picked-tok", "f1", "p4", false);
+        when(unfinishedFlows.byKey("u1", "f1", "k1")).thenReturn(Optional.of(picked));
+        FlowSession created = session("new-tok", "f1", "p1", false);
+        when(flowSessionService.start("f1", false)).thenReturn(created);
+        when(flowSessionService.get("new-tok")).thenReturn(created);
+        when(pageRepo.findById(org.mockito.ArgumentMatchers.anyString()))
+            .thenAnswer(i -> Optional.of(page(i.getArgument(0), "f1")));
+        when(pageWidgetRepo.findByPageIdOrderByOrderInSlotAsc(org.mockito.ArgumentMatchers.anyString())).thenReturn(List.of());
+        when(pageTransitionService.outcomesForPage(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(WidgetOutcome.DEFAULT));
+
+        assertThat(service.start("get-started", null, "u1", "k1", false).token()).isEqualTo("picked-tok");
+        assertThat(service.start("get-started", null, "u1", "k1", true).token()).isEqualTo("new-tok");
+        org.mockito.Mockito.verify(unfinishedFlows, org.mockito.Mockito.never()).latestFor("u1", "f1");
+    }
+
+    @Test
     void start_unknownOrInactiveSlug_throwsNoSuchElement() {
         when(pageFlowRepo.findLiveByRoute(null, "ghost")).thenReturn(Optional.empty());
 

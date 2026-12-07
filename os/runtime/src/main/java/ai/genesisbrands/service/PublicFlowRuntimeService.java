@@ -41,12 +41,22 @@ public class PublicFlowRuntimeService {
     private final UnfinishedFlows unfinishedFlows;
 
     public PublicSessionView start(String slug, String rootPrefix, String clientUserId) {
+        return start(slug, rootPrefix, clientUserId, null, false);
+    }
+
+    /**
+     * Starts the visitor on a live flow. A signed-in client is put back in one of their own
+     * sessions instead: the one {@code resumeKey} names (a "Continue" row in the account menu), or
+     * else their newest part-answered one, which covers another device where the browser holds no
+     * session. {@code fresh} ("Start a new brand") always starts a new session.
+     */
+    public PublicSessionView start(String slug, String rootPrefix, String clientUserId, String resumeKey, boolean fresh) {
         PageFlow flow = pageFlowRepo.findLiveByRoute(rootPrefix, slug)
             .orElseThrow(() -> new NoSuchElementException("No live PageFlow for slug: " + slug));
-        // A signed-in client who left this flow part-answered (on this or another device, where
-        // the browser holds no session) is put back where they were instead of starting over.
-        if (clientUserId != null) {
-            FlowSession unfinished = unfinishedFlows.latestFor(clientUserId, flow.getId()).orElse(null);
+        if (clientUserId != null && !fresh) {
+            FlowSession unfinished = unfinishedFlows.byKey(clientUserId, flow.getId(), resumeKey)
+                .or(() -> unfinishedFlows.latestFor(clientUserId, flow.getId()))
+                .orElse(null);
             if (unfinished != null) return toView(unfinished, flow, null);
         }
         FlowSession session = linked(flowSessionService.start(flow.getId(), false), clientUserId);

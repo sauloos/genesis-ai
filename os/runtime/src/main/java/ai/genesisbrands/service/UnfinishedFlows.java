@@ -4,20 +4,28 @@ import ai.genesisbrands.model.FlowSession;
 import ai.genesisbrands.model.Page;
 import ai.genesisbrands.model.PageFlow;
 import ai.genesisbrands.model.PageWidget;
+import ai.genesisbrands.model.QuestionnaireAnswer;
+import ai.genesisbrands.model.QuestionnaireQuestion;
 import ai.genesisbrands.platform.FlowAnswerSource;
 import ai.genesisbrands.repository.FlowSessionRepository;
 import ai.genesisbrands.repository.PageFlowRepository;
 import ai.genesisbrands.repository.PageRepository;
 import ai.genesisbrands.repository.PageWidgetRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -29,17 +37,20 @@ import java.util.stream.Collectors;
  * already has answers. Core never names a widget type: the sources say which widgets capture
  * answers, so a tenant's own questionnaire-like widget counts the moment it ships its source.
  * <p>
- * Used to offer "Continue" in the account menu and to put a client back in their session when
- * they open the flow on another device, where the browser has no saved session.
+ * Each such session is listed on its own, named by the answer to the first question whose
+ * signal key is in {@code genesis.flows.unfinished.name-signal-keys} (a tenant setting; Genesis
+ * Brands names it by the business name). A session is addressed by a resume key, a one-way hash
+ * of its token, so the token itself never leaves the session's own browser.
  */
 @Service
 public class UnfinishedFlows {
 
-    /** How many recent sessions are looked at; a client rarely has more than a few live ones. */
-    static final int SCAN = 20;
+    /** How many recent sessions are looked at, and how many are listed. */
+    static final int LISTED = 5;
+    private static final int NAME_MAX = 60;
 
-    /** One unfinished flow: where to continue, what the page is called and how far they got. */
-    public record Unfinished(String flowId, String flowName, String pageName, String url,
+    /** One unfinished session: what to call it, where to continue and how far they got. */
+    public record Unfinished(String key, String name, String flowName, String pageName, String url,
                              int answered, int asked, Instant updatedAt) {}
 
     private final FlowSessionRepository sessions;
@@ -48,28 +59,32 @@ public class UnfinishedFlows {
     private final PageWidgetRepository widgets;
     private final Map<String, FlowAnswerSource> sources;
     private final ObjectMapper objectMapper;
+    private final Set<String> nameSignalKeys;
 
     public UnfinishedFlows(FlowSessionRepository sessions, PageFlowRepository flows, PageRepository pages,
-                           PageWidgetRepository widgets, List<FlowAnswerSource> sources, ObjectMapper objectMapper) {
+                           PageWidgetRepository widgets, List<FlowAnswerSource> sources, ObjectMapper objectMapper,
+                           @Value("${genesis.flows.unfinished.name-signal-keys:}") String nameSignalKeys) {
         this.sessions = sessions;
         this.flows = flows;
         this.pages = pages;
         this.widgets = widgets;
         this.sources = sources.stream().collect(Collectors.toMap(FlowAnswerSource::widgetType, Function.identity(), (a, b) -> a));
         this.objectMapper = objectMapper;
+        this.nameSignalKeys = Arrays.stream(nameSignalKeys == null ? new String[0] : nameSignalKeys.split(","))
+            .map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toSet());
     }
 
-    /** The client's unfinished live flows, newest first, one per flow. */
+    /** The client's unfinished live sessions, newest first. */
     public List<Unfinished> forClient(String clientUserId) {
         if (clientUserId == null || clientUserId.isBlank() || sources.isEmpty()) return List.of();
         List<Unfinished> out = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
         for (FlowSession s : recent(clientUserId)) {
-            if (!seen.add(s.getPageFlowId())) continue;
+            if (out.size() >= LISTED) break;
             PageFlow flow = flows.findById(s.getPageFlowId()).filter(PageFlow::isLive).orElse(null);
             if (flow == null) continue;
-            progress(s).ifPresent(p -> out.add(new Unfinished(flow.getId(), flow.getName(), p.pageName(),
-                flow.getLivePath(), p.answered(), p.asked(), s.getUpdatedAt())));
+            String key = keyOf(s.getToken());
+            progress(s).ifPresent(p -> out.add(new Unfinished(key, p.name(), flow.getName(), p.pageName(),
+                flow.getLivePath() + "?resume=" + key, p.answered(), p.asked(), s.getUpdatedAt())));
         }
         return out;
     }
@@ -80,10 +95,29 @@ public class UnfinishedFlows {
         for (FlowSession s : recent(clientUserId)) {
             if (!s.getPageFlowId().equals(pageFlowId)) continue;
             // Only the newest session on the flow decides: an older part-answered one the client
-            // walked away from (by starting again) is not brought back.
+            // walked away from (by starting again) is not brought back unasked.
             return progress(s).isPresent() ? Optional.of(s) : Optional.empty();
         }
         return Optional.empty();
+    }
+
+    /** The client's own live session on this flow with this resume key, if any. */
+    public Optional<FlowSession> byKey(String clientUserId, String pageFlowId, String key) {
+        if (clientUserId == null || clientUserId.isBlank() || key == null || key.isBlank()) return Optional.empty();
+        return recent(clientUserId).stream()
+            .filter(s -> s.getPageFlowId().equals(pageFlowId))
+            .filter(s -> MessageDigest.isEqual(keyOf(s.getToken()).getBytes(StandardCharsets.UTF_8),
+                key.trim().getBytes(StandardCharsets.UTF_8)))
+            .findFirst();
+    }
+
+    static String keyOf(String token) {
+        try {
+            byte[] h = MessageDigest.getInstance("SHA-256").digest(Objects.toString(token, "").getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(h, 0, 12);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private List<FlowSession> recent(String clientUserId) {
@@ -91,7 +125,7 @@ public class UnfinishedFlows {
             clientUserId, Instant.now());
     }
 
-    private record Progress(String pageName, int answered, int asked) {}
+    private record Progress(String name, String pageName, int answered, int asked) {}
 
     private Optional<Progress> progress(FlowSession s) {
         if (s.getCurrentPageId() == null) return Optional.empty();
@@ -99,6 +133,7 @@ public class UnfinishedFlows {
         if (context.isEmpty()) return Optional.empty();
         int answered = 0;
         int asked = 0;
+        String name = null;
         for (PageWidget w : widgets.findByPageIdOrderByOrderInSlotAsc(s.getCurrentPageId())) {
             FlowAnswerSource source = sources.get(w.getWidgetType());
             if (source == null) continue;
@@ -106,13 +141,42 @@ public class UnfinishedFlows {
                 FlowAnswerSource.FlowAnswers a = source.collect(w, parse(w.getConfigJson()), context);
                 answered += a.answers().size();
                 asked += a.questions().size();
+                if (name == null) name = nameFrom(a);
             } catch (RuntimeException e) {
                 // One widget's source failing never hides the rest or breaks the menu.
             }
         }
         if (answered == 0) return Optional.empty();
         String pageName = pages.findById(s.getCurrentPageId()).map(Page::getName).orElse(null);
-        return Optional.of(new Progress(pageName, answered, asked));
+        return Optional.of(new Progress(name, pageName, answered, asked));
+    }
+
+    /** The answer to the first naming question, as plain text. */
+    private String nameFrom(FlowAnswerSource.FlowAnswers a) {
+        if (nameSignalKeys.isEmpty() || a.questions() == null || a.answers() == null) return null;
+        Map<String, String> signalByQuestion = a.questions().stream()
+            .filter(q -> q.getId() != null && q.getSignalKey() != null && nameSignalKeys.contains(q.getSignalKey()))
+            .collect(Collectors.toMap(QuestionnaireQuestion::getId, QuestionnaireQuestion::getSignalKey, (x, y) -> x));
+        for (QuestionnaireAnswer ans : a.answers()) {
+            if (ans.getQuestionId() == null || !signalByQuestion.containsKey(ans.getQuestionId())) continue;
+            String text = textOf(ans.getValueJson());
+            if (text != null) return text.length() > NAME_MAX ? text.substring(0, NAME_MAX).trim() + "…" : text;
+        }
+        return null;
+    }
+
+    private String textOf(String valueJson) {
+        if (valueJson == null || valueJson.isBlank()) return null;
+        try {
+            JsonNode n = objectMapper.readTree(valueJson);
+            if (n != null && n.isObject()) n = n.has("text") ? n.get("text") : n.get("value");
+            String t = n != null && n.isValueNode() ? n.asText() : null;
+            t = t == null ? null : t.replaceAll("\\s+", " ").trim();
+            return t == null || t.isEmpty() ? null : t;
+        } catch (Exception e) {
+            String t = valueJson.trim();
+            return t.isEmpty() ? null : t;
+        }
     }
 
     private Map<String, Object> parse(String json) {
