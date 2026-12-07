@@ -33,4 +33,19 @@ class ProductPipelineHelpersTest {
         assertTrue(d.pinnedLogo());
         assertEquals(ArtDirection.SHOP, new ArtDirection(null, null, null).origin());
     }
+
+    @Test
+    void aRevisionShowsTheDirectorTheBriefTheChangeAndTheCurrentDesign() {
+        ProductArtDirector.Ask ask = new ProductArtDirector.Ask("LABEL", "Product label", "packaging", null, "poster",
+            null, null, "c1", ArtDirection.SHOP_DEFAULT, "A label for our Brazil, Cerrado Mineiro", "add flavour notes",
+            null, "{\"headline\":\"Brazil\"}");
+        String r = ProductArtDirector.request(ask);
+        assertTrue(r.contains("The client wrote: \"A label for our Brazil, Cerrado Mineiro\""), r);
+        assertTrue(r.contains("Change asked: \"add flavour notes\""), r);
+        assertTrue(r.contains("# The current design (this is a revision)\n{\"headline\":\"Brazil\"}"), r);
+
+        ProductArtDirector.Ask fresh = new ProductArtDirector.Ask("LABEL", "Product label", "packaging", null, "poster",
+            null, null, "c1", ArtDirection.SHOP_DEFAULT, null, null, null);
+        assertTrue(!ProductArtDirector.request(fresh).contains("current design"));
+    }
 }

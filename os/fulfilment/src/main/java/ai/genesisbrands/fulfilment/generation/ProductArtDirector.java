@@ -108,15 +108,36 @@ public class ProductArtDirector {
     /** What the director is asked about. */
     public record Ask(String kind, String label, String agentId, PrintSpec spec, String layout, BrandTokens brand,
                       ClientBrand clientBrand, String clientRef, ArtDirection direction, String hints, String feedback,
-                      Decoration decoration) {
+                      Decoration decoration, String current) {
         public Ask {
             if (decoration == null) decoration = Decoration.PRINT;
+        }
+
+        /** {@code current} is the design being revised (its content as JSON), or null for a new design. */
+        public Ask(String kind, String label, String agentId, PrintSpec spec, String layout, BrandTokens brand,
+                   ClientBrand clientBrand, String clientRef, ArtDirection direction, String hints, String feedback,
+                   Decoration decoration) {
+            this(kind, label, agentId, spec, layout, brand, clientBrand, clientRef, direction, hints, feedback, decoration, null);
         }
 
         public Ask(String kind, String label, String agentId, PrintSpec spec, String layout, BrandTokens brand,
                    ClientBrand clientBrand, String clientRef, ArtDirection direction, String hints, String feedback) {
             this(kind, label, agentId, spec, layout, brand, clientBrand, clientRef, direction, hints, feedback, Decoration.PRINT);
         }
+    }
+
+    /** Why the piece is made: the origin, the client's brief, the change asked and, for a revision, the current design. */
+    static String request(Ask ask) {
+        StringBuilder in = new StringBuilder();
+        in.append("\n# Why this is being made\n").append(ask.direction().describe()).append('\n');
+        if (ask.hints() != null && !ask.hints().isBlank()) in.append("The client wrote: \"").append(ask.hints().trim()).append("\"\n");
+        if (ask.feedback() != null && !ask.feedback().isBlank()) in.append("Change asked: \"").append(ask.feedback().trim()).append("\"\n");
+        if (ask.current() != null && !ask.current().isBlank()) {
+            in.append("\n# The current design (this is a revision)\n").append(clip(ask.current(), 6000)).append('\n')
+                .append("Direct a revision of THIS design: keep its product name, details and words, and change only ")
+                .append("what is asked. Never turn its real details into placeholders.\n");
+        }
+        return in.toString();
     }
 
     public boolean enabled() {
@@ -136,9 +157,7 @@ public class ProductArtDirector {
             in.append("Sides: ").append(String.join(", ", ask.spec().faces().stream().map(PrintSpec.Face::label).toList())).append('\n');
         }
         if (ask.spec().transparent()) in.append("Prints straight onto the product (no background panel).\n");
-        in.append("\n# Why this is being made\n").append(ask.direction().describe()).append('\n');
-        if (ask.hints() != null && !ask.hints().isBlank()) in.append("The client wrote: \"").append(ask.hints().trim()).append("\"\n");
-        if (ask.feedback() != null && !ask.feedback().isBlank()) in.append("Change asked: \"").append(ask.feedback().trim()).append("\"\n");
+        in.append(request(ask));
 
         in.append("\n# Brand kit\nName: ").append(ask.brand().name()).append('\n');
         if (!ask.brand().tagline().isEmpty()) in.append("Tagline: ").append(ask.brand().tagline()).append('\n');

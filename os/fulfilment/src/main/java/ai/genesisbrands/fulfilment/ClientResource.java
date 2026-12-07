@@ -74,6 +74,13 @@ public class ClientResource {
     @Column(name = "changes_used")
     private Integer changesUsed;
 
+    /**
+     * What the client asked for when the draft was made ("a label for our Brazil, Cerrado
+     * Mineiro"), so every later round of changes is designed with the same brief.
+     */
+    @Column(name = "instructions", columnDefinition = "TEXT")
+    private String instructions;
+
     @Column(name = "proof_approved_at")
     private Instant proofApprovedAt;
 

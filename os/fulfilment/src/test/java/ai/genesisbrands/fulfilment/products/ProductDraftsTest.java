@@ -120,6 +120,9 @@ class ProductDraftsTest {
         order.verify(resources).createFromTemplate("c1", "t-tee");
         verify(resources).replaceArtwork("c1", "r1", "a1");
         verify(resources).setOptions("c1", "r1", Map.of("colour", "Black"), true);
+        // the brief is kept for every later round of changes
+        assertEquals("Small logo on the left chest", r.getInstructions());
+        verify(rows).save(r);
         assertEquals(ClientAsset.STAGE_DRAFT, stored.get("a1").getStage());
     }
 
@@ -289,6 +292,27 @@ class ProductDraftsTest {
         verify(resources, never()).useDesignRound(any());
         assertEquals(1, after.getChangesUsed());
         assertTrue(after.getRoundsJson().contains("a1"));
+    }
+
+    @Test
+    void aChangeIsDesignedWithTheBriefTheProductWasMadeWith() {
+        asset("a1", ClientAsset.STAGE_DRAFT);
+        designs("a2");
+        ClientResource r = resource("r1", ClientResource.DRAFT, "a1");
+        r.setInstructions("A label for our Brazil, Cerrado Mineiro");
+        Map<String, Object> before = Map.of("headline", "Brazil", "subhead", "Cerrado Mineiro");
+        when(resources.contentOf("c1", r)).thenReturn(before);
+        when(resources.list("c1")).thenReturn(List.of());
+        ClientResource after = new ClientResource();
+        after.setId("r1");
+        after.setStatus(ClientResource.DRAFT);
+        after.setAssetId("a2");
+        when(resources.replaceArtwork("c1", "r1", "a2")).thenReturn(after);
+
+        drafts.change("c1", "r1", "add the coffee's flavour notes");
+
+        verify(generation).designForTemplate(eq(tee), eq("c1"), eq("A label for our Brazil, Cerrado Mineiro"),
+            eq("add the coffee's flavour notes"), eq(before), any());
     }
 
     @Test

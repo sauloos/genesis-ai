@@ -301,7 +301,7 @@ public class AssetGenerationService {
         if (director != null) {
             art = director.direct(new ProductArtDirector.Ask(req.kind(), label, agent.agentId(), spec,
                 family.name().toLowerCase(Locale.ROOT), brand, clientBrand, req.clientRef(), req.direction(),
-                req.hints(), req.feedback(), decoration));
+                req.hints(), req.feedback(), decoration, currentDesign(req)));
             log.info("Art brief for {} ({}): {}", label, req.kind(),
                 art.isEmpty() ? "none" : String.join(", ", art.sources()));
             if (art.logoVersion() != null && clientBrand != null) {
@@ -348,7 +348,7 @@ public class AssetGenerationService {
                     ProductArtDirector.ArtBrief again = director.direct(new ProductArtDirector.Ask(req.kind(), label,
                         agent.agentId(), spec, family.name().toLowerCase(Locale.ROOT), brand, clientBrand, req.clientRef(),
                         req.direction(), req.hints(), joinFeedback(req.feedback(), "The reviewer of the proof said: " + fb),
-                        decoration));
+                        decoration, currentDesign(req)));
                     if (!again.isEmpty()) {
                         log.info("Art brief redone for {} after a logo review: {} -> {}", label, art.logoVersion(), again.logoVersion());
                         art = again;
@@ -359,7 +359,9 @@ public class AssetGenerationService {
                             decoration) + art.text();
                     }
                 }
-                content = ask(agent.agentId(), revisionPrompt(brief, content, fb), liveSubject);
+                // the client's own change stays asked in every review round, not only the first
+                content = ask(agent.agentId(), revisionPrompt(brief, content,
+                    joinFeedback(req.feedback(), "The reviewer of the proof said: " + fb)), liveSubject);
                 clean = FaceContent.clean(content);
                 grounded = groundedLogo(art, clientBrand, brand, spec, family, clean, req.kind());
                 if (grounded != art) {
@@ -666,6 +668,12 @@ public class AssetGenerationService {
 
     static boolean logoRelated(String feedback) {
         return feedback != null && LOGO_WORDS.matcher(feedback).find();
+    }
+
+    /** The design being revised, as JSON for the art director, or null for a new design. */
+    private String currentDesign(AssetRequest req) {
+        Map<String, Object> p = req.previousContent();
+        return p == null || p.isEmpty() ? null : json(p);
     }
 
     private static String joinFeedback(String client, String reviewer) {

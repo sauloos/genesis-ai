@@ -259,6 +259,11 @@ public class ProductDrafts {
         String artwork = designable(t) ? design(clientRef, t, ask, null, null, direction) : null;
         ClientResource r = resources.createFromTemplate(clientRef, t.getId());
         if (artwork != null) r = resources.replaceArtwork(clientRef, r.getId(), artwork);
+        if (ask != null) {
+            // every later round of changes is designed with the same brief
+            r.setInstructions(ask);
+            resourceRows.save(r);
+        }
         Map<String, Object> picked = new java.util.LinkedHashMap<>();
         if (colour != null && !colour.isBlank()) picked.put("colour", colour);
         if (buyer.size() > 1) picked.put("colours", buyer);
@@ -289,10 +294,14 @@ public class ProductDrafts {
         Object decoration = resources.optionsOf(old).get(Decorations.OPTION);
         PrintTemplate t = Decorations.effective(printable(old.getTemplateId()), decoration);
         resources.requireDesignRound(clientRef);
-        String artwork = designable(t) ? design(clientRef, t, null, REFRESH_FEEDBACK, resources.contentOf(clientRef, old),
+        String artwork = designable(t) ? design(clientRef, t, old.getInstructions(), REFRESH_FEEDBACK, resources.contentOf(clientRef, old),
             ArtDirection.of(ArtDirection.REFRESH)) : null;
         ClientResource r = resources.createFromTemplate(clientRef, t.getId());
         if (artwork != null) r = resources.replaceArtwork(clientRef, r.getId(), artwork);
+        if (old.getInstructions() != null) {
+            r.setInstructions(old.getInstructions());
+            resourceRows.save(r);
+        }
         Map<String, Object> oldOptions = products.get(clientRef, old.getId()).options();
         Object colour = oldOptions.get("colour");
         if ((colour instanceof String c && !c.isBlank()) || decoration != null) {
@@ -334,7 +343,7 @@ public class ProductDrafts {
         boolean included = used < CHANGES_INCLUDED;
         if (!included) resources.requireDesignRound(clientRef);
         String previousAsset = r.getAssetId();
-        String artwork = design(clientRef, t, null, fb, resources.contentOf(clientRef, r), direction);
+        String artwork = design(clientRef, t, r.getInstructions(), fb, resources.contentOf(clientRef, r), direction);
         if (!included) resources.useDesignRound(clientRef);
         ClientResource now = resources.replaceArtwork(clientRef, id, artwork);
         // a paid round starts a fresh set of included changes
@@ -371,7 +380,7 @@ public class ProductDrafts {
             if (!designable(t)) {
                 throw OrderException.conflict("This design cannot be made again for " + to.label().toLowerCase(Locale.ROOT) + " right now.");
             }
-            String artwork = design(clientRef, t, null, redecorateFeedback(to), resources.contentOf(clientRef, r),
+            String artwork = design(clientRef, t, r.getInstructions(), redecorateFeedback(to), resources.contentOf(clientRef, r),
                 ArtDirection.SHOP_DEFAULT);
             ClientResource now = resources.replaceArtwork(clientRef, id, artwork);
             dropRounds(clientRef, now);
@@ -419,8 +428,8 @@ public class ProductDrafts {
         String fb = text(note) == null ? REMAKE_FEEDBACK : REMAKE_FEEDBACK + " " + text(note);
         String previousAsset = r.getAssetId();
         String artwork = fresh
-            ? design(clientRef, t, text(note), null, null, ArtDirection.of(ArtDirection.KIT))
-            : design(clientRef, t, null, fb, resources.contentOf(clientRef, r), ArtDirection.of(ArtDirection.REFRESH));
+            ? design(clientRef, t, joinBrief(r.getInstructions(), text(note)), null, null, ArtDirection.of(ArtDirection.KIT))
+            : design(clientRef, t, r.getInstructions(), fb, resources.contentOf(clientRef, r), ArtDirection.of(ArtDirection.REFRESH));
         ClientResource now = resources.replaceArtwork(clientRef, id, artwork);
         keepRound(clientRef, now, previousAsset);
         Map<String, Object> options = new java.util.LinkedHashMap<>(resources.optionsOf(now));
@@ -570,6 +579,11 @@ public class ProductDrafts {
         if (used) return;
         a.setStage(ClientAsset.STAGE_ARCHIVED);
         assets.save(a);
+    }
+
+    private static String joinBrief(String brief, String note) {
+        if (brief == null) return note;
+        return note == null ? brief : brief + "\n" + note;
     }
 
     /** Instructions are optional; trimmed and capped. */
