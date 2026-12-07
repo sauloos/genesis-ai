@@ -140,6 +140,28 @@ class StarterKitServiceImplTest {
     }
 
     @Test
+    void reApplyRetriesFailedDigitalRowsAndLeavesDoneOnesAlone() throws Exception {
+        KitAssetGenerator g = mock(KitAssetGenerator.class);
+        when(g.generate(any(), any(), any())).thenThrow(new IllegalStateException("Template t-sig cannot be designed"));
+        when(generator.getIfAvailable()).thenReturn(g);
+        service.apply("c1", "k1");
+        StarterKitApplication row = saved.get(1);
+        assertEquals(StarterKitApplication.FAILED, row.getStatus());
+
+        // A later apply tries the failed row again, once, and keeps the same row (no duplicate).
+        org.mockito.Mockito.doReturn("asset-1").when(g).generate(any(), any(), any());
+        assertEquals(List.of("asset-1"), service.apply("c1", "k1"));
+        assertEquals(StarterKitApplication.DONE, row.getStatus());
+        assertEquals(2, saved.size());
+
+        // Once DONE it is never generated again.
+        org.mockito.Mockito.clearInvocations(g);
+        assertTrue(service.apply("c1", "k1").isEmpty());
+        org.mockito.Mockito.verify(g, org.mockito.Mockito.never()).generate(any(), any(), any());
+        assertEquals(2, saved.size());
+    }
+
+    @Test
     void selectorCanOnlyNarrow() {
         StarterKitItem stranger = item("x", "t-card", StarterKitItem.DRAFT, 0);
         when(selector.getIfAvailable(any())).thenReturn((c, k, all) -> List.of(all.get(1), stranger));

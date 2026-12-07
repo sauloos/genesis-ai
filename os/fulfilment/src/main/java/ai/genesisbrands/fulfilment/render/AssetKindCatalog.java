@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Each asset agent's per-kind layout defaults, read from every {@code agents/<id>/asset-kinds.yml}
@@ -79,6 +80,77 @@ public class AssetKindCatalog {
         return families.size() == 1 ? families.get(0) : LayoutFamily.POSTER;
     }
 
+    /**
+     * The agent's kind that a template stands for. A kind written in the catalogue's style
+     * ({@code INVOICE}, {@code BUSINESS_CARD}) names the agent's kind ({@code invoice},
+     * {@code business-card}). A template with no kind at all takes the agent's kind that its name
+     * spells out ("Invoice template" is {@code invoice-template}), else the agent's only kind.
+     * A kind that is set but matches nothing resolves to nothing, never to a guess.
+     */
+    public Optional<AssetKind> resolve(String kind, String agentId, String name) {
+        Optional<AssetKind> exact = find(kind);
+        if (exact.isPresent()) return exact;
+        List<AssetKind> own = agentId == null ? List.of() : forAgent(agentId);
+        if (kind != null && !kind.isBlank()) {
+            String id = kind.trim().toLowerCase(java.util.Locale.ROOT).replace('_', '-').replace(' ', '-');
+            return own.stream().filter(a -> a.id().equals(id)).findFirst();
+        }
+        Set<String> words = words(name);
+        AssetKind best = null;
+        int bestSize = 0;
+        boolean tie = false;
+        for (AssetKind a : own) {
+            Set<String> idWords = words(a.id());
+            if (idWords.isEmpty() || !words.containsAll(idWords)) continue;
+            if (idWords.size() > bestSize) {
+                best = a;
+                bestSize = idWords.size();
+                tie = false;
+            } else if (idWords.size() == bestSize) {
+                tie = true;
+            }
+        }
+        if (best != null && !tie) return Optional.of(best);
+        return own.size() == 1 ? Optional.of(own.get(0)) : Optional.empty();
+    }
+
+    /**
+     * The digital catalogue kind ({@code SOCIAL_POSTS}) an agent's {@code kit:} declares that a
+     * template's name spells out, for a template with no kind of its own; null when none or several do.
+     */
+    public String catalogueKindFor(String agentId, String name) {
+        if (agentId == null) return null;
+        Set<String> nameWords = words(name);
+        String best = null;
+        int bestSize = 0;
+        boolean tie = false;
+        for (AssetKind a : forAgent(agentId)) {
+            for (String key : a.kit().keySet()) {
+                Set<String> keyWords = words(key);
+                if (keyWords.isEmpty() || !nameWords.containsAll(keyWords) || key.equals(best)) continue;
+                if (keyWords.size() > bestSize) {
+                    best = key;
+                    bestSize = keyWords.size();
+                    tie = false;
+                } else if (keyWords.size() == bestSize) {
+                    tie = true;
+                }
+            }
+        }
+        return tie ? null : best;
+    }
+
+    /** Lower-case words of a name or id, plural "s" dropped, so "Social post templates" meets {@code post-template}. */
+    private static Set<String> words(String text) {
+        Set<String> out = new java.util.LinkedHashSet<>();
+        if (text == null) return out;
+        for (String w : text.toLowerCase(java.util.Locale.ROOT).split("[^a-z0-9]+")) {
+            if (w.isEmpty()) continue;
+            out.add(w.length() > 3 && w.endsWith("s") ? w.substring(0, w.length() - 1) : w);
+        }
+        return out;
+    }
+
     public Collection<AssetKind> all() {
         return kinds.values();
     }
@@ -90,6 +162,12 @@ public class AssetKindCatalog {
             .filter(k -> k.agentId().equals(agentId) && k.kit().getOrDefault(catalogueKind, 0) > 0)
             .map(k -> new KitPiece(k, k.kit().get(catalogueKind)))
             .toList();
+    }
+
+    /** {@link #kitPieces(String, String)}, finding the catalogue kind from the template's name when it has none. */
+    public List<KitPiece> kitPieces(String agentId, String catalogueKind, String templateName) {
+        String key = catalogueKind == null || catalogueKind.isBlank() ? catalogueKindFor(agentId, templateName) : catalogueKind;
+        return kitPieces(agentId, key);
     }
 
     public List<AssetKind> forAgent(String agentId) {
