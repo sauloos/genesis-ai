@@ -140,11 +140,49 @@ class EngagementProgressTest {
     }
 
     @Test
-    void rangeWidensTheTotalAndGrowsWithDirections() {
-        ClientWorkItem.Estimate three = ProgressEstimator.rangeOf(ProgressEstimator.FIXED_MINUTES, 3);
-        ClientWorkItem.Estimate one = ProgressEstimator.rangeOf(ProgressEstimator.FIXED_MINUTES, 1);
+    void rangeWidensTheTotalAndGrowsWithDirectionsBuiltOneAfterAnother() {
+        ClientWorkItem.Estimate three = ProgressEstimator.rangeOf(ProgressEstimator.FIXED_MINUTES, 3, 1);
+        ClientWorkItem.Estimate one = ProgressEstimator.rangeOf(ProgressEstimator.FIXED_MINUTES, 1, 1);
         assertThat(three.minMinutes()).isPositive().isLessThan(three.maxMinutes());
         assertThat(three.maxMinutes()).isGreaterThan(one.maxMinutes());
+    }
+
+    @Test
+    void directionsBuiltSideBySideTakeAsLongAsOne_alongTheirLongestPath() {
+        // shared 7+2+0.5+1.5 = 11; one direction max(words 1, visual 1 + logo 2) + 1.5 + 1.5 = 6 → 17
+        ClientWorkItem.Estimate parallel = ProgressEstimator.rangeOf(ProgressEstimator.FIXED_MINUTES, 3, 3);
+        assertThat(parallel).isEqualTo(ProgressEstimator.rangeOf(ProgressEstimator.FIXED_MINUTES, 1, 1));
+        assertThat(parallel).isEqualTo(new ClientWorkItem.Estimate(13, 24));
+    }
+
+    @Test
+    void parallelStepsEachKeepTheirOwnReviewRounds() throws Exception {
+        EngagementRepository repo = mock(EngagementRepository.class);
+        Engagement e = new Engagement();
+        e.setId("e1");
+        EngagementProgressTracker t = new EngagementProgressTracker(e, repo, mapper, Clock.fixed(t0, ZoneOffset.UTC));
+        List<String> groups = List.of("ANCHORED", "EVOLVED", "DISRUPTIVE");
+        List<Thread> threads = new ArrayList<>();
+        for (String g : groups) {
+            threads.add(new Thread(() -> {
+                t.begin("words", g, "Words", null);
+                t.begin("logo", g, "Logo", null);
+                for (int i = 0; i < 50; i++) {
+                    t.forStep("logo", g).onRound("logo", "e1", 1, 3, EvaluationResult.Verdict.REVISE);
+                    t.forStep("words", g).onRound("copy", "e1", 2, 3, EvaluationResult.Verdict.ACCEPT);
+                }
+                t.done("words", g, null);
+            }));
+        }
+        for (Thread th : threads) th.start();
+        for (Thread th : threads) th.join();
+        EngagementProgress p = EngagementProgress.parse(e.getProgressJson(), mapper);
+        for (String g : groups) {
+            assertThat(p.isDone("words", g)).isTrue();
+            assertThat(p.steps()).filteredOn(s -> s.key().equals("logo") && g.equals(s.group()))
+                .singleElement().satisfies(s -> assertThat(s.detail()).isEqualTo("Attempt 2 of 3"));
+        }
+        assertThat(p.steps()).hasSize(6);
     }
 
     @Test
@@ -152,7 +190,7 @@ class EngagementProgressTest {
         EngagementRepository repo = mock(EngagementRepository.class);
         when(repo.findTop20ByStatusAndSourceOrderByUpdatedAtDesc(any(), any())).thenThrow(new RuntimeException("x"));
         ClientWorkItem.Estimate est = new ProgressEstimator(repo, mapper).estimate(3);
-        assertThat(est).isEqualTo(ProgressEstimator.rangeOf(ProgressEstimator.FIXED_MINUTES, 3));
+        assertThat(est).isEqualTo(ProgressEstimator.rangeOf(ProgressEstimator.FIXED_MINUTES, 3, 3));
     }
 
     // ---- retry once, then hand-finish ----

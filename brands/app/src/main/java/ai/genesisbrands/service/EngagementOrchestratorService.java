@@ -56,6 +56,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 @Service
@@ -88,6 +94,9 @@ public class EngagementOrchestratorService {
     /** The direction suggested when nothing else decides it; blank turns suggesting off. */
     @org.springframework.beans.factory.annotation.Value("${genesis.brands.directions.suggested:evolved}")
     private String suggestedDirection = "evolved";
+    /** How many directions are built at once; 1 builds them one after another. */
+    @org.springframework.beans.factory.annotation.Value("${genesis.engagement.direction-parallelism:3}")
+    private int directionParallelism = 3;
     private final LogoRefinementLoop logoLoop;
     private final PlaybookAgent playbookAgent;
     private final PlaybookRefinementLoop playbookLoop;
@@ -243,45 +252,9 @@ public class EngagementOrchestratorService {
             tracker.expect(S.PHOTOS, null, "Choosing your photos");
             tracker.expect(S.PDFS, null, "Putting your brand books together");
 
-            // Run pipeline for each direction
-            List<DirectionOutput> directionOutputs = new ArrayList<>();
-            for (DirectionBrief brief : briefs) {
-                String name = brief.direction().name();
-                DirectionOutput out = built.get(name);
-                if (out == null) {
-                    out = runDirection(brief, engagement.isEvalMode(), logoPlan, tracker);
-                    built.put(name, out);
-                    engagement.setPartialDirectionsJson(objectMapper.writeValueAsString(built));
-                    saveEngagement(engagement);
-                }
-                directionOutputs.add(out);
-            }
-
-            // Source each direction's photos with its own image keywords; PhotoSourcingService
-            // keeps the three sets apart. Non-fatal: a missing Unsplash key or network error
-            // just leaves photo slots empty (the template falls back to the primary colour).
-            tracker.begin(S.PHOTOS, null, "Choosing your photos", null);
-            for (DirectionOutput dir : directionOutputs) {
-                try {
-                    photoSourcingService.fetchAndStore(engagementId, dir.brief().direction().name(),
-                        dir.visualIdentity() != null ? dir.visualIdentity().imageKeywords() : null);
-                } catch (Exception e) {
-                    log.warn("Photo sourcing failed for engagement {} {} (non-fatal): {}",
-                        engagementId, dir.brief().direction(), e.getMessage());
-                }
-            }
-            tracker.done(S.PHOTOS, null, null);
-
-            // Render screen PDF and export logo ZIP for each direction.
-            // Both are non-fatal: agent outputs are the primary record; derived assets
-            // are best-effort and stored separately in blob.
-            tracker.begin(S.PDFS, null, "Putting your brand books together", null);
-            List<DirectionOutput> finalized = new ArrayList<>();
-            for (DirectionOutput dir : directionOutputs) {
-                String pdfBlobPath     = renderAndStorePdf(dir);
-                finalized.add(dir.withPdfBlobPath(pdfBlobPath).withLogoPackage(exportLogoPackage(dir)));
-            }
-            tracker.done(S.PDFS, null, null);
+            // The directions run side by side, and each one goes straight on to its photos, PDF and
+            // logo package when its brand book is written, instead of waiting for the others.
+            List<DirectionOutput> finalized = buildDirections(engagement, briefs, built, logoPlan, tracker);
 
             EngagementResults results = new EngagementResults(finalized);
             engagement.setResultsJson(objectMapper.writeValueAsString(results));
@@ -447,50 +420,203 @@ public class EngagementOrchestratorService {
         engagementRepo.save(engagement);
     }
 
+    /**
+     * Every direction, built side by side (up to {@code genesis.engagement.direction-parallelism}
+     * at once; 1 runs them one after another), each finished with its photos, PDF and logo
+     * package as soon as its own brand book is written. Returned in brief order.
+     * <p>
+     * A direction is saved to the partial record the moment it is built, so a failed run resumes
+     * without redoing it. When one direction fails the others are still allowed to finish (and
+     * save) before the failure is reported: the retry that follows resumes from the saved record,
+     * and must never run alongside a straggler from this pass.
+     */
+    private List<DirectionOutput> buildDirections(Engagement engagement, List<DirectionBrief> briefs,
+                                                  java.util.Map<String, DirectionOutput> built,
+                                                  Optional<ClientLogoPlan> logoPlan, EngagementProgressTracker tracker) {
+        String engagementId = engagement.getId();
+        int threads = Math.max(1, Math.min(directionParallelism, briefs.size()));
+        ExecutorService directions = Executors.newFixedThreadPool(threads, named("engagement-" + shortId(engagementId) + "-dir"));
+        // Words run beside colours-then-logo inside a direction, on their own threads so a
+        // direction never waits for a free slot in the pool it is itself holding.
+        ExecutorService inner = Executors.newFixedThreadPool(threads, named("engagement-" + shortId(engagementId) + "-words"));
+        SharedStep photos = new SharedStep(tracker, S.PHOTOS, "Choosing your photos", briefs.size());
+        SharedStep pdfs = new SharedStep(tracker, S.PDFS, "Putting your brand books together", briefs.size());
+        Object photoLock = new Object();
+        try {
+            List<CompletableFuture<DirectionOutput>> futures = new ArrayList<>();
+            for (DirectionBrief brief : briefs) {
+                String name = brief.direction().name();
+                futures.add(async(directions, () -> {
+                    DirectionOutput out;
+                    synchronized (built) { out = built.get(name); }
+                    if (out == null) {
+                        out = runDirection(brief, engagement.isEvalMode(), logoPlan, tracker, inner);
+                        DirectionOutput done = out;
+                        tracker.exclusively(() -> {
+                            synchronized (built) {
+                                built.put(name, done);
+                                engagement.setPartialDirectionsJson(json(built));
+                            }
+                            saveEngagement(engagement);
+                        });
+                    }
+                    return finishDirection(engagementId, out, photos, pdfs, photoLock);
+                }));
+            }
+            CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).handle((r, e) -> null).join();
+            List<DirectionOutput> out = new ArrayList<>();
+            for (CompletableFuture<DirectionOutput> f : futures) out.add(join(f));
+            return out;
+        } finally {
+            directions.shutdown();
+            inner.shutdown();
+        }
+    }
+
+    /**
+     * Photos, then the screen PDF and the logo ZIP, for one built direction. Photos are sourced one
+     * direction at a time, because PhotoSourcingService keeps the sets apart by reading the photos
+     * the other directions already took. All of it is non-fatal: the agent outputs are the record,
+     * and a missing Unsplash key or a failed render leaves the derived files out, not the direction.
+     */
+    private DirectionOutput finishDirection(String engagementId, DirectionOutput dir, SharedStep photos,
+                                            SharedStep pdfs, Object photoLock) {
+        photos.start();
+        try {
+            synchronized (photoLock) {
+                photoSourcingService.fetchAndStore(engagementId, dir.brief().direction().name(),
+                    dir.visualIdentity() != null ? dir.visualIdentity().imageKeywords() : null);
+            }
+        } catch (Exception e) {
+            log.warn("Photo sourcing failed for engagement {} {} (non-fatal): {}",
+                engagementId, dir.brief().direction(), e.getMessage());
+        } finally {
+            photos.end();
+        }
+        pdfs.start();
+        try {
+            return dir.withPdfBlobPath(renderAndStorePdf(dir)).withLogoPackage(exportLogoPackage(dir));
+        } finally {
+            pdfs.end();
+        }
+    }
+
+    /** A shared step (photos, PDFs) that every direction passes through: active from the first in, done at the last out. */
+    private static final class SharedStep {
+        private final EngagementProgressTracker tracker;
+        private final String key;
+        private final String label;
+        private boolean started;
+        private int left;
+
+        SharedStep(EngagementProgressTracker tracker, String key, String label, int count) {
+            this.tracker = tracker;
+            this.key = key;
+            this.label = label;
+            this.left = count;
+        }
+
+        synchronized void start() {
+            if (started) return;
+            started = true;
+            tracker.begin(key, null, label, null);
+        }
+
+        synchronized void end() {
+            if (--left == 0) tracker.done(key, null, null);
+        }
+    }
+
     private DirectionOutput runDirection(DirectionBrief derived, boolean evalMode, Optional<ClientLogoPlan> logoPlan,
-                                         EngagementProgressTracker tracker) {
+                                         EngagementProgressTracker tracker, ExecutorService inner) {
         String dirName = derived.direction().name();
         DirectionBrief brief = logoPlan.map(p -> p.brief(derived)).orElse(derived);
         log.info("Running {} direction for engagement {}", brief.direction(), brief.engagementId());
 
-        tracker.begin(EngagementProgressTracker.Steps.WORDS, dirName, "Words", null);
-        CopyOutput copy = evalMode
-            ? copyLoop.run(brief).output()
-            : copyAgent.execute(brief);
-        tracker.done(EngagementProgressTracker.Steps.WORDS, dirName, null);
+        // The words need only the brief, and so do the colours; the logo needs only the colours.
+        // So the words are written while the colours and then the logo are made.
+        CompletableFuture<CopyOutput> copyF = async(inner, () -> step(tracker,
+            EngagementProgressTracker.Steps.WORDS, dirName, "Words", null,
+            () -> evalMode ? copyLoop.run(brief).output() : copyAgent.execute(brief)));
 
-        tracker.begin(EngagementProgressTracker.Steps.VISUAL, dirName, "Colours and type", null);
-        VisualIdentityOutput visual = evalMode
-            ? visualLoop.run(brief).output()
-            : visualAgent.execute(brief);
-        tracker.done(EngagementProgressTracker.Steps.VISUAL, dirName, null);
+        VisualIdentityOutput visual;
+        LogoOutput logo;
+        try {
+            visual = step(tracker, EngagementProgressTracker.Steps.VISUAL, dirName, "Colours and type", null,
+                () -> evalMode ? visualLoop.run(brief).output() : visualAgent.execute(brief));
 
-        LogoOutput.Method logoMethod = LogoOutput.Method.valueOf(logoMethodName.trim().toUpperCase());
-        var identity = LogoIdentities.from(visual);
-        tracker.begin(EngagementProgressTracker.Steps.LOGO, dirName, "Logo", "Attempt 1");
-        LogoOutput logo = logoPlan.filter(p -> p.keepsLogoFor(brief.direction()))
-            .flatMap(p -> keptLogo(brief, p))
-            .orElseGet(() -> evalMode
-                ? logoLoop.run(brief, logoMethod, identity).output()
-                : logoAgent.execute(brief, logoMethod, identity));
+            LogoOutput.Method logoMethod = LogoOutput.Method.valueOf(logoMethodName.trim().toUpperCase());
+            var identity = LogoIdentities.from(visual);
+            logo = step(tracker, EngagementProgressTracker.Steps.LOGO, dirName, "Logo", "Attempt 1",
+                () -> logoPlan.filter(p -> p.keepsLogoFor(brief.direction()))
+                    .flatMap(p -> keptLogo(brief, p))
+                    .orElseGet(() -> evalMode
+                        ? logoLoop.run(brief, logoMethod, identity).output()
+                        : logoAgent.execute(brief, logoMethod, identity)));
+        } catch (RuntimeException | Error e) {
+            copyF.handle((r, x) -> null).join(); // never leave the words running past a failed direction
+            throw e;
+        }
+        CopyOutput copy = join(copyF);
 
-        tracker.done(EngagementProgressTracker.Steps.LOGO, dirName, null);
-
-        tracker.begin(EngagementProgressTracker.Steps.PLAYBOOK, dirName, "Strategy notes", null);
         PlaybookInput playbookIn = new PlaybookInput(brief, copy, visual, logo);
-        PlaybookOutput playbook = evalMode
-            ? playbookLoop.run(playbookIn).output()
-            : playbookAgent.execute(playbookIn);
-        tracker.done(EngagementProgressTracker.Steps.PLAYBOOK, dirName, null);
+        PlaybookOutput playbook = step(tracker, EngagementProgressTracker.Steps.PLAYBOOK, dirName, "Strategy notes", null,
+            () -> evalMode ? playbookLoop.run(playbookIn).output() : playbookAgent.execute(playbookIn));
 
-        tracker.begin(EngagementProgressTracker.Steps.BOOK, dirName, "Brand book", null);
         BrandBookInput bbIn = new BrandBookInput(brief, playbook, copy, visual, logo);
-        BrandBookOutput brandBook = evalMode
-            ? brandBookLoop.run(bbIn).output()
-            : brandBookAgent.execute(bbIn);
-        tracker.done(EngagementProgressTracker.Steps.BOOK, dirName, null);
+        BrandBookOutput brandBook = step(tracker, EngagementProgressTracker.Steps.BOOK, dirName, "Brand book", null,
+            () -> evalMode ? brandBookLoop.run(bbIn).output() : brandBookAgent.execute(bbIn));
 
         return new DirectionOutput(brief.direction().name(), brief, copy, visual, logo, playbook, brandBook, null, null);
+    }
+
+    /** One step: marked active, its evaluator rounds written onto it alone, then marked done. */
+    private static <T> T step(EngagementProgressTracker tracker, String key, String group, String label,
+                              String detail, java.util.function.Supplier<T> work) {
+        tracker.begin(key, group, label, detail);
+        List<T> out = new ArrayList<>(1);
+        RefinementLoop.listening(tracker.forStep(key, group), () -> out.add(work.get()));
+        tracker.done(key, group, null);
+        return out.get(0);
+    }
+
+    /** Runs {@code work} on {@code pool} metered under the caller's usage scope (engagement and client). */
+    private static <T> CompletableFuture<T> async(ExecutorService pool, java.util.function.Supplier<T> work) {
+        UsageScope scope = UsageContext.current();
+        return CompletableFuture.supplyAsync(() -> UsageContext.callWith(scope, work), pool);
+    }
+
+    /** The task's result, or its own exception rethrown (not wrapped), so failure messages stay readable. */
+    private static <T> T join(CompletableFuture<T> f) {
+        try {
+            return f.join();
+        } catch (CompletionException e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            if (cause instanceof RuntimeException r) throw r;
+            if (cause instanceof Error er) throw er;
+            throw new IllegalStateException(cause.getMessage(), cause);
+        }
+    }
+
+    private String json(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
+    }
+
+    private static String shortId(String id) {
+        return id == null ? "run" : id.substring(0, Math.min(8, id.length()));
+    }
+
+    private static ThreadFactory named(String prefix) {
+        AtomicInteger n = new AtomicInteger();
+        return r -> {
+            Thread t = new Thread(r, prefix + "-" + n.incrementAndGet());
+            t.setDaemon(true);
+            return t;
+        };
     }
 
     /**

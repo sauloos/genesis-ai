@@ -38,27 +38,31 @@ public class ProgressEstimator {
         EngagementProgressTracker.Steps.PHOTOS, 0.5,
         EngagementProgressTracker.Steps.PDFS, 1.5);
 
-    private static final List<String> GROUP_STEPS = List.of(
-        EngagementProgressTracker.Steps.WORDS, EngagementProgressTracker.Steps.VISUAL,
-        EngagementProgressTracker.Steps.LOGO, EngagementProgressTracker.Steps.PLAYBOOK,
-        EngagementProgressTracker.Steps.BOOK);
     private static final List<String> SHARED_STEPS = List.of(
         EngagementProgressTracker.Steps.UNDERSTAND, EngagementProgressTracker.Steps.BRIEFS,
         EngagementProgressTracker.Steps.PHOTOS, EngagementProgressTracker.Steps.PDFS);
 
     private final EngagementRepository repo;
     private final ObjectMapper mapper;
+    private final int parallelism;
     private volatile Map<String, Double> cached;
     private volatile Instant cachedAt = Instant.EPOCH;
 
     public ProgressEstimator(EngagementRepository repo, ObjectMapper mapper) {
+        this(repo, mapper, 3);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ProgressEstimator(EngagementRepository repo, ObjectMapper mapper,
+                             @org.springframework.beans.factory.annotation.Value("${genesis.engagement.direction-parallelism:3}") int parallelism) {
         this.repo = repo;
         this.mapper = mapper;
+        this.parallelism = Math.max(1, parallelism);
     }
 
     /** The whole-run range for a run with this many directions. */
     public ClientWorkItem.Estimate estimate(int directions) {
-        return rangeOf(medianMinutes(), directions);
+        return rangeOf(medianMinutes(), directions, parallelism);
     }
 
     private Map<String, Double> medianMinutes() {
@@ -113,13 +117,20 @@ public class ProgressEstimator {
         return n % 2 == 1 ? sorted.get(n / 2) : (sorted.get(n / 2 - 1) + sorted.get(n / 2)) / 2.0;
     }
 
-    /** Total minutes for the shape of the run, widened into a range (about -20% to +40%). */
-    static ClientWorkItem.Estimate rangeOf(Map<String, Double> minutes, int directions) {
+    /**
+     * Total minutes for the shape of the run, widened into a range (about -20% to +40%). Directions
+     * run {@code parallelism} at a time, and inside one the words are written while the colours and
+     * then the logo are made, so a direction takes its longest path, not the sum of its steps.
+     */
+    static ClientWorkItem.Estimate rangeOf(Map<String, Double> minutes, int directions, int parallelism) {
+        java.util.function.ToDoubleFunction<String> m = k -> minutes.getOrDefault(k, FIXED_MINUTES.get(k));
         double total = 0;
-        for (String k : SHARED_STEPS) total += minutes.getOrDefault(k, FIXED_MINUTES.get(k));
-        double perDirection = 0;
-        for (String k : GROUP_STEPS) perDirection += minutes.getOrDefault(k, FIXED_MINUTES.get(k));
-        total += perDirection * Math.max(1, directions);
+        for (String k : SHARED_STEPS) total += m.applyAsDouble(k);
+        double perDirection = Math.max(m.applyAsDouble(EngagementProgressTracker.Steps.WORDS),
+                m.applyAsDouble(EngagementProgressTracker.Steps.VISUAL) + m.applyAsDouble(EngagementProgressTracker.Steps.LOGO))
+            + m.applyAsDouble(EngagementProgressTracker.Steps.PLAYBOOK) + m.applyAsDouble(EngagementProgressTracker.Steps.BOOK);
+        int waves = (int) Math.ceil(Math.max(1, directions) / (double) Math.max(1, parallelism));
+        total += perDirection * waves;
         int min = (int) Math.max(1, Math.floor(total * 0.8));
         int max = (int) Math.max(min + 1, Math.ceil(total * 1.4));
         return new ClientWorkItem.Estimate(min, max);
