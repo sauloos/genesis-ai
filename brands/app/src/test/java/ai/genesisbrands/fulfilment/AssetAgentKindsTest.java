@@ -83,10 +83,13 @@ class AssetAgentKindsTest {
             t.setPrintSpecJson(k.specJson());
             for (boolean proof : new boolean[]{false, true}) {
                 DefaultLayoutRenderer.RenderSet out = renderer.renderAll(t, brand,
-                    Map.of("headline", "Harbour & Pine", "body", "Fresh every morning."), proof);
+                    // Not the brand name: beside a logo that carries it, the name is not set again.
+                    Map.of("headline", "Bread & Coffee", "body", "Fresh every morning."), proof);
                 assertThat(out.html()).as(k.id()).contains("<div class=\"page\">", "<div class=\"safe ").doesNotContain("<script");
-                if (k.family() == LayoutFamily.POSTER || k.family() == LayoutFamily.DOCUMENT) {
-                    assertThat(out.html()).as(k.id()).contains("Harbour &amp; Pine");
+                // A letterhead is a header and footer band around a blank middle, so it sets no headline.
+                if ((k.family() == LayoutFamily.POSTER || k.family() == LayoutFamily.DOCUMENT)
+                    && !"letterhead".equals(k.id())) {
+                    assertThat(out.html()).as(k.id()).contains("Bread &amp; Coffee");
                 }
                 assertThat(out.family()).isEqualTo(k.family());
             }
