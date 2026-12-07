@@ -44,7 +44,8 @@ export function mount(container, widget) {
     logo.setAttribute('aria-label', config.heading || 'Logo');
     hero.appendChild(logo);
     if (config.label) hero.appendChild(el('div', 'wc-hero-label', config.label));
-    hero.appendChild(el('h1', null, config.heading || ''));
+    // A header can be just the logo and label (when a widget below writes its own heading).
+    if (config.heading) hero.appendChild(el('h1', null, config.heading));
     container.appendChild(hero);
   } else {
     container.appendChild(el('h2', null, config.heading || ''));
