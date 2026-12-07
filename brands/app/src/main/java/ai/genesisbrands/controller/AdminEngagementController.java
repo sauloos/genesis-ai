@@ -187,6 +187,25 @@ public class AdminEngagementController {
         return EngagementController.EngagementSummary.of(e);
     }
 
+    /**
+     * Archives an engagement, or brings it back: an archived one is left out of the client's
+     * brands (the account menu, the header switcher and the active brand's screens). Nothing is
+     * deleted, so unarchiving restores it as it was.
+     */
+    @PostMapping("/{id}/archive")
+    @Operation(summary = "Archive an engagement, or unarchive it with archived=false")
+    public java.util.Map<String, Object> archive(@PathVariable String id,
+                                                 @RequestParam(defaultValue = "true") boolean archived,
+                                                 HttpServletRequest req) {
+        requireAdmin(req);
+        Engagement e = engagementRepo.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Engagement not found: " + id));
+        e.setArchivedAt(archived ? (e.getArchivedAt() != null ? e.getArchivedAt() : Instant.now()) : null);
+        engagementRepo.save(e);
+        log.info("Admin {} engagement {}", archived ? "archived" : "unarchived", id);
+        return java.util.Map.of("id", id, "archived", archived);
+    }
+
     /** Takes an engagement off the queue without running it (finished by hand elsewhere). */
     @PostMapping("/{id}/hand-finish/resolve")
     @Operation(summary = "Clear an engagement from the hand-finish queue")

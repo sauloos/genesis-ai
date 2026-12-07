@@ -55,6 +55,17 @@ class ClientBrandsTest {
     }
 
     @Test
+    void anArchivedEngagementMakesNoBrand() {
+        Engagement failed = eng("f", null, Engagement.Status.FAILED, 50);
+        failed.setArchivedAt(java.time.Instant.now());
+        Engagement unnamed = eng("u1", null, Engagement.Status.DONE, 5);
+        unnamed.setArchivedAt(java.time.Instant.now());
+        given(failed, eng("n", "Northwind", Engagement.Status.DONE, 30), unnamed);
+        assertThat(brands.brands("u")).extracting(ClientBrands.Brand::name).containsExactly("Northwind");
+        assertThat(brands.activeEngagements("u")).extracting(Engagement::getId).containsExactly("n");
+    }
+
+    @Test
     void theNewestBrandIsActiveUntilTheClientPicks() {
         given(eng("n", "Northwind", Engagement.Status.DONE, 30), eng("a", "Acme", Engagement.Status.DONE, 10));
         assertThat(brands.activeEngagements("u")).extracting(Engagement::getId).containsExactly("n");

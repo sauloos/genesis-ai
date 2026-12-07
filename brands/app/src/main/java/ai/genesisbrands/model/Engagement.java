@@ -139,6 +139,10 @@ public class Engagement {
     @Column(name = "resume_response_id", length = 36)
     private String resumeResponseId;
 
+    /** Set when an admin archives the engagement: it no longer makes a brand in the client's list. */
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
     public int failureCount() { return runFailures == null ? 0 : runFailures; }
 
     @Column(name = "created_at", nullable = false)

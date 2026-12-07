@@ -58,7 +58,9 @@ public class ClientBrands {
 
     /** Every brand of this client, the one with the newest engagement first. */
     public List<Brand> brands(String clientUserId) {
-        List<Engagement> all = engagements.findAllByClientUserIdOrderByCreatedAtDesc(clientUserId);
+        // An engagement an admin archived makes no brand.
+        List<Engagement> all = engagements.findAllByClientUserIdOrderByCreatedAtDesc(clientUserId).stream()
+            .filter(e -> e.getArchivedAt() == null).toList();
         Map<String, List<Engagement>> groups = new LinkedHashMap<>();
         Map<String, String> names = new LinkedHashMap<>();
         for (int i = 0; i < all.size(); i++) {
