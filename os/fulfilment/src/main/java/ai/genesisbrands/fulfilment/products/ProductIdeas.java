@@ -79,7 +79,7 @@ public class ProductIdeas {
             if (ai.genesisbrands.fulfilment.templates.AcceptedKinds.printsAsIs(t)) continue;
             // One idea per kind of product, so the row is varied (not five business cards).
             if (t.getAssetKind() != null && !kinds.add(t.getAssetKind())) continue;
-            List<ProductPhoto> shots = photos.forTemplate(t);
+            List<ProductPhoto> shots = photos.forTemplate(t, clientRef);
             if (shots.isEmpty()) continue;
             ProductPhoto p = shots.get(0);
             out.add(new Idea(t.getId(), t.getName(), t.getCategory(),

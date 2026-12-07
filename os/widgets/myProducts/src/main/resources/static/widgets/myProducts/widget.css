@@ -253,3 +253,7 @@
 .mp-look-bar { display: flex; gap: 8px; flex-wrap: wrap; }
 .mp-look-bar .mp-btn-quiet { margin-left: auto; }
 @media (max-width: 480px) { .mp-look-pages.mp-look-single { grid-template-columns: minmax(0, 75%); } }
+/* "Show it on…": which photo a product is shown on first (presentation only). */
+.mp-showon { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.mp-showon[hidden] { display: none; }
+.mp-showon > legend { padding: 0; margin-bottom: 8px; }

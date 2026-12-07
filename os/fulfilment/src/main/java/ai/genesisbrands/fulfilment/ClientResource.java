@@ -51,6 +51,13 @@ public class ClientResource {
     @Column(nullable = false, length = 20)
     private String status = DRAFT;
 
+    /**
+     * The product photo the client picked in "Show it on…" ({@code ProductPhoto} id), shown first;
+     * null: the usual order. Presentation only: never part of the options, the print file or the price.
+     */
+    @Column(name = "show_photo_id", length = 36)
+    private String showPhotoId;
+
     /** The name the client gave the product; null keeps the default (the artwork's or template's). */
     @Column(length = 120)
     private String name;

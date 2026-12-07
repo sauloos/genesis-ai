@@ -64,6 +64,61 @@ class ProductPhotoServiceTest {
     }
 
     @Test
+    void aClientSeesTheirSectorsPhotosFirstThenGeneralOnesAndNeverAnotherSectors() {
+        PrintTemplate t = template("t1", "LABEL", false);
+        ProductPhoto general = photo("flat", "LABEL", null, true);
+        ProductPhoto coffee = photo("bag", "LABEL", null, true);
+        coffee.setSectorTagsJson("[\"Coffee\"]");
+        ProductPhoto bakery = photo("box", "LABEL", null, true);
+        bakery.setSectorTagsJson("[\"bakery\"]");
+        when(repo.findByTemplateIdAndActiveTrueOrderBySortOrderAscCreatedAtAsc("t1")).thenReturn(List.of());
+        when(repo.findByAssetKindAndTemplateIdIsNullAndActiveTrueOrderBySortOrderAscCreatedAtAsc("LABEL"))
+            .thenReturn(List.of(general, coffee, bakery));
+        service.setClientSector((client, keys) -> {
+            assertThat(keys).containsExactly("coffee", "bakery");
+            return "roaster".equals(client) ? java.util.Optional.of("coffee") : java.util.Optional.empty();
+        });
+        assertThat(service.forTemplate(t, "roaster")).extracting(ProductPhoto::getId).containsExactly("bag", "flat");
+        assertThat(service.forTemplate(t, "unknown")).extracting(ProductPhoto::getId).containsExactly("flat");
+        assertThat(service.forTemplate(t)).extracting(ProductPhoto::getId).containsExactly("flat");
+        // another sector's photo still belongs to the template
+        assertThat(service.belongsTo(bakery, t)).isTrue();
+    }
+
+    @Test
+    void onlySectorPhotosMeansAClientWithAnotherSectorStillSeesThem() {
+        ProductPhoto coffee = photo("bag", "LABEL", null, true);
+        coffee.setSectorTagsJson("[\"coffee\"]");
+        assertThat(ProductPhotoService.sectorFirst(List.of(coffee), "bakery", json)).extracting(ProductPhoto::getId)
+            .containsExactly("bag");
+    }
+
+    @Test
+    void thePickedPhotoComesFirstAndTheChoicesAreTheNamedOnes() {
+        PrintTemplate t = template("t1", "LABEL", false);
+        ProductPhoto flat = photo("flat", "LABEL", null, true);
+        flat.setShowsOn("Just the label");
+        ProductPhoto jar = photo("jar", "LABEL", null, true);
+        jar.setShowsOn("Jar");
+        ProductPhoto studio = photo("studio", "LABEL", null, true);
+        when(repo.findByTemplateIdAndActiveTrueOrderBySortOrderAscCreatedAtAsc("t1")).thenReturn(List.of());
+        when(repo.findByAssetKindAndTemplateIdIsNullAndActiveTrueOrderBySortOrderAscCreatedAtAsc("LABEL"))
+            .thenReturn(List.of(flat, jar, studio));
+        assertThat(service.forTemplate(t, "c", "jar")).extracting(ProductPhoto::getId).containsExactly("jar", "flat", "studio");
+        assertThat(service.forTemplate(t, "c", "gone")).extracting(ProductPhoto::getId).containsExactly("flat", "jar", "studio");
+        assertThat(service.choices(t, "c")).extracting(ProductPhotoService.PhotoChoice::showsOn)
+            .containsExactly("Just the label", "Jar");
+    }
+
+    @Test
+    void adminSectorTagsAreShortLowerCaseKeys() {
+        assertThat(ProductPhotoAdminController.cleanTags(java.util.Arrays.asList(" Coffee ", "pet care", "coffee", "", null)))
+            .containsExactly("coffee", "pet-care");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ProductPhotoAdminController.cleanTags(List.of("café!")))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
     void digitalTemplatesHaveNoPhotos() {
         assertThat(service.forTemplate(template("t2", "SOCIAL_POSTS", true))).isEmpty();
     }

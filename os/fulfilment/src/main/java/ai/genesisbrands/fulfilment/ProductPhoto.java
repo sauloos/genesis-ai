@@ -92,6 +92,21 @@ public class ProductPhoto {
     @Column(name = "scene_json", columnDefinition = "TEXT")
     private String sceneJson;
 
+    /**
+     * The sectors the scene is for, a JSON list of keys ({@code ["coffee"]}); null or empty: a
+     * general photo for every client. Clients see their own sector's photos first, then the
+     * general ones, and never another sector's ({@code ProductPhotoService.forTemplate(t, clientRef)}).
+     */
+    @Column(name = "sector_tags_json", columnDefinition = "TEXT")
+    private String sectorTagsJson;
+
+    /**
+     * What the product sits on or is, in the client's words ("Coffee bag", "Jar"): the name of the
+     * photo in the drawer's "Show it on…" choice. Null: the photo is not offered as a choice.
+     */
+    @Column(name = "shows_on", length = 60)
+    private String showsOn;
+
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 

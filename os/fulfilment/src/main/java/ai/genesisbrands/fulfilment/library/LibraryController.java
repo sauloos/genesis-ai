@@ -187,6 +187,19 @@ public class LibraryController {
         return file(photos.image(p), ProductPhotoService.mime(p.getImageKey()), null);
     }
 
+    /**
+     * The photos the client can show a product on ("Show it on…"), their own sector's first; the
+     * drawer offers the choice when there are two or more. Only what the photo shows changes,
+     * never the print file.
+     */
+    @GetMapping("/templates/{templateId}/photo-choices")
+    public List<ProductPhotoService.PhotoChoice> photoChoices(@PathVariable String templateId, HttpServletRequest req) {
+        String clientRef = clientId(req);
+        PrintTemplate t = templates.findById(templateId).filter(PrintTemplate::isActive)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such template"));
+        return photos.choices(t, clientRef);
+    }
+
     @GetMapping("/library/assets/{assetId}/preview")
     public ResponseEntity<byte[]> preview(@PathVariable String assetId, HttpServletRequest req) throws IOException {
         return file(images.preview(clientId(req), assetId), "image/png", null);
@@ -232,7 +245,7 @@ public class LibraryController {
             shown = AcceptedKinds.fitShape(shown, shape.landscape(clientRef, assetId).orElse(null));
         }
         for (PrintTemplate t : shown) {
-            out.add(card(t, t.isDigitalOnly() ? null : library.price(t.getId(), prices, clientRef)));
+            out.add(card(t, t.isDigitalOnly() ? null : library.price(t.getId(), prices, clientRef), clientRef));
         }
         return out;
     }
@@ -257,8 +270,8 @@ public class LibraryController {
 
     // ── helpers ──
 
-    private TemplateCard card(PrintTemplate t, LibraryEntry.Price price) {
-        List<String> shots = photos.forTemplate(t).stream()
+    private TemplateCard card(PrintTemplate t, LibraryEntry.Price price, String clientRef) {
+        List<String> shots = photos.forTemplate(t, clientRef).stream()
             .map(p -> "/api/client/templates/" + t.getId() + "/photos/" + p.getId() + "?v=" + p.version()).toList();
         String fallback = mockupKey(t) == null && t.isDigitalOnly() ? null : "/api/client/templates/" + t.getId() + "/mockup";
         return new TemplateCard(t.getId(), t.getName(), t.getCategory(), t.getAssetKind(), strings(t.getSectorTagsJson()),

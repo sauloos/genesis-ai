@@ -53,10 +53,15 @@ public class ClientProductController {
 
     /** {@code logoVersion}/{@code colourway} are set when the client started from one logo version. */
     public record DraftBody(String templateId, String colour, String instructions, String logoVersion, String colourway,
-                            String stock, List<String> colours, String decoration) {
+                            String stock, List<String> colours, String decoration, String photoId) {
+        public DraftBody(String templateId, String colour, String instructions, String logoVersion, String colourway,
+                         String stock, List<String> colours, String decoration) {
+            this(templateId, colour, instructions, logoVersion, colourway, stock, colours, decoration, null);
+        }
+
         public DraftBody(String templateId, String colour, String instructions, String logoVersion, String colourway,
                          String stock, List<String> colours) {
-            this(templateId, colour, instructions, logoVersion, colourway, stock, colours, null);
+            this(templateId, colour, instructions, logoVersion, colourway, stock, colours, null, null);
         }
 
         ArtDirection direction() {
@@ -101,8 +106,18 @@ public class ClientProductController {
     @PostMapping("/drafts")
     public ProductService.Product draft(@RequestBody DraftBody body, HttpServletRequest req) {
         if (body == null) throw OrderException.invalid("Choose a product to design.");
-        return drafts.create(clientId(req), body.templateId(), body.colour(), body.colours(), body.stock(), body.decoration(),
-            body.instructions(), body.direction());
+        String client = clientId(req);
+        ProductService.Product made = drafts.create(client, body.templateId(), body.colour(), body.colours(), body.stock(),
+            body.decoration(), body.instructions(), body.direction());
+        // The shop photo the client picked in "Show it on…" stays first; a photo no longer offered is ignored.
+        if (body.photoId() != null && !body.photoId().isBlank()) {
+            try {
+                return products.showOn(client, made.id(), body.photoId());
+            } catch (OrderException e) {
+                return made;
+            }
+        }
+        return made;
     }
 
     public record DecorationBody(String decoration) {}
@@ -200,6 +215,14 @@ public class ClientProductController {
     @PostMapping("/{id}/retire")
     public ProductService.Product retire(@PathVariable String id, HttpServletRequest req) {
         return products.retire(clientId(req), id);
+    }
+
+    public record ShowOnBody(String photoId) {}
+
+    /** Shows the product on another photo ("Show it on…"); a blank photo goes back to the usual one. */
+    @PostMapping("/{id}/photo")
+    public ProductService.Product showOn(@PathVariable String id, @RequestBody ShowOnBody body, HttpServletRequest req) {
+        return products.showOn(clientId(req), id, body == null ? null : body.photoId());
     }
 
     public record NameBody(String name) {}

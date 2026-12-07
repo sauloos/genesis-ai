@@ -371,7 +371,7 @@ public class ProductService {
             // Nothing placed yet (a kit book waiting for its file): the product's own catalogue
             // photos, never a bare proof of an empty layout.
             try {
-                return photos.forTemplate(t).stream()
+                return photos.forTemplate(t, r.getClientRef(), photoOption(r)).stream()
                     .map(p -> "/api/client/templates/" + t.getId() + "/photos/" + p.getId() + "?v=" + p.version()).toList();
             } catch (RuntimeException e) {
                 log.warn("Could not list photos for template {}: {}", t.getId(), e.getMessage());
@@ -395,13 +395,43 @@ public class ProductService {
                 ? "&decoration=" + java.net.URLEncoder.encode(d, java.nio.charset.StandardCharsets.UTF_8) : "")
             + toneParam(r, art, colour instanceof String c ? c : null);
         try {
-            photos.forTemplate(t).stream()
+            photos.forTemplate(t, r.getClientRef(), photoOption(r)).stream()
                 .map(p -> LIBRARY + "/assets/" + art.getId() + "/mockups/" + t.getId() + "/" + p.getId() + "?v=" + p.version() + tint)
                 .forEach(out::add);
         } catch (RuntimeException e) {
             log.warn("Could not list photos for template {}: {}", t.getId(), e.getMessage());
         }
         return out;
+    }
+
+    /** The photo the client picked to show the product on, first in its photos. */
+    private static String photoOption(ClientResource r) {
+        return r.getShowPhotoId();
+    }
+
+    /**
+     * Shows the product on the photo the client picked in "Show it on…" (one of the photo choices
+     * for its template and this client); null or blank goes back to the usual order. Only the
+     * pictures change: never the design, the print file, the options or the price.
+     */
+    public List<ProductPhotoService.PhotoChoice> photoChoices(String clientRef, String id) {
+        ClientResource r = own(clientRef, id);
+        PrintTemplate t = templates.findById(r.getTemplateId()).orElse(null);
+        return t == null || photos == null ? List.of() : photos.choices(t, clientRef);
+    }
+
+    public Product showOn(String clientRef, String id, String photoId) {
+        ClientResource r = own(clientRef, id);
+        String pick = photoId == null || photoId.isBlank() ? null : photoId.strip();
+        if (pick != null) {
+            PrintTemplate t = templates.findById(r.getTemplateId()).orElse(null);
+            boolean offered = t != null && photos != null
+                && photos.choices(t, clientRef).stream().anyMatch(c -> c.photoId().equals(pick));
+            if (!offered) throw OrderException.invalid("That photo isn't offered for this product.");
+        }
+        r.setShowPhotoId(pick);
+        r = resources.save(r);
+        return get(clientRef, r.getId());
     }
 
     /** {@code &tone=} when the logo takes a tone other than the design's own on the product's colour. */

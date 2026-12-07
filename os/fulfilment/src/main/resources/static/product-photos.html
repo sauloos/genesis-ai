@@ -457,6 +457,10 @@ function photoCard(p) {
       <div class="as-field"><label for="${tid}-label">Label</label><input type="text" id="${tid}-label" value="${esc(p.label || '')}"></div>
       <div class="as-field"><label for="${tid}-tpl">Used for</label><select id="${tid}-tpl">${templateOptions(p.templateId)}</select></div>
     </div>
+    <div class="fa-fields one">
+      <div class="as-field"><label for="${tid}-sectors">For sectors (blank: every client)</label><input type="text" id="${tid}-sectors" value="${esc((p.sectorTags || []).join(', '))}" placeholder="coffee, bakery"></div>
+      <div class="as-field"><label for="${tid}-shows">Shows on (offered to clients as "Show it on…")</label><input type="text" id="${tid}-shows" maxlength="60" value="${esc(p.showsOn || '')}" placeholder="Coffee bag"></div>
+    </div>
     <div class="as-field"><label for="${tid}-shape">Shape</label><select id="${tid}-shape">
       <option value="box" ${mode === 'box' ? 'selected' : ''}>Flat box (surface facing the camera)</option>
       <option value="quad" ${mode === 'quad' ? 'selected' : ''}>Perspective (flat surface at an angle)</option>
@@ -550,6 +554,8 @@ function photoCard(p) {
       printArea: currentArea(),
       transform: currentTransform(),
       sortOrder: Number(right.querySelector(`#${tid}-order`).value) || 0,
+      sectorTags: right.querySelector(`#${tid}-sectors`).value.split(',').map(t => t.trim()).filter(Boolean),
+      showsOn: right.querySelector(`#${tid}-shows`).value,
       active: right.querySelector(`#${tid}-active`).checked
     };
     try {

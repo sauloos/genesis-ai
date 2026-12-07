@@ -75,6 +75,14 @@ class EngagementStarterKitSelectorTest {
     }
 
     @Test
+    void isTheClientSectorForProductPhotos() {
+        assertEquals(Optional.of("coffee"), selector("Specialty coffee shop").sectorOf("c1", List.of("bakery", "coffee")));
+        assertEquals(Optional.empty(), selector("Interstellar logistics").sectorOf("c1", List.of("coffee")));
+        assertEquals(Optional.empty(), selector(null).sectorOf("c1", List.of("coffee")));
+        assertEquals(Optional.empty(), selector("Specialty coffee shop").sectorOf("c1", List.of()));
+    }
+
+    @Test
     void fallsBackToAllWithoutPlaybookOrMatch() {
         assertEquals(items, selector(null).select("c1", null, items));
         assertEquals(items, selector("Interstellar logistics").select("c1", null, items));

@@ -375,6 +375,16 @@ public class ConnectorProductDesigns {
         return view(client, products.rename(client, id, name));
     }
 
+    /** The photos the product can be shown on ("Show it on…"); fewer than two means there is no choice. */
+    public List<ai.genesisbrands.fulfilment.photos.ProductPhotoService.PhotoChoice> photoChoices(String client, String id) {
+        return products.photoChoices(client, id);
+    }
+
+    /** Shows the product on another photo; only its pictures change, never the design or the price. */
+    public ProductView showOn(String client, String id, String photoId) {
+        return view(client, products.showOn(client, id, photoId));
+    }
+
     /** Throws away a draft that was never approved. Free. */
     public void discard(String client, String id) {
         requireIdle(client, id);

@@ -730,6 +730,40 @@ export async function mount(container, widget, ctx) {
     return { wrap, stage };
   }
 
+  // The photo id inside a catalogue photo or mockup URL (…/photos/{id} or …/mockups/{t}/{id}).
+  const photoIdOf = u => { const m = /\/(?:photos|mockups\/[^/?]+)\/([^/?]+)/.exec(u || ''); return m ? decodeURIComponent(m[1]) : null; };
+
+  // "Show it on…": the photos named for what they show (a coffee bag, a jar), when there are two or
+  // more. Only the picture changes, never the design or the price. Fills in once the choices load.
+  function showOnRow(templateId, currentId, onPick) {
+    const box = el('fieldset', 'mp-showon');
+    box.hidden = true;
+    box.appendChild(el('legend', 'mp-heading', 'Show it on…'));
+    const row = el('div', 'mp-chips');
+    box.append(row, el('p', 'mp-muted', 'Only the photo changes. Your design prints the same.'));
+    const sample = [{ photoId: 'p1', showsOn: 'Coffee bag' }, { photoId: 'p2', showsOn: 'Jar' }, { photoId: 'p3', showsOn: 'Just the label' }];
+    const load = simulate || !templateId ? Promise.resolve(simulate ? sample : [])
+      : fetch(`/api/client/templates/${encodeURIComponent(templateId)}/photo-choices`, { headers: HEADERS })
+        .then(r => (r.ok ? r.json() : [])).catch(() => []);
+    load.then(list => {
+      if (!Array.isArray(list) || list.length < 2) return;
+      let cur = list.some(c => c.photoId === currentId) ? currentId : null;
+      list.forEach(c => {
+        const b = button(c.showsOn, 'mp-chip', async () => {
+          if (c.photoId === cur) return;
+          const ok = await onPick(c.photoId);
+          if (ok === false) return;
+          cur = c.photoId;
+          row.querySelectorAll('.mp-chip').forEach((x, j) => x.setAttribute('aria-pressed', String(list[j].photoId === cur)));
+        });
+        b.setAttribute('aria-pressed', String(c.photoId === cur));
+        row.appendChild(b);
+      });
+      box.hidden = false;
+    });
+    return box;
+  }
+
   // A row of choices; `swatch` gives each a colour dot when the product names its hex.
   function choiceRow(label, items, current, onPick, swatch) {
     const row = el('div', 'mp-chips');
@@ -825,7 +859,18 @@ export async function mount(container, widget, ctx) {
     // file on it from Design on.
     const catalogue = s.catalogPhotos || s.photos || [];
     let shots = gallery(inColour(catalogue, flow.colour), s.name);
-    if (catalogue.length) body.appendChild(shots.wrap);
+    if (catalogue.length) {
+      body.appendChild(shots.wrap);
+      // Shows the shop photo picked here; the new product keeps it first (setShowOn at make).
+      body.appendChild(showOnRow(s.templateId, flow.showOn || photoIdOf(catalogue[0]), id => {
+        const u = inColour(catalogue, flow.colour).find(x => photoIdOf(x) === id);
+        if (!u) return false;
+        flow.showOn = id;
+        paint(shots.stage, u, images, simulate, s.name);
+        shots.wrap.querySelectorAll('.mp-strip-btn').forEach(x => x.setAttribute('aria-pressed', 'false'));
+        return true;
+      }));
+    }
     const pick = el('div', 'mp-picked');
     pick.append(el('span', 'mp-card-sub', [cap(s.category), s.size].filter(Boolean).join(' · ')));
     // openCatalogue's panel.open() takes the drawer over; an explicit close first would let its late
@@ -1034,7 +1079,8 @@ export async function mount(container, widget, ctx) {
           { templateId: s.templateId, colour: flow.colour, stock: flow.stock, decoration: flow.decoration,
             instructions: area ? area.value : null,
             colours: flow.colours && flow.colours.length > 1 ? flow.colours : null,
-            logoVersion: flow.logo ? flow.logo.version : null, colourway: flow.logo ? flow.logo.colourway : null }));
+            logoVersion: flow.logo ? flow.logo.version : null, colourway: flow.logo ? flow.logo.colourway : null,
+            photoId: flow.showOn || null }));
         if (s.designsRemaining != null) s.designsRemaining = Math.max(0, s.designsRemaining - 1);
         flow.step = 3;
         changed(flow.product);
@@ -1620,6 +1666,26 @@ export async function mount(container, widget, ctx) {
       body.appendChild(vchips);
     }
     show(0);
+    const photoViews = views.filter(v => v.photo);
+    if (photoViews.length > 1) {
+      body.appendChild(showOnRow(p.templateId, photoIdOf(photoViews[0].url), async id => {
+        const i = views.findIndex(v => v.photo && photoIdOf(v.url) === id);
+        if (simulate) { if (i >= 0) show(i); live.textContent = 'Preview: nothing is saved.'; return true; }
+        try {
+          await send('POST', `/api/client/products/${encodeURIComponent(p.id)}/photo`, { photoId: id });
+        } catch (e) {
+          live.textContent = failText(e, 'Changing the photo');
+          return false;
+        }
+        if (i >= 0) {
+          body.querySelectorAll('.mp-chips[aria-label="Views"] .mp-chip').forEach((x, j) => x.setAttribute('aria-pressed', String(j === i)));
+          show(i);
+        }
+        live.textContent = 'Your product now shows on this photo first.';
+        changed(p);
+        return true;
+      }));
+    }
     if (p.madeFrom && p.artworkAssetId) body.appendChild(lookInside(p.artworkAssetId, p.name, p.pageCount, p.templateId));
     const offColour = ctx.bus ? ctx.bus.on('resource.colour', async e => {
       if (!e || e.resourceId !== p.id || !e.colour) return;

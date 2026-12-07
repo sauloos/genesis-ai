@@ -143,7 +143,7 @@ class ProductDesignConnectorTest {
         List<String> names = new ProductDesignConnector.Tools(designs).tools("alice").stream().map(McpTool::name).toList();
         assertEquals(List.of("products_list_designable", "products_start_design", "products_get_design_job",
             "products_list_design_jobs", "products_list", "products_get", "products_get_image", "products_get_page", "products_request_change",
-            "products_approve", "products_rename", "products_discard"), names);
+            "products_approve", "products_rename", "products_photo_choices", "products_show_on", "products_discard"), names);
     }
 
     @Test

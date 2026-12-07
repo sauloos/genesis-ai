@@ -135,6 +135,22 @@ public final class ProductDesignConnector {
             return designs.rename(client(req), id, body == null ? null : body.name());
         }
 
+        /** The photos the product can be shown on ("Show it on…"). */
+        @GetMapping("/{id}/photo-choices")
+        public List<ai.genesisbrands.fulfilment.photos.ProductPhotoService.PhotoChoice> photoChoices(@PathVariable String id,
+                                                                                                     HttpServletRequest req) {
+            return designs.photoChoices(client(req), id);
+        }
+
+        public record ShowOnBody(String photoId) {}
+
+        /** Shows the product on one of its photo choices first; an empty photoId goes back to the usual one. */
+        @PostMapping("/{id}/photo")
+        public ConnectorProductDesigns.ProductView showOn(@PathVariable String id, @RequestBody(required = false) ShowOnBody body,
+                                                          HttpServletRequest req) {
+            return designs.showOn(client(req), id, body == null ? null : body.photoId());
+        }
+
         /** Discards a draft that was never approved. Free. */
         @DeleteMapping("/{id}")
         public ResponseEntity<Void> discard(@PathVariable String id, HttpServletRequest req) {
@@ -234,6 +250,15 @@ public final class ProductDesignConnector {
                     schema(Map.of("productId", string("The product's id"),
                         "name", string("The new name, or empty for the default")), "productId", "name"),
                     a -> designs.rename(client, text(a, "productId"), a.path("name").asText(""))),
+                tool("products_photo_choices", "List the photos a product can be shown on (\"Show it on…\", e.g. a "
+                        + "coffee bag or a jar). Fewer than two means there is no choice to make.",
+                    productOnly, a -> designs.photoChoices(client, text(a, "productId"))),
+                tool("products_show_on", "Show a product on another of its photos (from products_photo_choices). Only "
+                        + "the pictures change: the design, the print file and the price stay the same. An empty photoId "
+                        + "goes back to the usual photo.",
+                    schema(Map.of("productId", string("The product's id"),
+                        "photoId", string("From products_photo_choices, or empty for the usual photo")), "productId", "photoId"),
+                    a -> designs.showOn(client, text(a, "productId"), a.path("photoId").asText(""))),
                 tool("products_discard","Throw away a draft the client does not want. Free; cannot be undone.",
                     productOnly, a -> {
                         designs.discard(client, text(a, "productId"));

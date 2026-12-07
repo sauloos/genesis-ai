@@ -147,15 +147,15 @@ public class ProductDrafts {
             // photos show their own file on the book from the Design step on;
             // Options shows the catalogue photos, as for any product.
             String file = ownFile(clientRef, t);
-            List<String> catalogue = photoUrls(t);
+            List<String> catalogue = photoUrls(t, clientRef, null);
             return new Setup(t.getId(), t.getName(), t.getCategory(), sides.isEmpty() ? null : sides.get(0).size(), sides,
-                colours(t, choices.get("colours")), false, null, null, file == null ? catalogue : photoUrls(t, file),
+                colours(t, choices.get("colours")), false, null, null, file == null ? catalogue : photoUrls(t, clientRef, file),
                 stocks == null ? List.of() : stocks, 0, List.of(), madeFrom(t), file, catalogue);
         }
         DesignAllowance.Allowance a = resources.allowance(clientRef).orElse(null);
         return new Setup(t.getId(), t.getName(), t.getCategory(), sides.isEmpty() ? null : sides.get(0).size(), sides,
             colours(t, choices.get("colours")), designable(t), a == null ? null : a.remaining(), a == null ? null : a.perMonth(),
-            photoUrls(t), stocks == null ? List.of() : stocks, CHANGES_INCLUDED, decorations == null ? List.of() : decorations);
+            photoUrls(t, clientRef, null), stocks == null ? List.of() : stocks, CHANGES_INCLUDED, decorations == null ? List.of() : decorations);
     }
 
     /** The offered colours as {key, label, hex}; hex only when the product's swatches name it. */
@@ -175,12 +175,18 @@ public class ProductDrafts {
         return out;
     }
 
-    /** The catalogue photos of the product (the same URLs the catalogue cards use), so the drawer shows every one. */
-    private List<String> photoUrls(PrintTemplate t) {
+    /**
+     * The product's photos for the client, their sector's first: the catalogue photos (the same URLs
+     * the catalogue cards use), or with {@code assetId} the client's file on each.
+     */
+    private List<String> photoUrls(PrintTemplate t, String clientRef, String assetId) {
         ai.genesisbrands.fulfilment.photos.ProductPhotoService ps = photos == null ? null : photos.getIfAvailable();
         if (ps == null) return List.of();
-        return ps.forTemplate(t).stream()
-            .map(p -> "/api/client/templates/" + t.getId() + "/photos/" + p.getId() + "?v=" + p.version()).toList();
+        return ps.forTemplate(t, clientRef).stream()
+            .map(p -> assetId == null
+                ? "/api/client/templates/" + t.getId() + "/photos/" + p.getId() + "?v=" + p.version()
+                : "/api/client/library/assets/" + assetId + "/mockups/" + t.getId() + "/" + p.getId() + "?v=" + p.version())
+            .toList();
     }
 
     /** The client's own file of a kind the template prints as it is (their brand book's print copy), or null. */
@@ -192,15 +198,6 @@ public class ProductDrafts {
             log.info("No file of {} to show on {} yet: {}", AcceptedKinds.of(t), t.getId(), e.getMessage());
             return null;
         }
-    }
-
-    /** The template's photos with the client's file on them, first photo first. */
-    private List<String> photoUrls(PrintTemplate t, String assetId) {
-        ai.genesisbrands.fulfilment.photos.ProductPhotoService ps = photos == null ? null : photos.getIfAvailable();
-        if (ps == null) return List.of();
-        return ps.forTemplate(t).stream()
-            .map(p -> "/api/client/library/assets/" + assetId + "/mockups/" + t.getId() + "/" + p.getId() + "?v=" + p.version())
-            .toList();
     }
 
     /** Makes a draft: one design round, the agent's design when the template has one, the chosen colour. */

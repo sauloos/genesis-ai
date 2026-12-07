@@ -1,5 +1,6 @@
 package ai.genesisbrands.fulfilment.photos;
 
+import ai.genesisbrands.fulfilment.ClientSector;
 import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.PrintTemplateRepository;
 import ai.genesisbrands.fulfilment.ProductPhoto;
@@ -98,21 +99,118 @@ public class ProductPhotoService {
 
     // ── What clients see ──
 
-    /** The photos a template's mockups use, in order: its own, else its kind's. */
+    /** The general photos a template's mockups use (no client, so no sector), in order: its own, else its kind's. */
     public List<ProductPhoto> forTemplate(PrintTemplate t) {
+        return forTemplate(t, null);
+    }
+
+    /**
+     * The photos a template's mockups use for a client, in order: its own, else its kind's; of
+     * those, the client's own sector's first, then the general ones, never another sector's
+     * ({@link #sectorFirst}).
+     */
+    public List<ProductPhoto> forTemplate(PrintTemplate t, String clientRef) {
+        List<ProductPhoto> all = candidates(t);
+        if (all.isEmpty()) return all;
+        List<String> keys = sectorKeys(all);
+        String sector = null;
+        if (clientRef != null && !keys.isEmpty()) {
+            try {
+                sector = sectors.sectorOf(clientRef, keys).orElse(null);
+            } catch (RuntimeException e) {
+                log.warn("Could not read the sector of client {}: {}", clientRef, e.toString());
+            }
+        }
+        return sectorFirst(all, sector, json).stream().limit(MAX_SHOWN).toList();
+    }
+
+    /**
+     * The client's {@link #forTemplate(PrintTemplate, String) photos} with the one they picked to
+     * show it on ({@code photoId}, a product's {@code showPhotoId}) first; an unknown id changes nothing.
+     */
+    public List<ProductPhoto> forTemplate(PrintTemplate t, String clientRef, String photoId) {
+        List<ProductPhoto> list = forTemplate(t, clientRef);
+        if (photoId == null || photoId.isBlank()) return list;
+        List<ProductPhoto> out = new java.util.ArrayList<>(list);
+        for (int i = 0; i < out.size(); i++) {
+            if (out.get(i).getId().equals(photoId)) {
+                out.add(0, out.remove(i));
+                break;
+            }
+        }
+        return out;
+    }
+
+    /** A photo the drawer offers in "Show it on…": its id, the name it shows on, and whether it is the client's sector's. */
+    public record PhotoChoice(String photoId, String showsOn, boolean forSector) {}
+
+    /** The client's photos that have a "shows on" name, in their order; fewer than two means no choice to make. */
+    public List<PhotoChoice> choices(PrintTemplate t, String clientRef) {
+        return forTemplate(t, clientRef).stream()
+            .filter(p -> p.getShowsOn() != null && !p.getShowsOn().isBlank())
+            .map(p -> new PhotoChoice(p.getId(), p.getShowsOn().strip(), !tags(p, json).isEmpty()))
+            .toList();
+    }
+
+    /**
+     * Orders photos for a client in {@code sector} (null: none known): that sector's first, then the
+     * general (untagged) ones; other sectors' are left out. When that leaves nothing, every photo, so
+     * a product never loses its pictures. Keeps the given order within each group.
+     */
+    static List<ProductPhoto> sectorFirst(List<ProductPhoto> all, String sector, ObjectMapper json) {
+        List<ProductPhoto> mine = new java.util.ArrayList<>();
+        List<ProductPhoto> general = new java.util.ArrayList<>();
+        for (ProductPhoto p : all) {
+            List<String> tags = tags(p, json);
+            if (tags.isEmpty()) general.add(p);
+            else if (sector != null && tags.contains(sector)) mine.add(p);
+        }
+        mine.addAll(general);
+        return mine.isEmpty() ? all : mine;
+    }
+
+    /** The photo's sector keys, lower case; empty for a general photo. */
+    public static List<String> tags(ProductPhoto p, ObjectMapper json) {
+        String raw = p.getSectorTagsJson();
+        if (raw == null || raw.isBlank()) return List.of();
+        try {
+            return json.readValue(raw, new TypeReference<List<String>>() {}).stream()
+                .filter(s -> s != null && !s.isBlank())
+                .map(s -> s.strip().toLowerCase(java.util.Locale.ROOT)).distinct().toList();
+        } catch (IOException e) {
+            return List.of();
+        }
+    }
+
+    private List<String> sectorKeys(List<ProductPhoto> list) {
+        java.util.LinkedHashSet<String> keys = new java.util.LinkedHashSet<>();
+        list.forEach(p -> keys.addAll(tags(p, json)));
+        return List.copyOf(keys);
+    }
+
+    /** Every usable photo of the template, whatever its sector: its own, else its kind's. */
+    private List<ProductPhoto> candidates(PrintTemplate t) {
         if (t == null || t.isDigitalOnly()) return List.of();
         List<ProductPhoto> own = usable(photos.findByTemplateIdAndActiveTrueOrderBySortOrderAscCreatedAtAsc(t.getId()));
         if (!own.isEmpty() || t.getAssetKind() == null) return own;
         return usable(photos.findByAssetKindAndTemplateIdIsNullAndActiveTrueOrderBySortOrderAscCreatedAtAsc(t.getAssetKind()));
     }
 
-    /** True when the photo is one of the template's. */
+    /** True when the photo is one of the template's (of any sector). */
     public boolean belongsTo(ProductPhoto p, PrintTemplate t) {
-        return forTemplate(t).stream().anyMatch(x -> x.getId().equals(p.getId()));
+        return candidates(t).stream().anyMatch(x -> x.getId().equals(p.getId()));
+    }
+
+    private ClientSector sectors = ClientSector.NONE;
+
+    /** The tenant's {@link ClientSector}, when it has one. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setClientSector(ClientSector sectors) {
+        this.sectors = sectors == null ? ClientSector.NONE : sectors;
     }
 
     private List<ProductPhoto> usable(List<ProductPhoto> list) {
-        return list.stream().filter(ProductPhotoService::usable).limit(MAX_SHOWN).toList();
+        return list.stream().filter(ProductPhotoService::usable).toList();
     }
 
     static boolean usable(ProductPhoto p) {

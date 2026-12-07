@@ -1,6 +1,7 @@
 package ai.genesisbrands.service;
 
 import ai.genesisbrands.agent.purposeplaybook.PurposePlaybookOutput;
+import ai.genesisbrands.fulfilment.ClientSector;
 import ai.genesisbrands.fulfilment.StarterKit;
 import ai.genesisbrands.fulfilment.StarterKitItem;
 import ai.genesisbrands.fulfilment.StarterKitSelector;
@@ -14,13 +15,17 @@ import org.springframework.core.ResolvableType;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /**
@@ -43,9 +48,16 @@ import java.util.regex.Pattern;
  *       is among their tags.</li>
  *   <li>No playbook, no text or no match: the fallback is ALL items, unchanged.</li>
  * </ol>
+ * It is also the {@link ClientSector} the product photos ask: the same text and matching rule,
+ * over the sector keys tagged on the photos.
  */
 @Component
-public class EngagementStarterKitSelector implements StarterKitSelector {
+public class EngagementStarterKitSelector implements StarterKitSelector, ClientSector {
+
+    /** A Shop page asks once per product; the client's text is read once a minute at most. */
+    private static final Duration TEXT_TTL = Duration.ofMinutes(1);
+    private record CachedText(Optional<String> text, Instant at) {}
+    private final Map<String, CachedText> textCache = new ConcurrentHashMap<>();
 
     private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
     private static final Bindable<Map<String, List<String>>> ALIASES = Bindable.of(
@@ -75,6 +87,22 @@ public class EngagementStarterKitSelector implements StarterKitSelector {
             List<String> tags = tags(i);
             return tags.isEmpty() || tags.contains(sector.get());
         }).toList();
+    }
+
+    @Override
+    public Optional<String> sectorOf(String clientRef, Collection<String> keys) {
+        if (clientRef == null || keys == null || keys.isEmpty()) return Optional.empty();
+        return cachedText(clientRef).flatMap(t -> match(t, new LinkedHashSet<>(keys), aliases));
+    }
+
+    private Optional<String> cachedText(String clientRef) {
+        Instant now = Instant.now();
+        CachedText c = textCache.get(clientRef);
+        if (c != null && c.at().plus(TEXT_TTL).isAfter(now)) return c.text();
+        if (textCache.size() > 5_000) textCache.clear();
+        Optional<String> text = clientText(clientRef);
+        textCache.put(clientRef, new CachedText(text, now));
+        return text;
     }
 
     /** Pure matching rule, see the class comment. Visible for tests. */

@@ -79,7 +79,8 @@ public class ProductPhotoAdminController {
     public record PhotoBody(String id, String assetKind, String templateId, String label, Integer width, Integer height,
                             JsonNode printArea, JsonNode transform, int sortOrder, boolean active, String source,
                             String prompt, String status, String error, String imageUrl, long version,
-                            String maskUrl, String maskStatus, String placeStatus) {}
+                            String maskUrl, String maskStatus, String placeStatus,
+                            List<String> sectorTags, String showsOn) {}
 
     public record PointBody(Integer x, Integer y, Double tolerance, Boolean add) {}
 
@@ -89,7 +90,7 @@ public class ProductPhotoAdminController {
     public record GenerateBody(String kind, String scene, String prompt, String label, String templateId) {}
 
     public record UpdateBody(String label, String templateId, JsonNode printArea, JsonNode transform,
-                             Integer sortOrder, Boolean active) {}
+                             Integer sortOrder, Boolean active, List<String> sectorTags, String showsOn) {}
 
     private final ProductPhotoRepository photos;
     private final ProductPhotoService service;
@@ -299,6 +300,15 @@ public class ProductPhotoAdminController {
             p.setTransformJson(json.writeValueAsString(clean));
         }
         if (body.sortOrder() != null) p.setSortOrder(body.sortOrder());
+        if (body.sectorTags() != null) {
+            List<String> tags = cleanTags(body.sectorTags());
+            p.setSectorTagsJson(tags.isEmpty() ? null : json.writeValueAsString(tags));
+        }
+        if (body.showsOn() != null) {
+            String on = blankToNull(body.showsOn().strip().replaceAll("\\s+", " "));
+            if (on != null && on.length() > 60) throw bad("\"Shows on\" can be up to 60 characters.");
+            p.setShowsOn(on);
+        }
         if (body.active() != null) {
             if (body.active()) {
                 if (!ProductPhoto.READY.equals(p.getStatus()) || p.getImageKey() == null) throw bad("This photo is not ready yet.");
@@ -633,7 +643,22 @@ public class ProductPhotoAdminController {
             p.getImageKey() == null ? null : "/api/admin/fulfilment/product-photos/" + p.getId() + "/image?v=" + p.version(),
             p.version(),
             ProductPhotoService.recolourable(p) ? "/api/admin/fulfilment/product-photos/" + p.getId() + "/mask?v=" + p.version() : null,
-            p.getMaskStatus(), p.getPlaceStatus());
+            p.getMaskStatus(), p.getPlaceStatus(),
+            ProductPhotoService.tags(p, json), p.getShowsOn());
+    }
+
+    /** Sector keys: lower case letters, digits and hyphens, at most 12 of 40 characters each. */
+    static List<String> cleanTags(List<String> raw) {
+        List<String> out = new java.util.ArrayList<>();
+        for (String t : raw) {
+            if (t == null) continue;
+            String k = t.strip().toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s_]+", "-");
+            if (k.isEmpty()) continue;
+            if (!k.matches("[a-z0-9][a-z0-9-]{0,39}")) throw bad("A sector is a short key such as coffee or pet-care: \"" + t + "\" is not.");
+            if (!out.contains(k)) out.add(k);
+        }
+        if (out.size() > 12) throw bad("A photo can be for up to 12 sectors.");
+        return out;
     }
 
     private JsonNode parse(String s) {
