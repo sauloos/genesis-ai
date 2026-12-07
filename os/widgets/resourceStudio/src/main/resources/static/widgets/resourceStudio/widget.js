@@ -12,6 +12,8 @@
 // shipping and Order; config.editDesign adds an "Edit design" link that emits bus resource.editDesign.
 // Options apply as they change (no "Update proof"): size and quantity re-quote, colour or material
 // make a new proof. The price shown is one figure (shipping and tax included); no partner is ever named.
+// With orderOnly the Order step has "Add to basket · $X" (POST /api/client/basket/lines, emits bus basket.changed, "View basket" emits
+// basket.open) as the primary button and "Buy now" (the order below) beside it; config.basket=false keeps the old single button.
 // Simulate mode (admin preview) makes a fake resource, quote and order and sends nothing.
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
 // decoration: embroidered or printed (a hat); a change with other limits is made from myProducts' Options step.
@@ -659,12 +661,52 @@ export async function mount(container, widget, ctx) {
     if (!st.addressId && !simulate) missing.push('a shipping address');
     const err = el('p', 'rs-error');
     err.setAttribute('role', 'alert');
-    const btn = el('button', 'rs-btn rs-btn-primary', !st.quote ? 'Order'
+    // With a basket (orderOnly), "Add to basket" is the primary action and the single-product order is "Buy now".
+    const basketOn = orderOnly && !(cfg.basket === false || cfg.basket === 'false');
+    const btn = el('button', basketOn ? 'rs-btn' : 'rs-btn rs-btn-primary', basketOn ? 'Buy now' : !st.quote ? 'Order'
       : dueOf(st.quote) > 0 ? `Order for ${money(dueOf(st.quote), st.quote.currency)}` : 'Order with print credit');
     btn.type = 'button';
     btn.disabled = missing.length > 0;
     if (stepper && !orderOnly) { btn.hidden = true; st.orderBtn = btn; }
-    if (missing.length) orderHost.appendChild(el('p', 'rs-note', 'Still needed: ' + missing.join(', ') + '.'));
+    const addMissing = missing.filter(m => m !== 'a shipping address');
+    if (basketOn && !addMissing.length && missing.length) orderHost.appendChild(el('p', 'rs-note', 'To buy now, still needed: ' + missing.join(', ') + '.'));
+    else if (missing.length) orderHost.appendChild(el('p', 'rs-note', 'Still needed: ' + (basketOn ? addMissing : missing).join(', ') + '.'));
+    let addBtn = null;
+    const toast = el('div', 'rs-toast');
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+    if (basketOn) {
+      const unit = st.quote && st.quote.lineTotal != null ? st.quote.lineTotal : st.quote ? dueOf(st.quote) : null;
+      addBtn = el('button', 'rs-btn rs-btn-primary', unit != null ? `Add to basket · ${money(unit, st.quote.currency)}` : 'Add to basket');
+      addBtn.type = 'button';
+      addBtn.disabled = addMissing.length > 0;
+      addBtn.addEventListener('click', async () => {
+        addBtn.disabled = true;
+        err.textContent = '';
+        toast.replaceChildren();
+        const name = st.res.name || st.res.templateName || 'Product';
+        const qty = st.quote.quantity || Number(st.res.options.quantity) || 1;
+        try {
+          let count = null;
+          if (!simulate) {
+            const r = await fetch('/api/client/basket/lines', { method: 'POST', headers: HEADERS,
+              body: JSON.stringify({ resourceId: st.res.id, quantity: qty, options: st.res.options }) });
+            const b = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(b.message || 'Could not add this to your basket. Please try again.');
+            count = b.counts ? b.counts.active : null;
+            if (ctx.bus) ctx.bus.emit('basket.changed', { count, source: 'resourceStudio' });
+          }
+          toast.append(el('span', null, `${name} × ${qty} ${simulate ? 'would be added (preview, nothing was sent)' : 'added to your basket'}`));
+          const view = el('button', 'rs-link', 'View basket');
+          view.type = 'button';
+          view.addEventListener('click', () => { if (ctx.bus) ctx.bus.emit('basket.open', {}); });
+          toast.appendChild(view);
+        } catch (e) {
+          err.textContent = e.message;
+        }
+        addBtn.disabled = false;
+      });
+    }
     btn.addEventListener('click', async () => {
       btn.disabled = true;
       refreshFoot();
@@ -693,7 +735,12 @@ export async function mount(container, widget, ctx) {
         refreshFoot();
       }
     });
-    orderHost.append(err, btn);
+    if (addBtn) {
+      const row = el('div', 'rs-actions-row');
+      row.append(addBtn, btn);
+      orderHost.append(err, row, toast);
+    }
+    else orderHost.append(err, btn);
     refreshFoot();
   }
 
