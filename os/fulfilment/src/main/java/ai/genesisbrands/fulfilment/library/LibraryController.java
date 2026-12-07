@@ -334,6 +334,7 @@ public class LibraryController {
     }
 
     private static String extension(ClientAssetStore.StoredFormat f) {
+        if ("application/zip".equals(f.mime())) return "zip";
         String k = f.key().replaceAll("^print-", "");
         return k.matches("[a-z0-9]{2,5}") ? k : "bin";
     }

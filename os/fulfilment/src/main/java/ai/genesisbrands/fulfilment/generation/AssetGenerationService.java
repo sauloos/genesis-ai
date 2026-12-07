@@ -112,6 +112,14 @@ public class AssetGenerationService {
             + "first name and surname. It is the only personal detail given: leave out any title, phone or email not given here.\n\n";
     }
 
+    /** Word templates and header/footer pictures for the kinds that have them (the letterhead). */
+    private ai.genesisbrands.fulfilment.render.OfficeFiles office;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setOffice(ai.genesisbrands.fulfilment.render.OfficeFiles office) {
+        this.office = office;
+    }
+
     /** Most revisions after looking at the rendered proof, whatever max-iterations says. */
     static final int MAX_PROOF_REVISIONS = 2;
 
@@ -313,7 +321,7 @@ public class AssetGenerationService {
         int revisions = Math.min(MAX_PROOF_REVISIONS, attempts - 1);
         boolean reviewing = agentProperties.has(evaluatorKey) && revisions > 0;
         Map<String, Object> clean = FaceContent.clean(content);
-        ProductArtDirector.ArtBrief grounded = groundedLogo(art, clientBrand, brand, spec, family, clean);
+        ProductArtDirector.ArtBrief grounded = groundedLogo(art, clientBrand, brand, spec, family, clean, req.kind());
         if (grounded != art) {
             art = grounded;
             brand = brands.forClient(req.clientRef(), art.logoVersion(), art.colourway()).orElse(brand);
@@ -353,7 +361,7 @@ public class AssetGenerationService {
                 }
                 content = ask(agent.agentId(), revisionPrompt(brief, content, fb), liveSubject);
                 clean = FaceContent.clean(content);
-                grounded = groundedLogo(art, clientBrand, brand, spec, family, clean);
+                grounded = groundedLogo(art, clientBrand, brand, spec, family, clean, req.kind());
                 if (grounded != art) {
                     art = grounded;
                     brand = brands.forClient(req.clientRef(), art.logoVersion(), art.colourway()).orElse(brand);
@@ -381,7 +389,9 @@ public class AssetGenerationService {
             if (req.clientRef() == null || req.clientRef().isBlank()) {
                 warnings.add("Not saved: a client is needed to save an asset.");
             } else {
-                assetId = save(req, agent.agentId(), template, label, laid, clean, out, direction(art, reviews, req, flag));
+                List<ai.genesisbrands.fulfilment.render.OfficeFiles.Extra> extras = office == null ? List.of()
+                    : office.make(req.kind(), brand, clean);
+                assetId = save(req, agent.agentId(), template, label, laid, clean, out, direction(art, reviews, req, flag), extras);
             }
         }
         return new AssetResult(assetId, agent.agentId(), req.kind(), label, clean, out.html(), out.pdf(), out.previewPng(),
@@ -626,6 +636,14 @@ public class AssetGenerationService {
     static ProductArtDirector.ArtBrief groundedLogo(ProductArtDirector.ArtBrief art,
                                                     ai.genesisbrands.service.ClientBrand clientBrand, BrandTokens brand,
                                                     PrintSpec spec, LayoutFamily family, Map<String, Object> content) {
+        return groundedLogo(art, clientBrand, brand, spec, family, content, null);
+    }
+
+    /** As above, for a kind that sets its own ground (a letterhead is always on white paper). */
+    static ProductArtDirector.ArtBrief groundedLogo(ProductArtDirector.ArtBrief art,
+                                                    ai.genesisbrands.service.ClientBrand clientBrand, BrandTokens brand,
+                                                    PrintSpec spec, LayoutFamily family, Map<String, Object> content,
+                                                    String kind) {
         if (clientBrand == null || brand == null || art == null) return art;
         LayoutContent c = LayoutContent.from(content);
         if (!c.showLogo() || LayoutComposer.transparent(spec, c)) return art;
@@ -637,7 +655,7 @@ public class AssetGenerationService {
         ai.genesisbrands.service.ClientBrand.LogoVersion v = clientBrand.logo(version);
         if (v == null) return art;
         String placed = art.colourway() == null ? "full" : art.colourway();
-        String way = LayoutComposer.colourwayOn(v.files().keySet(), placed, LayoutComposer.logoGround(brand, family, c));
+        String way = LayoutComposer.colourwayOn(v.files().keySet(), placed, LayoutComposer.logoGround(brand, family, c, kind));
         if (way.equals(placed)) return art;
         log.info("Logo {} placed {} instead of {} so it reads on its ground", version, way, placed);
         ProductArtDirector.ArtBrief a = art.withColourway(way);
@@ -684,7 +702,8 @@ public class AssetGenerationService {
     // ---- Storage ---------------------------------------------------------------------------
 
     private String save(AssetRequest req, String agentId, PrintTemplate template, String label, LayoutContent laid,
-                        Map<String, Object> content, DefaultLayoutRenderer.RenderSet out, Map<String, Object> direction) {
+                        Map<String, Object> content, DefaultLayoutRenderer.RenderSet out, Map<String, Object> direction,
+                        List<ai.genesisbrands.fulfilment.render.OfficeFiles.Extra> extras) {
         String id = UUID.randomUUID().toString();
         String client = req.clientRef();
         List<ClientAssetStore.StoredFormat> formats = new ArrayList<>();
@@ -716,6 +735,9 @@ public class AssetGenerationService {
                     formats.add(new ClientAssetStore.StoredFormat("faces", "application/json",
                         store.put(client, id, "faces.json", mapper.writeValueAsBytes(index))));
                 }
+            }
+            for (ai.genesisbrands.fulfilment.render.OfficeFiles.Extra x : extras) {
+                formats.add(new ClientAssetStore.StoredFormat(x.key(), x.mime(), store.put(client, id, x.key(), x.bytes())));
             }
             formats.add(new ClientAssetStore.StoredFormat("content", "application/json",
                 store.put(client, id, "content.json", mapper.writeValueAsBytes(content))));

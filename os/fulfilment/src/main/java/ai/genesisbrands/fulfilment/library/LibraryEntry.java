@@ -149,7 +149,11 @@ public record LibraryEntry(
     public static final String GROUP_PRINT = "print";
 
     /** A downloadable format: {@code url} is a plain GET the session authorises. */
-    public record Format(String key, String mime, String url) {}
+    public record Format(String key, String mime, String url, String label) {
+        public Format(String key, String mime, String url) {
+            this(key, mime, url, null);
+        }
+    }
 
     /** A price the client sees. */
     public record Price(BigDecimal amount, String currency) {}

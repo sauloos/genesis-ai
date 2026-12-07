@@ -450,7 +450,16 @@ public class LibraryService {
             List<ClientAssetStore.StoredFormat> list = json.readValue(a.getFormatsJson(),
                 new TypeReference<List<ClientAssetStore.StoredFormat>>() {});
             for (ClientAssetStore.StoredFormat f : list) {
-                out.add(new Format(f.key(), f.mime(), BASE + "/assets/" + a.getId() + "/files/" + f.key()));
+                out.add(new Format(f.key(), f.mime(), BASE + "/assets/" + a.getId() + "/files/" + f.key(),
+                    ai.genesisbrands.fulfilment.render.OfficeFiles.labelOf(a.getKind(), f.key())));
+            }
+            // A kind that names its downloads lists them in its own order (Word template first).
+            List<String> order = ai.genesisbrands.fulfilment.render.OfficeFiles.downloadOrder(a.getKind());
+            if (!order.isEmpty()) {
+                out.sort(java.util.Comparator.comparingInt(f -> {
+                    int i = order.indexOf(f.key());
+                    return i < 0 ? order.size() : i;
+                }));
             }
         } catch (Exception e) {
             log.warn("Unreadable formats on asset {}: {}", a.getId(), e.toString());

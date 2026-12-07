@@ -27,6 +27,8 @@ dependencies {
     // still produces HTML, and PDF/PNG report themselves unavailable.
     compileOnly 'com.microsoft.playwright:playwright:1.47.0'
     compileOnly 'org.apache.pdfbox:pdfbox:2.0.24'
+    // Word templates (DocxWriter, XWPF). Added to this module only.
+    implementation 'org.apache.poi:poi-ooxml:5.4.1'
 
     testImplementation project(':os:runtime')
     testImplementation project(':os:connectors')

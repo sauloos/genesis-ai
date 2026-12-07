@@ -149,7 +149,7 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
     }
 
     private record Prepared(String html, PrintSpec spec, PageGeometry geometry, LayoutFamily family, String label, BrandTokens brand,
-                            Decoration decoration, boolean proof, boolean transparent) {}
+                            Decoration decoration, boolean proof, boolean transparent, String kind) {}
 
     private Prepared prepare(PrintTemplate template, Map<String, Object> brandTokens, Map<String, Object> content, boolean proof) {
         if (template == null) throw new IllegalArgumentException("A template is required");
@@ -165,8 +165,8 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
         content = forKind(template.getAssetKind(), content);
         LayoutContent lc = LayoutContent.from(content);
         String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, family, brand,
-            lc, proof, webFonts, label, decoration, LayoutContent.designed(content)));
-        return new Prepared(html, spec, g, family, label, brand, decoration, proof, LayoutComposer.transparent(spec, lc));
+            lc, proof, webFonts, label, decoration, LayoutContent.designed(content), template.getAssetKind()));
+        return new Prepared(html, spec, g, family, label, brand, decoration, proof, LayoutComposer.transparent(spec, lc), template.getAssetKind());
     }
 
     /**
@@ -191,9 +191,9 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
             ? PageGeometry.of(spec, proof).stitched() : PageGeometry.of(spec, proof);
         LayoutContent lc = LayoutContent.from(content);
         String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, base.family, base.brand,
-            lc, proof, webFonts, base.label, base.decoration, panel || LayoutContent.designed(content)));
+            lc, proof, webFonts, base.label, base.decoration, panel || LayoutContent.designed(content), base.kind));
         return new Prepared(html, spec, g, base.family, base.label, base.brand, base.decoration, proof,
-            LayoutComposer.transparent(spec, lc));
+            LayoutComposer.transparent(spec, lc), base.kind);
     }
 
     /**
