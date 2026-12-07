@@ -85,6 +85,17 @@ async function currentKey(ctx) {
   } catch (_) { return null; }
 }
 
+/** Whether this page's own session is still on a page that asks questions: true, false, or null when unknown. */
+async function answeringHere(ctx, key) {
+  if (!key || ctx.simulate) return null;
+  try {
+    const res = await fetch(`/api/client/flows/here?key=${encodeURIComponent(key)}`, { credentials: 'same-origin', headers: HEADERS });
+    if (!res.ok) return null;
+    const body = await res.json();
+    return typeof body.answering === 'boolean' ? body.answering : null;
+  } catch (_) { return null; }
+}
+
 function resumeKeyOf(url) {
   try { return new URL(url, window.location.origin).searchParams.get('resume'); } catch (_) { return null; }
 }
@@ -133,11 +144,15 @@ function unfinishedText(u) {
 /** "Your brands": every brand opens its home (the current one without switching), and a flow the
  *  client left part-answered gets its own "Continue" row. The questionnaire this page is showing
  *  is the brand they are on: it leads the list as "You're here", named once they have given it. */
-function renderBrands(section, spaces, unfinished, hereKey, homeUrl, newUrl, ctx, close) {
+function renderBrands(section, spaces, unfinished, hereKey, answering, homeUrl, newUrl, ctx, close) {
   section.replaceChildren();
   const here = hereKey ? unfinished.find(u => resumeKeyOf(u.url) === hereKey) : null;
+  const onNewFlow = !!newUrl && samePath(newUrl) && !samePath(homeUrl);
+  // Past the questions (their brand is being made, or its directions are showing), the brand
+  // they are on is the current one, not a new brand.
+  const watching = !here && onNewFlow && answering === false;
   // A new questionnaire with nothing answered yet is still the brand they are making.
-  const startingNew = !here && !!newUrl && samePath(newUrl) && !samePath(homeUrl);
+  const startingNew = !here && onNewFlow && !watching;
   if (!section.isConnected || (!spaces.length && !unfinished.length && !startingNew)) {
     section.hidden = true;
     return;
@@ -164,7 +179,7 @@ function renderBrands(section, spaces, unfinished, hereKey, homeUrl, newUrl, ctx
   }
 
   for (const space of spaces) {
-    if (space.active && onHome) {
+    if (space.active && (onHome || watching)) {
       const row = brandRow('div', brandInitials(space.name), space.name, space.detail, "You're here", 'am-brand-here');
       row.classList.add('am-brand-active');
       row.setAttribute('aria-current', 'page');
@@ -417,9 +432,9 @@ export async function mount(container, widget, ctx = {}) {
   function refreshBrands() {
     if (!showBrands) return;
     const n = ++brandsLoad;
-    Promise.all([loadSpaces(ctx), loadUnfinished(ctx), currentKey(ctx)])
-      .then(([spaces, unfinished, hereKey]) => {
-        if (n === brandsLoad) renderBrands(brands, spaces, unfinished, hereKey, homeUrl, newUrl, ctx, closeDrawer);
+    Promise.all([loadSpaces(ctx), loadUnfinished(ctx), currentKey(ctx).then(k => answeringHere(ctx, k).then(a => [k, a]))])
+      .then(([spaces, unfinished, [hereKey, answering]]) => {
+        if (n === brandsLoad) renderBrands(brands, spaces, unfinished, hereKey, answering, homeUrl, newUrl, ctx, closeDrawer);
       })
       .catch(() => {});
   }

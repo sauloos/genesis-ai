@@ -111,6 +111,22 @@ public class UnfinishedFlows {
             .findFirst();
     }
 
+    /**
+     * Whether the client's own session with this resume key is on a page that asks them questions
+     * (it holds an answer-capturing widget), answered yet or not. Past that page (waiting for or
+     * looking at what their answers made) the session is the brand being made, not a new brand.
+     * Empty when no such session of theirs exists.
+     */
+    public Optional<Boolean> answering(String clientUserId, String key) {
+        if (clientUserId == null || clientUserId.isBlank() || key == null || key.isBlank()) return Optional.empty();
+        byte[] wanted = key.trim().getBytes(StandardCharsets.UTF_8);
+        return recent(clientUserId).stream()
+            .filter(s -> MessageDigest.isEqual(keyOf(s.getToken()).getBytes(StandardCharsets.UTF_8), wanted))
+            .findFirst()
+            .map(s -> s.getCurrentPageId() != null && widgets.findByPageIdOrderByOrderInSlotAsc(s.getCurrentPageId())
+                .stream().anyMatch(w -> sources.containsKey(w.getWidgetType())));
+    }
+
     static String keyOf(String token) {
         try {
             byte[] h = MessageDigest.getInstance("SHA-256").digest(Objects.toString(token, "").getBytes(StandardCharsets.UTF_8));

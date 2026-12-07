@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -35,5 +36,17 @@ public class ClientFlowsController {
         String clientUserId = clientAuthHelper.resolve(req).map(ClientUser::getId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
         return unfinishedFlows.forClient(clientUserId);
+    }
+
+    /** Where the page's own session is: still answering questions, or past them. */
+    public record Here(boolean answering) {}
+
+    @GetMapping("/here")
+    @Operation(summary = "Whether the client's session with this resume key is on a page that asks questions")
+    public Here here(@RequestParam String key, HttpServletRequest req) {
+        String clientUserId = clientAuthHelper.resolve(req).map(ClientUser::getId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
+        return unfinishedFlows.answering(clientUserId, key).map(Here::new)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such session"));
     }
 }

@@ -118,6 +118,20 @@ class UnfinishedFlowsTest {
     }
 
     @Test
+    void aSessionIsAnsweringOnlyOnAPageThatAsksQuestions_answeredYetOrNot() {
+        FlowSession past = session("past", "{\"a1\":1}");
+        past.setCurrentPageId("p5");
+        when(widgets.findByPageIdOrderByOrderInSlotAsc("p5")).thenReturn(List.of());
+        when(sessions.findTop20ByClientUserIdAndEndedFalseAndSimulatedFalseAndExpiresAtAfterOrderByUpdatedAtDesc(eq("u1"), any()))
+            .thenReturn(List.of(session("fresh", "{}"), past));
+
+        assertThat(unfinished.answering("u1", UnfinishedFlows.keyOf("fresh"))).contains(true);
+        assertThat(unfinished.answering("u1", UnfinishedFlows.keyOf("past"))).contains(false);
+        assertThat(unfinished.answering("u1", "nope")).isEmpty();
+        assertThat(unfinished.answering(null, UnfinishedFlows.keyOf("fresh"))).isEmpty();
+    }
+
+    @Test
     void noClient_noSessions() {
         assertThat(unfinished.forClient(null)).isEmpty();
         assertThat(unfinished.latestFor(null, "f1")).isEmpty();
