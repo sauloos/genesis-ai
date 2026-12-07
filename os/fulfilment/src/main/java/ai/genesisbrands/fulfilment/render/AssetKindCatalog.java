@@ -71,8 +71,11 @@ public class AssetKindCatalog {
     public LayoutFamily familyFor(String kind, String agentId) {
         Optional<AssetKind> k = find(kind);
         if (k.isPresent()) return k.get().family();
-        List<LayoutFamily> families = agentId == null ? List.of()
-            : forAgent(agentId).stream().map(AssetKind::family).distinct().toList();
+        List<AssetKind> own = agentId == null ? List.of() : forAgent(agentId);
+        // A catalogue kind written in its own style (LETTERHEAD) names the agent's kind (letterhead).
+        String id = kind == null ? null : kind.toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+        for (AssetKind a : own) if (a.id().equals(id)) return a.family();
+        List<LayoutFamily> families = own.stream().map(AssetKind::family).distinct().toList();
         return families.size() == 1 ? families.get(0) : LayoutFamily.POSTER;
     }
 

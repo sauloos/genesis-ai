@@ -28,6 +28,17 @@ class AssetKindFamilyTest {
     }
 
     @Test
+    void aCatalogueKindNamesItsAgentsKindWhateverItsCase() {
+        AssetKindCatalog c = new AssetKindCatalog(Map.of(
+            "letterhead", kind("letterhead", "stationery", LayoutFamily.DOCUMENT),
+            "business-card", kind("business-card", "stationery", LayoutFamily.CARD)));
+        assertEquals(LayoutFamily.DOCUMENT, c.familyFor("LETTERHEAD", "stationery"));
+        assertEquals(LayoutFamily.CARD, c.familyFor("BUSINESS_CARD", "stationery"));
+        // Only the producing agent's own kinds count.
+        assertEquals(LayoutFamily.POSTER, c.familyFor("LETTERHEAD", "marketing-print"));
+    }
+
+    @Test
     void aDigitalKitItemIsMadeOfThePiecesItsAgentDeclares() throws Exception {
         java.util.Map<String, AssetKindCatalog.AssetKind> out = new java.util.LinkedHashMap<>();
         Map<String, Object> spec = Map.of("trim", Map.of("w", 1080, "h", 1350, "unit", "px"));

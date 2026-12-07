@@ -51,8 +51,11 @@ public class ProductPhotoService {
 
     private static final Logger log = LoggerFactory.getLogger(ProductPhotoService.class);
 
-    /** At most this many photos are shown per product. */
-    public static final int MAX_SHOWN = 4;
+    /**
+     * At most this many photos are shown per product. A hardcover book has four 3D scenes plus its
+     * open spread, so four cut the open book off.
+     */
+    public static final int MAX_SHOWN = 6;
     static final Duration STALE_GENERATION = Duration.ofMinutes(15);
 
     private final ProductPhotoRepository photos;

@@ -218,4 +218,15 @@ class LibraryServiceTest {
         }
         assertEquals(null, LibraryService.firstPagePng(new byte[] {1, 2, 3}));
     }
+
+    @Test
+    void aFileAKitDeliveredIsADesignEvenOnAPrintableTemplate() {
+        var letterhead = new ai.genesisbrands.fulfilment.PrintTemplate();
+        assertTrue(LibraryService.printGroup(letterhead, false));
+        assertFalse(LibraryService.printGroup(letterhead, true));
+        var signature = new ai.genesisbrands.fulfilment.PrintTemplate();
+        signature.setDigitalOnly(true);
+        assertFalse(LibraryService.printGroup(signature, false));
+        assertFalse(LibraryService.printGroup(null, false));
+    }
 }

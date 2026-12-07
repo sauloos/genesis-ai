@@ -126,6 +126,37 @@ public class LibraryService {
         this.priceCountry = priceCountry;
     }
 
+    /** Which assets a starter kit delivered as files; absent in plain unit tests. */
+    private ai.genesisbrands.fulfilment.kits.StarterKitApplicationRepository kitApplications;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setKitApplications(ai.genesisbrands.fulfilment.kits.StarterKitApplicationRepository kitApplications) {
+        this.kitApplications = kitApplications;
+    }
+
+    /** The assets a kit delivered as digital files (a letterhead, an email signature). */
+    private java.util.Set<String> kitFiles(String clientRef) {
+        if (kitApplications == null) return java.util.Set.of();
+        try {
+            java.util.Set<String> out = new java.util.HashSet<>();
+            kitApplications.findByClientRefAndKindAndAssetIdIsNotNull(clientRef, ai.genesisbrands.fulfilment.StarterKitItem.DIGITAL)
+                .forEach(a -> out.add(a.getAssetId()));
+            return out;
+        } catch (RuntimeException e) {
+            log.warn("Could not read the kit files for the library: {}", e.toString());
+            return java.util.Set.of();
+        }
+    }
+
+    /**
+     * An asset sits with print and merch only when it was made for a printed product. A file a
+     * kit delivers (a letterhead made on the printable letterhead template) is a design: no
+     * product points at it, so under print it would show nowhere.
+     */
+    static boolean printGroup(PrintTemplate t, boolean kitFile) {
+        return t != null && !t.isDigitalOnly() && !kitFile;
+    }
+
     public Library library(String clientRef, boolean showAll) {
         List<LibraryEntry> out = new ArrayList<>();
         int hidden = 0;
@@ -160,6 +191,7 @@ public class LibraryService {
         List<ClientWorkspaceProvider.Space> spaces = new WorkspaceScope(workspace).spaces(clientRef);
         String activeSpace = spaces.size() > 1 ? WorkspaceScope.activeId(spaces) : null;
 
+        java.util.Set<String> kitFiles = kitFiles(clientRef);
         Map<String, ClientAsset> allAssets = new LinkedHashMap<>();
         for (ClientAsset a : assets.findByClientRefOrderByCreatedAtDesc(clientRef)) {
             allAssets.put(a.getId(), a);
@@ -167,7 +199,7 @@ public class LibraryService {
             if (activeSpace != null && !activeSpace.equals(spaceOf(a.getWorkspaceId(), a.getCreatedAt(), spaces))) continue;
             if (ClientAsset.STAGE_ARCHIVED.equals(a.getStage()) && !showAll) { hidden++; continue; }
             PrintTemplate t = a.getTemplateId() == null ? null : tpl.get(a.getTemplateId());
-            boolean print = t != null && !t.isDigitalOnly();
+            boolean print = printGroup(t, kitFiles.contains(a.getId()));
             boolean draft = ClientAsset.STAGE_DRAFT.equals(a.getStage());
             out.add(new LibraryEntry(a.getId(), "asset", a.getLabel() == null ? a.getKind() : a.getLabel(), a.getKind(),
                 draft ? STAGE_DRAFT : STAGE_DESIGN, print ? GROUP_PRINT : GROUP_DESIGN,

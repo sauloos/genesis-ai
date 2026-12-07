@@ -38,6 +38,28 @@ public record LayoutContent(String variant, String headline, String subhead, Str
     private static final java.util.regex.Pattern DATE_FORMAT = java.util.regex.Pattern.compile(
         "(?i)\\b(?:dd|mm|yy|yyyy)(?:[./-](?:dd|mm|yy|yyyy)){1,2}\\b");
 
+    /**
+     * A contact detail the designer made up: an example or "yourbrand" address, a phone of one
+     * repeated digit or X's. A stand-in is never printed; the line is left off instead.
+     */
+    private static final java.util.regex.Pattern STAND_IN_CONTACT = java.util.regex.Pattern.compile(
+        "(?i)(\\b(your|my)(brand|company|business|domain|name|email|website)\\b|@(example|email|domain|company)\\.|"
+            + "\\bexample\\.(com|org|net|co)\\b|\\b(name|you)@|x{3,})");
+
+    static String realContact(String v) {
+        return v == null || STAND_IN_CONTACT.matcher(v).find() ? null : v;
+    }
+
+    /** A phone whose digits after the country code are one digit repeated ("+44 0000 000000") is a stand-in. */
+    static String realPhone(String v) {
+        v = realContact(v);
+        if (v == null) return null;
+        String digits = v.replaceAll("\\D", "");
+        if (digits.length() < 6) return v;
+        String rest = digits.substring(2);
+        return rest.chars().distinct().count() <= 1 || rest.contains("1234567") ? null : v;
+    }
+
     public static final List<String> MOTIFS = List.of("none", "dots", "stripes", "grid", "waves", "chevrons", "circles", "corner");
 
     /** Fields only a designer writes; a product laid out from the brand alone has none of them. */
@@ -56,8 +78,8 @@ public record LayoutContent(String variant, String headline, String subhead, Str
         Contact contact = null;
         if (m.get("contact") instanceof Map<?, ?> c) {
             Map<String, Object> cm = (Map<String, Object>) c;
-            contact = new Contact(s(cm, "name", 80), s(cm, "title", 80), s(cm, "phone", 40), s(cm, "email", 80),
-                s(cm, "web", 80), s(cm, "address", 200));
+            contact = new Contact(s(cm, "name", 80), s(cm, "title", 80), realPhone(s(cm, "phone", 40)),
+                realContact(s(cm, "email", 80)), realContact(s(cm, "web", 80)), realContact(s(cm, "address", 200)));
             if (contact.isEmpty()) contact = null;
         }
         List<Item> items = new ArrayList<>();

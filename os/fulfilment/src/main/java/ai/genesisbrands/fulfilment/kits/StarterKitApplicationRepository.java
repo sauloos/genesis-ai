@@ -12,4 +12,7 @@ public interface StarterKitApplicationRepository extends JpaRepository<StarterKi
     List<StarterKitApplication> findByStatusIn(List<String> statuses);
 
     void deleteByKitId(String kitId);
+
+    /** A client's kit rows of one kind that delivered a file (the DIGITAL items' assets). */
+    List<StarterKitApplication> findByClientRefAndKindAndAssetIdIsNotNull(String clientRef, String kind);
 }

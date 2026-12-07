@@ -69,6 +69,20 @@ class ProductShapesTest {
     }
 
     @Test
+    void aMadeUpContactIsLeftOff() {
+        LayoutContent c = LayoutContent.from(Map.of("variant", "centered", "contact", Map.of(
+            "name", "One Way Coffee", "phone", "+44 0000 000000", "email", "hello@yourbrand.com",
+            "web", "onewaycoffee.co.uk")));
+        assertThat(c.contact().phone()).isNull();
+        assertThat(c.contact().email()).isNull();
+        assertThat(c.contact().web()).isEqualTo("onewaycoffee.co.uk");
+        assertThat(LayoutContent.realPhone("020 7000 0000")).isEqualTo("020 7000 0000");
+        assertThat(LayoutContent.realPhone("+1 555 XXX XXXX")).isNull();
+        assertThat(LayoutContent.realContact("hello@example.com")).isNull();
+        assertThat(LayoutContent.realContact("saulo@onewaycoffee.co.uk")).isEqualTo("saulo@onewaycoffee.co.uk");
+    }
+
+    @Test
     void aBigPosterKeepsItsWordsOffTheEdge() {
         // A3: 6% of 297 mm is 17.82 mm, less the safe inset.
         String a3 = compose("{\"trim\":{\"w\":297,\"h\":420,\"unit\":\"mm\"},\"safe\":5,\"layout\":\"poster\"}",
