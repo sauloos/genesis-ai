@@ -1435,11 +1435,12 @@ function renderView(state) {
   const shown = scoped.filter(e => !state.stage || stageOf(state, e) === state.stage);
   state.shown = shown;
   shown.forEach(e => grid.appendChild(buildCard(state, e)));
-  // Colours, type and voice sit with the designs: after the logo and the book, before print.
+  // Colours, type and voice are part of the identity: right after the logo and the book, before
+  // the kit's own designs (signature, letterhead…) and before print.
   if (state.filter !== 'print' && state.filter !== 'artwork' && (!state.stage || state.stage === 'Design')) {
     const tiles = identityTiles(state.data.identity, identityOpts(state));
-    const firstPrint = Array.from(grid.children).find((n, i) => shown[i] && shown[i].group === 'print');
-    tiles.forEach(t => grid.insertBefore(t, firstPrint || null));
+    const afterCore = Array.from(grid.children).find((n, i) => shown[i] && shown[i].source !== 'deliverable');
+    tiles.forEach(t => grid.insertBefore(t, afterCore || null));
   }
 
   const pend = root.querySelector('.dass-pending');

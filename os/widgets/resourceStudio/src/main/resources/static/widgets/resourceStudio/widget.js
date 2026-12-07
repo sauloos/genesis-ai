@@ -686,11 +686,16 @@ export async function mount(container, widget, ctx) {
         toast.replaceChildren();
         const name = st.res.name || st.res.templateName || 'Product';
         const qty = st.quote.quantity || Number(st.res.options.quantity) || 1;
+        // A basket line takes only the options picked at order; the rest belong to the approved design.
+        const lineOptions = {};
+        for (const k of ['size', 'colour', 'rush']) {
+          if (st.res.options && st.res.options[k] != null && st.res.options[k] !== '') lineOptions[k] = st.res.options[k];
+        }
         try {
           let count = null;
           if (!simulate) {
             const r = await fetch('/api/client/basket/lines', { method: 'POST', headers: HEADERS,
-              body: JSON.stringify({ resourceId: st.res.id, quantity: qty, options: st.res.options }) });
+              body: JSON.stringify({ resourceId: st.res.id, quantity: qty, options: lineOptions }) });
             const b = await r.json().catch(() => ({}));
             if (!r.ok) throw new Error(b.message || 'Could not add this to your basket. Please try again.');
             count = b.counts ? b.counts.active : null;

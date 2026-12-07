@@ -1,5 +1,6 @@
 // Saved shipping addresses: CRUD over /api/client/shipping-addresses. With config.selectable the
-// cards get a "Ship here" button that emits `address.picked` { id } on ctx.bus, which is how the
+// cards get a "Ship here" button that emits `address.picked` { id } on ctx.bus (the default address is
+// picked on load), which is how the
 // resource studio reuses this widget for its address step (no widget imports another).
 // Simulate mode keeps everything in memory and never calls the API.
 const HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': 'genesis-ai-key' };
@@ -46,6 +47,13 @@ export async function mount(container, widget, ctx) {
 
   let items = [];
   let nextFake = 1;
+  let pickedId = null;
+
+  function pick(a) {
+    pickedId = a.id;
+    list.querySelectorAll('.shad-card').forEach(n => n.classList.toggle('shad-card-picked', n.dataset.id === String(a.id)));
+    if (ctx.bus) ctx.bus.emit('address.picked', { id: a.id, country: a.country });
+  }
 
   async function api(path, init) {
     const res = await fetch('/api/client/shipping-addresses' + path, { headers: HEADERS, ...init });
@@ -70,6 +78,8 @@ export async function mount(container, widget, ctx) {
 
   function card(a) {
     const c = el('div', 'shad-card');
+    c.dataset.id = String(a.id);
+    if (selectable && a.id === pickedId) c.classList.add('shad-card-picked');
     const head = el('div', 'shad-card-head');
     head.appendChild(el('strong', 'shad-name', a.label || a.name));
     if (a.defaultAddress) head.appendChild(el('span', 'shad-badge', 'Default'));
@@ -82,11 +92,7 @@ export async function mount(container, widget, ctx) {
     if (selectable) {
       const use = el('button', 'shad-btn shad-btn-primary', 'Ship here');
       use.type = 'button';
-      use.addEventListener('click', () => {
-        row.parentElement.parentElement.querySelectorAll('.shad-card').forEach(n => n.classList.remove('shad-card-picked'));
-        c.classList.add('shad-card-picked');
-        if (ctx.bus) ctx.bus.emit('address.picked', { id: a.id, country: a.country });
-      });
+      use.addEventListener('click', () => pick(a));
       row.appendChild(use);
     }
     const edit = el('button', 'shad-btn', 'Edit');
@@ -190,4 +196,9 @@ export async function mount(container, widget, ctx) {
     await load();
   }
   render();
+  // When picking, the default address (or the only one) is picked to start with; "Ship here" changes it.
+  if (selectable && !pickedId) {
+    const first = items.find(a => a.defaultAddress) || (items.length === 1 ? items[0] : null);
+    if (first) pick(first);
+  }
 }
