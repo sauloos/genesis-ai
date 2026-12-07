@@ -228,6 +228,33 @@ export function renderInside(host, o) {
     root.appendChild(cover);
   }
 
+  // The brand book's pages: a few shown, the rest held back until the direction is the client's.
+  if (o.on.pages) {
+    const row = el('div', 'vc-in-pages');
+    const btn = el('button', 'vc-btn', previewMode ? 'See a few pages of the book' : 'See the pages');
+    btn.type = 'button';
+    const note = el('p', 'vc-in-pages-note');
+    note.setAttribute('role', 'status');
+    btn.onclick = async () => {
+      btn.disabled = true;
+      note.textContent = '';
+      const opened = await o.on.pages(v);
+      btn.disabled = false;
+      if (!opened) note.textContent = 'The pages could not be opened just now. Try again in a moment.';
+    };
+    row.append(btn, note);
+    root.appendChild(row);
+    const coverEl = root.querySelector('.vc-in-cover');
+    if (coverEl) {
+      coverEl.classList.add('vc-in-cover-open');
+      coverEl.setAttribute('role', 'button');
+      coverEl.tabIndex = 0;
+      coverEl.setAttribute('aria-label', `See the pages of ${name}`);
+      coverEl.onclick = () => btn.click();
+      coverEl.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); btn.click(); } };
+    }
+  }
+
   const nav = el('nav', 'vc-in-nav');
   nav.setAttribute('aria-label', 'Sections');
   const chips = el('div', 'vc-chips');

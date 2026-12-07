@@ -144,6 +144,26 @@ export function mount(container, widget, ctx) {
     }
   };
 
+  // The book's pages in the documentPreview viewer: a few pages shown (watermarked until owned), the rest
+  // withheld. False when previews are off or the viewer fails, so the caller can fall back.
+  const openPages = async (item, variant, controls) => {
+    const name = (variant.decision && variant.decision.label) || variant.key;
+    try {
+      const viewer = await import('/widgets/documentPreview/viewer.js');
+      const book = variant.locked ? null : (variant.assets || []).find(a => a.kind === 'document' && a.downloadUrl);
+      await viewer.openDocumentPreview({
+        workItemId: item.id, variantKey: variant.key,
+        downloadUrl: book ? book.downloadUrl : undefined,
+        downloadLabel: book ? 'Download PDF' : undefined,
+        chooseLabel: `Choose ${name}`,
+        onChoose: () => openDialog(item, variant, 'confirm', controls),
+      });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  };
+
   // One native <dialog> does both jobs: the fallback look, and confirm (a bottom sheet on phones).
   const openDialog = async (item, variant, dialogMode, controls) => {
     const d = variant.decision || {};
@@ -151,18 +171,7 @@ export function mount(container, widget, ctx) {
     if (dialogMode === 'look') {
       if (canLookInside) { openInside(item, Math.max(0, choosable(item).findIndex(v => v.key === variant.key))); return; }
       // The page viewer (documentPreview); when previews are off or fail, the cover image below is the fallback.
-      try {
-        const viewer = await import('/widgets/documentPreview/viewer.js');
-        const book = variant.locked ? null : (variant.assets || []).find(a => a.kind === 'document' && a.downloadUrl);
-        await viewer.openDocumentPreview({
-          workItemId: item.id, variantKey: variant.key,
-          downloadUrl: book ? book.downloadUrl : undefined,
-          downloadLabel: book ? 'Download PDF' : undefined,
-          chooseLabel: `Choose ${name}`,
-          onChoose: () => openDialog(item, variant, 'confirm', controls),
-        });
-        return;
-      } catch (e) { /* fall through to the cover dialog */ }
+      if (await openPages(item, variant, controls)) return;
     }
     const dialog = el('dialog', 'vc-dialog' + (dialogMode === 'confirm' ? ' vc-confirm' : ''));
     const titleId = `vc-title-${Math.random().toString(36).slice(2, 8)}`;
@@ -268,6 +277,7 @@ export function mount(container, widget, ctx) {
           on: {
             back: () => backToCards(item), compare: () => openCompare(item), choose: confirm,
             pick: (i) => { insideIndex = i; draw(); },
+            pages: ctx.simulate ? null : (v) => openPages(item, v, []),
           },
         });
         draw();
