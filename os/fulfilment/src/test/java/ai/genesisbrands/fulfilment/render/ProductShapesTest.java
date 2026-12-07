@@ -80,6 +80,18 @@ class ProductShapesTest {
     }
 
     @Test
+    void aLongPosterHeadlineIsSetSmallerAndTheLogoStaysOffThePanel() {
+        String purpose = "We lead people out of bad coffee they do not know is bad, and keep every cup honest to what the bean actually is.";
+        String html = compose("{\"trim\":{\"w\":297,\"h\":420,\"unit\":\"mm\"},\"safe\":5,\"layout\":\"poster\"}",
+            LayoutFamily.POSTER, Map.of("variant", "split", "headline", purpose, "subhead", "The date is the proof."));
+        assertThat(html).contains("<div class=\"hl\" style=\"--hl-k:0.5\">");
+        // the logo's colour way suits the page, so it sits on the page half, not the panel
+        assertThat(html.indexOf("class=\"logo\"")).isGreaterThan(html.indexOf("<div class=\"b\">"));
+        assertThat(LayoutComposer.headlineScale("The date is the proof.")).isEqualTo(1);
+        assertThat(LayoutComposer.headlineScale("Ordered today, roasted tomorrow, at your door.")).isEqualTo(0.72);
+    }
+
+    @Test
     void aPullUpBannerSpreadsItsMessageDownItsHeight() {
         String html = compose("{\"trim\":{\"w\":850,\"h\":2000,\"unit\":\"mm\"},\"layout\":\"poster\"}",
             LayoutFamily.POSTER, Map.of("variant", "centered-left", "headline", "The date is the proof.",

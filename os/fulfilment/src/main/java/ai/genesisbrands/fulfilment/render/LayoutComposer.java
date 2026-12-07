@@ -274,19 +274,19 @@ public final class LayoutComposer {
         s.append(".document.v-sidebar header .ct{text-align:left}.document.v-sidebar header .wm{color:var(--panel-ink);white-space:normal}");
         s.append(".document.v-sidebar .hl{margin-top:0}");
         // Poster
-        s.append(".poster{gap:3.2cqmin}.poster .logo{height:13cqmin}.poster .hl{font-size:max(var(--min),12cqmin)}");
+        s.append(".poster{gap:3.2cqmin}.poster .logo{height:13cqmin}.poster .hl{font-size:max(var(--min),calc(12cqmin * var(--hl-k,1)))}");
         s.append(".poster.v-centered{align-items:center;justify-content:center;text-align:center}.poster.v-centered .cta{align-self:center}");
         s.append(".poster.v-centered .logo{justify-content:center}");
         s.append(".poster footer{margin-top:auto}.poster.v-centered footer{margin-top:3cqmin}");
         // Tall (a pull-up banner): read from metres away, top to bottom, so the logo and message are
         // big, the message sits in the middle of the height and the address at the foot.
-        s.append(".poster.tall{gap:5cqmin}.poster.tall .logo{height:24cqmin}.poster.tall .hl{font-size:max(var(--min),16cqmin)}");
+        s.append(".poster.tall{gap:5cqmin}.poster.tall .logo{height:24cqmin}.poster.tall .hl{font-size:max(var(--min),calc(16cqmin * var(--hl-k,1)))}");
         s.append(".poster.tall .sh{font-size:max(var(--min),7cqmin)}.poster.tall .tx{font-size:max(var(--min),5cqmin)}");
         s.append(".poster.tall .cta{font-size:max(var(--min),6.5cqmin)}.poster.tall footer{font-size:max(var(--min),5.5cqmin)}");
         s.append(".poster.v-split{gap:0}.poster.v-split .a,.poster.v-split .b{display:flex;flex-direction:column;gap:3cqmin;padding:3cqmin}");
         s.append(".poster.v-split .a{flex:0 0 45%;justify-content:center;color:var(--panel-ink)}.poster.v-split .a .hl{color:var(--panel-ink)}");
         s.append(".poster.v-split .b{flex:1 1 auto;justify-content:center}");
-        s.append(".poster.landscape.v-split{flex-direction:row}.poster.landscape .hl{font-size:max(var(--min),11cqmin)}");
+        s.append(".poster.landscape.v-split{flex-direction:row}.poster.landscape .hl{font-size:max(var(--min),calc(11cqmin * var(--hl-k,1)))}");
         // Mark
         s.append(".mark{align-items:center;justify-content:center;text-align:center;gap:4cqmin}");
         s.append(".mark.v-logo .logo{height:88cqmin;justify-content:center}.mark.v-logo-and-wordmark .logo{height:56cqmin;justify-content:center}");
@@ -461,12 +461,15 @@ public final class LayoutComposer {
         LayoutContent c = k.content();
         BrandTokens t = k.brand();
         String headline = k.headlineOrName();
-        String hl = headline == null ? "" : "<div class=\"hl\">" + esc(headline) + "</div>";
+        double hk = headlineScale(headline);
+        String hl = headline == null ? "" : "<div class=\"hl\"" + (hk < 1 ? " style=\"--hl-k:" + fmt(hk) + "\"" : "")
+            + ">" + esc(headline) + "</div>";
         switch (variant) {
             case "split" -> {
-                h.append("<div class=\"a\">");
+                // The logo's colour way was chosen for the page's background, so it sits on the
+                // background half, never on the panel.
+                h.append("<div class=\"a\">").append(hl).append("</div><div class=\"b\">");
                 if (c.showLogo()) h.append(logoOrWordmark(k, "9cqmin"));
-                h.append(hl).append("</div><div class=\"b\">");
                 if (c.subhead() != null) h.append("<div class=\"sh\">").append(esc(c.subhead())).append("</div>");
                 if (c.body() != null) h.append("<div class=\"tx\">").append(paragraphs(c.body())).append("</div>");
                 items(h, c.items());
@@ -497,6 +500,16 @@ public final class LayoutComposer {
                 footer(h, c);
             }
         }
+    }
+
+    /**
+     * A poster headline is sized for a short line; a long one (a purpose statement) is set smaller
+     * so it keeps to its space: the size falls with the square root of its length past 24
+     * characters, down to half.
+     */
+    static double headlineScale(String headline) {
+        if (headline == null || headline.length() <= 24) return 1;
+        return Math.max(0.5, Math.round(Math.sqrt(24.0 / headline.length()) * 100) / 100.0);
     }
 
     private static void footer(StringBuilder h, LayoutContent c) {
