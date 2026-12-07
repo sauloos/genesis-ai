@@ -80,6 +80,14 @@ public class StarterKitServiceImpl implements StarterKitService {
         this.tones = tones;
     }
 
+    /** The client's own files (the brand book a kit book prints); absent in plain unit tests. */
+    private ai.genesisbrands.fulfilment.library.LibraryService library;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLibrary(@org.springframework.context.annotation.Lazy ai.genesisbrands.fulfilment.library.LibraryService library) {
+        this.library = library;
+    }
+
     private String activeWorkspace(String clientRef) {
         return workspaceScope == null ? null : workspaceScope.activeId(clientRef);
     }
@@ -181,9 +189,19 @@ public class StarterKitServiceImpl implements StarterKitService {
      * designable or the design fails: a kit product is never lost to a failed design.
      */
     private String kitArtwork(String clientRef, PrintTemplate template) {
-        // A template that prints a client file as it is (a book) is never designed: the client
-        // attaches that file from the brand kit ("Use it on…").
-        if (ai.genesisbrands.fulfilment.templates.AcceptedKinds.printsAsIs(template)) return null;
+        // A template that prints a client file as it is (a book) is never designed: it takes the
+        // print copy of that file (the brand book) when the kit has it ready, else the client
+        // attaches it later from the brand kit ("Use it on…").
+        if (ai.genesisbrands.fulfilment.templates.AcceptedKinds.printsAsIs(template)) {
+            if (library == null) return null;
+            try {
+                return library.printFileOfKind(clientRef, ai.genesisbrands.fulfilment.templates.AcceptedKinds.of(template))
+                    .orElse(null);
+            } catch (RuntimeException e) {
+                log.info("Kit book {} waits for its file: {}", template.getId(), e.getMessage());
+                return null;
+            }
+        }
         KitAssetGenerator g = generator.getIfAvailable();
         if (g == null) return null;
         try {

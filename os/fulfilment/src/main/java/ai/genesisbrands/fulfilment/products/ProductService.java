@@ -336,6 +336,17 @@ public class ProductService {
 
     /** The artwork on its product's photos (the compositor's mockups) in the product's colour, first photo first. */
     private List<String> photoUrls(PrintTemplate t, ClientAsset art, ClientResource r) {
+        if (t != null && art == null && photos != null) {
+            // Nothing placed yet (a kit book waiting for its file): the product's own catalogue
+            // photos, never a bare proof of an empty layout.
+            try {
+                return photos.forTemplate(t).stream()
+                    .map(p -> "/api/client/templates/" + t.getId() + "/photos/" + p.getId() + "?v=" + p.version()).toList();
+            } catch (RuntimeException e) {
+                log.warn("Could not list photos for template {}: {}", t.getId(), e.getMessage());
+                return List.of();
+            }
+        }
         if (t == null || art == null || art.getPreviewKey() == null) return List.of();
         List<String> out = new ArrayList<>();
         // A flat two-sided design (a business card) shows both sides together first.
