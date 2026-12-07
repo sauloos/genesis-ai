@@ -300,11 +300,15 @@ function openDrawer(state, entry, opts = {}) {
     if (current.formats && current.formats.length && !current.locked) {
       const sec = section(root, 'Downloads');
       const row = el('div', 'dass-actions');
-      current.formats.filter(fmt => !isSideFile(fmt.key)).forEach(fmt => {
-        const label = `Download ${String(fmt.key).replace(/^print-/, 'print ').toUpperCase()}`;
+      // A kind that names its downloads (the letterhead: Word template, images, print PDF) shows
+      // only those, in the order given; the rest are working files.
+      const shown = current.formats.filter(fmt => !isSideFile(fmt.key));
+      const named = shown.filter(fmt => fmt.label);
+      (named.length ? named : shown).forEach(fmt => {
+        const label = fmt.label || `Download ${String(fmt.key).replace(/^print-/, 'print ').toUpperCase()}`;
         const b = button(label, 'dass-btn', () => {
           if (simulate) { b.textContent = 'Downloads are off in preview'; return; }
-          const ext = String(fmt.key).replace(/^print-/, '');
+          const ext = fmt.mime === 'application/zip' ? 'zip' : String(fmt.key).replace(/^print-/, '');
           startDownload(fmt.url, `${slug(current.label)}.${/^[a-z0-9]{2,5}$/.test(ext) ? ext : 'bin'}`);
         });
         row.appendChild(b);

@@ -35,9 +35,20 @@ public final class LayoutComposer {
      */
     public record Composition(PrintSpec spec, PageGeometry geometry, LayoutFamily family, BrandTokens brand,
                               LayoutContent content, boolean proof, boolean webFonts, String label,
-                              Decoration decoration, boolean designed) {
+                              Decoration decoration, boolean designed, String kind) {
         public Composition {
             if (decoration == null) decoration = Decoration.PRINT;
+        }
+
+        public Composition(PrintSpec spec, PageGeometry geometry, LayoutFamily family, BrandTokens brand,
+                           LayoutContent content, boolean proof, boolean webFonts, String label,
+                           Decoration decoration, boolean designed) {
+            this(spec, geometry, family, brand, content, proof, webFonts, label, decoration, designed, null);
+        }
+
+        /** True for a letterhead: the header band and footer only, the middle left blank. */
+        boolean letterhead() {
+            return family == LayoutFamily.DOCUMENT && LetterheadBand.is(kind);
         }
 
         public Composition(PrintSpec spec, PageGeometry geometry, LayoutFamily family, BrandTokens brand,
@@ -69,6 +80,11 @@ public final class LayoutComposer {
     }
 
     /** The colour under the logo: the page, or the panel in the layouts that set the logo on it. */
+    public static String logoGround(BrandTokens t, LayoutFamily family, LayoutContent c, String kind) {
+        // A letterhead is always on white paper, whatever variant the designer named.
+        return family == LayoutFamily.DOCUMENT && LetterheadBand.is(kind) ? "#ffffff" : logoGround(t, family, c);
+    }
+
     public static String logoGround(BrandTokens t, LayoutFamily family, LayoutContent c) {
         String bg = t.colour(c.background() != null ? c.background() : defaultBackground(family));
         String variant = family.variantOr(c.variant());
@@ -113,7 +129,8 @@ public final class LayoutComposer {
         Cylinder wrap = Cylinder.of(k.spec());
         boolean transparent = transparent(k.spec(), c);
 
-        String bg = t.colour(c.background() != null ? c.background() : defaultBackground(family));
+        boolean letterhead = k.letterhead();
+        String bg = letterhead ? "#ffffff" : t.colour(c.background() != null ? c.background() : defaultBackground(family));
         String ink = Colours.inkOn(bg, t.neutral());
         String headColour = Colours.contrast(bg, t.primary()) >= 3 ? t.primary() : ink;
         String accent = t.colour(c.accent() != null ? c.accent() : "accent");
@@ -126,6 +143,7 @@ public final class LayoutComposer {
         if (k.webFonts()) h.append(fontLink(t));
         h.append("<style>").append(scaledLogos(css(k, bg, ink, headColour, accent, panel, panelInk, transparent)))
             .append(".safe{--logo-k:").append(fmt(c.logoScale())).append("}")
+            .append(letterhead ? ":root{" + LetterheadBand.vars(t, ink) + "}" + LetterheadBand.css() : "")
             .append(wrapFront(k, wrap)).append(posterMargin(k, family, variant, wrap)).append("</style></head><body>");
         Decoration deco = k.decoration();
         h.append(deco.embroidery() ? "<div class=\"page emb\">" : deco.engraving() ? "<div class=\"page eng\">" : "<div class=\"page\">");
@@ -152,13 +170,13 @@ public final class LayoutComposer {
             h.append(patternLayer(k, variant));
         } else {
             String motif = c.motif() == null ? "none" : c.motif();
-            if (!"none".equals(motif) && !transparent) {
+            if (!"none".equals(motif) && !transparent && !letterhead) {
                 h.append("<div class=\"motif\">")
                     .append(motifSvg(motif, g.trimW() + 2 * g.bleed(), g.trimH() + 2 * g.bleed(),
                         Colours.contrast(bg, t.secondary()) > 1.2 ? t.secondary() : t.accent(), 0.18, c.motifScale(), "m"))
                     .append("</div>");
             }
-            h.append(panels(k, family, variant));
+            if (!letterhead) h.append(panels(k, family, variant));
         }
 
         // The safe area is the size container, and a container query cannot restyle the container
@@ -173,7 +191,10 @@ public final class LayoutComposer {
             .append(" v-").append(variant).append("\">");
         switch (family) {
             case CARD -> card(h, k, variant);
-            case DOCUMENT -> document(h, k, variant);
+            case DOCUMENT -> {
+                if (letterhead) LetterheadBand.page(h, t, c.contact());
+                else document(h, k, variant);
+            }
             case POSTER -> poster(h, k, variant);
             case MARK -> mark(h, k, variant);
             case SHEET -> sheet(h, k, variant);
@@ -346,7 +367,7 @@ public final class LayoutComposer {
         return s.toString();
     }
 
-    private static String fontLink(BrandTokens t) {
+    static String fontLink(BrandTokens t) {
         List<String> fams = new ArrayList<>();
         fams.add(t.headingFont());
         if (!t.bodyFont().equals(t.headingFont())) fams.add(t.bodyFont());
@@ -812,7 +833,7 @@ public final class LayoutComposer {
         return "<div class=\"logo\" style=\"height:" + scaledLogo(height) + ";justify-content:center\">" + logoInner(t) + "</div>";
     }
 
-    private static String logoInner(BrandTokens t) {
+    static String logoInner(BrandTokens t) {
         if (t.logoSvg() != null) return t.logoSvg();
         return "<img alt=\"\" src=\"" + t.logoDataUri() + "\">";
     }
@@ -849,7 +870,7 @@ public final class LayoutComposer {
         return "<div class=\"pattern\">" + motifSvg(variant, w, hgt, fg, 0.85, k.content().motifScale(), "p") + "</div>";
     }
 
-    private static String logoUri(BrandTokens t) {
+    static String logoUri(BrandTokens t) {
         if (t.logoDataUri() != null) return t.logoDataUri();
         if (t.logoSvg() == null) return null;
         String svg = t.logoSvg().contains("xmlns=") ? t.logoSvg() : t.logoSvg().replaceFirst("<svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"");

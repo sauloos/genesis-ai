@@ -12,7 +12,7 @@ kinds:
     label: "Letterhead"
     layout: document
     category: stationery
-    hints: "Header band with logo, footer with contact; the body area stays blank paper."
+    hints: "Header band with logo and name, footer with contact; the body area stays blank paper. Return only the contact details the brief really gives (address, phone, email, web), never stand-ins."
     spec: {"trim": {"w": 210, "h": 297, "unit": "mm"}, "safe": 12}
   envelope:
     label: "Envelope (DL)"
