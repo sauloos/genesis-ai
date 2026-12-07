@@ -102,6 +102,18 @@ export async function openDocumentPreview(o) {
     return { src: s.page.url, width: s.page.width || 1200, height: s.page.height || 1697, alt: `${s.page.chapter || 'Page'} (page ${s.page.index + 1})` };
   });
 
+  // Wait (up to 20 s) for the first page, so the viewer opens on a page rather than an empty frame,
+  // and a caller's loading state covers the whole wait.
+  const first = dataSource.find(d => d.src);
+  if (first) {
+    await new Promise(resolve => {
+      const img = new Image();
+      const timer = setTimeout(resolve, 20000);
+      img.onload = img.onerror = () => { clearTimeout(timer); resolve(); };
+      img.src = first.src;
+    });
+  }
+
   const pswp = new PhotoSwipe({
     dataSource,
     bgOpacity: 0.96,

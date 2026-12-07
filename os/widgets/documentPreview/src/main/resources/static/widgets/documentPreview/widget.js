@@ -45,7 +45,7 @@ export function mount(container, widget, ctx = {}) {
     b.append(el('span', 'dp-doc-title', doc.title || 'Document'), el('span', 'dp-doc-sub', doc.variantLabel || ''));
     b.onclick = async () => {
       b.disabled = true;
-      try { await open(); }
+      try { await (ctx.busy ? ctx.busy(open, 'Opening the document') : open()); }
       catch (e) { status.textContent = 'This preview is not available right now. Please try again later.'; status.className = 'dp-status dp-status-error'; }
       finally { b.disabled = false; }
     };

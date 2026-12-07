@@ -152,13 +152,16 @@ export function mount(container, widget, ctx) {
     try {
       const viewer = await import('/widgets/documentPreview/viewer.js');
       const book = variant.locked ? null : (variant.assets || []).find(a => a.kind === 'document' && a.downloadUrl);
-      await viewer.openDocumentPreview({
+      const open = () => viewer.openDocumentPreview({
         workItemId: item.id, variantKey: variant.key,
         downloadUrl: book ? book.downloadUrl : undefined,
         downloadLabel: book ? 'Download PDF' : undefined,
         chooseLabel: `Choose ${name}`,
         onChoose: () => openDialog(item, variant, 'confirm', controls),
       });
+      // The first look draws the pages on the server, which takes a few seconds: the host's busy veil
+      // names the wait. A failure is not toasted; the caller falls back to another view.
+      await (ctx.busy ? ctx.busy(open, `Opening the ${name} book`) : open());
       return true;
     } catch (e) {
       return false;

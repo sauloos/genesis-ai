@@ -467,9 +467,14 @@ function section(root, heading) {
 }
 
 /** Opens the document viewer on one direction's brand book: full pages when the client owns it. */
-async function lookInside(workItemId, variantKey, opts) {
-  const viewer = await import('/widgets/documentPreview/viewer.js');
-  await viewer.openDocumentPreview(Object.assign({ workItemId, variantKey }, opts || {}));
+async function lookInside(state, workItemId, variantKey, opts) {
+  const open = async () => {
+    const viewer = await import('/widgets/documentPreview/viewer.js');
+    await viewer.openDocumentPreview(Object.assign({ workItemId, variantKey }, opts || {}));
+  };
+  // The first look draws the pages on the server: the host's busy veil names the wait.
+  const busy = state && state.ctx && state.ctx.busy;
+  await (busy ? busy(open, 'Opening the brand book') : open());
 }
 
 function isBook(entry) {
@@ -482,7 +487,7 @@ async function openBook(state, entry) {
   if (state.simulate) { openDrawer(state, entry); return; }
   const pdf = (entry.formats || []).find(f => /pdf$/i.test(String(f.key)));
   try {
-    await lookInside(entry.workItemId, entry.direction, pdf ? { downloadUrl: pdf.url, downloadLabel: 'Download PDF' } : {});
+    await lookInside(state, entry.workItemId, entry.direction, pdf ? { downloadUrl: pdf.url, downloadLabel: 'Download PDF' } : {});
   } catch (_) {
     openDrawer(state, entry);
   }
@@ -497,7 +502,7 @@ function lockedBlock(state, entry) {
   const look = button('Look inside', 'dass-btn', async () => {
     look.disabled = true;
     try {
-      await lookInside(entry.workItemId, entry.direction);
+      await lookInside(state, entry.workItemId, entry.direction);
     } catch (_) {
       note.textContent = 'The preview is not available right now.';
     } finally { look.disabled = false; }
@@ -1176,7 +1181,7 @@ function buildAlternate(state, alt) {
     const look = button('Look inside', 'dass-btn', async () => {
       if (state.simulate) { lookMsg.textContent = 'Preview: the brand book opens here.'; return; }
       look.disabled = true;
-      try { await lookInside(alt.workItemId, alt.key); }
+      try { await lookInside(state, alt.workItemId, alt.key); }
       catch (_) { lookMsg.textContent = 'The preview is not available right now.'; }
       finally { look.disabled = false; }
     });
