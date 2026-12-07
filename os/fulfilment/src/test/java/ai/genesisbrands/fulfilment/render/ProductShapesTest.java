@@ -101,6 +101,24 @@ class ProductShapesTest {
     }
 
     @Test
+    void theLogoTakesTheColourWayItsGroundCallsFor() {
+        BrandTokens t = BrandTokens.fromMap(Map.of("name", "One Way Coffee", "primary", "#15140f", "secondary", "#1e3a2b",
+            "paper", "#f2ebe0"));
+        java.util.Set<String> files = java.util.Set.of("full", "one", "reversed");
+        // a split poster's logo sits on the page; a dark green page takes the reversed logo
+        String green = LayoutComposer.logoGround(t, LayoutFamily.POSTER,
+            LayoutContent.from(Map.of("variant", "split", "background", "secondary")));
+        assertThat(green).isEqualTo("#1e3a2b");
+        assertThat(LayoutComposer.colourwayOn(files, "full", green)).isEqualTo("reversed");
+        assertThat(LayoutComposer.colourwayOn(files, "reversed", "#f2ebe0")).isEqualTo("full");
+        assertThat(LayoutComposer.colourwayOn(files, "full", "#f2ebe0")).isEqualTo("full");
+        assertThat(LayoutComposer.colourwayOn(java.util.Set.of("full"), "full", green)).isEqualTo("full");
+        // a split card sets its logo on the panel
+        assertThat(LayoutComposer.logoGround(t, LayoutFamily.CARD, LayoutContent.from(Map.of("variant", "split"))))
+            .isEqualTo("#15140f");
+    }
+
+    @Test
     void aPullUpBannerSpreadsItsMessageDownItsHeight() {
         String html = compose("{\"trim\":{\"w\":850,\"h\":2000,\"unit\":\"mm\"},\"layout\":\"poster\"}",
             LayoutFamily.POSTER, Map.of("variant", "centered-left", "headline", "The date is the proof.",

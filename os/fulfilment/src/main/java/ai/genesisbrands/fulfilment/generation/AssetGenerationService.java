@@ -14,6 +14,7 @@ import ai.genesisbrands.fulfilment.render.DefaultLayoutRenderer;
 import ai.genesisbrands.fulfilment.render.EmbroideryLook;
 import ai.genesisbrands.fulfilment.render.EngravingLook;
 import ai.genesisbrands.fulfilment.render.FaceContent;
+import ai.genesisbrands.fulfilment.render.LayoutComposer;
 import ai.genesisbrands.fulfilment.render.LayoutContent;
 import ai.genesisbrands.fulfilment.render.LayoutFamily;
 import ai.genesisbrands.fulfilment.render.MockupCompositor;
@@ -243,6 +244,11 @@ public class AssetGenerationService {
         int revisions = Math.min(MAX_PROOF_REVISIONS, attempts - 1);
         boolean reviewing = agentProperties.has(evaluatorKey) && revisions > 0;
         Map<String, Object> clean = FaceContent.clean(content);
+        ProductArtDirector.ArtBrief grounded = groundedLogo(art, clientBrand, brand, spec, family, clean);
+        if (grounded != art) {
+            art = grounded;
+            brand = brands.forClient(req.clientRef(), art.logoVersion(), art.colourway()).orElse(brand);
+        }
         DefaultLayoutRenderer.RenderSet out = renderer.renderAll(template, brand.toMap(), clean, req.proof());
         String flag = null;
         // A product printed without a background gets its logo in a light or dark version per
@@ -278,6 +284,11 @@ public class AssetGenerationService {
                 }
                 content = ask(agent.agentId(), revisionPrompt(brief, content, fb), liveSubject);
                 clean = FaceContent.clean(content);
+                grounded = groundedLogo(art, clientBrand, brand, spec, family, clean);
+                if (grounded != art) {
+                    art = grounded;
+                    brand = brands.forClient(req.clientRef(), art.logoVersion(), art.colourway()).orElse(brand);
+                }
                 out = renderer.renderAll(template, brand.toMap(), clean, req.proof());
                 revised = true;
             }
@@ -537,6 +548,33 @@ public class AssetGenerationService {
         "(?i)\\b(logo|logos|symbol|wordmark|lockup|monogram|icon|legal form|ltd|llc|inc)\\b");
 
     /** True when a review's complaint is about the logo: which version, its crop, or the name it spells. */
+    /**
+     * The art brief with its logo's colour way fitted to the ground the design puts it on: a dark
+     * logo the designer set on a dark page takes the version's reversed file, and the other way
+     * round. A design with no background keeps its logo; its tone follows the product colour.
+     */
+    static ProductArtDirector.ArtBrief groundedLogo(ProductArtDirector.ArtBrief art,
+                                                    ai.genesisbrands.service.ClientBrand clientBrand, BrandTokens brand,
+                                                    PrintSpec spec, LayoutFamily family, Map<String, Object> content) {
+        if (clientBrand == null || brand == null || art == null) return art;
+        LayoutContent c = LayoutContent.from(content);
+        if (!c.showLogo() || LayoutComposer.transparent(spec, c)) return art;
+        String version = art.logoVersion();
+        if (version == null) {
+            version = clientBrand.logos().stream().filter(ai.genesisbrands.service.ClientBrand.LogoVersion::primary)
+                .map(ai.genesisbrands.service.ClientBrand.LogoVersion::key).findFirst().orElse(null);
+        }
+        ai.genesisbrands.service.ClientBrand.LogoVersion v = clientBrand.logo(version);
+        if (v == null) return art;
+        String placed = art.colourway() == null ? "full" : art.colourway();
+        String way = LayoutComposer.colourwayOn(v.files().keySet(), placed, LayoutComposer.logoGround(brand, family, c));
+        if (way.equals(placed)) return art;
+        log.info("Logo {} placed {} instead of {} so it reads on its ground", version, way, placed);
+        ProductArtDirector.ArtBrief a = art.withColourway(way);
+        return art.logoVersion() == null ? new ProductArtDirector.ArtBrief(a.text(), version, way, a.bestPractice(),
+            a.sources(), a.raw()) : a;
+    }
+
     static boolean logoRelated(String feedback) {
         return feedback != null && LOGO_WORDS.matcher(feedback).find();
     }

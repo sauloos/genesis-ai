@@ -68,6 +68,32 @@ public final class LayoutComposer {
         return !x.isEmpty() && x.equals(b.toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", ""));
     }
 
+    /** The colour under the logo: the page, or the panel in the layouts that set the logo on it. */
+    public static String logoGround(BrandTokens t, LayoutFamily family, LayoutContent c) {
+        String bg = t.colour(c.background() != null ? c.background() : defaultBackground(family));
+        String variant = family.variantOr(c.variant());
+        boolean onPanel = (family == LayoutFamily.CARD && "split".equals(variant))
+            || (family == LayoutFamily.DOCUMENT && ("banded".equals(variant) || "sidebar".equals(variant)));
+        if (!onPanel) return bg;
+        return t.primary().equals(bg) ? t.secondary() : t.primary();
+    }
+
+    /**
+     * The colour way of a logo version that reads on its ground: the reversed file on a dark
+     * ground, a dark one (full colour, else one colour) on a light ground; otherwise the placed one.
+     */
+    public static String colourwayOn(java.util.Set<String> files, String placed, String ground) {
+        if (files == null || ground == null) return placed;
+        double dark = Colours.contrast(LogoTone.DARK_INK, ground), light = Colours.contrast(LogoTone.LIGHT_INK, ground);
+        boolean reversed = "reversed".equals(placed);
+        if (!reversed && dark < LogoTone.READABLE && light > dark && files.contains("reversed")) return "reversed";
+        if (reversed && light < LogoTone.READABLE && dark > light) {
+            if (files.contains("full")) return "full";
+            if (files.contains("one")) return "one";
+        }
+        return placed;
+    }
+
     /**
      * True when the design has no background of its own: merch art on a garment, or a wrap left on
      * paper, which prints no ink (the mug's own white, not a cream label with edges). The renderer

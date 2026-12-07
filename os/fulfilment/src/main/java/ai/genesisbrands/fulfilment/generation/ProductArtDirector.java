@@ -96,6 +96,10 @@ public class ProductArtDirector {
                            List<String> sources, Map<String, Object> raw) {
         public static final ArtBrief NONE = new ArtBrief("", null, null, "", List.of(), Map.of());
 
+        public ArtBrief withColourway(String way) {
+            return new ArtBrief(text, logoVersion, way, bestPractice, sources, raw);
+        }
+
         public boolean isEmpty() {
             return text == null || text.isBlank();
         }
