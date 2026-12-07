@@ -75,6 +75,20 @@ function freshUrl(url) {
   return u.pathname + u.search;
 }
 
+/** The resume key of this page's own flow session (the same one-way hash the server lists), or null. */
+async function currentKey(ctx) {
+  const token = ctx.session && ctx.session.token;
+  if (!token || !(window.crypto && window.crypto.subtle)) return null;
+  try {
+    const hash = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(token)));
+    return Array.from(new Uint8Array(hash).slice(0, 12), b => b.toString(16).padStart(2, '0')).join('');
+  } catch (_) { return null; }
+}
+
+function resumeKeyOf(url) {
+  try { return new URL(url, window.location.origin).searchParams.get('resume'); } catch (_) { return null; }
+}
+
 function samePath(url) {
   return String(url).split(/[?#]/)[0].replace(/\/+$/, '') === window.location.pathname.replace(/\/+$/, '');
 }
@@ -105,10 +119,29 @@ function brandRow(tag, markText, nameText, detailText, tailText, tailClass) {
   return row;
 }
 
+function unfinishedText(u) {
+  const answered = Number(u.answered) || 0;
+  const so = `${answered} answer${answered === 1 ? '' : 's'} so far`;
+  return {
+    // Named by what the client already told us (the business name); until then, where they are.
+    label: u.name || u.pageName || u.flowName || 'Where you left off',
+    detail: u.name ? `Not finished · ${so}` : `${u.flowName && u.pageName ? u.flowName + ' · ' : ''}${so}`,
+    mark: u.name ? brandInitials(u.name) : '…',
+  };
+}
+
 /** "Your brands": every brand opens its home (the current one without switching), and a flow the
- *  client left part-answered gets its own "Continue" row. */
-function renderBrands(section, spaces, unfinished, homeUrl, newUrl, ctx, close) {
-  if (!section.isConnected || (!spaces.length && !unfinished.length)) return;
+ *  client left part-answered gets its own "Continue" row. The questionnaire this page is showing
+ *  is the brand they are on: it leads the list as "You're here", named once they have given it. */
+function renderBrands(section, spaces, unfinished, hereKey, homeUrl, newUrl, ctx, close) {
+  section.replaceChildren();
+  const here = hereKey ? unfinished.find(u => resumeKeyOf(u.url) === hereKey) : null;
+  // A new questionnaire with nothing answered yet is still the brand they are making.
+  const startingNew = !here && !!newUrl && samePath(newUrl) && !samePath(homeUrl);
+  if (!section.isConnected || (!spaces.length && !unfinished.length && !startingNew)) {
+    section.hidden = true;
+    return;
+  }
   const heading = document.createElement('h2');
   heading.className = 'am-brands-heading';
   heading.id = `am-brands-${Math.random().toString(36).slice(2, 8)}`;
@@ -119,6 +152,16 @@ function renderBrands(section, spaces, unfinished, homeUrl, newUrl, ctx, close) 
   status.className = 'am-brands-status';
   status.setAttribute('role', 'status');
   const onHome = samePath(homeUrl);
+  const inQuestionnaire = !!here || startingNew;
+
+  if (here || startingNew) {
+    const t = here && here.name ? unfinishedText(here)
+      : { label: 'New brand', detail: here ? unfinishedText(here).detail.replace(/^.* · /, '') : 'Not started yet', mark: '+' };
+    const row = brandRow('div', t.mark, t.label, t.detail, "You're here", 'am-brand-here');
+    row.classList.add('am-brand-active');
+    row.setAttribute('aria-current', 'page');
+    section.appendChild(row);
+  }
 
   for (const space of spaces) {
     if (space.active && onHome) {
@@ -129,9 +172,11 @@ function renderBrands(section, spaces, unfinished, homeUrl, newUrl, ctx, close) 
       continue;
     }
     if (space.active) {
-      // The current brand: straight to its home, nothing to switch.
-      const row = brandRow('a', brandInitials(space.name), space.name, space.detail || 'Current brand', 'Home →', 'am-brand-go');
-      row.classList.add('am-brand-active');
+      // The current brand: straight to its home, nothing to switch. In a questionnaire for another
+      // brand it is just one of their brands.
+      const row = brandRow('a', brandInitials(space.name), space.name,
+        inQuestionnaire ? space.detail : (space.detail || 'Current brand'), 'Home →', 'am-brand-go');
+      if (!inQuestionnaire) row.classList.add('am-brand-active');
       row.href = homeUrl;
       row.setAttribute('aria-label', `Open ${space.name} home`);
       row.addEventListener('click', e => {
@@ -163,13 +208,9 @@ function renderBrands(section, spaces, unfinished, homeUrl, newUrl, ctx, close) 
   }
 
   for (const u of unfinished) {
+    if (u === here) continue;
     const url = safePath(u.url);
-    // Named by what the client already told us (the business name); until then, where they are.
-    const label = u.name || u.pageName || u.flowName || 'Where you left off';
-    const answered = Number(u.answered) || 0;
-    const so = `${answered} answer${answered === 1 ? '' : 's'} so far`;
-    const detail = u.name ? `Not finished · ${so}` : `${u.flowName && u.pageName ? u.flowName + ' · ' : ''}${so}`;
-    const mark = u.name ? brandInitials(u.name) : '…';
+    const { label, detail, mark } = unfinishedText(u);
     const row = brandRow('a', mark, label, detail, 'Continue →', 'am-brand-go');
     row.classList.add('am-brand-unfinished');
     row.href = url;
@@ -181,7 +222,7 @@ function renderBrands(section, spaces, unfinished, homeUrl, newUrl, ctx, close) 
     section.appendChild(row);
   }
 
-  if (newUrl) {
+  if (newUrl && !startingNew) {
     const row = brandRow('a', '+', 'New brand', 'Start another questionnaire', '', 'am-brand-go');
     row.classList.add('am-brand-new');
     row.href = freshUrl(newUrl);
@@ -370,11 +411,20 @@ export async function mount(container, widget, ctx = {}) {
   const showBrands = cfg.showBrands !== false && cfg.showBrands !== 'false';
   const homeUrl = safePath(cfg.brandHomeUrl) || '/live/home';
   const newUrl = typeof cfg.newBrandUrl === 'string' ? safePath(cfg.newBrandUrl) : '/live/get-started';
-  if (showBrands) {
-    Promise.all([loadSpaces(ctx), loadUnfinished(ctx)])
-      .then(([spaces, unfinished]) => renderBrands(brands, spaces, unfinished, homeUrl, newUrl, ctx, closeDrawer))
+  // Loaded on mount and again each time the menu opens: a questionnaire is one long page, and the
+  // brand it is for gets its name while the client answers.
+  let brandsLoad = 0;
+  function refreshBrands() {
+    if (!showBrands) return;
+    const n = ++brandsLoad;
+    Promise.all([loadSpaces(ctx), loadUnfinished(ctx), currentKey(ctx)])
+      .then(([spaces, unfinished, hereKey]) => {
+        if (n === brandsLoad) renderBrands(brands, spaces, unfinished, hereKey, homeUrl, newUrl, ctx, closeDrawer);
+      })
       .catch(() => {});
   }
+  refreshBrands();
+  btn.addEventListener('click', refreshBrands);
 
   // --- fetch profile (skip in simulate mode) ---
   if (ctx.simulate) return;
