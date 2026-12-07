@@ -88,6 +88,14 @@ public class StarterKitServiceImpl implements StarterKitService {
         this.library = library;
     }
 
+    /** Archives the asset a remake replaces; absent in plain unit tests. */
+    private ai.genesisbrands.fulfilment.ClientAssetRepository assets;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAssets(ai.genesisbrands.fulfilment.ClientAssetRepository assets) {
+        this.assets = assets;
+    }
+
     private String activeWorkspace(String clientRef) {
         return workspaceScope == null ? null : workspaceScope.activeId(clientRef);
     }
@@ -181,6 +189,26 @@ public class StarterKitServiceImpl implements StarterKitService {
             }
         }
         return created;
+    }
+
+    @Override
+    public Optional<String> remakeItem(String clientRef, String kitId, String itemId) {
+        if (clientRef == null || clientRef.isBlank()) return Optional.empty();
+        StarterKitApplication app = applications.findByClientRefAndKitId(clientRef, kitId).stream()
+            .filter(a -> itemId.equals(a.getItemId())).findFirst().orElse(null);
+        StarterKitItem item = items.findById(itemId).orElse(null);
+        if (app == null || item == null || StarterKitItem.DRAFT.equals(item.getKind())) return Optional.empty();
+        PrintTemplate template = templates.findById(item.getTemplateId()).filter(PrintTemplate::isActive).orElse(null);
+        if (template == null) return Optional.empty();
+        String previous = app.getAssetId();
+        Optional<String> made = generate(app, template, item);
+        if (made.isPresent() && previous != null && !previous.equals(made.get()) && assets != null) {
+            assets.findById(previous).ifPresent(a -> {
+                a.setStage(ai.genesisbrands.fulfilment.ClientAsset.STAGE_ARCHIVED);
+                assets.save(a);
+            });
+        }
+        return made;
     }
 
     /**

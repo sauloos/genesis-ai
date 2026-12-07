@@ -164,6 +164,20 @@ public class StarterKitAdminController {
         return Map.of("status", "started");
     }
 
+    /**
+     * Makes one delivered DIGITAL item of a kit again for one client, in the background (AI cost
+     * for one design). The earlier asset is archived once the new one is made.
+     */
+    @PostMapping("/{id}/items/{itemId}/remake")
+    public Map<String, Object> remakeItem(@PathVariable String id, @PathVariable String itemId,
+                                          @RequestParam String clientRef, HttpServletRequest req) {
+        admin.require(req);
+        findKit(id);
+        if (trigger == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Kits cannot be applied here");
+        trigger.remakeKitItem(clientRef.trim(), id, itemId);
+        return Map.of("status", "started");
+    }
+
     @PostMapping("/{id}/active")
     public KitBody setActive(@PathVariable String id, @RequestBody Map<String, Boolean> body, HttpServletRequest req) {
         admin.require(req);

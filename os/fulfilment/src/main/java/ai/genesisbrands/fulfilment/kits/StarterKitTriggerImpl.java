@@ -45,4 +45,15 @@ public class StarterKitTriggerImpl implements StarterKitTrigger {
             log.warn("Starter kit {} re-apply failed: {}", kitId, e.getMessage());
         }
     }
+
+    /** Makes one kit item again in the background; the earlier asset is archived when it succeeds. */
+    @Override
+    @Async
+    public void remakeKitItem(String clientRef, String kitId, String itemId) {
+        try {
+            log.info("Kit item {} remade: {}", itemId, kits.remakeItem(clientRef, kitId, itemId).orElse("nothing made"));
+        } catch (RuntimeException e) {
+            log.warn("Kit item {} remake failed: {}", itemId, e.getMessage());
+        }
+    }
 }

@@ -77,6 +77,12 @@ public final class FulfilmentClientTools {
             this.ordering = ordering;
         }
 
+        /** The client's saved shipping addresses: the ids a quote, an order and a basket checkout take. */
+        @GetMapping("/shipping-addresses")
+        public Object addresses(HttpServletRequest req) {
+            return api.addresses(client(req));
+        }
+
         @GetMapping("/resources/templates")
         public Object templates(HttpServletRequest req) {
             return api.templates(client(req), t -> true);
@@ -181,6 +187,9 @@ public final class FulfilmentClientTools {
         public List<McpTool> tools(String client) {
             Map<String, Object> idOnly = schema(Map.of("resourceId", string("The resource's id")), "resourceId");
             return List.of(
+                tool("shipping_addresses_list", "List your saved shipping addresses. Their ids are what resources_quote, "
+                        + "orders_place, basket_quote and basket_checkout take; the default one is marked.",
+                    schema(Map.of()), a -> api.addresses(client)),
                 tool("resources_list_templates", "List the print products you can make (business cards, flyers, ...) with a from price.",
                     schema(Map.of()), a -> api.templates(client, t -> true)),
                 tool("resources_list_assets", "List your brand-kit assets a resource can be made from.",

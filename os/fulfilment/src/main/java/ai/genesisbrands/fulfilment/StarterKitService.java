@@ -32,4 +32,13 @@ public interface StarterKitService {
      * @return the asset and resource ids created across all kits
      */
     List<String> applyForPackage(String clientRef, String packageCode);
+
+    /**
+     * Makes one delivered DIGITAL kit item again for a client (AI cost), e.g. after their account
+     * name changed. The earlier asset is archived once the new one is made, so the Brand kit shows
+     * one. Empty when the item is not a delivered DIGITAL item or the design fails.
+     */
+    default java.util.Optional<String> remakeItem(String clientRef, String kitId, String itemId) {
+        return java.util.Optional.empty();
+    }
 }

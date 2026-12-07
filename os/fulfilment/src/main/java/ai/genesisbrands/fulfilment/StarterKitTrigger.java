@@ -18,4 +18,7 @@ public interface StarterKitTrigger {
 
     /** Applies one kit to a client again, asynchronously: only missing or failed items are made. */
     default void applyKit(String clientRef, String kitId) {}
+
+    /** Makes one kit item again for a client, asynchronously (see {@link StarterKitService#remakeItem}). */
+    default void remakeKitItem(String clientRef, String kitId, String itemId) {}
 }

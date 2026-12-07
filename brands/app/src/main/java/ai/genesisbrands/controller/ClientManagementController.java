@@ -19,6 +19,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 
 import java.time.Instant;
 import java.util.Comparator;
@@ -125,6 +128,28 @@ public class ClientManagementController {
                 latest != null ? latest.getId() : null,
                 packageKey
         );
+    }
+
+    /** A client's name as it appears on their account (what a business card or signature uses). */
+    public record NameRequest(String name) {}
+
+    /** Sets a client's full name for them, e.g. when they ask support to add their surname. */
+    @PutMapping("/{clientUserId}/name")
+    @Operation(summary = "Set a client's account name")
+    public ResponseEntity<Map<String, Object>> setName(@PathVariable String clientUserId,
+            @RequestBody NameRequest body, HttpServletRequest req) {
+        if (!adminAuth.isAdminRequest(req) && !adminSession.hasValidSession(req)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        String name = body == null || body.name() == null ? "" : body.name().trim().replaceAll("\\s+", " ");
+        if (name.isEmpty() || name.length() > 120 || name.contains("@")) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Give a name of up to 120 characters."));
+        }
+        ClientUser u = clientUserRepo.findById(clientUserId).orElse(null);
+        if (u == null) return ResponseEntity.notFound().build();
+        u.setName(name);
+        clientUserRepo.save(u);
+        return ResponseEntity.ok(Map.of("id", u.getId(), "name", name));
     }
 
     /**
