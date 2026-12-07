@@ -12,7 +12,8 @@
  * - allowLater: "Decide later" (page mode ends with outcome `later`; inline folds into a reminder)
  * - previewOnly (default on): a directions the client has not unlocked carries a Preview tag and a
  *   watermark, and nothing downloadable is shown for it
- * - lookInside: the in-widget Look inside view (off: the page viewer / cover dialog)
+ * - lookInside: the in-widget Look inside view, reached from Compare and when the page viewer cannot
+ *   open (off: the cover dialog). The cards' "Look inside" always tries the page viewer first.
  *
  * Modes (config.mode):
  * - page (default): a flow step; blocks the page until a variant is chosen, then advances. It emits
@@ -169,9 +170,10 @@ export function mount(container, widget, ctx) {
     const d = variant.decision || {};
     const name = d.label || variant.key;
     if (dialogMode === 'look') {
+      // Look inside opens the book's pages (documentPreview). When previews are off or fail, the in-widget
+      // Look inside view, or else the cover dialog below, is the fallback.
+      if (!ctx.simulate && await openPages(item, variant, controls)) return;
       if (canLookInside) { openInside(item, Math.max(0, choosable(item).findIndex(v => v.key === variant.key))); return; }
-      // The page viewer (documentPreview); when previews are off or fail, the cover image below is the fallback.
-      if (await openPages(item, variant, controls)) return;
     }
     const dialog = el('dialog', 'vc-dialog' + (dialogMode === 'confirm' ? ' vc-confirm' : ''));
     const titleId = `vc-title-${Math.random().toString(36).slice(2, 8)}`;
