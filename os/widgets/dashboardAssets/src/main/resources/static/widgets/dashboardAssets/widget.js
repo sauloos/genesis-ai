@@ -28,6 +28,12 @@ const stageOf = (state, e) => {
   return e.stage === 'Design' || e.stage === 'Draft' ? 'Draft' : 'Ready';
 };
 const isArtwork = e => e.source === 'asset' && !!e.templateId;
+/** The library's sections, in the order they are shown. */
+const SECTIONS = [
+  { key: 'identity', label: 'Your identity' },
+  { key: 'design', label: 'Your designs' },
+  { key: 'print', label: 'Print & merch' },
+];
 const REFRESH_TOPICS = ['asset.derived', 'resource.updated', 'order.placed'];
 const POLL_MS = 10000;
 
@@ -1434,14 +1440,22 @@ function renderView(state) {
   grid.innerHTML = '';
   const shown = scoped.filter(e => !state.stage || stageOf(state, e) === state.stage);
   state.shown = shown;
-  shown.forEach(e => grid.appendChild(buildCard(state, e)));
-  // Colours, type and voice are part of the identity: right after the logo and the book, before
-  // the kit's own designs (signature, letterhead…) and before print.
+  // Three sections in a fixed order: the identity (logo, book, then colours, type and voice), the
+  // kit's own designs (signature, letterhead…) and print. Within each the library's order holds.
+  // A quiet label names each section, only when more than one is on screen.
+  const sections = { identity: [], design: [], print: [] };
+  shown.forEach(e => {
+    const key = e.source === 'deliverable' ? 'identity' : e.group === 'print' ? 'print' : 'design';
+    sections[key].push(buildCard(state, e));
+  });
   if (state.filter !== 'print' && state.filter !== 'artwork' && (!state.stage || state.stage === 'Design')) {
-    const tiles = identityTiles(state.data.identity, identityOpts(state));
-    const afterCore = Array.from(grid.children).find((n, i) => shown[i] && shown[i].source !== 'deliverable');
-    tiles.forEach(t => grid.insertBefore(t, afterCore || null));
+    sections.identity.push(...identityTiles(state.data.identity, identityOpts(state)));
   }
+  const filled = SECTIONS.filter(s => sections[s.key].length);
+  filled.forEach(s => {
+    if (filled.length > 1 && (state.filter === 'all' || state.filter === 'designs')) grid.appendChild(el('h3', 'dass-group', s.label));
+    sections[s.key].forEach(n => grid.appendChild(n));
+  });
 
   const pend = root.querySelector('.dass-pending');
   pend.innerHTML = '';
