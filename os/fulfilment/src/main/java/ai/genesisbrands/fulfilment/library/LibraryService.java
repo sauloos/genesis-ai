@@ -192,12 +192,15 @@ public class LibraryService {
         String activeSpace = spaces.size() > 1 ? WorkspaceScope.activeId(spaces) : null;
 
         java.util.Set<String> kitFiles = kitFiles(clientRef);
+        List<ClientResource> allResources = resources.findByClientRefOrderByCreatedAtDesc(clientRef);
+        java.util.Set<String> dropped = droppedArtwork(allResources);
         Map<String, ClientAsset> allAssets = new LinkedHashMap<>();
         for (ClientAsset a : assets.findByClientRefOrderByCreatedAtDesc(clientRef)) {
             allAssets.put(a.getId(), a);
             if (PRINT_COPY.equals(a.getProducedBy())) continue;
             if (activeSpace != null && !activeSpace.equals(spaceOf(a.getWorkspaceId(), a.getCreatedAt(), spaces))) continue;
             if (ClientAsset.STAGE_ARCHIVED.equals(a.getStage()) && !showAll) { hidden++; continue; }
+            if (dropped.contains(a.getId()) && !kitFiles.contains(a.getId()) && !showAll) { hidden++; continue; }
             PrintTemplate t = a.getTemplateId() == null ? null : tpl.get(a.getTemplateId());
             boolean print = printGroup(t, kitFiles.contains(a.getId()));
             boolean draft = ClientAsset.STAGE_DRAFT.equals(a.getStage());
@@ -212,7 +215,7 @@ public class LibraryService {
         }
 
         Map<String, String> orderStage = orderStages(clientRef);
-        for (ClientResource r : resources.findByClientRefOrderByCreatedAtDesc(clientRef)) {
+        for (ClientResource r : allResources) {
             PrintTemplate t = tpl.get(r.getTemplateId());
             ClientAsset base = r.getAssetId() == null ? null : allAssets.get(r.getAssetId());
             if (activeSpace != null) {
@@ -237,6 +240,25 @@ public class LibraryService {
         }
 
         return new Library(link(out), hidden, showAll, inProgress, note, pending, alternates, identity);
+    }
+
+    /**
+     * Artwork made for products that no live product prints any more: the artwork of retired
+     * products and the earlier versions of a draft (which the draft itself still offers). It stays
+     * stored and shows with "show all"; artwork that was never tied to a product is never dropped.
+     */
+    static java.util.Set<String> droppedArtwork(List<ClientResource> all) {
+        java.util.Set<String> tied = new java.util.HashSet<>();
+        java.util.Set<String> live = new java.util.HashSet<>();
+        for (ClientResource r : all) {
+            if (r.getAssetId() != null) {
+                tied.add(r.getAssetId());
+                if (r.getRetiredAt() == null) live.add(r.getAssetId());
+            }
+            tied.addAll(ai.genesisbrands.fulfilment.products.ProductService.roundIds(r.getRoundsJson()));
+        }
+        tied.removeAll(live);
+        return tied;
     }
 
     /** The identity of the one variant on show; none while several show side by side. */

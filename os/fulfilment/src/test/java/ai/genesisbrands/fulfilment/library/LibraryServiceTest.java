@@ -24,6 +24,24 @@ class LibraryServiceTest {
         return new ClientWorkItem(id, "Brand", true, vs, false, null, false, null);
     }
 
+    private static ClientResource product(String art, String rounds, boolean retired) {
+        ClientResource r = new ClientResource();
+        r.setAssetId(art);
+        r.setRoundsJson(rounds);
+        if (retired) r.setRetiredAt(java.time.Instant.now());
+        return r;
+    }
+
+    @Test
+    void artworkNoLiveProductPrintsIsDropped() {
+        var dropped = LibraryService.droppedArtwork(List.of(
+            product("live", "[\"v1\",\"v2\"]", false),
+            product("gone", null, true),
+            product("shared", null, true),
+            product("shared", null, false)));
+        assertEquals(java.util.Set.of("v1", "v2", "gone"), dropped);
+    }
+
     @Test
     void hidesPastEngagementsAndNonChosenDirections() {
         var v = LibraryService.visibleVariants(List.of(item("new", "EVOLVED"), item("old", "ANCHORED")), false);
