@@ -215,10 +215,16 @@ export function renderInside(host, o) {
 
   if (d.previewUrl) {
     const cover = el('div', 'vc-in-cover' + (previewMode ? ' vc-watermark' : ''));
+    // The first look draws the cover from the brand book, which takes a few seconds: say so, never a blank box.
+    const wait = el('p', 'vc-in-cover-wait', 'Drawing the cover…');
+    wait.setAttribute('role', 'status');
     const img = el('img');
-    img.src = d.previewUrl;
     img.alt = `${name} cover`;
-    cover.appendChild(img);
+    img.hidden = true;
+    img.onload = () => { img.hidden = false; wait.remove(); };
+    img.onerror = () => { wait.textContent = 'The cover could not be drawn just now. Everything below is the full direction.'; };
+    img.src = d.previewUrl;
+    cover.append(wait, img);
     root.appendChild(cover);
   }
 

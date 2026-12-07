@@ -218,7 +218,7 @@ public class EngagementController {
                                            HttpServletRequest req) {
         Engagement e = engagementRepo.findById(id)
             .orElseThrow(() -> new NoSuchElementException("Engagement not found: " + id));
-        requireOwner(e, req);
+        if (!isAdmin(req)) requireOwner(e, req);
 
         DirectionOutput dir = findDirection(e, direction);
         if (dir == null) return ResponseEntity.notFound().build();
