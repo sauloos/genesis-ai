@@ -32,11 +32,20 @@ public class PipelineKitAssetGenerator implements KitAssetGenerator {
 
     @Override
     public String generate(String clientRef, PrintTemplate template, String agentId) {
+        // A digital item with no layout of its own that its agent splits into several pieces (the
+        // social posts: 4 posts + 2 stories) is made piece by piece; one design would yield one post.
+        boolean ownSpec = template.getPrintSpecJson() != null && !template.getPrintSpecJson().isBlank();
+        if (!ownSpec && kitTotal(agentId, template) > 1) return digitalPieces(clientRef, template, agentId);
         if (!generation.canDesign(template)) return digitalPieces(clientRef, template, agentId);
         AssetGenerationService.AssetResult r = generation.designForTemplate(template, clientRef, null, null, null,
             ArtDirection.of(ArtDirection.KIT));
         if (r.assetId() == null) throw new IllegalStateException("The kit design could not be stored");
         return r.assetId();
+    }
+
+    private int kitTotal(String agentId, PrintTemplate template) {
+        return kinds.kitPieces(agentId, template.getAssetKind(), template.getName()).stream()
+            .mapToInt(AssetKindCatalog.KitPiece::count).sum();
     }
 
     /**
@@ -46,10 +55,13 @@ public class PipelineKitAssetGenerator implements KitAssetGenerator {
      * that fails is skipped; the item fails only when none was made.
      */
     private String digitalPieces(String clientRef, PrintTemplate template, String agentId) {
-        List<AssetKindCatalog.KitPiece> pieces = kinds.kitPieces(agentId, template.getAssetKind());
+        List<AssetKindCatalog.KitPiece> pieces = kinds.kitPieces(agentId, template.getAssetKind(), template.getName());
         if (pieces.isEmpty()) {
-            throw new IllegalStateException("Template " + template.getId() + " (" + template.getAssetKind()
-                + ") has no layout and agent " + agentId + " declares no kit pieces for it");
+            throw new IllegalStateException("Template " + template.getId() + " has no print spec, and "
+                + (template.getAssetKind() == null || template.getAssetKind().isBlank()
+                    ? "no kind (set the template's kind or print spec)"
+                    : "its kind " + template.getAssetKind() + " is not a kind agent " + agentId
+                        + " makes or declares kit pieces for (set the template's print spec or kind)"));
         }
         int total = pieces.stream().mapToInt(AssetKindCatalog.KitPiece::count).sum();
         String first = null;

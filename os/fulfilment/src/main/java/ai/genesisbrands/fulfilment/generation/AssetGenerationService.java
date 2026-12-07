@@ -165,7 +165,7 @@ public class AssetGenerationService {
      * ({@code TSHIRT}) need not be one of the agent's kinds ({@code apparel-front}); the agent's
      * design hints apply only when they are.
      *
-     * @throws IllegalArgumentException when the template has no asset agent or no print spec
+     * @throws IllegalArgumentException when the template has no asset agent, or no print spec and no default for its kind
      */
     public AssetResult designForTemplate(PrintTemplate template, String clientRef, String hints, String feedback,
                                          Map<String, Object> previousContent) {
@@ -175,23 +175,65 @@ public class AssetGenerationService {
     /** {@link #designForTemplate(PrintTemplate, String, String, String, Map)} with its origin and any pinned logo. */
     public AssetResult designForTemplate(PrintTemplate template, String clientRef, String hints, String feedback,
                                          Map<String, Object> previousContent, ArtDirection direction) {
-        if (template.getProducedBy() == null || template.getPrintSpecJson() == null || template.getPrintSpecJson().isBlank()) {
-            throw new IllegalArgumentException("Template " + template.getId() + " cannot be designed");
+        if (template.getProducedBy() == null || template.getProducedBy().isBlank()) {
+            throw new IllegalArgumentException("Template " + template.getId() + " cannot be designed: it has no "
+                + "producedBy (the asset agent that makes it)");
         }
         CoreAgent agent = assetAgent(template.getProducedBy());
-        String kind = template.getAssetKind() == null ? "product" : template.getAssetKind();
+        PrintTemplate effective = withDefaults(template);
+        String kind = effective.getAssetKind() == null ? "product" : effective.getAssetKind();
         Optional<AssetKindCatalog.AssetKind> kindInfo = kinds.find(kind);
+        if (kindInfo.isEmpty()) kindInfo = kinds.resolve(kind, agent.agentId(), template.getName());
         AssetRequest req = new AssetRequest(agent.agentId(), kind, template.getId(), clientRef, hints, feedback,
             previousContent, true, false, direction);
-        return run(agent, template, kindInfo, template.getName() == null ? kind : template.getName(), req);
+        return run(agent, effective, kindInfo, template.getName() == null ? kind : template.getName(), req);
     }
 
-    /** True when {@link #designForTemplate} can run for this template: it names an installed asset agent. */
+    private static boolean hasSpec(PrintTemplate t) {
+        return t.getPrintSpecJson() != null && !t.getPrintSpecJson().isBlank();
+    }
+
+    /**
+     * The template as it is designed: its own print spec, or, when it has none, the default spec
+     * its agent declares for the template's kind in {@code asset-kinds.yml}. The result is a
+     * transient copy; the stored template is never changed.
+     *
+     * @throws IllegalArgumentException naming the missing field when no default can be found
+     */
+    public PrintTemplate withDefaults(PrintTemplate t) {
+        if (hasSpec(t)) return t;
+        Optional<AssetKindCatalog.AssetKind> k = kinds.resolve(t.getAssetKind(), t.getProducedBy(), t.getName());
+        if (k.isEmpty()) {
+            String why = t.getAssetKind() == null || t.getAssetKind().isBlank()
+                ? "it has no print spec and no kind, and agent " + t.getProducedBy()
+                    + " has no single kind that matches its name; set the template's kind or print spec"
+                : "it has no print spec and its kind " + t.getAssetKind() + " matches no kind of agent "
+                    + t.getProducedBy() + "; set the template's print spec or a kind that agent makes";
+            throw new IllegalArgumentException("Template " + t.getId() + " cannot be designed: " + why);
+        }
+        PrintTemplate c = new PrintTemplate();
+        c.setId(t.getId());
+        c.setName(t.getName() == null ? k.get().label() : t.getName());
+        c.setCategory(t.getCategory() == null ? k.get().category() : t.getCategory());
+        c.setAssetKind(t.getAssetKind() == null || t.getAssetKind().isBlank() ? k.get().id() : t.getAssetKind());
+        c.setActive(t.isActive());
+        c.setDigitalOnly(t.isDigitalOnly() || k.get().digital());
+        c.setPrintSpecJson(k.get().specJson());
+        c.setOptionsSchemaJson(t.getOptionsSchemaJson());
+        c.setMockupsJson(t.getMockupsJson());
+        c.setProducedBy(t.getProducedBy());
+        return c;
+    }
+
+    /**
+     * True when {@link #designForTemplate} can run for this template: it names an installed asset
+     * agent, and has a print spec of its own or its kind resolves to a default one.
+     */
     public boolean canDesign(PrintTemplate template) {
-        if (template == null || template.getProducedBy() == null || template.getPrintSpecJson() == null
-            || template.getPrintSpecJson().isBlank()) return false;
+        if (template == null || template.getProducedBy() == null) return false;
         try {
             assetAgent(template.getProducedBy());
+            withDefaults(template);
             return true;
         } catch (IllegalArgumentException e) {
             return false;
