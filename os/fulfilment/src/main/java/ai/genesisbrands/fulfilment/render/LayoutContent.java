@@ -34,6 +34,9 @@ public record LayoutContent(String variant, String headline, String subhead, Str
 
     /** A bracketed stand-in such as "[Surname]" or "[phone]": never printed. */
     private static final java.util.regex.Pattern BRACKETED = java.util.regex.Pattern.compile("\\s*\\[[^\\]\\n]{1,40}\\]");
+    /** A date left as its format ("Roasted: DD.MM.YY"): the whole line is a stand-in, so it is dropped. */
+    private static final java.util.regex.Pattern DATE_FORMAT = java.util.regex.Pattern.compile(
+        "(?i)\\b(?:dd|mm|yy|yyyy)(?:[./-](?:dd|mm|yy|yyyy)){1,2}\\b");
 
     public static final List<String> MOTIFS = List.of("none", "dots", "stripes", "grid", "waves", "chevrons", "circles", "corner");
 
@@ -149,6 +152,7 @@ public record LayoutContent(String variant, String headline, String subhead, Str
         Object v = m.get(k);
         if (v == null) return null;
         String str = BRACKETED.matcher(v.toString()).replaceAll("").trim();
+        if (DATE_FORMAT.matcher(str).find()) return null;
         return str.isEmpty() ? null : clip(str, max);
     }
 

@@ -15,7 +15,7 @@ fonts, logo) and the client's direction.
   enough to breathe inside the safe area at the given size.
 - Every piece has one job. State it in the headline, support it with one subhead, end with one call to action.
 - Hierarchy reads at a glance from 2 metres for posters and flyers: headline first, offer or date second, details last.
-- Menus, price lists and brochures put repeated information in items, aligned in one column per section; no prices invented beyond obvious placeholders.
+- Menus, price lists and brochures put repeated information in items, aligned in one column per section; no invented prices; leave a price out when it is missing.
 - Vouchers and postcards: the offer and its terms are clear and short; leave room for a postmark or redemption code.
 - Use colour fields and the brand motif for energy, but keep text on calm areas with strong contrast.
 
@@ -33,7 +33,7 @@ When the brief lists Sides, the piece is printed on more than one side or folds 
 - Write in the brand's voice. Be concrete and short; no filler, no clichés, no exclamation marks
   unless the brand voice uses them.
 - Use only facts from the brief and the brand. Never invent awards, prices, addresses or claims;
-  use obvious placeholders where a real detail is missing.
+  leave out a detail that is missing; never write placeholders such as [name] or DD.MM.YY.
 - Spell the brand name exactly as given.
 
 # Revisions

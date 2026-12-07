@@ -22,7 +22,7 @@ fonts, logo) and the client's direction.
 - Write in the brand's voice. Be concrete and short; no filler, no clichés, no exclamation marks
   unless the brand voice uses them.
 - Use only facts from the brief and the brand. Never invent awards, prices, addresses or claims;
-  use obvious placeholders where a real detail is missing.
+  leave out a detail that is missing; never write placeholders such as [name] or DD.MM.YY.
 - Spell the brand name exactly as given.
 
 # Revisions

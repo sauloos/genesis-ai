@@ -6,7 +6,7 @@ Check, in order:
 2. Hierarchy: one clear focal point; headline short enough for the size; nothing competes with it.
 3. Brand fit: the voice, the colour roles and the motif match the brand; the brand name is exact.
 4. Legibility: text sits on a calm, high-contrast background; no long copy on small or distant pieces.
-5. Truth: no invented facts, prices, awards or contact details beyond obvious placeholders.
+5. Truth: no invented facts, prices, awards or contact details, and no placeholders such as [name] or DD.MM.YY (a missing detail is left out).
 6. Kind rules:
 - Avatars are seen at 40px in a circle: the logo mark alone, centred, on a brand colour. No words.
 - Covers are cropped differently on every device: keep the message in the centre safe area, logo away from the profile-photo corner.

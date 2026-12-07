@@ -50,6 +50,36 @@ class ProductShapesTest {
     }
 
     @Test
+    void aMugPictureIsSeeThroughUnlessTheDesignerChoseABackground() {
+        PrintSpec mug = PrintSpec.parse("{\"trim\":{\"w\":229,\"h\":95,\"unit\":\"mm\"},\"layout\":\"mark\","
+            + "\"printAreas\":[{\"key\":\"wrap\",\"x\":0,\"y\":0,\"w\":229,\"h\":95,\"circumference\":258}]}", mapper);
+        assertThat(LayoutComposer.transparent(mug, LayoutContent.from(Map.of("variant", "logo")))).isTrue();
+        assertThat(LayoutComposer.transparent(mug, LayoutContent.from(Map.of("variant", "logo", "background", "paper")))).isTrue();
+        assertThat(LayoutComposer.transparent(mug, LayoutContent.from(Map.of("variant", "logo", "background", "primary")))).isFalse();
+        PrintSpec flyer = PrintSpec.parse("{\"trim\":{\"w\":148,\"h\":210,\"unit\":\"mm\"},\"layout\":\"poster\"}", mapper);
+        assertThat(LayoutComposer.transparent(flyer, LayoutContent.from(Map.of("variant", "centered")))).isFalse();
+    }
+
+    @Test
+    void aDateFormatLeftAsAPlaceholderIsDropped() {
+        LayoutContent c = LayoutContent.from(Map.of("variant", "centered", "headline", "Fresh every Monday",
+            "subhead", "Roasted: DD.MM.YY"));
+        assertThat(c.subhead()).isNull();
+        assertThat(c.headline()).isEqualTo("Fresh every Monday");
+    }
+
+    @Test
+    void aBigPosterKeepsItsWordsOffTheEdge() {
+        // A3: 6% of 297 mm is 17.82 mm, less the safe inset.
+        String a3 = compose("{\"trim\":{\"w\":297,\"h\":420,\"unit\":\"mm\"},\"safe\":5,\"layout\":\"poster\"}",
+            LayoutFamily.POSTER, Map.of("variant", "centered-left", "headline", "Fresh every Monday"));
+        assertThat(a3).contains(".safe{padding:12.82mm}");
+        String split = compose("{\"trim\":{\"w\":297,\"h\":420,\"unit\":\"mm\"},\"safe\":5,\"layout\":\"poster\"}",
+            LayoutFamily.POSTER, Map.of("variant", "split", "headline", "Fresh every Monday"));
+        assertThat(split).doesNotContain(".safe{padding:");
+    }
+
+    @Test
     void aPullUpBannerSpreadsItsMessageDownItsHeight() {
         String html = compose("{\"trim\":{\"w\":850,\"h\":2000,\"unit\":\"mm\"},\"layout\":\"poster\"}",
             LayoutFamily.POSTER, Map.of("variant", "centered-left", "headline", "The date is the proof.",

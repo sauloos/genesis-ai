@@ -113,7 +113,7 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
                 List<byte[]> previews = new ArrayList<>();
                 for (Prepared part : parts) {
                     previews.add(raster().png(part.html, part.geometry.viewportW(), part.geometry.viewportH(), scale,
-                        clip(part.geometry.trim()), base.spec.transparent()));
+                        clip(part.geometry.trim()), part.transparent));
                 }
                 byte[] printPng = null;
                 if (raster) {
@@ -125,7 +125,7 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
                         double left = i == 0 ? b.x() : t.x();
                         double right = i == parts.size() - 1 ? b.right() : t.right();
                         prints.add(raster().png(parts.get(i).html, g.viewportW(), g.viewportH(), ps,
-                            clip(new PageGeometry.Rect(left, b.y(), right - left, b.h())), base.spec.transparent()));
+                            clip(new PageGeometry.Rect(left, b.y(), right - left, b.h())), parts.get(i).transparent));
                     }
                     printPng = ImageStrip.join(prints);
                 }
@@ -149,7 +149,7 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
     }
 
     private record Prepared(String html, PrintSpec spec, PageGeometry geometry, LayoutFamily family, String label, BrandTokens brand,
-                            Decoration decoration, boolean proof) {}
+                            Decoration decoration, boolean proof, boolean transparent) {}
 
     private Prepared prepare(PrintTemplate template, Map<String, Object> brandTokens, Map<String, Object> content, boolean proof) {
         if (template == null) throw new IllegalArgumentException("A template is required");
@@ -162,18 +162,21 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
         }
         String label = template.getName() != null ? template.getName() : String.valueOf(template.getAssetKind());
         BrandTokens brand = BrandTokens.fromMap(brandTokens);
+        LayoutContent lc = LayoutContent.from(content);
         String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, family, brand,
-            LayoutContent.from(content), proof, webFonts, label, decoration, LayoutContent.designed(content)));
-        return new Prepared(html, spec, g, family, label, brand, decoration, proof);
+            lc, proof, webFonts, label, decoration, LayoutContent.designed(content)));
+        return new Prepared(html, spec, g, family, label, brand, decoration, proof, LayoutComposer.transparent(spec, lc));
     }
 
     /** Another side or panel of the same template: its own spec and content, the base's family, label and brand. */
     private Prepared prepare(PrintSpec spec, Prepared base, Map<String, Object> content, boolean proof, boolean panel) {
         PageGeometry g = base.decoration.embroidery() && base.geometry.safe() < base.spec.safeMm()
             ? PageGeometry.of(spec, proof).stitched() : PageGeometry.of(spec, proof);
+        LayoutContent lc = LayoutContent.from(content);
         String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, base.family, base.brand,
-            LayoutContent.from(content), proof, webFonts, base.label, base.decoration, panel || LayoutContent.designed(content)));
-        return new Prepared(html, spec, g, base.family, base.label, base.brand, base.decoration, proof);
+            lc, proof, webFonts, base.label, base.decoration, panel || LayoutContent.designed(content)));
+        return new Prepared(html, spec, g, base.family, base.label, base.brand, base.decoration, proof,
+            LayoutComposer.transparent(spec, lc));
     }
 
     /**
@@ -212,7 +215,7 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
         PageGeometry g = p.geometry;
         PageGeometry.Rect region = previewRegion(g, p.proof);
         double scale = g.previewScale(region, PREVIEW_PX);
-        return raster().png(p.html, g.viewportW(), g.viewportH(), scale, clip(region), p.spec.transparent());
+        return raster().png(p.html, g.viewportW(), g.viewportH(), scale, clip(region), p.transparent);
     }
 
     static PageGeometry.Rect previewRegion(PageGeometry g, boolean proof) {
@@ -221,7 +224,7 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
 
     private byte[] printPng(Prepared p) {
         PageGeometry g = p.geometry;
-        return raster().png(p.html, g.viewportW(), g.viewportH(), printScaleFor(p), clip(g.bleedBox()), p.spec.transparent());
+        return raster().png(p.html, g.viewportW(), g.viewportH(), printScaleFor(p), clip(g.bleedBox()), p.transparent);
     }
 
     /** The spec's dpi over the whole bleed box, capped at {@value #MAX_PRINT_PX} px on the longest side. */

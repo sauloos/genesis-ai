@@ -68,6 +68,16 @@ public final class LayoutComposer {
         return !x.isEmpty() && x.equals(b.toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", ""));
     }
 
+    /**
+     * True when the design has no background of its own: merch art on a garment, or a wrap left on
+     * paper, which prints no ink (the mug's own white, not a cream label with edges). The renderer
+     * asks the same question so the picture keeps the transparency.
+     */
+    public static boolean transparent(PrintSpec spec, LayoutContent c) {
+        return spec.transparent()
+            || (Cylinder.of(spec) != null && (c.background() == null || "paper".equals(c.background())));
+    }
+
     public static String compose(Composition k) {
         PageGeometry g = k.geometry();
         BrandTokens t = k.brand();
@@ -75,9 +85,7 @@ public final class LayoutComposer {
         LayoutFamily family = k.family();
         String variant = family.variantOr(c.variant());
         Cylinder wrap = Cylinder.of(k.spec());
-        // A wrap left on paper prints no ink: the mug's own white, not a cream label with edges.
-        boolean transparent = k.spec().transparent()
-            || (wrap != null && (c.background() == null || "paper".equals(c.background())));
+        boolean transparent = transparent(k.spec(), c);
 
         String bg = t.colour(c.background() != null ? c.background() : defaultBackground(family));
         String ink = Colours.inkOn(bg, t.neutral());
@@ -92,7 +100,7 @@ public final class LayoutComposer {
         if (k.webFonts()) h.append(fontLink(t));
         h.append("<style>").append(scaledLogos(css(k, bg, ink, headColour, accent, panel, panelInk, transparent)))
             .append(".safe{--logo-k:").append(fmt(c.logoScale())).append("}")
-            .append(wrapFront(k, wrap)).append("</style></head><body>");
+            .append(wrapFront(k, wrap)).append(posterMargin(k, family, variant, wrap)).append("</style></head><body>");
         Decoration deco = k.decoration();
         h.append(deco.embroidery() ? "<div class=\"page emb\">" : deco.engraving() ? "<div class=\"page eng\">" : "<div class=\"page\">");
         // A laser marks every covered pixel in one tone, so a logo's light shapes (a letter knocked
@@ -162,6 +170,18 @@ public final class LayoutComposer {
         PageGeometry g = k.geometry();
         double side = (g.trimW() - frontMm(g, wrap)) / 2;
         return side > g.safe() ? ".safe{left:" + mm(side) + ";right:" + mm(side) + "}" : "";
+    }
+
+    /**
+     * A print's safe inset is a few millimetres whatever its size, which on a poster or a banner
+     * puts the words against the edge. A poster keeps a margin of about 6% of its short side; a
+     * split poster's halves carry their own padding.
+     */
+    static String posterMargin(Composition k, LayoutFamily family, String variant, Cylinder wrap) {
+        if (family != LayoutFamily.POSTER || wrap != null || "split".equals(variant)) return "";
+        PageGeometry g = k.geometry();
+        double pad = 0.06 * Math.min(g.trimW(), g.trimH()) - g.safe();
+        return pad > 1 ? ".safe{padding:" + mm(pad) + "}" : "";
     }
 
     /** The width of a wrap's front, in mm: a third of the circumference, inside the safe area. */
