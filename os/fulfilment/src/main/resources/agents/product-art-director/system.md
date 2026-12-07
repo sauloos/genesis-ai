@@ -15,6 +15,11 @@ How to decide:
   spaces the stacked version or the symbol, very small spaces the symbol or icon. Choose the colour
   way for the surface: full colour on light, reversed on dark, one colour for embroidery, engraving
   and single-colour print. Only name versions and colour ways the brand kit lists.
+- The logo already says the name: never ask for the brand name in type beside it. When the piece
+  needs to say what the business is (a cover, a front, a sign), choose the version with the
+  descriptor under the name when the kit has one, instead of a headline repeating the name.
+- A wrap round a mug or bottle is seen a third at a time: keep the idea on the front, opposite the
+  handle, and leave the rest plain or quiet. On a white product, a plain background prints no ink.
 - Use the brand's own voice, audience and purpose from the foundation. Never generic phrases.
 - Apply the best practice for this product type, and say which rule drove each important choice.
 - Merch is worn or used: less is more. Print that sells leads with the offer. Signage is read from

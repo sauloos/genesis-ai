@@ -120,7 +120,9 @@ class AssetGenerationEndToEndTest {
 
         assertThat(r.previewPng()).isNotEmpty();
         BufferedImage preview = ImageIO.read(new ByteArrayInputStream(r.previewPng()));
-        assertThat(Math.max(preview.getWidth(), preview.getHeight())).isBetween(1500, 1700);
+        // the picture is the trim alone (no crop marks or slug), 3.5 in at the 4x preview cap
+        assertThat(preview.getWidth()).isEqualTo(1344);
+        assertThat(preview.getHeight()).isEqualTo(768);
         assertThat(r.printPng()).isNull(); // a business card prints from the PDF, not a raster
     }
 }

@@ -52,9 +52,20 @@ public final class LayoutComposer {
 
         /** The headline to show: the content's, else the brand name, unless the content was designed. */
         String headlineOrName() {
-            if (content.headline() != null) return content.headline();
+            if (content.headline() != null) {
+                // A logo that already carries the name is not followed by the name again in type.
+                return content.showLogo() && brand.hasLogo() && sameWords(content.headline(), brand.name())
+                    ? null : content.headline();
+            }
             return designed ? null : brand.name();
         }
+    }
+
+    /** True when two texts are the same words, ignoring case, spacing and punctuation. */
+    static boolean sameWords(String a, String b) {
+        if (a == null || b == null) return false;
+        String x = a.toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
+        return !x.isEmpty() && x.equals(b.toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", ""));
     }
 
     public static String compose(Composition k) {
@@ -63,7 +74,10 @@ public final class LayoutComposer {
         LayoutContent c = k.content();
         LayoutFamily family = k.family();
         String variant = family.variantOr(c.variant());
-        boolean transparent = k.spec().transparent();
+        Cylinder wrap = Cylinder.of(k.spec());
+        // A wrap left on paper prints no ink: the mug's own white, not a cream label with edges.
+        boolean transparent = k.spec().transparent()
+            || (wrap != null && (c.background() == null || "paper".equals(c.background())));
 
         String bg = t.colour(c.background() != null ? c.background() : defaultBackground(family));
         String ink = Colours.inkOn(bg, t.neutral());
@@ -77,7 +91,8 @@ public final class LayoutComposer {
         h.append("<!doctype html><html><head><meta charset=\"utf-8\"><title>").append(esc(k.label())).append("</title>");
         if (k.webFonts()) h.append(fontLink(t));
         h.append("<style>").append(scaledLogos(css(k, bg, ink, headColour, accent, panel, panelInk, transparent)))
-            .append(".safe{--logo-k:").append(fmt(c.logoScale())).append("}</style></head><body>");
+            .append(".safe{--logo-k:").append(fmt(c.logoScale())).append("}")
+            .append(wrapFront(k, wrap)).append("</style></head><body>");
         Decoration deco = k.decoration();
         h.append(deco.embroidery() ? "<div class=\"page emb\">" : deco.engraving() ? "<div class=\"page eng\">" : "<div class=\"page\">");
         // A laser marks every covered pixel in one tone, so a logo's light shapes (a letter knocked
@@ -116,10 +131,11 @@ public final class LayoutComposer {
         // itself, so its shape is a class instead. "landscape" turns a split poster sideways (the
         // panel behind it, from panels(), uses the same test); "wide" is a strip such as a cap front,
         // where a logo and a line sit side by side.
-        double aspect = safeAspect(g);
+        double aspect = wrap == null ? safeAspect(g) : frontAspect(g, wrap);
         h.append("<div class=\"trim\"><div class=\"safe ").append(family.name().toLowerCase(Locale.ROOT))
             .append(aspect > LANDSCAPE ? " landscape" : "")
             .append(aspect > WIDE ? " wide" : "")
+            .append(aspect > 0 && aspect < TALL ? " tall" : "")
             .append(" v-").append(variant).append("\">");
         switch (family) {
             case CARD -> card(h, k, variant);
@@ -135,6 +151,27 @@ public final class LayoutComposer {
         if (k.proof()) h.append(proofOverlay(k));
         h.append("</div></body></html>");
         return h.toString();
+    }
+
+    /**
+     * On a wrap round a mug or bottle only about a third of the circumference faces whoever looks at
+     * it, centred opposite the handle where the wrap is centred, so the content keeps to that front.
+     */
+    static String wrapFront(Composition k, Cylinder wrap) {
+        if (wrap == null || !(wrap.wrapWidth() > 0)) return "";
+        PageGeometry g = k.geometry();
+        double side = (g.trimW() - frontMm(g, wrap)) / 2;
+        return side > g.safe() ? ".safe{left:" + mm(side) + ";right:" + mm(side) + "}" : "";
+    }
+
+    /** The width of a wrap's front, in mm: a third of the circumference, inside the safe area. */
+    static double frontMm(PageGeometry g, Cylinder wrap) {
+        return Math.min(g.trimW() - 2 * g.safe(), g.trimW() * (wrap.circumference() / 3) / wrap.wrapWidth());
+    }
+
+    static double frontAspect(PageGeometry g, Cylinder wrap) {
+        double sh = g.trimH() - 2 * g.safe();
+        return sh > 0 ? frontMm(g, wrap) / sh : 0;
     }
 
     static String defaultBackground(LayoutFamily f) {
@@ -221,6 +258,11 @@ public final class LayoutComposer {
         s.append(".poster.v-centered{align-items:center;justify-content:center;text-align:center}.poster.v-centered .cta{align-self:center}");
         s.append(".poster.v-centered .logo{justify-content:center}");
         s.append(".poster footer{margin-top:auto}.poster.v-centered footer{margin-top:3cqmin}");
+        // Tall (a pull-up banner): read from metres away, top to bottom, so the logo and message are
+        // big, the message sits in the middle of the height and the address at the foot.
+        s.append(".poster.tall{gap:5cqmin}.poster.tall .logo{height:24cqmin}.poster.tall .hl{font-size:max(var(--min),16cqmin)}");
+        s.append(".poster.tall .sh{font-size:max(var(--min),7cqmin)}.poster.tall .tx{font-size:max(var(--min),5cqmin)}");
+        s.append(".poster.tall .cta{font-size:max(var(--min),6.5cqmin)}.poster.tall footer{font-size:max(var(--min),5.5cqmin)}");
         s.append(".poster.v-split{gap:0}.poster.v-split .a,.poster.v-split .b{display:flex;flex-direction:column;gap:3cqmin;padding:3cqmin}");
         s.append(".poster.v-split .a{flex:0 0 45%;justify-content:center;color:var(--panel-ink)}.poster.v-split .a .hl{color:var(--panel-ink)}");
         s.append(".poster.v-split .b{flex:1 1 auto;justify-content:center}");
@@ -283,6 +325,8 @@ public final class LayoutComposer {
     static final double LANDSCAPE = 1.15;
     /** Safe-area width over height above which a layout is a wide strip (a cap front, a pen barrel). */
     static final double WIDE = 1.8;
+    /** Safe-area width over height below which a layout is tall (a pull-up banner, a door sign). */
+    static final double TALL = 0.6;
 
     /** The safe area's width over its height; 0 when it has no height. */
     static double safeAspect(PageGeometry g) {
@@ -421,12 +465,15 @@ public final class LayoutComposer {
                 footer(h, c);
             }
             default -> {
+                boolean tall = safeAspect(k.geometry()) < TALL;
                 if (c.showLogo()) h.append(logoOrWordmark(k, "9cqmin"));
+                if (tall) h.append("<div class=\"grow\"></div>");
                 h.append(hl);
                 if (c.subhead() != null) h.append("<div class=\"sh\">").append(esc(c.subhead())).append("</div>");
                 if (c.body() != null) h.append("<div class=\"tx\">").append(paragraphs(c.body())).append("</div>");
                 items(h, c.items());
                 if (c.cta() != null) h.append("<div class=\"cta\">").append(esc(c.cta())).append("</div>");
+                if (tall) h.append("<div class=\"grow\"></div>");
                 footer(h, c);
             }
         }
@@ -454,7 +501,8 @@ public final class LayoutComposer {
         // beanie) words may not fit at all. Measure first: drop the tagline, then the name, and
         // let the logo carry the mark, rather than print words cut off at the edge.
         PageGeometry g = k.geometry();
-        double sw = g.trimW() - 2 * g.safe(), sh = g.trimH() - 2 * g.safe();
+        Cylinder wrap = Cylinder.of(k.spec());
+        double sw = wrap == null ? g.trimW() - 2 * g.safe() : frontMm(g, wrap), sh = g.trimH() - 2 * g.safe();
         double q = Math.min(sw, sh) / 100; // mm per cqmin
         Fit fit = new Fit(Math.max(MIN_TEXT_MM, k.decoration().minTextMm()), k.decoration().embroidery());
         // A logo carrying the mark on its own fills a stitch field to the edge (its inset is the

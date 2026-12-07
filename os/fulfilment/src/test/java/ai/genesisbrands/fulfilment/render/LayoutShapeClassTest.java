@@ -27,7 +27,7 @@ class LayoutShapeClassTest {
         assertThat(splitPoster(210, 99)).contains("class=\"safe poster landscape wide v-split\"");
         assertThat(splitPoster(420, 297)).contains("class=\"safe poster landscape v-split\"");
         assertThat(splitPoster(297, 420)).contains("class=\"safe poster v-split\"");
-        assertThat(splitPoster(850, 2000)).contains("class=\"safe poster v-split\"");
+        assertThat(splitPoster(850, 2000)).contains("class=\"safe poster tall v-split\"");
     }
 
     @Test
