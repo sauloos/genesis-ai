@@ -1,5 +1,6 @@
 # social-kit asset kinds: label, layout family, default print spec and design hints.
 # A PrintTemplate for the kind wins over these defaults (AssetKindCatalog).
+# kit: {CATALOGUE_KIND: n} = a digital catalogue item (a kit's "Email signature") is n pieces of this kind.
 agent: social-kit
 kinds:
   profile-avatar:
@@ -8,6 +9,7 @@ kinds:
     category: social
     digital: true
     hints: "Logo mark only, centred, on a brand colour; survives a circle crop."
+    kit: {SOCIAL_KIT: 1}
     spec: {"trim": {"w": 1080, "h": 1080, "unit": "px"}, "safe": 160}
   profile-cover:
     label: "Profile cover"
@@ -15,6 +17,7 @@ kinds:
     category: social
     digital: true
     hints: "1500x500 (X); LinkedIn and Facebook templates set their own size. Message centred."
+    kit: {SOCIAL_KIT: 1}
     spec: {"trim": {"w": 1500, "h": 500, "unit": "px"}, "safe": 60}
   post-template:
     label: "Post template (4:5)"
@@ -22,6 +25,7 @@ kinds:
     category: social
     digital: true
     hints: "Headline slot, motif, small logo; an example post in the brand voice."
+    kit: {SOCIAL_POSTS: 4}
     spec: {"trim": {"w": 1080, "h": 1350, "unit": "px"}, "safe": 80}
   story-template:
     label: "Story template (9:16)"
@@ -29,4 +33,5 @@ kinds:
     category: social
     digital: true
     hints: "Keep the top and bottom 250px clear; one headline, one CTA."
+    kit: {SOCIAL_POSTS: 2}
     spec: {"trim": {"w": 1080, "h": 1920, "unit": "px"}, "safe": 250}

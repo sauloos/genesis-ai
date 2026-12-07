@@ -84,6 +84,17 @@ public class ProductAdminController {
         }
     }
 
+    /** Takes one client's product off the shelf (a duplicate); nothing is deleted and the client can restore it. */
+    @PostMapping("/{id}/retire")
+    public ResponseEntity<?> retire(@PathVariable String id, @RequestParam String clientRef, HttpServletRequest req) {
+        admin.require(req);
+        try {
+            return ResponseEntity.ok(products.retire(clientRef, id));
+        } catch (OrderException e) {
+            return ResponseEntity.status(e.status()).body(Map.of("error", e.getMessage()));
+        }
+    }
+
     /** Turns template-made library assets into products. */
     @PostMapping("/migrate-template-assets")
     public ProductService.Migration migrate(@RequestParam(defaultValue = "true") boolean dryRun, HttpServletRequest req) {

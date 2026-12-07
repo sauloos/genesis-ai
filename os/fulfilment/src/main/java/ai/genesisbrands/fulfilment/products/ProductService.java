@@ -85,6 +85,35 @@ public class ProductService {
         this.tones = tones;
     }
 
+    private ai.genesisbrands.fulfilment.library.LibraryService library;
+
+    /** The client's files, for a kit book that waits for its brand book; lazy, the library reads products too. */
+    @Autowired(required = false)
+    public void setLibrary(@org.springframework.context.annotation.Lazy ai.genesisbrands.fulfilment.library.LibraryService library) {
+        this.library = library;
+    }
+
+    /**
+     * A book printed from a client file (a kit's brand book) that was granted before the file was
+     * ready takes the file as soon as it is: its print copy becomes the product's artwork. Returns
+     * the artwork it now has, or null while the file is still not ready.
+     */
+    private ClientAsset waitingBookFile(ClientResource r, PrintTemplate t) {
+        if (library == null || t == null || r.getAssetId() != null || r.getRetiredAt() != null
+            || !AcceptedKinds.printsAsIs(t)) return null;
+        try {
+            String id = library.printFileOfKind(r.getClientRef(), AcceptedKinds.of(t)).orElse(null);
+            if (id == null) return null;
+            r.setAssetId(id);
+            resources.save(r);
+            log.info("Kit book {} took the client's file {}", r.getId(), id);
+            return artwork(r);
+        } catch (RuntimeException e) {
+            log.info("Kit book {} still waits for its file: {}", r.getId(), e.getMessage());
+            return null;
+        }
+    }
+
     /** One Brand kit item a product uses; {@code current} is false when the item has changed since. */
     public record Usage(String item, String version, boolean current) {}
 
@@ -165,6 +194,7 @@ public class ProductService {
                 if (!active.equals(spaceOf(tag, art != null ? art.getCreatedAt() : r.getCreatedAt(), spaces))) continue;
             }
             PrintTemplate t = tpl.computeIfAbsent(r.getTemplateId(), id -> templates.findById(id).orElse(null));
+            if (art == null) art = waitingBookFile(r, t);
             out.add(view(r, t, art, byResource.getOrDefault(r.getId(), List.of()), current, photoUrls(t, art, r), rounds(r)));
         }
         return out;
@@ -174,6 +204,7 @@ public class ProductService {
         ClientResource r = own(clientRef, id);
         PrintTemplate t = templates.findById(r.getTemplateId()).orElse(null);
         ClientAsset art = artwork(r);
+        if (art == null) art = waitingBookFile(r, t);
         return view(r, t, art, usages.findByResourceId(r.getId()), currentVersions(clientRef), photoUrls(t, art, r), rounds(r));
     }
 

@@ -4,7 +4,10 @@ import ai.genesisbrands.fulfilment.ClientAsset;
 import ai.genesisbrands.fulfilment.ClientAssetRepository;
 import ai.genesisbrands.fulfilment.PrintTemplate;
 import ai.genesisbrands.fulfilment.kits.KitAssetGenerator;
+import ai.genesisbrands.fulfilment.render.AssetKindCatalog;
 import org.springframework.stereotype.Component;
+
+import java.util.List;
 
 /**
  * Starter-kit items go through the same pipeline as every other product design (art director,
@@ -14,23 +17,62 @@ import org.springframework.stereotype.Component;
 @Component
 public class PipelineKitAssetGenerator implements KitAssetGenerator {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PipelineKitAssetGenerator.class);
+
     private final AssetGenerationService generation;
     private final ClientAssetRepository assets;
+    private final AssetKindCatalog kinds;
 
-    public PipelineKitAssetGenerator(AssetGenerationService generation, ClientAssetRepository assets) {
+    public PipelineKitAssetGenerator(AssetGenerationService generation, ClientAssetRepository assets,
+                                     AssetKindCatalog kinds) {
         this.generation = generation;
         this.assets = assets;
+        this.kinds = kinds;
     }
 
     @Override
     public String generate(String clientRef, PrintTemplate template, String agentId) {
-        if (!generation.canDesign(template)) {
-            throw new IllegalStateException("Template " + template.getId() + " cannot be designed");
-        }
+        if (!generation.canDesign(template)) return digitalPieces(clientRef, template, agentId);
         AssetGenerationService.AssetResult r = generation.designForTemplate(template, clientRef, null, null, null,
             ArtDirection.of(ArtDirection.KIT));
         if (r.assetId() == null) throw new IllegalStateException("The kit design could not be stored");
         return r.assetId();
+    }
+
+    /**
+     * A digital catalogue item with no layout of its own (an email signature, a social kit) is made
+     * of the pieces its agent declares for it ({@code kit:} in asset-kinds.yml), each on that kind's
+     * own default layout. Every piece lands in the Brand kit; the first one's id is returned. A piece
+     * that fails is skipped; the item fails only when none was made.
+     */
+    private String digitalPieces(String clientRef, PrintTemplate template, String agentId) {
+        List<AssetKindCatalog.KitPiece> pieces = kinds.kitPieces(agentId, template.getAssetKind());
+        if (pieces.isEmpty()) {
+            throw new IllegalStateException("Template " + template.getId() + " (" + template.getAssetKind()
+                + ") has no layout and agent " + agentId + " declares no kit pieces for it");
+        }
+        int total = pieces.stream().mapToInt(AssetKindCatalog.KitPiece::count).sum();
+        String first = null;
+        RuntimeException last = null;
+        int n = 0;
+        for (AssetKindCatalog.KitPiece p : pieces) {
+            for (int i = 1; i <= p.count(); i++) {
+                n++;
+                String hints = total == 1 ? null
+                    : "Piece " + n + " of " + total + " in the client's " + template.getName()
+                        + (p.count() > 1 ? "; make it clearly different from the other " + p.kind().label() + "s" : "") + ".";
+                try {
+                    AssetGenerationService.AssetResult r = generation.generate(new AssetGenerationService.AssetRequest(
+                        agentId, p.kind().id(), null, clientRef, hints, null, null, true, false, ArtDirection.of(ArtDirection.KIT)));
+                    if (r.assetId() != null && first == null) first = r.assetId();
+                } catch (RuntimeException e) {
+                    last = e;
+                    log.warn("Kit piece {} for {} failed: {}", p.kind().id(), template.getName(), e.getMessage());
+                }
+            }
+        }
+        if (first == null) throw last != null ? last : new IllegalStateException("The kit pieces could not be stored");
+        return first;
     }
 
     @Override

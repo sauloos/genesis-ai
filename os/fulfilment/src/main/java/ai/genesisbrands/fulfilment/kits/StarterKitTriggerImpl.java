@@ -33,4 +33,16 @@ public class StarterKitTriggerImpl implements StarterKitTrigger {
             log.warn("Starter kit trigger failed for package {}: {}", packageCode, e.getMessage());
         }
     }
+
+    /** Applies one kit to a client in the background: idempotent, it makes only what is missing or failed. */
+    @Override
+    @Async
+    public void applyKit(String clientRef, String kitId) {
+        try {
+            int n = kits.apply(clientRef, kitId).size();
+            log.info("Starter kit {} re-applied: {} item(s) made", kitId, n);
+        } catch (RuntimeException e) {
+            log.warn("Starter kit {} re-apply failed: {}", kitId, e.getMessage());
+        }
+    }
 }

@@ -77,6 +77,18 @@ public class StarterKitAdminController {
     private final CommerceAdminGuard admin;
     private final ObjectMapper json = new ObjectMapper();
 
+    /** Re-applies kits for a client; absent in plain unit tests. */
+    private ai.genesisbrands.fulfilment.StarterKitTrigger trigger;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTrigger(ai.genesisbrands.fulfilment.StarterKitTrigger trigger) {
+        this.trigger = trigger;
+    }
+
+    /** One kit item as delivered to a client. */
+    public record ApplicationView(String kitId, String itemId, String templateName, String kind, String status,
+                                  String resourceId, String assetId, String error, java.time.Instant updatedAt) {}
+
     public StarterKitAdminController(StarterKitRepository kits, StarterKitItemRepository items,
                                      StarterKitApplicationRepository applications, PrintTemplateRepository templates,
                                      CommerceAdminGuard admin) {
@@ -124,6 +136,32 @@ public class StarterKitAdminController {
         applications.deleteByKitId(id);
         kits.delete(k);
         return Map.of("status", "deleted");
+    }
+
+    /** What a kit delivered to one client, item by item, with any failure. */
+    @GetMapping("/{id}/applications")
+    public List<ApplicationView> applications(@PathVariable String id, @RequestParam String clientRef, HttpServletRequest req) {
+        admin.require(req);
+        Map<String, String> names = new java.util.HashMap<>();
+        items.findByKitIdOrderBySortOrderAsc(id).forEach(i -> names.put(i.getId(),
+            templates.findById(i.getTemplateId()).map(PrintTemplate::getName).orElse(i.getTemplateId())));
+        return applications.findByClientRefAndKitId(clientRef.trim(), id).stream()
+            .map(a -> new ApplicationView(a.getKitId(), a.getItemId(), names.get(a.getItemId()), a.getKind(), a.getStatus(),
+                a.getResourceId(), a.getAssetId(), a.getError(), a.getUpdatedAt()))
+            .toList();
+    }
+
+    /**
+     * Applies a kit to one client again, in the background: items already delivered are kept and
+     * only missing or failed ones are made (AI cost for each design made).
+     */
+    @PostMapping("/{id}/apply")
+    public Map<String, Object> apply(@PathVariable String id, @RequestParam String clientRef, HttpServletRequest req) {
+        admin.require(req);
+        findKit(id);
+        if (trigger == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Kits cannot be applied here");
+        trigger.applyKit(clientRef.trim(), id);
+        return Map.of("status", "started");
     }
 
     @PostMapping("/{id}/active")

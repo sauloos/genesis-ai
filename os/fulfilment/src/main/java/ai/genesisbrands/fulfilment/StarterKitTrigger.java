@@ -15,4 +15,7 @@ public interface StarterKitTrigger {
      * @param packageCode the package/product code granted, e.g. {@code package.basic}
      */
     void packageGranted(String clientRef, String packageCode);
+
+    /** Applies one kit to a client again, asynchronously: only missing or failed items are made. */
+    default void applyKit(String clientRef, String kitId) {}
 }

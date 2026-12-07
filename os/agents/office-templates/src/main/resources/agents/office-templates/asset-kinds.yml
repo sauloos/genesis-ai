@@ -1,5 +1,6 @@
 # office-templates asset kinds: label, layout family, default print spec and design hints.
 # A PrintTemplate for the kind wins over these defaults (AssetKindCatalog).
+# kit: {CATALOGUE_KIND: n} = a digital catalogue item (a kit's "Email signature") is n pieces of this kind.
 agent: office-templates
 kinds:
   presentation-template:
@@ -8,6 +9,7 @@ kinds:
     category: office
     digital: true
     hints: "16:9 title slide: headline, subhead, logo."
+    kit: {PRESENTATION: 1}
     spec: {"trim": {"w": 1920, "h": 1080, "unit": "px"}, "safe": 96}
   invoice-template:
     label: "Invoice template"
@@ -15,6 +17,7 @@ kinds:
     category: office
     digital: true
     hints: "Header, bill-to, items with amounts, totals, terms. Placeholder numbers."
+    kit: {INVOICE: 1}
     spec: {"trim": {"w": 210, "h": 297, "unit": "mm"}, "bleed": 0, "safe": 15, "cropMarks": false, "colourMode": "RGB"}
   quote-template:
     label: "Quote template"
@@ -22,6 +25,7 @@ kinds:
     category: office
     digital: true
     hints: "Header, scope items with prices, validity, acceptance line."
+    kit: {QUOTE: 1}
     spec: {"trim": {"w": 210, "h": 297, "unit": "mm"}, "bleed": 0, "safe": 15, "cropMarks": false, "colourMode": "RGB"}
   doc-template:
     label: "Document template"
@@ -36,6 +40,7 @@ kinds:
     category: office
     digital: true
     hints: "Name, title, one or two contact lines, small logo."
+    kit: {EMAIL_SIGNATURE: 1}
     spec: {"trim": {"w": 600, "h": 200, "unit": "px"}, "safe": 12}
   video-background:
     label: "Video-call background"

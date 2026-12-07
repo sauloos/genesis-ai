@@ -23,7 +23,8 @@ import java.util.Optional;
  * over these; they are the fallback when no admin template exists yet (Playground, first runs).
  * <p>
  * File shape: {@code { agent: <id>, kinds: { <kind>: { label, layout, category, digital, hints,
- * spec: {trim: {w, h, unit}, bleed, safe, ...} } } }}.
+ * spec: {trim: {w, h, unit}, bleed, safe, ...}, kit: {CATALOGUE_KIND: n} } } }}. {@code kit} says which digital
+ * catalogue item (a kit's "Email signature", "Social media kit") is made of how many pieces of this kind.
  */
 @Component
 public class AssetKindCatalog {
@@ -33,7 +34,19 @@ public class AssetKindCatalog {
 
     /** One asset kind's defaults. {@code specJson} is a {@link PrintSpec} JSON string. */
     public record AssetKind(String id, String agentId, String label, String category, LayoutFamily family,
-                            boolean digital, String specJson, String hints) {}
+                            boolean digital, String specJson, String hints, Map<String, Integer> kit) {
+        public AssetKind {
+            kit = kit == null ? Map.of() : Map.copyOf(kit);
+        }
+
+        public AssetKind(String id, String agentId, String label, String category, LayoutFamily family,
+                         boolean digital, String specJson, String hints) {
+            this(id, agentId, label, category, family, digital, specJson, hints, Map.of());
+        }
+    }
+
+    /** One piece of a digital catalogue item: the agent's kind and how many of it. */
+    public record KitPiece(AssetKind kind, int count) {}
 
     private final Map<String, AssetKind> kinds;
 
@@ -67,6 +80,15 @@ public class AssetKindCatalog {
         return kinds.values();
     }
 
+    /** The pieces an agent makes for a digital catalogue item (EMAIL_SIGNATURE, SOCIAL_KIT), in file order. */
+    public List<KitPiece> kitPieces(String agentId, String catalogueKind) {
+        if (agentId == null || catalogueKind == null) return List.of();
+        return kinds.values().stream()
+            .filter(k -> k.agentId().equals(agentId) && k.kit().getOrDefault(catalogueKind, 0) > 0)
+            .map(k -> new KitPiece(k, k.kit().get(catalogueKind)))
+            .toList();
+    }
+
     public List<AssetKind> forAgent(String agentId) {
         return kinds.values().stream().filter(k -> k.agentId().equals(agentId)).toList();
     }
@@ -90,6 +112,17 @@ public class AssetKindCatalog {
         return out;
     }
 
+    private static Map<String, Integer> kit(Object raw) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        if (raw instanceof Map<?, ?> m) {
+            m.forEach((k, v) -> {
+                int n = v instanceof Number num ? num.intValue() : 1;
+                if (k != null && n > 0) out.put(k.toString(), n);
+            });
+        }
+        return out;
+    }
+
     @SuppressWarnings("unchecked")
     static void parse(Map<String, Object> doc, ObjectMapper mapper, Map<String, AssetKind> out) throws Exception {
         String agent = String.valueOf(doc.get("agent"));
@@ -104,7 +137,8 @@ public class AssetKindCatalog {
             LayoutFamily family = LayoutFamily.parse((String) k.get("layout"));
             out.put(id, new AssetKind(id, agent, String.valueOf(k.getOrDefault("label", id)),
                 String.valueOf(k.getOrDefault("category", agent)), family == null ? LayoutFamily.POSTER : family,
-                Boolean.TRUE.equals(k.get("digital")), specJson, k.get("hints") == null ? "" : k.get("hints").toString().trim()));
+                Boolean.TRUE.equals(k.get("digital")), specJson, k.get("hints") == null ? "" : k.get("hints").toString().trim(),
+                kit(k.get("kit"))));
         }
     }
 }

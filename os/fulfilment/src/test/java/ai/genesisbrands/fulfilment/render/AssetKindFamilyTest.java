@@ -26,4 +26,23 @@ class AssetKindFamilyTest {
         assertEquals(LayoutFamily.POSTER, c.familyFor("VOUCHER", "marketing-print"));
         assertEquals(LayoutFamily.POSTER, c.familyFor("X", null));
     }
+
+    @Test
+    void aDigitalKitItemIsMadeOfThePiecesItsAgentDeclares() throws Exception {
+        java.util.Map<String, AssetKindCatalog.AssetKind> out = new java.util.LinkedHashMap<>();
+        Map<String, Object> spec = Map.of("trim", Map.of("w", 1080, "h", 1350, "unit", "px"));
+        java.util.Map<String, Object> kinds = new java.util.LinkedHashMap<>();
+        kinds.put("profile-avatar", Map.of("layout", "mark", "spec", spec, "kit", Map.of("SOCIAL_KIT", 1)));
+        kinds.put("post-template", Map.of("layout", "poster", "spec", spec, "kit", Map.of("SOCIAL_POSTS", 4)));
+        kinds.put("story-template", Map.of("layout", "poster", "spec", spec, "kit", Map.of("SOCIAL_POSTS", 2)));
+        kinds.put("video-background", Map.of("layout", "poster", "spec", spec));
+        AssetKindCatalog.parse(Map.of("agent", "social-kit", "kinds", kinds), new com.fasterxml.jackson.databind.ObjectMapper(), out);
+        AssetKindCatalog c = new AssetKindCatalog(out);
+        var posts = c.kitPieces("social-kit", "SOCIAL_POSTS");
+        assertEquals(2, posts.size());
+        assertEquals("post-template", posts.get(0).kind().id());
+        assertEquals(6, posts.stream().mapToInt(AssetKindCatalog.KitPiece::count).sum());
+        assertEquals(1, c.kitPieces("social-kit", "SOCIAL_KIT").size());
+        assertEquals(0, c.kitPieces("office-templates", "SOCIAL_KIT").size());
+    }
 }
