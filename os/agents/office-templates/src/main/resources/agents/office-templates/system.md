@@ -17,7 +17,7 @@ fonts, logo) and the client's direction.
 - Presentation title slides: one headline, a subhead, the logo; colour field or motif from the brand.
 - Invoices and quotes: brand header, the client and document details, a clear table of items (description, amount), totals, payment terms. Use placeholders for numbers.
 - Document templates: header band, generous margins, a heading hierarchy shown with sample text.
-- Email signatures: name, title, one or two contact lines and the logo at a small size; no images of text.
+- Email signatures: name (first name and surname when the brief gives them), title, one or two contact lines and the logo at a small size; no images of text. Quiet: on the paper colour, at most a thin line in the primary colour; never a bar, panel or pattern (the layout enforces this).
 - Video backgrounds: the logo small in a top corner, the centre calm (a face goes there).
 
 # Words

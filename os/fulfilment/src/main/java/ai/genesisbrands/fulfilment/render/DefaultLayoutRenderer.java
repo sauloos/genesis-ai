@@ -162,10 +162,26 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
         }
         String label = template.getName() != null ? template.getName() : String.valueOf(template.getAssetKind());
         BrandTokens brand = BrandTokens.fromMap(brandTokens);
+        content = forKind(template.getAssetKind(), content);
         LayoutContent lc = LayoutContent.from(content);
         String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, family, brand,
             lc, proof, webFonts, label, decoration, LayoutContent.designed(content)));
         return new Prepared(html, spec, g, family, label, brand, decoration, proof, LayoutComposer.transparent(spec, lc));
+    }
+
+    /**
+     * Per-kind layout rules applied over what the agent chose. An email signature sits in a mail
+     * client, often on white: a quiet card on the paper colour (no side panel or accent bar, no
+     * pattern), with the brand's primary as its only accent.
+     */
+    static Map<String, Object> forKind(String kind, Map<String, Object> content) {
+        if (!"email-signature".equals(kind) || content == null) return content;
+        Map<String, Object> m = new java.util.LinkedHashMap<>(content);
+        m.put("variant", "minimal");
+        m.put("background", "paper");
+        m.put("accent", "primary");
+        m.put("motif", "none");
+        return m;
     }
 
     /** Another side or panel of the same template: its own spec and content, the base's family, label and brand. */

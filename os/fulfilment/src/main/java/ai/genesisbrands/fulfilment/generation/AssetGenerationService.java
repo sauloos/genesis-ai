@@ -85,6 +85,33 @@ public class AssetGenerationService {
         this.director = director;
     }
 
+    /** The client's account, for the person's name on a card or signature; absent in plain unit tests. */
+    private ai.genesisbrands.repository.ClientUserRepository clientUsers;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setClientUsers(ai.genesisbrands.repository.ClientUserRepository clientUsers) {
+        this.clientUsers = clientUsers;
+    }
+
+    /**
+     * The person the piece is for, from the client's own account (server-side, per request): their
+     * full name as registered, so a business card or email signature carries the surname too.
+     * Empty when unknown; the playbook keeps first names only and never supplies this.
+     */
+    String personSection(String clientRef) {
+        if (clientUsers == null || clientRef == null || clientRef.isBlank()) return "";
+        String name;
+        try {
+            name = clientUsers.findById(clientRef).map(ai.genesisbrands.model.ClientUser::getName).orElse(null);
+        } catch (RuntimeException e) {
+            return "";
+        }
+        if (name == null || name.isBlank() || name.contains("@")) return "";
+        return "# Person\nThe client's name: " + name.trim().replaceAll("\\s+", " ")
+            + ". Where the piece names a person (a business card, an email signature), use exactly this name, "
+            + "first name and surname. It is the only personal detail given: leave out any title, phone or email not given here.\n\n";
+    }
+
     /** Most revisions after looking at the rendered proof, whatever max-iterations says. */
     static final int MAX_PROOF_REVISIONS = 2;
 
@@ -416,6 +443,7 @@ public class AssetGenerationService {
             .append(b.accent()).append(", neutral ").append(b.neutral()).append(", paper ").append(b.paper()).append('\n');
         s.append("Fonts: headings ").append(b.headingFont()).append(", body ").append(b.bodyFont()).append('\n');
         s.append("Logo: ").append(b.hasLogo() ? "available, placed by the layout" : "none yet (the layout sets the name as a wordmark)").append("\n\n");
+        s.append(personSection(req.clientRef()));
         if (kindHints != null && !kindHints.isBlank()) s.append("# What good looks like for this piece\n").append(kindHints).append("\n\n");
         if (req.hints() != null && !req.hints().isBlank()) s.append("# Client direction\n").append(req.hints().trim()).append("\n\n");
         return s.toString();
