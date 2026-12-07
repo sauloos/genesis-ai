@@ -39,4 +39,22 @@ class PanelHeadlineTest {
         assertThat(LayoutContent.designed(Map.of("faces", Map.of()))).isTrue();
         assertThat(LayoutContent.designed(FaceContent.brandSide())).isTrue();
     }
+
+    @Test
+    void theDesignerSetsTheLogoSizeWithinBounds() {
+        assertThat(LayoutContent.from(Map.of("logoScale", 1.8)).logoScale()).isEqualTo(1.8);
+        assertThat(LayoutContent.from(Map.of("logoScale", 9)).logoScale()).isEqualTo(LayoutContent.MAX_LOGO_SCALE);
+        assertThat(LayoutContent.from(Map.of()).logoScale()).isEqualTo(1.0);
+        assertThat(LayoutComposer.scaledLogos(".poster .logo{height:13cqmin}"))
+            .isEqualTo(".poster .logo{height:min(100cqmin,calc(13cqmin * var(--logo-k,1)))}");
+    }
+
+    @Test
+    void bracketedStandInsAreNeverPrinted() {
+        LayoutContent c = LayoutContent.from(Map.of("headline", "Saulo [Surname]",
+            "contact", Map.of("name", "Saulo [Surname]", "phone", "[phone]", "email", "saulo@onewaycoffee.com")));
+        assertThat(c.headline()).isEqualTo("Saulo");
+        assertThat(c.contact().phone()).isNull();
+        assertThat(c.contact().email()).isEqualTo("saulo@onewaycoffee.com");
+    }
 }

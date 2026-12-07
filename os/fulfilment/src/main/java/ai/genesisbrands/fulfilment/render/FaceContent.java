@@ -77,7 +77,7 @@ public final class FaceContent {
     }
 
     /** Look fields a panel takes from its side unless it sets its own. */
-    static final List<String> INHERITED = List.of("background", "accent", "motif", "motifScale");
+    static final List<String> INHERITED = List.of("background", "accent", "motif", "motifScale", "logoScale");
 
     /** One panel's content: its own fields over the side's look, or a blank panel in the side's look. */
     public static Map<String, Object> panel(Map<String, Object> face, String key) {

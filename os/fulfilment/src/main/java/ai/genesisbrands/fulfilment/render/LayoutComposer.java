@@ -76,7 +76,8 @@ public final class LayoutComposer {
         StringBuilder h = new StringBuilder(16_000);
         h.append("<!doctype html><html><head><meta charset=\"utf-8\"><title>").append(esc(k.label())).append("</title>");
         if (k.webFonts()) h.append(fontLink(t));
-        h.append("<style>").append(css(k, bg, ink, headColour, accent, panel, panelInk, transparent)).append("</style></head><body>");
+        h.append("<style>").append(scaledLogos(css(k, bg, ink, headColour, accent, panel, panelInk, transparent)))
+            .append(".safe{--logo-k:").append(fmt(c.logoScale())).append("}</style></head><body>");
         Decoration deco = k.decoration();
         h.append(deco.embroidery() ? "<div class=\"page emb\">" : deco.engraving() ? "<div class=\"page eng\">" : "<div class=\"page\">");
         // A laser marks every covered pixel in one tone, so a logo's light shapes (a letter knocked
@@ -643,9 +644,21 @@ public final class LayoutComposer {
         return "<div class=\"logo\">" + logoInner(t) + "</div>";
     }
 
+    private static final java.util.regex.Pattern LOGO_HEIGHT =
+        java.util.regex.Pattern.compile("(\\.logo\\{height:)([0-9.]+cqmin)");
+
+    /** Every layout's logo height times the designer's logoScale, never past the safe area. */
+    static String scaledLogos(String css) {
+        return LOGO_HEIGHT.matcher(css).replaceAll(r -> java.util.regex.Matcher.quoteReplacement(r.group(1) + scaledLogo(r.group(2))));
+    }
+
+    static String scaledLogo(String height) {
+        return height.endsWith("cqmin") ? "min(100cqmin,calc(" + height + " * var(--logo-k,1)))" : height;
+    }
+
     /** The logo alone at a set height, when it carries a mark on its own. */
     private static String logo(BrandTokens t, String height) {
-        return "<div class=\"logo\" style=\"height:" + height + ";justify-content:center\">" + logoInner(t) + "</div>";
+        return "<div class=\"logo\" style=\"height:" + scaledLogo(height) + ";justify-content:center\">" + logoInner(t) + "</div>";
     }
 
     private static String logoInner(BrandTokens t) {

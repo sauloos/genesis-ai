@@ -36,8 +36,8 @@ evaluation_dimensions:
   - name: truthfulness
     weight: critical
     description: Is every fact from the brief or the brand?
-    pass_criteria: Names, prices, dates, addresses and claims are the client's own, or obvious placeholders (+1 555 0100, hello@yourbrand.com).
-    fail_criteria: Invented awards, statistics, testimonials, prices or real-looking contact details.
+    pass_criteria: Names, prices, dates, addresses and claims are the client's own; a detail the client never gave is left out.
+    fail_criteria: Invented awards, statistics, testimonials, prices or contact details, sample numbers, or bracketed stand-ins such as "[Surname]" or "[phone]".
 
   - name: production_fit
     weight: high

@@ -362,6 +362,8 @@ public class AssetGenerationService {
           "motif": "none", "dots", "stripes", "grid", "waves", "chevrons", "circles" or "corner",
           "motifScale": 0.4 to 3 (pattern size),
           "showLogo": true or false,
+          "logoScale": 0.6 to 2.2, the logo's size against the layout's usual size (1). Set it when
+                       the art direction gives the logo a size or a role (a hero mark wants 1.6 to 2.2),
           "icons": [{"name","svg"}] only for icon sets and graphic elements: simple single-colour SVG
                    using currentColor, viewBox 0 0 24 24, no scripts, no text, no external references,
           "rationale": one or two sentences on the design choices,
@@ -370,8 +372,9 @@ public class AssetGenerationService {
         }
         The top-level fields are the first side listed under Sides. Design every side and every
         panel the Sides section lists; a side you leave out is printed with just the logo.
-        Use only details given in the brief or the brand. Where a real detail is missing (phone,
-        address, price), use an obvious placeholder such as "+1 555 0100" or "hello@yourbrand.com".
+        Use only details given in the brief or the brand. Where a real detail is missing (a surname,
+        phone, address, price), leave that field out: never write a placeholder, a sample number or
+        brackets such as "[phone]". The client adds their own details before printing.
         """;
 
     String brief(AssetRequest req, PrintSpec spec, LayoutFamily family, String label, BrandTokens b, String kindHints) {

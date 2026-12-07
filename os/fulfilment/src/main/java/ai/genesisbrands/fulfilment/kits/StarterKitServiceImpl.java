@@ -72,6 +72,14 @@ public class StarterKitServiceImpl implements StarterKitService {
         this.products = products;
     }
 
+    /** Picks a colour a merch design reads on; absent in plain unit tests. */
+    private ai.genesisbrands.fulfilment.library.DesignTones tones;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTones(@org.springframework.context.annotation.Lazy ai.genesisbrands.fulfilment.library.DesignTones tones) {
+        this.tones = tones;
+    }
+
     private String activeWorkspace(String clientRef) {
         return workspaceScope == null ? null : workspaceScope.activeId(clientRef);
     }
@@ -136,9 +144,14 @@ public class StarterKitServiceImpl implements StarterKitService {
                         ClientResource r = new ClientResource();
                         r.setClientRef(clientRef);
                         r.setTemplateId(template.getId());
-                        r.setOptionsJson(json.writeValueAsString(Map.of("kitItemId", item.getId(), "freeQty", item.getFreeQty())));
                         r.setWorkspaceId(activeWorkspace(clientRef));
                         r.setAssetId(kitArtwork(clientRef, template));
+                        Map<String, Object> opts = new java.util.LinkedHashMap<>();
+                        opts.put("kitItemId", item.getId());
+                        opts.put("freeQty", item.getFreeQty());
+                        String colour = readableColour(clientRef, template, r.getAssetId());
+                        if (colour != null) opts.put("colour", colour);
+                        r.setOptionsJson(json.writeValueAsString(opts));
                         r = resources.save(r);
                         if (products != null) products.pinUsages(r);
                         app.setResourceId(r.getId());
@@ -178,6 +191,17 @@ public class StarterKitServiceImpl implements StarterKitService {
         } catch (Exception e) {
             log.warn("Kit design failed for template {}; the product is laid out from the brand: {}",
                 template.getId(), e.getMessage());
+            return null;
+        }
+    }
+
+    /** A white logo goes on a dark garment: the colour the kit design reads on, or null for the default. */
+    private String readableColour(String clientRef, PrintTemplate template, String assetId) {
+        if (tones == null || assetId == null) return null;
+        try {
+            return tones.readableColour(clientRef, template, assetId);
+        } catch (RuntimeException e) {
+            log.info("Kit colour for template {} kept the default: {}", template.getId(), e.getMessage());
             return null;
         }
     }

@@ -14,7 +14,7 @@ import java.util.Map;
 public record LayoutContent(String variant, String headline, String subhead, String body, String cta,
                             Contact contact, List<Item> items, String background, String accent,
                             String motif, double motifScale, boolean showLogo, List<Icon> icons,
-                            String rationale) {
+                            String rationale, double logoScale) {
 
     /** Contact lines; any may be null. */
     public record Contact(String name, String title, String phone, String email, String web, String address) {
@@ -28,6 +28,12 @@ public record LayoutContent(String variant, String headline, String subhead, Str
 
     /** A named icon drawn by the model. */
     public record Icon(String name, String svg) {}
+
+    /** The logo's size against the layout's own (1); the composer keeps it inside its area. */
+    public static final double MIN_LOGO_SCALE = 0.6, MAX_LOGO_SCALE = 2.2;
+
+    /** A bracketed stand-in such as "[Surname]" or "[phone]": never printed. */
+    private static final java.util.regex.Pattern BRACKETED = java.util.regex.Pattern.compile("\\s*\\[[^\\]\\n]{1,40}\\]");
 
     public static final List<String> MOTIFS = List.of("none", "dots", "stripes", "grid", "waves", "chevrons", "circles", "corner");
 
@@ -78,10 +84,12 @@ public record LayoutContent(String variant, String headline, String subhead, Str
         if (motif != null && !MOTIFS.contains(motif.toLowerCase())) motif = "none";
         double scale = m.get("motifScale") instanceof Number n ? n.doubleValue() : 1.0;
         Object showLogo = m.get("showLogo");
+        double logoScale = m.get("logoScale") instanceof Number n ? n.doubleValue() : 1.0;
         return new LayoutContent(s(m, "variant", 40), s(m, "headline", 140), s(m, "subhead", 200),
             s(m, "body", 1400), s(m, "cta", 80), contact, List.copyOf(items), s(m, "background", 20),
             s(m, "accent", 20), motif == null ? null : motif.toLowerCase(), Math.max(0.4, Math.min(3.0, scale)),
-            !(showLogo instanceof Boolean b) || b, List.copyOf(icons), s(m, "rationale", 600));
+            !(showLogo instanceof Boolean b) || b, List.copyOf(icons), s(m, "rationale", 600),
+            Math.max(MIN_LOGO_SCALE, Math.min(MAX_LOGO_SCALE, logoScale)));
     }
 
     /** A plain map again, for storage and for showing the model its previous version. */
@@ -118,6 +126,7 @@ public record LayoutContent(String variant, String headline, String subhead, Str
         put(m, "motif", motif);
         m.put("motifScale", motifScale);
         m.put("showLogo", showLogo);
+        if (logoScale != 1.0) m.put("logoScale", logoScale);
         if (!icons.isEmpty()) {
             List<Map<String, Object>> list = new ArrayList<>();
             for (Icon i : icons) {
@@ -139,7 +148,7 @@ public record LayoutContent(String variant, String headline, String subhead, Str
     private static String s(Map<String, Object> m, String k, int max) {
         Object v = m.get(k);
         if (v == null) return null;
-        String str = v.toString().trim();
+        String str = BRACKETED.matcher(v.toString()).replaceAll("").trim();
         return str.isEmpty() ? null : clip(str, max);
     }
 

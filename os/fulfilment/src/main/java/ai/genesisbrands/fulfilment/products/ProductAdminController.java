@@ -43,13 +43,15 @@ public class ProductAdminController {
     /**
      * Makes a product's design again after a fault on our side, at no cost to the client. The
      * current artwork stays as an earlier round. Calls the art director and the designer (AI cost).
+     * {@code "fresh": "true"} designs from the brief alone instead of revising the current content.
      */
     @PostMapping("/{id}/remake")
     public ResponseEntity<?> remake(@PathVariable String id, @RequestBody(required = false) Map<String, String> body,
                                     HttpServletRequest req) {
         admin.require(req);
         try {
-            return ResponseEntity.ok(drafts.remake(id, body == null ? null : body.get("note")));
+            return ResponseEntity.ok(drafts.remake(id, body == null ? null : body.get("note"),
+                body != null && "true".equalsIgnoreCase(body.get("fresh"))));
         } catch (OrderException e) {
             return ResponseEntity.status(e.status()).body(Map.of("error", e.getMessage()));
         }

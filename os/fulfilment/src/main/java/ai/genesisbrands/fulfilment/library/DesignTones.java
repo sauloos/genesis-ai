@@ -94,6 +94,33 @@ public class DesignTones {
         return ink;
     }
 
+    /**
+     * The product colour a new design (a kit draft) should be shown and sold in: the template's
+     * first colour when the design reads on it as made, else the colour it reads on best. Null
+     * when tones do not apply or the first colour is fine.
+     */
+    public String readableColour(String clientRef, PrintTemplate t, String assetId) {
+        if (t == null || assetId == null || !supports(t)) return null;
+        ClientAsset a = library.ownedAsset(clientRef, assetId).orElse(null);
+        if (a == null) return null;
+        LogoTone.Ink ink = ink(clientRef, a);
+        if (ink == LogoTone.Ink.UNKNOWN) return null;
+        List<MockupColours.Swatch> sw = swatches(t);
+        if (sw.isEmpty()) return null;
+        String tone = ink.mainTone();
+        if (LogoTone.contrast(ink, tone, sw.get(0).hex()) >= LogoTone.READABLE) return null;
+        MockupColours.Swatch best = null;
+        double bestC = 0;
+        for (MockupColours.Swatch s : sw) {
+            double c = LogoTone.contrast(ink, tone, s.hex());
+            if (c > bestC) {
+                best = s;
+                bestC = c;
+            }
+        }
+        return best == null ? null : best.key();
+    }
+
     /** The tone the product's design takes on one of its colours (its main tone when it has no tones). */
     public String toneFor(String clientRef, ClientResource r, String colourKey) {
         PrintTemplate t = effective(r);

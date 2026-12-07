@@ -51,7 +51,7 @@ class FinishFitTest {
         assertThat(g.safeArea().h()).isCloseTo(43, within(1e-9));
         String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, LayoutFamily.MARK,
             BrandTokens.sampleBrand(), LayoutContent.from(Map.of("variant", "logo")), false, false, "t", Decoration.of(cap)));
-        assertThat(html).contains(".emb .mark.v-logo .logo{height:100cqmin}");
+        assertThat(html).contains(".emb .mark.v-logo .logo{height:min(100cqmin,calc(100cqmin * var(--logo-k,1)))}");
 
         String printed = cap.replace(",\"decoration\":\"embroidery\"", "");
         PrintSpec ps = PrintSpec.parse(printed, JSON);

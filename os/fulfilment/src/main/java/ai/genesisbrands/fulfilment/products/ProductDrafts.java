@@ -383,6 +383,14 @@ public class ProductDrafts {
         return products.get(clientRef, id);
     }
 
+    /** Picks a colour a merch design reads on; absent in plain unit tests. */
+    private ai.genesisbrands.fulfilment.library.DesignTones tones;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTones(@org.springframework.context.annotation.Lazy ai.genesisbrands.fulfilment.library.DesignTones tones) {
+        this.tones = tones;
+    }
+
     /** What the designer is told when an admin remakes a design after a fix on our side. */
     static final String REMAKE_FEEDBACK = "Make this design again from the current brand. Use the brand name exactly as the "
         + "brand kit gives it, never with a legal form (Ltd, LLC, Inc), and use the brand's real logo version.";
@@ -393,6 +401,15 @@ public class ProductDrafts {
      * an earlier round the client can switch back to, and withdraws an approval like any change.
      */
     public ProductService.Product remake(String id, String note) {
+        return remake(id, note, false);
+    }
+
+    /**
+     * {@link #remake(String, String)}; {@code fresh} designs from the brief alone instead of revising
+     * the current content, for a design whose whole approach was held back by a fault on our side.
+     * A merch product without a chosen colour also moves to a colour the new design reads on.
+     */
+    public ProductService.Product remake(String id, String note, boolean fresh) {
         ClientResource r = resourceRows.findById(id).orElseThrow(() -> OrderException.notFound("No such product."));
         String clientRef = r.getClientRef();
         if (r.getRetiredAt() != null) throw OrderException.conflict("This product is retired.");
@@ -401,9 +418,23 @@ public class ProductDrafts {
         if (!designable(t)) throw OrderException.conflict("This product is laid out from the brand automatically; it re-lays out at its next proof.");
         String fb = text(note) == null ? REMAKE_FEEDBACK : REMAKE_FEEDBACK + " " + text(note);
         String previousAsset = r.getAssetId();
-        String artwork = design(clientRef, t, null, fb, resources.contentOf(clientRef, r), ArtDirection.of(ArtDirection.REFRESH));
+        String artwork = fresh
+            ? design(clientRef, t, text(note), null, null, ArtDirection.of(ArtDirection.KIT))
+            : design(clientRef, t, null, fb, resources.contentOf(clientRef, r), ArtDirection.of(ArtDirection.REFRESH));
         ClientResource now = resources.replaceArtwork(clientRef, id, artwork);
         keepRound(clientRef, now, previousAsset);
+        Map<String, Object> options = new java.util.LinkedHashMap<>(resources.optionsOf(now));
+        if (tones != null && options.get("colour") == null) {
+            try {
+                String colour = tones.readableColour(clientRef, t, artwork);
+                if (colour != null) {
+                    options.put("colour", colour);
+                    resources.setOptions(clientRef, id, options, true);
+                }
+            } catch (RuntimeException e) {
+                log.info("Remade {} kept its colour: {}", id, e.getMessage());
+            }
+        }
         return products.get(clientRef, id);
     }
 
