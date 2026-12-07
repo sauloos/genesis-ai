@@ -31,6 +31,92 @@ function parseItems(raw) {
     .map(i => ({ label: i.label, href: i.href, icon: typeof i.icon === 'string' ? i.icon : '' }));
 }
 
+function safePath(raw) {
+  return typeof raw === 'string' && /^\/(?!\/)[^\s\\]*$/.test(raw.trim()) ? raw.trim() : '';
+}
+
+async function loadSpaces(ctx) {
+  if (ctx.simulate) {
+    return [
+      { id: 'sim-new', name: 'New brand', detail: 'Being created', active: true },
+      { id: 'sim-1', name: 'Your business', detail: null, active: false },
+    ];
+  }
+  try {
+    const res = await fetch('/api/client/workspace/spaces', { credentials: 'same-origin', headers: HEADERS });
+    if (!res.ok) return [];
+    const body = await res.json();
+    return Array.isArray(body) ? body.filter(s => s && s.id && s.name) : [];
+  } catch (_) { return []; }
+}
+
+function brandInitials(name) {
+  const words = String(name).trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '?';
+  return (words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2)).toUpperCase();
+}
+
+function renderBrands(section, spaces, homeUrl, ctx) {
+  if (!section.isConnected || spaces.length < 2) return;
+  const heading = document.createElement('h2');
+  heading.className = 'am-brands-heading';
+  heading.id = `am-brands-${Math.random().toString(36).slice(2, 8)}`;
+  heading.textContent = 'Your brands';
+  section.setAttribute('aria-labelledby', heading.id);
+  section.appendChild(heading);
+  const status = document.createElement('p');
+  status.className = 'am-brands-status';
+  status.setAttribute('role', 'status');
+
+  for (const space of spaces) {
+    const row = document.createElement(space.active ? 'div' : 'button');
+    row.className = 'am-brand' + (space.active ? ' am-brand-active' : '');
+    if (!space.active) row.type = 'button';
+    else row.setAttribute('aria-current', 'true');
+    const mark = document.createElement('span');
+    mark.className = 'am-brand-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.textContent = brandInitials(space.name);
+    const text = document.createElement('span');
+    text.className = 'am-brand-text';
+    const name = document.createElement('span');
+    name.className = 'am-brand-name';
+    name.textContent = space.name;
+    text.appendChild(name);
+    if (space.detail) {
+      const detail = document.createElement('span');
+      detail.className = 'am-brand-detail';
+      detail.textContent = space.detail;
+      text.appendChild(detail);
+    }
+    const tail = document.createElement('span');
+    tail.className = space.active ? 'am-brand-here' : 'am-brand-go';
+    tail.textContent = space.active ? "You're here" : 'Open →';
+    row.append(mark, text, tail);
+    if (!space.active) {
+      row.setAttribute('aria-label', `Open ${space.name}`);
+      row.addEventListener('click', async () => {
+        if (ctx.simulate) { status.textContent = `Would open ${space.name} (preview).`; return; }
+        row.disabled = true;
+        status.textContent = `Opening ${space.name}…`;
+        try {
+          const res = await fetch('/api/client/workspace/spaces/active', {
+            method: 'PUT', credentials: 'same-origin', headers: HEADERS, body: JSON.stringify({ id: space.id }),
+          });
+          if (!res.ok) throw new Error(String(res.status));
+          window.location.href = homeUrl;
+        } catch (_) {
+          row.disabled = false;
+          status.textContent = `We could not open ${space.name}. Try again.`;
+        }
+      });
+    }
+    section.appendChild(row);
+  }
+  section.appendChild(status);
+  section.hidden = false;
+}
+
 export async function mount(container, widget, ctx = {}) {
   // placement 'inline' renders in normal flow (for the header slot) instead of floating.
   let cfg = widget.config || {};
@@ -135,6 +221,13 @@ export async function mount(container, widget, ctx = {}) {
   });
   if (showNotice && ctx.simulate) showUnconfirmed();
 
+  // "Your brands": the client's workspaces from the core endpoint the header switcher uses, so a
+  // client in the middle of a new brand can go back to another brand's home. Hidden below two.
+  const brands = document.createElement('section');
+  brands.className = 'am-brands';
+  brands.hidden = true;
+  drawer.appendChild(brands);
+
   const nav = document.createElement('nav');
   nav.className = 'am-nav';
 
@@ -195,6 +288,10 @@ export async function mount(container, widget, ctx = {}) {
   drawer.addEventListener('keydown', e => {
     if (e.key === 'Escape') closeDrawer();
   });
+
+  const showBrands = cfg.showBrands !== false && cfg.showBrands !== 'false';
+  const homeUrl = safePath(cfg.brandHomeUrl) || '/live/home';
+  if (showBrands) loadSpaces(ctx).then(spaces => renderBrands(brands, spaces, homeUrl, ctx)).catch(() => {});
 
   // --- fetch profile (skip in simulate mode) ---
   if (ctx.simulate) return;

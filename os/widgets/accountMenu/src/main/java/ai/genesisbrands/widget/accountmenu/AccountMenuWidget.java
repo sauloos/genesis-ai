@@ -34,7 +34,10 @@ public class AccountMenuWidget implements WidgetDescriptor {
             new WidgetConfigOption("showEmailNotice", "Show \"Email not confirmed\" with a Resend link when the account is unconfirmed",
                 OptionType.BOOLEAN, null, "true"),
             new WidgetConfigOption("items", "Drawer links, a JSON array of {label, href, icon} (empty: the default account links; [] for sign-out only)",
-                OptionType.STRING, List.of(), "")
+                OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("showBrands", "Show \"Your brands\" (when the client has two or more) to open another brand's home",
+                OptionType.BOOLEAN, null, "true"),
+            new WidgetConfigOption("brandHomeUrl", "Where opening another brand goes", OptionType.STRING, List.of(), "/live/home")
         );
     }
 

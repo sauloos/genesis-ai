@@ -111,6 +111,59 @@
 }
 .am-close:hover { color: var(--theme-text-primary); }
 
+/* "Your brands": the client's other brands, each opening its home */
+.am-brands {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 10px 8px;
+  border-bottom: 1px solid var(--theme-border);
+}
+.am-brands-heading {
+  margin: 0;
+  padding: 0 10px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--theme-text-muted);
+}
+.am-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--theme-text);
+  font: inherit;
+  text-align: left;
+}
+button.am-brand { cursor: pointer; }
+button.am-brand:hover, button.am-brand:focus-visible { background: color-mix(in srgb, var(--theme-primary) 8%, transparent); }
+button.am-brand:disabled { opacity: 0.6; cursor: default; }
+.am-brand-active { background: color-mix(in srgb, var(--theme-primary) 10%, transparent); }
+.am-brand-mark {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--theme-primary) 16%, var(--theme-surface, transparent));
+  color: var(--theme-primary);
+}
+.am-brand-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.am-brand-name { font-size: 14px; font-weight: 600; color: var(--theme-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-brand-detail { font-size: 12px; color: var(--theme-text-muted); }
+.am-brand-go { font-size: 13px; color: var(--theme-text-muted); white-space: nowrap; }
+button.am-brand:hover .am-brand-go { color: var(--theme-primary); }
+.am-brand-here { font-size: 12px; font-weight: 600; color: var(--theme-primary); white-space: nowrap; }
+.am-brands-status { margin: 0; padding: 0 10px; font-size: 12px; color: var(--theme-text-muted); }
+.am-brands-status:empty { display: none; }
+
 /* Navigation items */
 .am-nav {
   display: flex;
