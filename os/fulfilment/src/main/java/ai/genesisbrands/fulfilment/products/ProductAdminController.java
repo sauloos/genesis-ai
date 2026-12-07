@@ -1,6 +1,8 @@
 package ai.genesisbrands.fulfilment.products;
 
 import ai.genesisbrands.fulfilment.admin.CommerceAdminGuard;
+import ai.genesisbrands.fulfilment.library.DesignImages;
+import org.springframework.http.MediaType;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -15,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import ai.genesisbrands.fulfilment.orders.OrderException;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
@@ -26,11 +29,14 @@ public class ProductAdminController {
     private final ProductService products;
     private final ProductDrafts drafts;
     private final CommerceAdminGuard admin;
+    private final DesignImages images;
 
-    public ProductAdminController(ProductService products, ProductDrafts drafts, CommerceAdminGuard admin) {
+    public ProductAdminController(ProductService products, ProductDrafts drafts, CommerceAdminGuard admin,
+                                  DesignImages images) {
         this.products = products;
         this.drafts = drafts;
         this.admin = admin;
+        this.images = images;
     }
 
     /** One client's products, retired ones included, to find a product to remake. */
@@ -38,6 +44,27 @@ public class ProductAdminController {
     public List<ProductService.Product> list(@RequestParam String clientRef, HttpServletRequest req) {
         admin.require(req);
         return products.list(clientRef, true);
+    }
+
+    /**
+     * Read-only: what the client sees for one design, to review a remake. {@code view} is
+     * {@code preview} (the flat artwork), {@code two-up} (both sides of a card) or {@code mockup}
+     * (with {@code templateId} and {@code photoId}, and an optional {@code colour}).
+     */
+    @GetMapping("/assets/{assetId}/image")
+    public ResponseEntity<byte[]> image(@PathVariable String assetId, @RequestParam String clientRef,
+                                        @RequestParam(defaultValue = "preview") String view,
+                                        @RequestParam(required = false) String templateId,
+                                        @RequestParam(required = false) String photoId,
+                                        @RequestParam(required = false) String colour,
+                                        HttpServletRequest req) throws IOException {
+        admin.require(req);
+        return switch (view) {
+            case "two-up" -> ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).body(images.twoUp(clientRef, assetId));
+            case "mockup" -> ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG)
+                .body(images.mockup(clientRef, assetId, templateId, photoId, colour, null));
+            default -> ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(images.preview(clientRef, assetId));
+        };
     }
 
     /**
