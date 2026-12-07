@@ -31,6 +31,15 @@ public record LayoutContent(String variant, String headline, String subhead, Str
 
     public static final List<String> MOTIFS = List.of("none", "dots", "stripes", "grid", "waves", "chevrons", "circles", "corner");
 
+    /** Fields only a designer writes; a product laid out from the brand alone has none of them. */
+    static final List<String> DESIGN_KEYS = List.of("variant", "headline", "subhead", "body", "cta", "contact",
+        "items", "rationale", "faces", "panels", "icons");
+
+    /** True when the map holds content a designer wrote, so empty fields stay empty. */
+    public static boolean designed(Map<String, Object> m) {
+        return m != null && DESIGN_KEYS.stream().anyMatch(m::containsKey);
+    }
+
     /** Reads the content map; never throws. */
     @SuppressWarnings("unchecked")
     public static LayoutContent from(Map<String, Object> m) {

@@ -8,8 +8,8 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * A panel of a folded cover (a notebook's back or spine) left without a headline shows none; a
- * whole side still falls back to the brand name.
+ * Designed content (and every panel of a folded cover) left without a headline shows none; only
+ * a product laid out from the brand alone falls back to the brand name.
  */
 class PanelHeadlineTest {
 
@@ -28,5 +28,15 @@ class PanelHeadlineTest {
             assertThat(poster(v, true)).as(v).doesNotContain("class=\"hl\"");
             assertThat(poster(v, false)).as(v).contains("<div class=\"hl\">Harbour Pine</div>");
         }
+    }
+
+    @Test
+    void onlyContentWithoutDesignFieldsFallsBackToTheName() {
+        assertThat(LayoutContent.designed(Map.of("kitItemId", "k", "freeQty", 100, "colour", "white"))).isFalse();
+        assertThat(LayoutContent.designed(Map.of())).isFalse();
+        assertThat(LayoutContent.designed(null)).isFalse();
+        assertThat(LayoutContent.designed(Map.of("variant", "centered"))).isTrue();
+        assertThat(LayoutContent.designed(Map.of("faces", Map.of()))).isTrue();
+        assertThat(LayoutContent.designed(FaceContent.brandSide())).isTrue();
     }
 }

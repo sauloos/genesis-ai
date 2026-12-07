@@ -28,13 +28,14 @@ public final class LayoutComposer {
     private LayoutComposer() {}
 
     /**
-     * Everything one composition needs. {@code panel} is one panel of a folded side (a notebook's
-     * back, spine or front): a panel left without a headline shows none, instead of the brand
-     * name, so the name is not repeated on every panel or squeezed onto a spine.
+     * Everything one composition needs. {@code designed} is content a designer wrote (or one panel
+     * of a folded side): a headline it left empty shows none, instead of the brand name, so the
+     * name is not repeated beside the logo, on every side, or squeezed onto a spine. Only a product
+     * laid out from the brand alone falls back to the name.
      */
     public record Composition(PrintSpec spec, PageGeometry geometry, LayoutFamily family, BrandTokens brand,
                               LayoutContent content, boolean proof, boolean webFonts, String label,
-                              Decoration decoration, boolean panel) {
+                              Decoration decoration, boolean designed) {
         public Composition {
             if (decoration == null) decoration = Decoration.PRINT;
         }
@@ -49,10 +50,10 @@ public final class LayoutComposer {
             this(spec, geometry, family, brand, content, proof, webFonts, label, Decoration.PRINT);
         }
 
-        /** The headline to show: the content's, else the brand name, except on a panel. */
+        /** The headline to show: the content's, else the brand name, unless the content was designed. */
         String headlineOrName() {
             if (content.headline() != null) return content.headline();
-            return panel ? null : brand.name();
+            return designed ? null : brand.name();
         }
     }
 
@@ -511,8 +512,11 @@ public final class LayoutComposer {
                     return;
                 }
                 if (hasLogo) h.append(logo(t));
-                h.append("<div class=\"wm\">").append(esc(word)).append("</div>");
-                room -= fit.wordHeight(wmLines, bMm) + 2 * q;
+                // A designed badge with a logo and no headline: the logo is the name, never twice.
+                if (!(hasLogo && k.designed() && c.headline() == null)) {
+                    h.append("<div class=\"wm\">").append(esc(word)).append("</div>");
+                    room -= fit.wordHeight(wmLines, bMm) + 2 * q;
+                }
                 if (tag != null && fit.tagFits(tag, bTagMm, inW, room)) {
                     h.append("<div class=\"tag\" style=\"font-size:max(var(--min),3.6cqmin)\">").append(esc(tag)).append("</div>");
                 }

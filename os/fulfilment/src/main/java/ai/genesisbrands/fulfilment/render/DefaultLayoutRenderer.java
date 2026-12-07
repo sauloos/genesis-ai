@@ -163,7 +163,7 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
         String label = template.getName() != null ? template.getName() : String.valueOf(template.getAssetKind());
         BrandTokens brand = BrandTokens.fromMap(brandTokens);
         String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, family, brand,
-            LayoutContent.from(content), proof, webFonts, label, decoration));
+            LayoutContent.from(content), proof, webFonts, label, decoration, LayoutContent.designed(content)));
         return new Prepared(html, spec, g, family, label, brand, decoration);
     }
 
@@ -172,7 +172,7 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
         PageGeometry g = base.decoration.embroidery() && base.geometry.safe() < base.spec.safeMm()
             ? PageGeometry.of(spec, proof).stitched() : PageGeometry.of(spec, proof);
         String html = LayoutComposer.compose(new LayoutComposer.Composition(spec, g, base.family, base.brand,
-            LayoutContent.from(content), proof, webFonts, base.label, base.decoration, panel));
+            LayoutContent.from(content), proof, webFonts, base.label, base.decoration, panel || LayoutContent.designed(content)));
         return new Prepared(html, spec, g, base.family, base.label, base.brand, base.decoration);
     }
 
