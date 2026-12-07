@@ -645,7 +645,8 @@ public class AssetGenerationService {
                                                     PrintSpec spec, LayoutFamily family, Map<String, Object> content,
                                                     String kind) {
         if (clientBrand == null || brand == null || art == null) return art;
-        LayoutContent c = LayoutContent.from(content);
+        // The ground the renderer will draw, not the one the agent named (a signature is always on paper).
+        LayoutContent c = LayoutContent.from(ai.genesisbrands.fulfilment.render.DefaultLayoutRenderer.forKind(kind, content));
         if (!c.showLogo() || LayoutComposer.transparent(spec, c)) return art;
         String version = art.logoVersion();
         if (version == null) {

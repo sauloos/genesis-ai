@@ -172,9 +172,10 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
     /**
      * Per-kind layout rules applied over what the agent chose. An email signature sits in a mail
      * client, often on white: a quiet card on the paper colour (no side panel or accent bar, no
-     * pattern), with the brand's primary as its only accent.
+     * pattern), with the brand's primary as its only accent. The generator applies the same rules
+     * before it picks the logo's colour way, so the logo is chosen for the ground it is drawn on.
      */
-    static Map<String, Object> forKind(String kind, Map<String, Object> content) {
+    public static Map<String, Object> forKind(String kind, Map<String, Object> content) {
         if (kind == null || content == null
             || !"email-signature".equals(kind.toLowerCase(java.util.Locale.ROOT).replace('_', '-'))) return content;
         Map<String, Object> m = new java.util.LinkedHashMap<>(content);
