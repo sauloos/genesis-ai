@@ -95,6 +95,20 @@ public class ProductAdminController {
         }
     }
 
+    /**
+     * Publishes a client's draft for them, as Accept does on My products: the proof is approved and
+     * the product is ready to order. Free (no AI cost); earlier rounds are archived.
+     */
+    @PostMapping("/{id}/accept")
+    public ResponseEntity<?> accept(@PathVariable String id, @RequestParam String clientRef, HttpServletRequest req) {
+        admin.require(req);
+        try {
+            return ResponseEntity.ok(drafts.accept(clientRef, id));
+        } catch (OrderException e) {
+            return ResponseEntity.status(e.status()).body(Map.of("error", e.getMessage()));
+        }
+    }
+
     /** Turns template-made library assets into products. */
     @PostMapping("/migrate-template-assets")
     public ProductService.Migration migrate(@RequestParam(defaultValue = "true") boolean dryRun, HttpServletRequest req) {
