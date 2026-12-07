@@ -34,13 +34,14 @@ class PublicFlowRuntimeServiceTest {
     @Mock private ai.genesisbrands.repository.FlowShellWidgetRepository shellRepo;
     @Mock private PageTransitionService pageTransitionService;
     @Mock private FlowSessionService flowSessionService;
+    @Mock private UnfinishedFlows unfinishedFlows;
 
     private PublicFlowRuntimeService service;
 
     @BeforeEach
     void setUp() {
         service = new PublicFlowRuntimeService(pageFlowRepo, pageRepo, pageWidgetRepo, shellRepo,
-            pageTransitionService, flowSessionService, new ObjectMapper());
+            pageTransitionService, flowSessionService, new ObjectMapper(), unfinishedFlows);
     }
 
     private PageFlow flow(String id, String slug) {
@@ -109,6 +110,25 @@ class PublicFlowRuntimeServiceTest {
         var hidden = service.start("shelled", null, null);
         assertThat(hidden.page().widgets()).extracting(PublicFlowRuntimeService.PageWidgetView::widgetType)
             .containsExactly("pageBadge", "content");
+    }
+
+    @Test
+    void start_signedInClientWithAnUnfinishedSession_isPutBackInIt_insteadOfStartingOver() {
+        PageFlow f = flow("f1", "get-started");
+        when(pageFlowRepo.findLiveByRoute(null, "get-started")).thenReturn(Optional.of(f));
+        FlowSession left = session("old-tok", "f1", "p4", false);
+        left.setClientUserId("u1");
+        when(unfinishedFlows.latestFor("u1", "f1")).thenReturn(Optional.of(left));
+        Page p = page("p4", "f1");
+        when(pageRepo.findById("p4")).thenReturn(Optional.of(p));
+        when(pageWidgetRepo.findByPageIdOrderByOrderInSlotAsc("p4")).thenReturn(List.of());
+        when(pageTransitionService.outcomesForPage(p)).thenReturn(List.of(WidgetOutcome.DEFAULT));
+
+        var view = service.start("get-started", null, "u1");
+
+        assertThat(view.token()).isEqualTo("old-tok");
+        assertThat(view.page().pageId()).isEqualTo("p4");
+        org.mockito.Mockito.verify(flowSessionService, org.mockito.Mockito.never()).start("f1", false);
     }
 
     @Test

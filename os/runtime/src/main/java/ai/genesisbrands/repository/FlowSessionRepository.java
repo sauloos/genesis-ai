@@ -17,4 +17,8 @@ public interface FlowSessionRepository extends JpaRepository<FlowSession, String
     Optional<FlowSession> findWithLockByTokenAndExpiresAtAfter(String token, Instant now);
 
     void deleteAllByExpiresAtBefore(Instant cutoff);
+
+    /** A client's live sessions, newest first (UnfinishedFlows). */
+    java.util.List<FlowSession> findTop20ByClientUserIdAndEndedFalseAndSimulatedFalseAndExpiresAtAfterOrderByUpdatedAtDesc(
+        String clientUserId, Instant now);
 }

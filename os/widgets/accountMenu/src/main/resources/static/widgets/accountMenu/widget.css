@@ -139,8 +139,9 @@
   font: inherit;
   text-align: left;
 }
-button.am-brand { cursor: pointer; }
-button.am-brand:hover, button.am-brand:focus-visible { background: color-mix(in srgb, var(--theme-primary) 8%, transparent); }
+button.am-brand, a.am-brand { cursor: pointer; text-decoration: none; }
+button.am-brand:hover, button.am-brand:focus-visible,
+a.am-brand:hover, a.am-brand:focus-visible { background: color-mix(in srgb, var(--theme-primary) 8%, transparent); }
 button.am-brand:disabled { opacity: 0.6; cursor: default; }
 .am-brand-active { background: color-mix(in srgb, var(--theme-primary) 10%, transparent); }
 .am-brand-mark {
@@ -159,7 +160,9 @@ button.am-brand:disabled { opacity: 0.6; cursor: default; }
 .am-brand-name { font-size: 14px; font-weight: 600; color: var(--theme-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .am-brand-detail { font-size: 12px; color: var(--theme-text-muted); }
 .am-brand-go { font-size: 13px; color: var(--theme-text-muted); white-space: nowrap; }
-button.am-brand:hover .am-brand-go { color: var(--theme-primary); }
+button.am-brand:hover .am-brand-go, a.am-brand:hover .am-brand-go { color: var(--theme-primary); }
+.am-brand-unfinished .am-brand-mark { background: none; border: 1px dashed color-mix(in srgb, var(--theme-primary) 50%, transparent); }
+.am-brand-unfinished .am-brand-go { color: var(--theme-primary); font-weight: 600; }
 .am-brand-here { font-size: 12px; font-weight: 600; color: var(--theme-primary); white-space: nowrap; }
 .am-brands-status { margin: 0; padding: 0 10px; font-size: 12px; color: var(--theme-text-muted); }
 .am-brands-status:empty { display: none; }

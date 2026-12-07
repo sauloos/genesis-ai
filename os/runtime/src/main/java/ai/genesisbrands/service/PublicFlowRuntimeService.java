@@ -38,10 +38,17 @@ public class PublicFlowRuntimeService {
     private final PageTransitionService pageTransitionService;
     private final FlowSessionService flowSessionService;
     private final ObjectMapper objectMapper;
+    private final UnfinishedFlows unfinishedFlows;
 
     public PublicSessionView start(String slug, String rootPrefix, String clientUserId) {
         PageFlow flow = pageFlowRepo.findLiveByRoute(rootPrefix, slug)
             .orElseThrow(() -> new NoSuchElementException("No live PageFlow for slug: " + slug));
+        // A signed-in client who left this flow part-answered (on this or another device, where
+        // the browser holds no session) is put back where they were instead of starting over.
+        if (clientUserId != null) {
+            FlowSession unfinished = unfinishedFlows.latestFor(clientUserId, flow.getId()).orElse(null);
+            if (unfinished != null) return toView(unfinished, flow, null);
+        }
         FlowSession session = linked(flowSessionService.start(flow.getId(), false), clientUserId);
         return toView(session, flow, null);
     }
