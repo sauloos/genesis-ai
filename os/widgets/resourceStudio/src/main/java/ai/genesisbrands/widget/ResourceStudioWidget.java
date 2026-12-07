@@ -58,6 +58,9 @@ public class ResourceStudioWidget implements WidgetDescriptor {
                 OptionType.BOOLEAN, List.of(), "false"),
             new WidgetConfigOption("photos",
                 "With orderOnly: the product's photo URLs (a list); a photo URL with colour= follows the colour the buyer picks",
-                OptionType.STRING, List.of(), ""));
+                OptionType.STRING, List.of(), ""),
+            new WidgetConfigOption("basket",
+                "With orderOnly: 'Add to basket' is the main button and the single-product order is 'Buy now' (off: one Order button)",
+                OptionType.BOOLEAN, List.of(), "true"));
     }
 }

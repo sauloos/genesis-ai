@@ -78,6 +78,8 @@ dependencies {
     implementation project(':os:widgets:resourceStudio')
     implementation project(':os:widgets:myProducts')
     implementation project(':os:widgets:orders')
+    implementation project(':os:widgets:basket')
+    implementation project(':os:widgets:basketCheckout')
     implementation project(':os:widgets:shippingAddresses')
     implementation project(':brands:agents:copy')
     implementation project(':brands:agents:visual-identity')
