@@ -26,6 +26,11 @@ class EmailSignatureTest {
     }
 
     @Test
+    void theCatalogueSpellingIsASignatureToo() {
+        assertThat(DefaultLayoutRenderer.forKind("EMAIL_SIGNATURE", LOUD)).containsEntry("variant", "minimal");
+    }
+
+    @Test
     void otherKindsKeepTheAgentsChoices() {
         assertThat(DefaultLayoutRenderer.forKind("business-card", LOUD)).isSameAs(LOUD);
     }

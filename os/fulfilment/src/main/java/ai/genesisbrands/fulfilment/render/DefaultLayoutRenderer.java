@@ -175,7 +175,8 @@ public class DefaultLayoutRenderer implements LayoutRenderer {
      * pattern), with the brand's primary as its only accent.
      */
     static Map<String, Object> forKind(String kind, Map<String, Object> content) {
-        if (!"email-signature".equals(kind) || content == null) return content;
+        if (kind == null || content == null
+            || !"email-signature".equals(kind.toLowerCase(java.util.Locale.ROOT).replace('_', '-'))) return content;
         Map<String, Object> m = new java.util.LinkedHashMap<>(content);
         m.put("variant", "minimal");
         m.put("background", "paper");
