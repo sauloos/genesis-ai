@@ -80,11 +80,20 @@ class ProductShapesTest {
     }
 
     @Test
-    void aLongPosterHeadlineIsSetSmallerAndTheLogoStaysOffThePanel() {
+    void aLongPosterHeadlineRunsPastThePanelInTwoColours() {
         String purpose = "We lead people out of bad coffee they do not know is bad, and keep every cup honest to what the bean actually is.";
         String html = compose("{\"trim\":{\"w\":297,\"h\":420,\"unit\":\"mm\"},\"safe\":5,\"layout\":\"poster\"}",
             LayoutFamily.POSTER, Map.of("variant", "split", "headline", purpose, "subhead", "The date is the proof."));
-        assertThat(html).contains("<div class=\"hl\" style=\"--hl-k:0.5\">");
+        // an upright split runs a long headline on past its panel, its colour changing at the edge
+        assertThat(html).contains("<div class=\"hl\" style=\"--hl-k:0.9\">");
+        assertThat(html).contains(".a .hl{background:linear-gradient(to bottom,var(--panel-ink) 199.5mm,var(--head) 199.5mm) fixed");
+        PrintSpec a3 = PrintSpec.parse("{\"trim\":{\"w\":297,\"h\":420,\"unit\":\"mm\"},\"safe\":5,\"layout\":\"poster\"}", mapper);
+        String branded = LayoutComposer.compose(new LayoutComposer.Composition(a3, PageGeometry.of(a3, false), LayoutFamily.POSTER,
+            BrandTokens.fromMap(Map.of("name", "One Way Coffee", "logoSvg", LOGO, "primary", "#15140f", "secondary", "#c9cfc4",
+                "accent", "#1e3a2b", "paper", "#f2ebe0", "neutral", "#8a8a80")),
+            LayoutContent.from(Map.of("variant", "split", "headline", purpose, "subhead", "The date is the proof.",
+                "motif", "stripes", "background", "paper")), false, false, "t", Decoration.PRINT, true));
+        assertThat(branded).contains("--hl-k:").contains("background-clip:text");
         // the logo's colour way suits the page, so it sits on the page half, not the panel
         assertThat(html.indexOf("class=\"logo\"")).isGreaterThan(html.indexOf("<div class=\"b\">"));
         assertThat(LayoutComposer.headlineScale("The date is the proof.")).isEqualTo(1);

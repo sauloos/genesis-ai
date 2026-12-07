@@ -286,6 +286,7 @@ public final class LayoutComposer {
         s.append(".poster.v-split{gap:0}.poster.v-split .a,.poster.v-split .b{display:flex;flex-direction:column;gap:3cqmin;padding:3cqmin}");
         s.append(".poster.v-split .a{flex:0 0 45%;justify-content:center;color:var(--panel-ink)}.poster.v-split .a .hl{color:var(--panel-ink)}");
         s.append(".poster.v-split .b{flex:1 1 auto;justify-content:center}");
+        s.append(splitCrossing(g));
         s.append(".poster.landscape.v-split{flex-direction:row}.poster.landscape .hl{font-size:max(var(--min),calc(11cqmin * var(--hl-k,1)))}");
         // Mark
         s.append(".mark{align-items:center;justify-content:center;text-align:center;gap:4cqmin}");
@@ -380,6 +381,21 @@ public final class LayoutComposer {
         };
     }
 
+    /**
+     * On an upright split poster a long headline may run on past the panel's edge, which is a
+     * look worth keeping, as long as it reads: the panel's half grows with the headline, and the
+     * headline's letters take the panel ink above the edge and the page's headline colour below
+     * it. The colours are a gradient fixed to the page with a hard stop at the edge, which the
+     * text clips, so a letter crossing the edge changes colour exactly there.
+     */
+    static String splitCrossing(PageGeometry g) {
+        double edge = g.margin() + g.safe() + 0.45 * (g.trimH() - 2 * g.safe());
+        return ".poster.v-split:not(.landscape) .a{flex:0 0 auto;min-height:45%}"
+            + ".poster.v-split:not(.landscape) .a .hl{background:linear-gradient(to bottom,var(--panel-ink) "
+            + mm(edge) + ",var(--head) " + mm(edge) + ") fixed;-webkit-background-clip:text;background-clip:text;"
+            + "-webkit-text-fill-color:transparent;color:transparent}";
+    }
+
     /** Width of an edge card's accent bar, from the trim's left edge, in mm. */
     private static double edgeBar(PageGeometry g) {
         return Math.max(g.safe() * 0.7, 0.06 * g.trimW());
@@ -461,7 +477,10 @@ public final class LayoutComposer {
         LayoutContent c = k.content();
         BrandTokens t = k.brand();
         String headline = k.headlineOrName();
-        double hk = headlineScale(headline);
+        // An upright split poster lets a long headline run on past its panel (see splitCrossing),
+        // so it is set big; elsewhere a long headline is set smaller to keep to its space.
+        boolean crossing = "split".equals(variant) && safeAspect(k.geometry()) <= LANDSCAPE;
+        double hk = crossing ? crossingScale(headline, k.geometry(), c) : headlineScale(headline);
         String hl = headline == null ? "" : "<div class=\"hl\"" + (hk < 1 ? " style=\"--hl-k:" + fmt(hk) + "\"" : "")
             + ">" + esc(headline) + "</div>";
         switch (variant) {
@@ -508,8 +527,33 @@ public final class LayoutComposer {
      * characters, down to half.
      */
     static double headlineScale(String headline) {
-        if (headline == null || headline.length() <= 24) return 1;
-        return Math.max(0.5, Math.round(Math.sqrt(24.0 / headline.length()) * 100) / 100.0);
+        return headlineScale(headline, 24);
+    }
+
+    /**
+     * The biggest size, up to the full 12cqmin, at which an upright split poster's headline and
+     * the lower half's content still fit the page, by a rough measure: a bold glyph is about half
+     * an em wide, lines are 1.15 em, and each block below takes a set share of the width.
+     */
+    static double crossingScale(String headline, PageGeometry g, LayoutContent c) {
+        if (headline == null) return 1;
+        double sw = g.trimW() - 2 * g.safe(), sh = g.trimH() - 2 * g.safe();
+        if (sw <= 0 || sh <= 0) return 1;
+        double below = 6 + 3 + (c.showLogo() ? 16 : 0) + (c.subhead() != null ? 9 : 0) + (c.body() != null ? 16 : 0)
+            + (c.cta() != null ? 10 : 0) + (c.contact() != null ? 9 : 0) + (c.items() == null ? 0 : 7 * c.items().size());
+        double room = 100 * sh / sw - 6 - below;
+        for (double k = 1; k > 0.5; k = Math.round((k - 0.05) * 100) / 100.0) {
+            double fs = 12 * k;
+            int perLine = Math.max(1, (int) (94 / (0.52 * fs)));
+            int lines = (int) Math.ceil(headline.length() * 1.1 / perLine);
+            if (lines * fs * 1.15 <= room) return k;
+        }
+        return 0.5;
+    }
+
+    static double headlineScale(String headline, int fits) {
+        if (headline == null || headline.length() <= fits) return 1;
+        return Math.max(0.5, Math.round(Math.sqrt((double) fits / headline.length()) * 100) / 100.0);
     }
 
     private static void footer(StringBuilder h, LayoutContent c) {
