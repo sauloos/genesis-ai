@@ -143,7 +143,7 @@ export function mount(container, widget, ctx) {
     };
     try {
       const res = await (ctx.busy && !simulate ? ctx.busy(work, 'Placing your order') : work());
-      st.placed = { orderId: res.orderId, quote: st.quote, status: res.status, window: res.changeWindowMinutes || st.quote.changeWindowMinutes };
+      st.placed = { orderId: res.orderId, quote: st.quote, status: res.status, holdUntil: res.holdUntil };
       if (ctx.bus) {
         ctx.bus.emit('order.placed', { orderId: res.orderId, simulated: simulate });
         ctx.bus.emit('basket.changed', { count: 0, source: 'basketCheckout' });
@@ -332,7 +332,11 @@ export function mount(container, widget, ctx) {
     const head = el('div', 'bc-card bc-center');
     const title = el('h2', 'bc-title', `Order placed: ${plural(q.lines.length, 'product', 'products')} in ${plural(q.parcels.length, 'parcel', 'parcels')}`);
     title.setAttribute('tabindex', '-1');
-    head.append(title, note('We have your order and will email you as it moves.'));
+    const until = st.placed.holdUntil ? new Date(st.placed.holdUntil) : null;
+    const change = until && !isNaN(until)
+      ? ` You can change or cancel until ${until.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`
+      : '';
+    head.append(title, note('We have your order and will email you as it moves.' + change));
     root.appendChild(head);
     const reached = STEP_OF[status] == null ? 0 : STEP_OF[status];
     q.parcels.forEach(p => {

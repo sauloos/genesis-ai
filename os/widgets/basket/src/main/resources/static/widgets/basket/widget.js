@@ -220,7 +220,9 @@ export function mount(container, widget, ctx) {
 
     const tags = el('div', 'bk-tags');
     if (l.freeQty > 0) tags.appendChild(el('span', 'bk-tag bk-tag-ok', `${l.freeQty} free from your kit`));
-    if (l.creditCovered) tags.appendChild(el('span', 'bk-tag bk-tag-ok', 'Paid with print credit'));
+    const credit = Number(l.creditCovered) || 0;
+    if (credit > 0) tags.appendChild(el('span', 'bk-tag bk-tag-ok',
+      credit >= Number(l.lineTotal) ? 'Paid with print credit' : `${money(credit, basket.currency)} from print credit`));
     if (tags.childElementCount) main.appendChild(tags);
 
     const proof = el('div', 'bk-proof');
