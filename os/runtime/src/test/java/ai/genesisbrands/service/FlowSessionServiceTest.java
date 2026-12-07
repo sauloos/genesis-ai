@@ -107,6 +107,23 @@ class FlowSessionServiceTest {
     }
 
     @Test
+    void startForClient_opensALiveSessionAlreadyLinkedToTheClient() {
+        when(pageFlowRepo.findById("f1")).thenReturn(Optional.of(flow("f1", "p1", null, null, null)));
+        when(sessionRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        FlowSession s = service.startForClient("f1", "client-1");
+
+        assertThat(s.getClientUserId()).isEqualTo("client-1");
+        assertThat(s.isSimulated()).isFalse();
+        assertThat(s.getCurrentPageId()).isEqualTo("p1");
+    }
+
+    @Test
+    void startForClient_needsAClient() {
+        assertThatThrownBy(() -> service.startForClient("f1", " ")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void start_marksSessionSimulatedWhenRequested() {
         when(pageFlowRepo.findById("f1")).thenReturn(Optional.of(flow("f1", "p1", null, null, null)));
         when(sessionRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));

@@ -1,5 +1,7 @@
 package ai.genesisbrands.controller;
 
+import ai.genesisbrands.model.FlowSession;
+import ai.genesisbrands.repository.ClientUserRepository;
 import ai.genesisbrands.security.AdminAuthHelper;
 import ai.genesisbrands.security.AdminSessionService;
 import ai.genesisbrands.service.FlowSessionService;
@@ -29,12 +31,32 @@ public class FlowSessionController {
     private final AdminSessionService adminSession;
     private final FlowSessionService flowSessionService;
     private final PublicFlowRuntimeService publicFlowRuntimeService;
+    private final ClientUserRepository clientUsers;
 
     @PostMapping
     public ResponseEntity<?> start(@RequestBody StartRequest body, HttpServletRequest req) {
         if (!authorized(req)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         try {
             return ResponseEntity.ok(publicFlowRuntimeService.startSimulated(body.pageFlowId()));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResponse(e.getMessage()));
+        }
+    }
+
+    /** Opens a live session on a flow for one existing client, so work an admin prepares there (a
+     *  questionnaire filled in for them) shows up under that client's account. Not simulated: the
+     *  context PUT and the questionnaire answers API then fill it like any visitor's session. */
+    @PostMapping("/for-client")
+    public ResponseEntity<?> startForClient(@RequestBody ClientStartRequest body, HttpServletRequest req) {
+        if (!authorized(req)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        if (body.clientUserId() == null || !clientUsers.existsById(body.clientUserId())) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse("Client not found"));
+        }
+        try {
+            FlowSession s = flowSessionService.startForClient(body.pageFlowId(), body.clientUserId());
+            return ResponseEntity.ok(new ClientSessionView(s.getToken(), s.getPageFlowId(), s.getCurrentPageId(), s.getClientUserId()));
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
         } catch (IllegalArgumentException e) {
@@ -105,6 +127,8 @@ public class FlowSessionController {
     }
 
     public record StartRequest(String pageFlowId) {}
+    public record ClientStartRequest(String pageFlowId, String clientUserId) {}
+    public record ClientSessionView(String token, String pageFlowId, String currentPageId, String clientUserId) {}
     public record ContextPatchRequest(String contextPatchJson) {}
     public record AdvanceRequest(String outcomeKey) {}
     public record JumpRequest(String targetPageId) {}

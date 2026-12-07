@@ -59,6 +59,19 @@ public class FlowSessionService {
         return sessionRepo.save(session);
     }
 
+    /** A live (not simulated) session on a flow that already belongs to one client, as if they had
+     *  opened it signed in. An admin uses it to prepare work the client then finds under their own
+     *  account, e.g. a questionnaire filled in for them that they carry on from their account menu. */
+    @Transactional
+    public FlowSession startForClient(String pageFlowId, String clientUserId) {
+        if (clientUserId == null || clientUserId.isBlank()) {
+            throw new IllegalArgumentException("clientUserId is required");
+        }
+        FlowSession session = start(pageFlowId, false);
+        session.setClientUserId(clientUserId);
+        return sessionRepo.save(session);
+    }
+
     /** Explicit PageFlow.startPageId if set, else the flow's earliest-created page — mirrors
      *  the same default-if-unset convention as Page.effectivePreviousPageId/effectiveErrorPageId;
      *  an explicit start page always supersedes this fallback. */
