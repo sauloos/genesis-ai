@@ -64,7 +64,8 @@ def main():
         return call(method, path, body) if live else {'id': 'dry'}
 
     def shell_body(w, order=None):
-        body = {'slotKey': w['slotKey'], 'label': w['label'], 'configJson': json.dumps(w['config'])}
+        body = {'slotKey': w['slotKey'], 'widgetType': w['widgetType'], 'label': w['label'],
+                'configJson': json.dumps(w['config'])}
         if order is not None:
             body['orderInSlot'] = order
         return body
