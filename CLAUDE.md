@@ -552,6 +552,9 @@ Naming is fixed: "Consultant connector" and "Brain connector" — never "ask the
 - **Product design through a connector** (`/api/connect/products`, MCP `products_*`) uses the Shop's
   pipeline and charging with origin `CONNECTOR`. It runs as a polled job, and approving needs
   `orders:write`. See `docs/fulfilment-plan.md`, "Product design over connectors".
+- **The basket through a connector** (`/api/connect/basket`, MCP `basket_*`) is the client's basket for the
+  brand they have open; checkout needs `orders:write` (403) and stays inside the cap (402). See
+  `docs/fulfilment-plan.md`, "Basket as built".
 - **Platform operations:** auto-collected from the handler mappings and filtered by
   `PlatformOperationFilter` beans (the tenant SPI). They run via an admin loopback call, and
   every call is audited in `platform_audit_log`.

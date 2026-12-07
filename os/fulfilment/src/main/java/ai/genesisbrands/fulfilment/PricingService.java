@@ -53,6 +53,26 @@ public interface PricingService {
     Quote quote(ClientResource resource, int quantity, String country);
 
     /**
+     * A priced line with what a basket needs to group it into parcels.
+     *
+     * @param quote     the quote (its {@code id} is null when it was not kept)
+     * @param parcelRef which maker ships it, or null when priced from the estimate. Server-side
+     *                  only: it names a partner, so a client DTO may carry at most an opaque hash of it
+     * @param minDays   fastest expected delivery in days, or null when unknown
+     * @param maxDays   slowest expected delivery in days, or null when unknown
+     */
+    record Estimate(Quote quote, String parcelRef, Integer minDays, Integer maxDays) {}
+
+    /**
+     * Prices one resource for a basket. {@code keep} false prices without storing a quote (a live
+     * basket view); {@code kitPerk} false withholds the kit's free units (they are already given to
+     * another basket line of the same product). The default keeps nothing extra and knows no parcel.
+     */
+    default Estimate estimate(ClientResource resource, int quantity, String country, boolean keep, boolean kitPerk) {
+        return new Estimate(quote(resource, quantity, country), null, null, null);
+    }
+
+    /**
      * The "from" unit price for a template: one unit at the smallest quantity, no shipping,
      * from the template's admin-set base cost estimate (stream P).
      *

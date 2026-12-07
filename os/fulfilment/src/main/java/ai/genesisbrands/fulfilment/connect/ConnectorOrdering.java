@@ -7,6 +7,7 @@ import ai.genesisbrands.fulfilment.PricingService;
 import ai.genesisbrands.fulfilment.PricingService.Quote;
 import ai.genesisbrands.fulfilment.PrintOrder;
 import ai.genesisbrands.fulfilment.PrintOrderRepository;
+import ai.genesisbrands.fulfilment.basket.BasketService;
 import ai.genesisbrands.fulfilment.orders.OrderException;
 import ai.genesisbrands.fulfilment.orders.PrintOrderService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -78,6 +79,24 @@ public class ConnectorOrdering {
                 .orElseThrow(() -> OrderException.notFound("That quote is no longer available."));
             checkCap(key, quote);
             return orders.place(client, quoteId, true, idempotencyKey, shippingAddressId, key.getId(), key.getLabel());
+        }
+    }
+
+    /**
+     * Checks out the key's client's basket under the same rules as {@link #place}: the
+     * {@code orders:write} scope (403), an idempotency key, and the monthly cap (402) counted on the
+     * order's total before print credit.
+     */
+    public BasketService.CheckoutResult checkoutBasket(ConnectorPrincipal p, BasketService basket, String quoteId,
+                                                       String shippingAddressId, String idempotencyKey) {
+        ConnectorKey key = requireOrderScope(p);
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw OrderException.invalid("An idempotency key is required (Idempotency-Key header or idempotency_key).");
+        }
+        if (quoteId == null || quoteId.isBlank()) throw OrderException.invalid("A quote id is required.");
+        synchronized (locks.computeIfAbsent(key.getId(), k -> new Object())) {
+            return basket.checkout(p.clientUserId(), quoteId, idempotencyKey, shippingAddressId, key.getId(), key.getLabel(),
+                q -> checkCap(key, q));
         }
     }
 
