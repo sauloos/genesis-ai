@@ -31,8 +31,10 @@ import java.util.regex.Pattern;
  *   <li>The sector keys are not listed in code. They are the tags found on the kit's own items
  *       ({@code sectorTagsJson}, e.g. {@code cafe}, {@code retail}).</li>
  *   <li>The client's text is read server-side from their own latest DONE engagement's Purpose
- *       Playbook: the {@code setup.*} sections (sector, one-liner, business name). Never from a
- *       request.</li>
+ *       Playbook: the sections written from the sector, one-liner, descriptor or business-name
+ *       answers (their {@code sources} name {@code setup.sector} and the like; in practice the
+ *       cover). Sections are keyed by the playbook's own structure ({@code cover},
+ *       {@code situation}), never by signal key. Never from a request.</li>
  *   <li>A sector key matches when the key itself, or any alias configured under
  *       {@code genesis.fulfilment.kits.sector-aliases.<key>}, appears in that text as a whole
  *       word (case-insensitive, optional plural {@code s}). The sector with the most distinct
@@ -110,10 +112,17 @@ public class EngagementStarterKitSelector implements StarterKitSelector {
             .filter(t -> !t.isBlank());
     }
 
-    private static String setupText(PurposePlaybookOutput p) {
+    /** The signals that say what the business is; a section written from any of them is read. */
+    private static final Set<String> SECTOR_SIGNALS = Set.of("setup.sector", "setup.oneLiner", "setup.descriptor",
+        "setup.businessName");
+
+    static String setupText(PurposePlaybookOutput p) {
         StringBuilder sb = new StringBuilder();
         p.sections().forEach((k, s) -> {
-            if (k != null && k.startsWith("setup.") && s != null && s.body() != null) sb.append(s.body()).append('\n');
+            if (s == null || s.body() == null) return;
+            boolean fromSector = s.sources().stream().anyMatch(SECTOR_SIGNALS::contains)
+                || (k != null && k.startsWith("setup."));
+            if (fromSector) sb.append(s.body()).append('\n');
         });
         return sb.toString();
     }

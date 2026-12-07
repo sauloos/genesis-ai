@@ -54,7 +54,10 @@ class EngagementStarterKitSelectorTest {
         e.setStatus(Engagement.Status.DONE);
         when(repo.findAllByClientUserIdOrderByCreatedAtDesc("c1")).thenReturn(List.of(e));
         PurposePlaybookOutput out = sectorText == null ? null : new PurposePlaybookOutput("e1",
-            Map.of("setup.sector", new PurposePlaybookOutput.Section("setup.sector", "Sector", sectorText, List.of(), "high")),
+            Map.of("cover", new PurposePlaybookOutput.Section("cover", "Cover", sectorText,
+                    List.of("setup.businessName", "setup.sector"), "high"),
+                "situation", new PurposePlaybookOutput.Section("situation", "Where you are now",
+                    "We want a retail corner one day.", List.of("belief.now", "setup.stage"), "high")),
             null, null, null, 1);
         when(pb.forEngagement(any())).thenReturn(Optional.ofNullable(out));
         MockEnvironment env = new MockEnvironment()
