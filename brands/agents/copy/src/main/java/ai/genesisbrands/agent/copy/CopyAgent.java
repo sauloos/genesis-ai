@@ -9,6 +9,8 @@ import ai.genesisbrands.service.RetrievalService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
+import org.springframework.ai.anthropic.api.AnthropicCacheOptions;
+import org.springframework.ai.anthropic.api.AnthropicCacheStrategy;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Service;
 
@@ -66,7 +68,7 @@ public class CopyAgent {
             String raw = chatClient.prompt()
                 .system(agentProperties.systemPrompt(AGENT_ID))
                 .user(sb.toString())
-                .options(AnthropicChatOptions.builder().model(config.getModel()).maxTokens(1500).build())
+                .options(AnthropicChatOptions.builder().model(config.getModel()).maxTokens(1500).cacheOptions(AnthropicCacheOptions.builder().strategy(AnthropicCacheStrategy.SYSTEM_AND_TOOLS).build()).build())
                 .call()
                 .content();
             try {
@@ -104,6 +106,7 @@ public class CopyAgent {
                 .options(AnthropicChatOptions.builder()
                     .model(config.getModel())
                     .maxTokens(config.getMaxTokens())
+                    .cacheOptions(AnthropicCacheOptions.builder().strategy(AnthropicCacheStrategy.SYSTEM_AND_TOOLS).build())
                     .build())
                 .call()
                 .content();
@@ -235,7 +238,7 @@ public class CopyAgent {
                 .user("## Task\nThe brand is \"" + brandName.strip() + "\" and the client chose the descriptor \""
                     + descriptor.strip() + "\" (it sits under the name as written). Apply your rule for the full "
                     + "name and write ONLY that name as plain text on one line: no JSON, no quotes, nothing else.")
-                .options(AnthropicChatOptions.builder().model(config.getModel()).maxTokens(60).build())
+                .options(AnthropicChatOptions.builder().model(config.getModel()).maxTokens(60).cacheOptions(AnthropicCacheOptions.builder().strategy(AnthropicCacheStrategy.SYSTEM_AND_TOOLS).build()).build())
                 .call()
                 .content();
             String t = tidyFullName(raw == null ? null : raw.lines().findFirst().orElse(null));

@@ -148,7 +148,37 @@ public class ProductArtDirector {
         String practice = bestPractice(ask.kind());
         if (!enabled()) return new ArtBrief("", pinned(ask).logoVersion(), pinned(ask).colourway(), practice, List.of(), Map.of());
         List<String> sources = new ArrayList<>();
-        StringBuilder in = new StringBuilder(8000);
+
+        // Stable context (per client + per product kind): goes into the system message so it is
+        // cached across the burst of product calls that share the same brand and product kind.
+        // Brand kit, foundation, best practice and training change rarely within one kit-apply run.
+        StringBuilder stable = new StringBuilder(6000);
+        stable.append("# Brand kit\nName: ").append(ask.brand().name()).append('\n');
+        if (!ask.brand().tagline().isEmpty()) stable.append("Tagline: ").append(ask.brand().tagline()).append('\n');
+        stable.append("Colours: primary ").append(ask.brand().primary()).append(", secondary ").append(ask.brand().secondary())
+            .append(", accent ").append(ask.brand().accent()).append(", neutral ").append(ask.brand().neutral())
+            .append(", paper ").append(ask.brand().paper()).append('\n');
+        stable.append("Fonts: ").append(ask.brand().headingFont()).append(" / ").append(ask.brand().bodyFont()).append('\n');
+        stable.append(logoLine(ask)).append('\n');
+
+        String foundation = foundation(ask.clientRef());
+        if (foundation != null) {
+            stable.append("\n# Brand foundation (brand book and playbook)\n").append(foundation).append('\n');
+            sources.add("Brand foundation");
+        }
+        if (!practice.isBlank()) {
+            stable.append("\n# Best practice for this product (Layer 1)\n").append(practice).append('\n');
+            sources.add("Best practice: " + ask.label());
+        }
+        List<String> training = training(ask);
+        if (!training.isEmpty()) {
+            stable.append("\n# What our trainers taught about this product\n");
+            training.forEach(t -> stable.append("- ").append(clip(t, 1200)).append('\n'));
+            sources.add("Training (" + training.size() + ")");
+        }
+
+        // Variable content (per request): the specific product and any RAG knowledge hits.
+        StringBuilder in = new StringBuilder(3000);
         in.append("# Product\n").append(ask.label()).append(" (kind ").append(ask.kind()).append(", made by the ")
             .append(ask.agentId()).append(" agent on the ").append(ask.layout()).append(" layout)\n");
         in.append(sizeLine(ask.spec())).append('\n');
@@ -159,29 +189,6 @@ public class ProductArtDirector {
         if (ask.spec().transparent()) in.append("Prints straight onto the product (no background panel).\n");
         in.append(request(ask));
 
-        in.append("\n# Brand kit\nName: ").append(ask.brand().name()).append('\n');
-        if (!ask.brand().tagline().isEmpty()) in.append("Tagline: ").append(ask.brand().tagline()).append('\n');
-        in.append("Colours: primary ").append(ask.brand().primary()).append(", secondary ").append(ask.brand().secondary())
-            .append(", accent ").append(ask.brand().accent()).append(", neutral ").append(ask.brand().neutral())
-            .append(", paper ").append(ask.brand().paper()).append('\n');
-        in.append("Fonts: ").append(ask.brand().headingFont()).append(" / ").append(ask.brand().bodyFont()).append('\n');
-        in.append(logoLine(ask)).append('\n');
-
-        String foundation = foundation(ask.clientRef());
-        if (foundation != null) {
-            in.append("\n# Brand foundation (brand book and playbook)\n").append(foundation).append('\n');
-            sources.add("Brand foundation");
-        }
-        if (!practice.isBlank()) {
-            in.append("\n# Best practice for this product (Layer 1)\n").append(practice).append('\n');
-            sources.add("Best practice: " + ask.label());
-        }
-        List<String> training = training(ask);
-        if (!training.isEmpty()) {
-            in.append("\n# What our trainers taught about this product\n");
-            training.forEach(t -> in.append("- ").append(clip(t, 1200)).append('\n'));
-            sources.add("Training (" + training.size() + ")");
-        }
         List<RetrievalService.KnowledgeHit> hits = knowledge(ask, foundation);
         if (!hits.isEmpty()) {
             in.append("\n# Related knowledge (agency method and past work)\n");
@@ -194,8 +201,9 @@ public class ProductArtDirector {
         List<byte[]> images = logoImages(ask.clientBrand());
 
         try {
-            String reply = images.isEmpty() ? model.generate(AGENT_KEY, in.toString(), ask.clientRef())
-                : model.generate(AGENT_KEY, in.toString(), ask.clientRef(), images);
+            String reply = images.isEmpty()
+                ? model.generateWithStableContext(AGENT_KEY, stable.toString(), in.toString(), ask.clientRef())
+                : model.generateWithStableContext(AGENT_KEY, stable.toString(), in.toString(), ask.clientRef(), images);
             Map<String, Object> m = parse(reply);
             if (m == null) {
                 log.warn("Art director reply was not JSON for {}", ask.kind());

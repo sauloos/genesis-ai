@@ -2,6 +2,8 @@ package ai.genesisbrands.service;
 
 import ai.genesisbrands.agent.config.AgentProperties;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
+import org.springframework.ai.anthropic.api.AnthropicCacheOptions;
+import org.springframework.ai.anthropic.api.AnthropicCacheStrategy;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Service;
@@ -40,6 +42,45 @@ public class GenericSingleShotAgentService {
     }
 
     /**
+     * Generates with a stable context block placed in the system message (cached across repeated calls
+     * for the same client) and a variable user message (the specific request). The stable context is
+     * appended to the agent's own system prompt, so the combined system message is cached by
+     * {@code SYSTEM_AND_TOOLS}. Use this when most of the input is the same across a burst of calls
+     * (e.g. the product art director sending brand kit + foundation for every product in a kit).
+     */
+    public String generateWithStableContext(String agentId, String stableContext, String variableContent,
+                                            String liveSubjectId) {
+        return generateWithStableContext(agentId, stableContext, variableContent, liveSubjectId, List.of());
+    }
+
+    public String generateWithStableContext(String agentId, String stableContext, String variableContent,
+                                            String liveSubjectId, List<byte[]> pngs) {
+        AgentProperties.AgentConfig config = agentProperties.get(agentId);
+        String systemPrompt = agentProperties.systemPrompt(agentId);
+        String combined = stableContext == null || stableContext.isBlank()
+            ? systemPrompt
+            : systemPrompt + "\n\n---\n\n" + stableContext;
+
+        return chatClient.prompt()
+            .system(combined)
+            .user(u -> {
+                u.text(variableContent);
+                if (pngs != null) {
+                    for (byte[] png : pngs) {
+                        if (png != null && png.length > 0) u.media(MimeTypeUtils.IMAGE_PNG, new ByteArrayResource(png));
+                    }
+                }
+            })
+            .options(AnthropicChatOptions.builder()
+                .model(config.getModel())
+                .maxTokens(config.getMaxTokens())
+                .cacheOptions(AnthropicCacheOptions.builder().strategy(AnthropicCacheStrategy.SYSTEM_AND_TOOLS).build())
+                .build())
+            .call()
+            .content();
+    }
+
+    /**
      * The same call with PNG images attached to the user message, for agents that judge what was
      * rendered (a proof, a mockup) rather than only its text.
      */
@@ -68,6 +109,7 @@ public class GenericSingleShotAgentService {
             .options(AnthropicChatOptions.builder()
                 .model(config.getModel())
                 .maxTokens(config.getMaxTokens())
+                .cacheOptions(AnthropicCacheOptions.builder().strategy(AnthropicCacheStrategy.SYSTEM_AND_TOOLS).build())
                 .build())
             .call()
             .content();
