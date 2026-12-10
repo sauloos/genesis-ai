@@ -95,6 +95,24 @@ export async function mount(container, widget, ctx) {
     const cards = el('ol', 'nsteps-cards');
     top.forEach(s => cards.appendChild(card(s)));
     body.appendChild(cards);
+
+    // Dot indicators for the phone swipe carousel (CSS hides them on desktop).
+    if (top.length > 1) {
+      const dots = el('div', 'nsteps-dots');
+      dots.setAttribute('aria-hidden', 'true');
+      top.forEach((_, i) => dots.appendChild(el('span', i === 0 ? 'nsteps-dot active' : 'nsteps-dot')));
+      body.appendChild(dots);
+      let frame = 0;
+      cards.addEventListener('scroll', () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          const perCard = top.length ? cards.scrollWidth / top.length : 1;
+          const idx = Math.min(top.length - 1, Math.round(cards.scrollLeft / perCard));
+          dots.querySelectorAll('.nsteps-dot').forEach((d, i) => d.classList.toggle('active', i === idx));
+        });
+      }, { passive: true });
+    }
+
     if (!rest.length) return;
     const list = el('ul', 'nsteps-list');
     list.id = `nsteps-more-${(widget && widget.id) || 'w'}`;

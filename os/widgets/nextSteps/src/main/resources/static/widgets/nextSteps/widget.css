@@ -45,7 +45,32 @@
   font: inherit; font-size: var(--theme-text-sm); font-weight: 600; color: var(--theme-text-primary); text-decoration: underline;
   text-underline-offset: 3px; cursor: pointer; }
 
+/* Dot indicators: hidden by default, shown only on the phone carousel. */
+.nsteps-dots { display: none; }
+
 @media (max-width: 640px) {
   .nsteps-card { padding: var(--theme-space-4); }
   .nsteps-cta { width: 100%; }
+
+  /* Swipe carousel: one card visible with the next peeking. Desktop grid is overridden. */
+  .nsteps-cards {
+    display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth;
+    scrollbar-width: none; gap: var(--theme-space-3);
+    width: 100%; box-sizing: border-box; padding-block-end: var(--theme-space-1);
+  }
+  .nsteps-cards::-webkit-scrollbar { display: none; }
+  .nsteps-card { flex: 0 0 min(320px, 86%); scroll-snap-align: start; }
+
+  /* Dot row */
+  .nsteps-dots {
+    display: flex; justify-content: center; align-items: center;
+    gap: var(--theme-space-2); padding-block: var(--theme-space-1);
+  }
+  .nsteps-dot {
+    width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto;
+    background: var(--theme-card-border);
+    transition: background var(--theme-motion-fast) var(--theme-ease),
+                width var(--theme-motion-fast) var(--theme-ease);
+  }
+  .nsteps-dot.active { background: var(--theme-text-primary); width: 16px; border-radius: 3px; }
 }
